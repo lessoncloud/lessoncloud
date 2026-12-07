@@ -9,6 +9,7 @@ import { LessonJourney } from './lesson-journey';
 import { LessonAudienceQuestion } from './lesson-audience-question';
 import { AiWorkCenter } from './ai-work-center';
 import { LessonPresentationControls } from './lesson-presentation-controls';
+import { LessonVoice } from './lesson-voice';
 import { PlaygroundFullscreen } from './playground-fullscreen';
 import {
   ArrowLeft,
@@ -595,6 +596,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                     Ask about this section
                   </summary>
                   <div className="space-y-4 pt-4">
+                    <LessonVoice releaseId={id} tenant={tenant} sectionId={s.id} />
                     <label className="grid gap-2">
                       Your question
                       <textarea
