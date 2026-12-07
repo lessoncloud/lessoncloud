@@ -7,6 +7,7 @@ import { booleanishSchema } from './common';
  * token with the asset's current CID (§3.9.2).
  */
 export const publishAssetSchema = z.object({
+  rightsConfirmed: z.literal(true),
   licenseType: z.enum(['CC0', 'CC-BY', 'CC-BY-SA', 'Commercial-Use', 'Internal-Only']),
   licenseTerms: z.string().max(4000).optional(),
   /** Optional external wallet to receive the license token (§3.9.3). */
@@ -63,6 +64,13 @@ export const licenseMetadataDocumentSchema = z.object({
   ipfsCid: z.string(),
   licenseType: z.string(),
   licenseTermsHash: z.string(),
+  source: z
+    .object({
+      url: z.string().nullable(),
+      license: z.string().nullable(),
+      attribution: z.string().nullable(),
+    })
+    .optional(),
   approvingAssessor: z.object({
     userId: z.string(),
     reference: z.string(),

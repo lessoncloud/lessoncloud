@@ -141,6 +141,20 @@ export async function licensingRoutes(
             { pinStatus: asset.currentVersion?.pinStatus ?? 'unknown' },
           );
         }
+        const thirdPartySource =
+          Boolean(asset.currentVersion.sourceUrl) ||
+          /sketchfab|poly pizza/i.test(asset.currentVersion.sourceTool ?? '');
+        if (
+          thirdPartySource &&
+          (!asset.currentVersion.sourceUrl ||
+            !asset.currentVersion.sourceLicense ||
+            !asset.currentVersion.sourceAttribution)
+        ) {
+          throw new ConflictError(
+            'Record the source URL, licence and attribution before publishing this imported model.',
+            'SOURCE_RIGHTS_MISSING',
+          );
+        }
 
         if (!env.CONTRACT_ADDRESS || env.CHAIN_ID !== 43113) {
           throw new ServiceUnavailableError(
@@ -175,6 +189,10 @@ export async function licensingRoutes(
               licenseTermsHash,
               ipfsCid: asset.currentVersion.ipfsCid,
               publishToXr: input.publishToXr,
+              rightsConfirmed: input.rightsConfirmed,
+              sourceUrl: asset.currentVersion.sourceUrl,
+              sourceLicense: asset.currentVersion.sourceLicense,
+              sourceAttribution: asset.currentVersion.sourceAttribution,
             },
           },
           db,
@@ -208,6 +226,7 @@ export async function licensingRoutes(
           publishToXr: input.publishToXr,
           requestedById: principal.userId,
           approvingAssessorName: outcome.approvingAssessorName,
+          approvingAssessorId: outcome.approvingAssessorId,
           approvingDecidedAt: outcome.approvingDecidedAt,
         },
       });

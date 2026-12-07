@@ -168,6 +168,7 @@ export default function AssetConsolePage() {
   const [acceptTags, setAcceptTags] = useState(true);
   const [acceptDescription, setAcceptDescription] = useState(false);
   const [licenseType, setLicenseType] = useState('Commercial-Use');
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [petition, setPetition] = useState<{ key: string; label: string } | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [liveGeometry, setLiveGeometry] = useState<DecodedGeometry | null>(null);
@@ -734,22 +735,34 @@ export default function AssetConsolePage() {
                   </select>
                 </label>
                 <div className="text-[12px] tracking-[0.01em] text-ink-faint mt-3">
-                  Mints an ERC-721 licence on Avalanche Fuji and stores the licence document securely.
-                  Approval records the assessor decision;
-                  this button submits the actual on-chain mint.
+                  Mints an ERC-721 licence on Avalanche Fuji and stores the licence document
+                  securely. Approval records the assessor decision; this button submits the actual
+                  on-chain mint.
                 </div>
+                <label className="mt-3 flex items-start gap-2 text-sm text-ink-dim">
+                  <input
+                    type="checkbox"
+                    checked={rightsConfirmed}
+                    onChange={(event) => setRightsConfirmed(event.target.checked)}
+                  />
+                  I checked the source licence, attribution and permission to retain and publish
+                  this model under the selected terms.
+                </label>
                 <button
                   type="button"
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-control border px-4 text-[14px] font-semibold transition-all duration-200 ease-standard border-brand bg-brand text-white shadow-heat hover:border-brand-warm hover:bg-brand-warm mt-3 w-full justify-center"
                   disabled={
-                    petition !== null || version?.pinStatus !== 'pinned' || !mintingAvailable
+                    petition !== null ||
+                    version?.pinStatus !== 'pinned' ||
+                    !mintingAvailable ||
+                    !rightsConfirmed
                   }
                   onClick={() =>
                     void act(
                       () =>
                         apiFetch(`/assets/${assetId}/publish`, {
                           method: 'POST',
-                          body: { licenseType },
+                          body: { licenseType, rightsConfirmed },
                         }),
                       'publish',
                       'Minting the licence…',

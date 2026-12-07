@@ -108,6 +108,7 @@ async function main() {
     await api(`/assets/${asset.id}/publish`, {
       method: 'POST',
       body: {
+        rightsConfirmed: true,
         licenseType: asset.tags?.includes('cc0') ? 'CC0' : 'CC-BY',
         licenseTerms: `Demo licence for ${asset.name}: attribution required, XR training use.`,
         publishToXr: true,
@@ -148,9 +149,7 @@ async function main() {
   }
 
   console.log(`  ${'─'.repeat(66)}`);
-  console.log(
-    `  ${minted.length} minted this run · ${catalogue.length} licensed in total`,
-  );
+  console.log(`  ${minted.length} minted this run · ${catalogue.length} licensed in total`);
   console.log(
     '  verify on-chain:  cast call $CONTRACT_ADDRESS "totalMinted()(uint256)" --rpc-url http://localhost:8545\n',
   );

@@ -42,7 +42,7 @@ it('rejects unconfigured licence publication without queuing a doomed mint', asy
       method: 'POST',
       url: `/api/v1/assets/${assetId}/publish`,
       headers: { cookie },
-      payload: { licenseType: 'Internal-Only', publishToXr: false },
+      payload: { licenseType: 'Internal-Only', publishToXr: false, rightsConfirmed: true },
     });
     expect(response.statusCode).toBe(503);
     expect(response.json().code).toBe('LICENSING_UNAVAILABLE');
