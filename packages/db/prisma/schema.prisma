@@ -1609,6 +1609,55 @@ model LessonStudy {
  @@map("lesson_studies")
 }
 
+/// Short lived, authenticated voice turns. Audio and transcripts are never stored here.
+model VoiceSession {
+ id String @id @default(uuid()) @db.Uuid
+ tenantId String @map("tenant_id") @db.Uuid
+ ownerId String @map("owner_id") @db.Uuid
+ releaseTenantId String @map("release_tenant_id") @db.Uuid
+ releaseId String @map("release_id") @db.Uuid
+ status String @default("active") @db.VarChar(20)
+ expiresAt DateTime @map("expires_at")
+ createdAt DateTime @default(now()) @map("created_at")
+ updatedAt DateTime @updatedAt @map("updated_at")
+ usage VoiceUsage[]
+ @@index([tenantId,ownerId,status,expiresAt])
+ @@map("voice_sessions")
+}
+
+/// Provider usage is recorded by step; never contains audio or transcript content.
+model VoiceUsage {
+ id String @id @default(uuid()) @db.Uuid
+ tenantId String @map("tenant_id") @db.Uuid
+ ownerId String @map("owner_id") @db.Uuid
+ sessionId String @map("session_id") @db.Uuid
+ kind String @db.VarChar(12)
+ status String @db.VarChar(20)
+ provider String @db.VarChar(40)
+ model String @db.VarChar(80)
+ requestId String? @map("request_id") @db.VarChar(150)
+ audioSeconds Float @default(0) @map("audio_seconds")
+ characters Int @default(0)
+ createdAt DateTime @default(now()) @map("created_at")
+ session VoiceSession @relation(fields:[sessionId],references:[id],onDelete:Cascade)
+ @@index([tenantId,ownerId,createdAt])
+ @@map("voice_usage")
+}
+
+/// Only approved lesson narration is cached; private audio is scoped by tenant.
+model VoiceNarration {
+ id String @id @default(uuid()) @db.Uuid
+ tenantId String @map("tenant_id") @db.Uuid
+ releaseId String @map("release_id") @db.Uuid
+ sectionId String @map("section_id") @db.VarChar(120)
+ contentHash String @map("content_hash") @db.VarChar(64)
+ languageCode String @map("language_code") @db.VarChar(10)
+ audio Bytes
+ createdAt DateTime @default(now()) @map("created_at")
+ @@unique([tenantId,releaseId,sectionId,contentHash,languageCode])
+ @@map("voice_narrations")
+}
+
 /// Conversations and folders belong to one authenticated account, including inside an institution.
 model LearningFolder {
  id String @id @default(uuid()) @db.Uuid
