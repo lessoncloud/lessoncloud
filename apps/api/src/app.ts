@@ -57,6 +57,7 @@ import { lessonPlanRoutes } from './modules/lesson-plans/routes';
 import { learningHubRoutes } from './modules/learning-hub/routes';
 import { commerceRoutes } from './modules/commerce/routes';
 import { analyticsRoutes } from './modules/analytics/routes';
+import { voiceRoutes } from './modules/voice/routes';
 
 const API_VERSION = '2.0.0';
 
@@ -348,6 +349,7 @@ export async function buildApp(env: ApiEnv): Promise<FastifyInstance> {
   await app.register(privateLibraryRoutes, { prefix: '/api/v1', env });
   await app.register(publicLessonRoutes, { prefix: '/api/v1', env, producer });
   await app.register(lessonPlanRoutes, { prefix: '/api/v1', env, producer });
+  await app.register(voiceRoutes, { prefix: '/api/v1', env });
   await app.register(learningHubRoutes, { prefix: '/api/v1', env, producer });
   await app.register(commerceRoutes, { prefix: '/api/v1', env });
   await app.register(analyticsRoutes, { prefix: '/api/v1' });
