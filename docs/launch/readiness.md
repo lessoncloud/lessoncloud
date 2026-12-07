@@ -2,6 +2,8 @@
 
 Latest audit: [1 December 2026](tdd-2026-12-01.md), covering the current dirty working tree, 454 passing tests and fresh-install fixes. Individual teacher/learner onboarding is the agreed scope; institution rollout is deferred. Public staging and live Fuji qualification remain unverified.
 
+Voice and licensing follow-up: [5 December 2026 local verification](tdd-2026-12-05-voice-licensing.md).
+
 Historical baseline: source and current documentation inspected on 28 November 2026. Existing test counts below are recorded historical verification, not tests rerun during this planning task. No feature is labelled publicly live without target-host evidence.
 
 | Capability | Current evidence | Launch work | Gate |
@@ -17,8 +19,8 @@ Historical baseline: source and current documentation inspected on 28 November 2
 | Existing animation playback | Model viewer supports clip selection, scrubbing and speed controls | Verify representative imported animated GLBs | Day 15 |
 | Object animation authoring | Playback does not establish saved keyframe authoring | Add simple transform tracks, serialization, scene revision rules and human-reviewed AI proposals | Day 15 |
 | Presentation/images | Player/presentation and image/3D release routes exist | Fullscreen/touch checks, mixed media, audio, exports and immutable-reference verification | Day 15 / 23 |
-| Voice | No completed multilingual production speech workflow established | Narration, speech input, tutor streaming, interruption, language matrix and metering | Day 15 |
-| Asset licence | Registry source and chain worker retained; live chain disabled locally | RPC/signer, current HTTPS-metadata-compatible deployment, testnet transactions | Day 15 |
+| Voice | Initial recorded-clip STT→lesson tutor→TTS, English narration cache, session admission and usage rows pass simulated local tests; no live speech-provider sample | Live provider evidence, non-English narration, realtime streaming, billing reconciliation and capacity | Day 15 |
+| Asset licence | Registry and worker retained; interrupted metadata retry now preserves one mint and blocks publication until metadata confirms | Deploy/configure current Fuji registry, verify issuer and rights, capture live mint/revocation receipts | Day 15 |
 | Lesson licence | Release fingerprint/terms, private pending issuance, retries/cancellation/revocation and receipt validation implemented; current regressions pass | Real Fuji issuance/revocation, signer separation and rights qualification remain unverified | Day 15 |
 | Tenant isolation | PostgreSQL RLS, roles, permission checks and regression coverage recorded | Verify managed-provider roles; repeat cross-tenant tests in target environment | Day 7 / 23 |
 | Upload staging across hosts | Production Compose shares a host volume between API and worker | Replace local-path dependency with authorised object staging or a verified shared-volume design | Day 7 |
