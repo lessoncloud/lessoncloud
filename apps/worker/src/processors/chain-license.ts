@@ -5,8 +5,8 @@ import { syncPublicCatalogEntry } from '@void-space/db';
  *
  * The publish pipeline, in order:
  *
- *   1. build the ERC-721 metadata document for the licence and store it in S3 (FR-9.4);
- *   2. `mintLicense(assetId, ipfsCid, licenseTermsHash, recipient)` on Avalanche Fuji;
+ *   1. `mintLicense(assetId, ipfsCid, licenseTermsHash, recipient)` on Avalanche Fuji;
+ *   2. build metadata with the confirmed token ID and set its URI on chain;
  *   3. record the `License` row with the real tx hash, block and gas (FR-9.6);
  *   4. flip the asset to `published` and stamp `publishedAt`;
  *   5. notify the asset creator.
@@ -53,6 +53,7 @@ interface ChainLicensePayload extends JobPayload {
   readonly recipientAddress?: string | null;
   readonly publishToXr?: boolean;
   readonly approvingAssessorName?: string;
+  readonly approvingAssessorId?: string;
   readonly approvingDecidedAt?: string;
   readonly action?: 'revoke';
   readonly reason?: string;
@@ -169,6 +170,11 @@ async function publish(
       include: { currentVersion: true, creator: { select: { fullName: true, email: true } } },
     });
     if (!asset) throw new Error(`Asset ${payload.assetId} not found in tenant ${tenantId}`);
+    if (
+      asset.currentVersion?.id !== payload.assetVersionId ||
+      asset.currentVersion.ipfsCid !== payload.ipfsCid
+    )
+      throw new Error('The approved asset version changed before licensing');
 
     const suggestion = asset.currentVersion
       ? await db.aISuggestion.findFirst({ where: { assetVersionId: asset.currentVersion.id } })
@@ -181,8 +187,73 @@ async function publish(
       status: asset.status,
       description: suggestion?.acceptedDescription ?? suggestion?.suggestedDescription ?? undefined,
       creatorName: asset.creator?.fullName ?? null,
+      source: asset.currentVersion
+        ? {
+            url: asset.currentVersion.sourceUrl,
+            license: asset.currentVersion.sourceLicense,
+            attribution: asset.currentVersion.sourceAttribution,
+          }
+        : undefined,
     };
   });
+
+  const ensureMetadata = async (tokenId: bigint): Promise<string> => {
+    const record = await chain.getLicense(tokenId);
+    if (
+      !record ||
+      record.revoked ||
+      record.assetId !== payload.assetId ||
+      record.ipfsCid !== payload.ipfsCid ||
+      record.licenseTermsHash !== payload.licenseTermsHash
+    )
+      throw new Error('Existing asset token does not match this version and licence terms');
+    if (record.metadataSet) {
+      if (!record.metadataCid) throw new Error('Asset token reports metadata set without a URI');
+      if (!record.metadataCid.startsWith('https://')) return record.metadataCid;
+      const cid = /\/api\/v1\/content\/([^/?#]+)$/.exec(record.metadataCid)?.[1];
+      if (!cid) throw new Error('Asset token metadata URI cannot be reconciled');
+      return cid;
+    }
+    const document: LicenseMetadataDocument = licenseMetadataDocumentSchema.parse({
+      name: `${context.name} — ${payload.licenseType} licence`,
+      description: context.description,
+      assetId: payload.assetId,
+      assetName: context.name,
+      ipfsCid: payload.ipfsCid,
+      licenseType: payload.licenseType,
+      licenseTermsHash: payload.licenseTermsHash,
+      source: context.source,
+      approvingAssessor: {
+        userId: payload.approvingAssessorId ?? '00000000-0000-4000-8000-000000000000',
+        reference: payload.approvingAssessorName ?? 'platform publisher',
+        decidedAt: payload.approvingDecidedAt ?? new Date().toISOString(),
+      },
+      mintedAt: new Date(Number(record.mintedAt) * 1000).toISOString(),
+      tokenId: tokenId.toString(),
+      contractAddress: chain.contractAddress,
+      licenseTerms: payload.licenseTerms ?? undefined,
+    });
+    const metadataPath = await writeTempJson(document);
+    let metadata: { cid: string; sizeBytes: number };
+    try {
+      metadata = await content.add({
+        filePath: metadataPath,
+        fileName: `licence-${payload.assetId}.json`,
+      });
+    } finally {
+      const { rm } = await import('node:fs/promises');
+      const { dirname } = await import('node:path');
+      await rm(dirname(metadataPath), { recursive: true, force: true });
+    }
+    await chain.setMetadataCid(
+      tokenId,
+      `${(process.env.PUBLIC_WEB_ORIGIN ?? 'https://localhost').replace(/\/$/, '')}/api/v1/content/${metadata.cid}`,
+    );
+    const confirmed = await chain.getLicense(tokenId);
+    if (!confirmed?.metadataSet)
+      throw new Error('Asset licence metadata was not confirmed on chain');
+    return metadata.cid;
+  };
 
   // Idempotency, in two places because the failure it guards against happens in two
   // places: a duplicate *database* row is cheap to avoid, a duplicate *token* is not.
@@ -193,6 +264,7 @@ async function publish(
     }),
   );
   if (existingRow) {
+    await ensureMetadata(existingRow.tokenId);
     deps.logger.info(
       { assetId: payload.assetId, tokenId: existingRow.tokenId.toString() },
       'licence already recorded — publishing only',
@@ -204,8 +276,9 @@ async function publish(
   // A previous attempt may have minted and then crashed before writing the row. Ask the
   // chain, which is the only authority on whether a mint happened. Only *valid* tokens are
   // reported, so a revoked licence never makes a republish adopt itself.
-  const onChainToken = await chain.findTokenForAsset(payload.assetId);
+  const onChainToken = await chain.findTokenForAsset(payload.assetId, Number.MAX_SAFE_INTEGER);
   if (onChainToken) {
+    const metadataCid = await ensureMetadata(onChainToken);
     deps.logger.warn(
       { assetId: payload.assetId, tokenId: onChainToken.toString() },
       'token already exists on chain without a live database row — adopting it instead of minting again',
@@ -232,7 +305,7 @@ async function publish(
           licenseType: payload.licenseType,
           licenseTerms: payload.licenseTerms ?? null,
           recipientAddress: payload.recipientAddress ?? null,
-          ipfsMetadataCid: null,
+          ipfsMetadataCid: metadataCid,
           status: 'active',
         },
         update: {
@@ -242,6 +315,7 @@ async function publish(
           licenseType: payload.licenseType,
           licenseTerms: payload.licenseTerms ?? null,
           recipientAddress: payload.recipientAddress ?? null,
+          ipfsMetadataCid: metadataCid,
           status: 'active',
         },
       });
@@ -266,41 +340,14 @@ async function publish(
     return { tokenId: onChainToken.toString(), adopted: true };
   }
 
-  // 1. The licence document that backs `tokenURI` (FR-9.4). Stored immutably so the content address in
-  //    the token cannot be swapped for different terms later.
-  const tokenIdPreview = (await chain.totalMinted()) + 1n;
-  const document: LicenseMetadataDocument = licenseMetadataDocumentSchema.parse({
-    name: `${context.name} — ${payload.licenseType} licence`,
-    description: context.description,
-    assetId: payload.assetId,
-    assetName: context.name,
-    ipfsCid: payload.ipfsCid,
-    licenseType: payload.licenseType,
-    licenseTermsHash: payload.licenseTermsHash,
-    approvingAssessor: {
-      userId: '00000000-0000-4000-8000-000000000000',
-      reference: payload.approvingAssessorName ?? 'platform publisher',
-      decidedAt: payload.approvingDecidedAt ?? new Date().toISOString(),
-    },
-    mintedAt: new Date().toISOString(),
-    tokenId: tokenIdPreview.toString(),
-    contractAddress: chain.contractAddress,
-    licenseTerms: payload.licenseTerms ?? undefined,
-  });
-
-  const metadataPath = await writeTempJson(document);
-  const metadata = await content.add({
-    filePath: metadataPath,
-    fileName: `licence-${payload.assetId}.json`,
-  });
-
-  // 2. Mint.
+  // Mint first: the metadata document must contain the token ID from this receipt.
   const minted = await chain.mint({
     assetId: payload.assetId,
     ipfsCid: payload.ipfsCid,
     licenseTermsHash: payload.licenseTermsHash as `0x${string}`,
     recipient: payload.recipientAddress ?? undefined,
   });
+  const metadataCid = await ensureMetadata(minted.tokenId);
 
   // 3. Record what actually happened on chain.
   //
@@ -323,7 +370,7 @@ async function publish(
     licenseType: payload.licenseType,
     licenseTerms: payload.licenseTerms ?? null,
     recipientAddress: payload.recipientAddress ?? null,
-    ipfsMetadataCid: metadata.cid,
+    ipfsMetadataCid: metadataCid,
     status: 'active' as const,
   };
 
@@ -345,20 +392,6 @@ async function publish(
     await db.license.create({ data: { tenantId, tokenId: minted.tokenId, ...record } });
   });
 
-  // The token's metadata pointer must be set by the publisher (the contract allows it only
-  // for the publisher role), so this is a second, cheap transaction.
-  await chain
-    .setMetadataCid(
-      minted.tokenId,
-      `${(process.env.PUBLIC_WEB_ORIGIN ?? 'https://localhost').replace(/\/$/, '')}/api/v1/content/${metadata.cid}`,
-    )
-    .catch((error: unknown) => {
-      deps.logger.warn(
-        { err: error, tokenId: minted.tokenId.toString() },
-        'could not set token metadata CID',
-      );
-    });
-
   // 4. Publish the asset.
   await markPublished(
     deps.producer,
@@ -378,7 +411,7 @@ async function publish(
     tokenId: minted.tokenId.toString(),
     txHash: minted.txHash,
     blockNumber: minted.blockNumber.toString(),
-    metadataCid: metadata.cid,
+    metadataCid,
   };
 }
 

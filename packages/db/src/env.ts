@@ -35,13 +35,16 @@ function parseEnvFile(contents: string): Record<string, string> {
 }
 
 /** Loads local defaults without replacing credentials supplied by the process/container. */
-export function loadRootEnv(options: { override?: boolean } = {}): Record<string, string> {
+export function loadRootEnv(
+  options: { override?: boolean; exclude?: readonly string[] } = {},
+): Record<string, string> {
   const envPath = resolve(REPO_ROOT, '.env');
   if (!existsSync(envPath)) return {};
 
   const override = options.override ?? false;
   const parsed = parseEnvFile(readFileSync(envPath, 'utf8'));
   for (const [key, value] of Object.entries(parsed)) {
+    if (options.exclude?.includes(key)) continue;
     if (override || process.env[key] === undefined) process.env[key] = value;
   }
   return parsed;

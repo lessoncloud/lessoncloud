@@ -7,7 +7,8 @@
  */
 import { loadRootEnv } from '@void-space/db/env';
 
-loadRootEnv();
+delete process.env.PLATFORM_SIGNER_SEED;
+loadRootEnv({ exclude: ['PLATFORM_SIGNER_SEED'] });
 
 const { main } = await import('./main');
 
