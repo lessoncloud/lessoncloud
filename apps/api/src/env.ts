@@ -81,6 +81,13 @@ export const envSchema = z.object({
     .transform((value) => value === 'true'),
   AI_IMAGE_MODEL: optionalString,
   AI_IMAGE_API_KEY: optionalString,
+  ELEVENLABS_API_KEY: optionalString,
+  ELEVENLABS_BASE_URL: z.preprocess(
+    blankAsUnset,
+    z.string().url().default('https://api.elevenlabs.io'),
+  ),
+  ELEVENLABS_VOICE_ID: z.preprocess(blankAsUnset, z.string().default('JBFqnCBsd6RMkjVDRZzb')),
+  VOICE_MAX_SESSIONS: z.coerce.number().int().min(1).max(20).default(2),
 
   // --- optional integrations (absent => graceful degradation, NFR-REL.1) ---
   ANTHROPIC_API_KEY: optionalString,
@@ -182,6 +189,17 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
     }
     if (parsed.data.JWT_ACCESS_SECRET === parsed.data.JWT_REFRESH_SECRET)
       errors.push('JWT access and refresh secrets must differ');
+    if (parsed.data.ELEVENLABS_API_KEY) {
+      const speechEndpoint = new URL(parsed.data.ELEVENLABS_BASE_URL);
+      if (
+        speechEndpoint.protocol !== 'https:' ||
+        speechEndpoint.username ||
+        speechEndpoint.password ||
+        speechEndpoint.search ||
+        speechEndpoint.hash
+      )
+        errors.push('ELEVENLABS_BASE_URL must be a credential-free HTTPS origin');
+    }
     if (!parsed.data.COOKIE_SECURE) errors.push('COOKIE_SECURE must be true');
     try {
       const origin = new URL(parsed.data.PUBLIC_WEB_ORIGIN);
