@@ -2721,32 +2721,6 @@
   background: #fff;
   min-width: 0;
 }
-.library-annotation-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 170px;
-  overflow: auto;
-}
-.library-annotation-list button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 10px;
-  min-height: 40px;
-  border-radius: 8px;
-  font-size: 12px;
-  background: #f4f3ef;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.library-annotation-list button[aria-pressed='true'] {
-  background: #f4e2d4;
-  color: #753d1c;
-}
-.library-annotation-list button span {
-  font-variant-numeric: tabular-nums;
-}
 .library-savebar {
   justify-content: space-between;
   padding: 14px 0;
@@ -2878,30 +2852,6 @@
   max-width: 54ch;
   color: var(--fc-muted, #656565);
   font-size: 0.875rem;
-}
-.lesson-annotation-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(15rem, 1fr);
-  gap: 1.25rem;
-}
-.lesson-annotation-grid aside {
-  min-width: 0;
-}
-.lesson-annotation-grid .learning-component {
-  flex-wrap: wrap;
-  text-align: left;
-}
-.lesson-annotation-grid .learning-component > span {
-  width: auto;
-  height: auto;
-  font-size: 0.7rem;
-  border-radius: 0.3rem;
-  padding: 0.15rem 0.3rem;
-}
-@media (max-width: 900px) {
-  .lesson-annotation-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* Readable, inert agent responses; activity and artifacts stay separate. */

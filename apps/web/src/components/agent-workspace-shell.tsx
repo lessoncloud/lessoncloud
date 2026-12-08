@@ -255,12 +255,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
           if (event.key === 'Tab') event.currentTarget.dataset.inputModality = 'keyboard';
         }}
       >
-        <main
-          id="main"
-          ref={main}
-          tabIndex={-1}
-          aria-label={pathname.includes('/annotate') ? 'Annotation editor' : 'Lesson playground'}
-        >
+        <main id="main" ref={main} tabIndex={-1} aria-label="Lesson playground">
           {children}
         </main>
       </div>

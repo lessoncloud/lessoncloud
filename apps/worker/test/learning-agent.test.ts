@@ -554,99 +554,6 @@ describe('personal agent invokes bounded learning tools', () => {
       ).status,
     ).toBe('cancelled');
   });
-  it('keeps annotation requests out of lesson creation and preserves unselected pins', async () => {
-    const f = await fixture();
-    const modelId = randomUUID();
-    const other = {
-      id: 'unchanged',
-      meshKey: 'mesh-0',
-      label: 'Other pin',
-      explanation: 'Existing reviewed explanation.',
-      position: [0.2, 0.3, 0.1],
-      confidence: 'named',
-    };
-    responses.push(
-      { message: 'I will revise this annotation.', action: 'create_lesson' },
-      {
-        labels: [
-          {
-            id: 'selected',
-            meshKey: 'mesh-0',
-            label: 'Revised surface',
-            explanation: 'A revised explanation for the selected pin.',
-            position: [0.1, 0.1, 0.2],
-            confidence: 'named',
-          },
-        ],
-      },
-    );
-    const result = await processLearningAgent(
-      tenant,
-      f.taskId,
-      owner,
-      {
-        ...f.input,
-        context: {
-          ...f.input.context,
-          annotationWorkspace: true,
-          selectedAnnotationId: 'selected',
-          privateModelId: modelId,
-          model: {
-            id: modelId,
-            title: 'Synthetic cube',
-            metadata: {
-              revision: 12,
-              parts: [{ key: 'mesh-0', name: 'Cube' }],
-              labels: [{ ...other, id: 'selected' }, other],
-            },
-          },
-        },
-      },
-      config(),
-    );
-    expect(result.planId).toBeUndefined();
-    expect(result.modelRevision).toBe(12);
-    expect(result.labels).toEqual([
-      expect.objectContaining({ id: 'selected', label: 'Revised surface' }),
-      other,
-    ]);
-    expect(JSON.stringify(requests.at(-1))).toContain('existingAnnotations');
-  });
-  it('requests machine-readable label proposals rather than accepting fenced prose', async () => {
-    const f = await fixture();
-    const modelId = randomUUID();
-    const input = {
-      ...f.input,
-      context: {
-        ...f.input.context,
-        privateModelId: modelId,
-        model: {
-          id: modelId,
-          title: 'Synthetic sphere',
-          metadata: { parts: [{ key: 'mesh-0', name: 'Sphere' }] },
-        },
-      },
-    };
-    responses.push(
-      { message: 'I will propose labels.', action: 'label_model' },
-      {
-        labels: [
-          {
-            id: 'surface',
-            meshKey: 'mesh-0',
-            label: 'Sphere surface',
-            explanation: 'Confirm this geometric surface before sharing.',
-            position: [0, 0, 0],
-            confidence: 'named',
-          },
-        ],
-      },
-    );
-    const result = await processLearningAgent(tenant, f.taskId, owner, input, config());
-    expect(result.labels).toHaveLength(1);
-    expect(result.modelId).toBe(modelId);
-    expect(requests.at(-1)).toMatchObject({ response_format: { type: 'json_object' } });
-  });
 
   it('creates a real private lesson from chat exactly once', async () => {
     const f = await fixture();
@@ -838,98 +745,6 @@ describe('personal agent invokes bounded learning tools', () => {
     );
     expect(thread.messages as unknown[]).toHaveLength(1);
   });
-  it.each([false, true])(
-    'creates complete model lessons even when the planner omits annotations (explicit=%s)',
-    async (explicit) => {
-      const f = await fixture();
-      const modelId = randomUUID();
-      const input = {
-        ...f.input,
-        context: {
-          ...f.input.context,
-          privateModelId: modelId,
-          model: {
-            id: modelId,
-            title: 'Synthetic sphere',
-            metadata: { parts: [{ key: 'mesh-0', name: 'Sphere' }] },
-          },
-        },
-      };
-      responses.push(
-        {
-          message: 'Prepare both drafts.',
-          action: 'create_lesson',
-          ...(explicit ? { additionalActions: ['label_model'] } : {}),
-          topic: 'Sphere study',
-        },
-        {
-          title: 'Sphere study',
-          summary: 'Explore the curved surface of a synthetic sphere.',
-          audience: 'Learners aged 13+',
-          durationMinutes: 30,
-          objectives: ['Describe a curved surface'],
-          sections: ['introduction', 'explanation', 'exploration', 'quiz', 'recap'].map(
-            (kind, i) => ({
-              id: `section_${i}`,
-              kind,
-              title: `Sphere section ${i + 1}`,
-              minutes: 5,
-              body: 'Explore the sphere and observe its continuous curved surface.',
-              notes: '',
-              sourceRefs: [],
-              ...(kind === 'quiz'
-                ? {
-                    quiz: {
-                      prompt: 'Which surface describes a sphere?',
-                      choices: [
-                        { id: 'curved', label: 'Curved' },
-                        { id: 'flat', label: 'Flat faces' },
-                      ],
-                      correctIds: ['curved'],
-                      explanation: 'A sphere has a curved surface.',
-                    },
-                  }
-                : {}),
-            }),
-          ),
-        },
-        {
-          labels: [
-            {
-              id: 'surface',
-              meshKey: 'mesh-0',
-              label: 'Sphere surface',
-              explanation: 'A curved surface for synthetic study.',
-              position: [0, 0, 0],
-              confidence: 'named',
-            },
-          ],
-        },
-      );
-      const result = await processLearningAgent(tenant, f.taskId, owner, input, config());
-      planIds.push(result.planId as string);
-      expect(result.planId).toBeTruthy();
-      expect(result.labels).toHaveLength(1);
-      expect(result.modelId).toBe(modelId);
-      const plan = await withTenant(tenant, (db) =>
-        db.lessonPlan.findUniqueOrThrow({ where: { id: result.planId as string } }),
-      );
-      expect(
-        await withTenant(tenant, (db) =>
-          db.lessonPlanRelease.count({ where: { planId: plan.id } }),
-        ),
-      ).toBe(0);
-      expect(
-        (
-          plan.definition as unknown as {
-            sections: { activity?: { targets: { id: string; placement?: string }[] } }[];
-          }
-        ).sections.some((s) =>
-          s.activity?.targets.some((t) => t.id === 'surface' && t.placement === 'suggested'),
-        ),
-      ).toBe(true);
-    },
-  );
   it('fences a cancelled run before a specialist can create an artifact', async () => {
     const f = await fixture();
     responses.push({
@@ -1574,4 +1389,46 @@ it('classifies a v2 standalone image under planning scope without an image grant
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it('does not execute a stale model-annotation tool plan', async () => {
+  const f = await fixture();
+  responses.push({ message: 'Edit pins', action: 'label_model' });
+  const before = requests.length;
+  const result = await processLearningAgent(tenant, f.taskId, owner, f.input, config());
+  expect(result.action).toBe('respond');
+  expect(result.message).toContain('annotation editor has been removed');
+  expect(result.labels).toBeUndefined();
+  expect(result.planId).toBeUndefined();
+  expect(requests.length - before).toBe(1);
+});
+it('rejects queued legacy annotation jobs without calling a model', async () => {
+  const f = await fixture();
+  jobIds.push(f.taskId);
+  await withTenant(tenant, async (db) => {
+    await db.learningTask.update({ where: { id: f.taskId }, data: { kind: 'plan_annotate' } });
+    await db.job.create({
+      data: {
+        id: f.taskId,
+        tenantId: tenant,
+        queue: 'learning',
+        payload: { tenantId: tenant, taskId: f.taskId },
+        maxAttempts: 1,
+      },
+    });
+  });
+  const before = requests.length;
+  const processor = createLearningProcessor({
+    textAi: config(),
+    stagingDir: process.env.STAGING_DIR ?? '.staging',
+  });
+  await expect(
+    processor({
+      id: f.taskId,
+      data: { tenantId: tenant, taskId: f.taskId },
+      opts: { attempts: 1 },
+      attemptsMade: 0,
+    } as Job<{ tenantId: string; taskId: string }>),
+  ).rejects.toThrow('annotation editor has been removed');
+  expect(requests.length).toBe(before);
 });

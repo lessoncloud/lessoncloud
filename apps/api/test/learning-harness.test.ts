@@ -472,7 +472,7 @@ describe('private learning harness', () => {
       (await call('GET', `/learning/agent/runs/${id}/events`, undefined, other)).statusCode,
     ).toBe(404);
   });
-  it('records annotation revisions and rejects invalid citations and stale edits', async () => {
+  it('retires annotation mutations without changing saved data or exposing history', async () => {
     const source = await withTenant(tenant, (db) =>
       db.learningSource.create({
         data: {
@@ -506,29 +506,12 @@ describe('private learning harness', () => {
       reviewed: false,
       labels: [label],
     });
-    expect(first.statusCode, first.body).toBe(200);
-    expect(
-      (
-        await call('PATCH', `/learning/library/${source.id}/labels`, {
-          revision: 0,
-          reviewed: false,
-          labels: [label],
-        })
-      ).statusCode,
-    ).toBe(409);
-    expect(
-      (
-        await call('PATCH', `/learning/library/${source.id}/labels`, {
-          revision: 1,
-          reviewed: false,
-          labels: [{ ...label, sourceRefs: [{ sourceId: randomUUID(), passageId: 'invented' }] }],
-        })
-      ).statusCode,
-    ).toBe(400);
-    const history = (
-      await call('GET', `/learning/library/${source.id}/annotations/history`)
-    ).json();
-    expect(history.revisions.map((r: { revision: number }) => r.revision)).toEqual([1, 0]);
+    expect(first.statusCode, first.body).toBe(410);
+    expect(first.json().code).toBe('ANNOTATION_EDITOR_RETIRED');
+    const preserved = await withTenant(tenant, (db) =>
+      db.learningSource.findUniqueOrThrow({ where: { id: source.id } }),
+    );
+    expect(preserved.metadata).toMatchObject({ revision: 0, labels: [] });
     expect(
       (await call('GET', `/learning/library/${source.id}/annotations/history`, undefined, other))
         .statusCode,

@@ -237,92 +237,93 @@ export function LessonSectionEditor({
             Visual and inline activity
           </summary>
           <div className="mt-3 space-y-5">
-            {section.activity.targets.map((t, i) => (
-              <fieldset key={t.id} className="space-y-3 rounded-lg border border-hairline p-3">
-                <legend>Component {i + 1}</legend>
-                <label className="grid gap-2">
-                  Name
-                  <input
-                    className={control}
-                    value={t.label}
-                    maxLength={100}
-                    onChange={(e) =>
-                      updateActivity({
-                        ...section.activity!,
-                        targets: section.activity!.targets.map((n) =>
-                          n.id === t.id ? { ...n, label: e.target.value } : n,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-                <label className="grid gap-2">
-                  Reviewed explanation
-                  <textarea
-                    className={control}
-                    value={t.explanation}
-                    maxLength={2000}
-                    onChange={(e) =>
-                      updateActivity({
-                        ...section.activity!,
-                        targets: section.activity!.targets.map((n) =>
-                          n.id === t.id ? { ...n, explanation: e.target.value } : n,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-                {[0, 1, 2].map((axis) => (
-                  <label className="grid gap-1 text-sm" key={axis}>
-                    {['Horizontal', 'Vertical', 'Depth'][axis]} position
-                    <input
-                      type="range"
-                      min={-1}
-                      max={1}
-                      step={0.05}
-                      value={t.position[axis]}
-                      onChange={(e) => {
-                        const position = [...t.position] as [number, number, number];
-                        position[axis] = Number(e.target.value);
-                        updateActivity({
-                          ...section.activity!,
-                          targets: section.activity!.targets.map((n) =>
-                            n.id === t.id ? { ...n, position } : n,
-                          ),
-                        });
-                      }}
-                    />
-                  </label>
-                ))}
-                {section.activity!.scene.kind === 'model' && (
+            {section.activity.scene.kind !== 'model' &&
+              section.activity.targets.map((t, i) => (
+                <fieldset key={t.id} className="space-y-3 rounded-lg border border-hairline p-3">
+                  <legend>Component {i + 1}</legend>
                   <label className="grid gap-2">
-                    Confirmed mesh key (optional)
+                    Name
                     <input
                       className={control}
-                      value={t.meshKey ?? ''}
+                      value={t.label}
+                      maxLength={100}
                       onChange={(e) =>
                         updateActivity({
                           ...section.activity!,
-                          targets: section.activity!.targets.map((n) => {
-                            if (n.id !== t.id) return n;
-                            const { meshKey: _meshKey, ...rest } = n;
-                            return {
-                              ...rest,
-                              ...(e.target.value ? { meshKey: e.target.value } : {}),
-                            };
-                          }),
+                          targets: section.activity!.targets.map((n) =>
+                            n.id === t.id ? { ...n, label: e.target.value } : n,
+                          ),
                         })
                       }
                     />
-                    <span className="text-sm text-ink-dim">
-                      Leave blank for an annotation hotspot. Only use a key you confirmed in the
-                      model preview.
-                    </span>
                   </label>
-                )}
-              </fieldset>
-            ))}
-            {section.activity.scene.kind !== 'none' && (
+                  <label className="grid gap-2">
+                    Reviewed explanation
+                    <textarea
+                      className={control}
+                      value={t.explanation}
+                      maxLength={2000}
+                      onChange={(e) =>
+                        updateActivity({
+                          ...section.activity!,
+                          targets: section.activity!.targets.map((n) =>
+                            n.id === t.id ? { ...n, explanation: e.target.value } : n,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                  {[0, 1, 2].map((axis) => (
+                    <label className="grid gap-1 text-sm" key={axis}>
+                      {['Horizontal', 'Vertical', 'Depth'][axis]} position
+                      <input
+                        type="range"
+                        min={-1}
+                        max={1}
+                        step={0.05}
+                        value={t.position[axis]}
+                        onChange={(e) => {
+                          const position = [...t.position] as [number, number, number];
+                          position[axis] = Number(e.target.value);
+                          updateActivity({
+                            ...section.activity!,
+                            targets: section.activity!.targets.map((n) =>
+                              n.id === t.id ? { ...n, position } : n,
+                            ),
+                          });
+                        }}
+                      />
+                    </label>
+                  ))}
+                  {section.activity!.scene.kind === 'model' && (
+                    <label className="grid gap-2">
+                      Confirmed mesh key (optional)
+                      <input
+                        className={control}
+                        value={t.meshKey ?? ''}
+                        onChange={(e) =>
+                          updateActivity({
+                            ...section.activity!,
+                            targets: section.activity!.targets.map((n) => {
+                              if (n.id !== t.id) return n;
+                              const { meshKey: _meshKey, ...rest } = n;
+                              return {
+                                ...rest,
+                                ...(e.target.value ? { meshKey: e.target.value } : {}),
+                              };
+                            }),
+                          })
+                        }
+                      />
+                      <span className="text-sm text-ink-dim">
+                        Leave blank for an annotation hotspot. Only use a key you confirmed in the
+                        model preview.
+                      </span>
+                    </label>
+                  )}
+                </fieldset>
+              ))}
+            {!['none', 'model'].includes(section.activity.scene.kind) && (
               <button
                 className={action}
                 onClick={() =>

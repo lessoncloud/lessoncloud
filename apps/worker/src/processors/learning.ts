@@ -22,7 +22,6 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod/v3';
 import { processLearningAgent } from '../learning/agent';
 import { generateLearningImage } from '../learning/images';
-import { generateLessonAnnotationsTask } from '../learning/lesson-annotations';
 import { exportLessonPlanTask, generateLessonPlanTask } from '../learning/lesson-plans';
 import type { Checkpoint } from '../learning/network';
 import { extractOffice, extractWebPage, textPassages } from '../learning/sources/documents';
@@ -142,8 +141,8 @@ export function createLearningProcessor({
           answerLessonQuestion(input.context, input.question, textAi),
         );
       } else if (task.kind === 'plan_annotate') {
-        result = await execute(task.kind, () =>
-          generateLessonAnnotationsTask(tenantId, taskId, task.ownerId, task.input, textAi),
+        throw new UnrecoverableError(
+          'The previous annotation editor has been removed. This annotation job cannot run. Saved annotations are preserved.',
         );
       } else if (task.kind === 'agent_turn') {
         result = await processLearningAgent(

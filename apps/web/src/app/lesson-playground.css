@@ -158,20 +158,6 @@
   min-height: 340px;
   height: clamp(320px, 40dvh, 540px);
 }
-.playground-stage .lesson-annotation-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-.playground-stage .lesson-annotation-grid aside {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-.playground-stage .lesson-annotation-grid aside > label:nth-child(2) {
-  grid-column: 1 / -1;
-}
-.playground-stage .lesson-annotation-grid aside > * {
-  margin: 0;
-}
 .playground-timeline {
   display: flex;
   overflow-x: auto;
@@ -483,9 +469,6 @@
   .playground-assistant {
     border-left: 0;
   }
-  .playground-stage .lesson-annotation-grid aside {
-    grid-template-columns: 1fr;
-  }
 
   .lesson-playback.is-presenting .playground-stage {
     padding: 0.75rem;
@@ -566,26 +549,6 @@
 .presentation-playback-status {
   font-size: 12px;
   color: #62646d;
-}
-.playground-stage .annotation-location-summary {
-  grid-column: 1 / -1;
-}
-@media (min-width: 1200px) {
-  .lesson-playground.is-annotating .playground-body {
-    grid-template-columns: minmax(0, 1fr) 280px;
-  }
-  .lesson-playground.is-annotating .lesson-annotation-grid {
-    grid-template-columns: minmax(0, 1fr) 320px;
-    align-items: start;
-  }
-  .lesson-playground.is-annotating .lesson-annotation-grid aside {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-  .lesson-playground.is-annotating .lesson-annotation-grid aside > * {
-    width: 100%;
-  }
 }
 @media (max-width: 700px) {
   .lesson-presentation-controls {

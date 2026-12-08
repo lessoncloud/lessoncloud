@@ -18,7 +18,6 @@ import {
   PencilLine,
   FilePenLine,
 } from 'lucide-react';
-import { LessonAnnotations } from './lesson-annotations';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
@@ -92,7 +91,6 @@ export function LessonEditor({ id }: { id?: string }) {
     [dirty, setDirty] = useState(false),
     [sectionId, setSectionId] = useState(''),
     [preview, setPreview] = useState(true),
-    [annotating, setAnnotating] = useState(false),
     [mobilePanel, setMobilePanel] = useState<'lesson' | 'assistant'>('lesson'),
     [showProposal, setShowProposal] = useState(false),
     [before, setBefore] = useState<LessonPlan | null>(null),
@@ -391,7 +389,6 @@ export function LessonEditor({ id }: { id?: string }) {
                       : 'explanation';
                 const next = draft.sections.find((s) => s.kind === kind);
                 if (next) setSectionId(next.id);
-                setAnnotating(false);
                 setOnlySection(true);
                 setInstruction(prompt!);
               }}
@@ -491,9 +488,7 @@ export function LessonEditor({ id }: { id?: string }) {
                   className={action + ' playground-proposal-section'}
                   onClick={() => {
                     setSectionId(s.id);
-                    setAnnotating(false);
                     setPreview(true);
-                    setAnnotating(false);
                     setShowProposal(true);
                     setMobilePanel('lesson');
                   }}
@@ -507,7 +502,6 @@ export function LessonEditor({ id }: { id?: string }) {
               className={action}
               onClick={() => {
                 setPreview(true);
-                setAnnotating(false);
                 setShowProposal(!showProposal);
                 setMobilePanel('lesson');
               }}
@@ -891,10 +885,7 @@ export function LessonEditor({ id }: { id?: string }) {
         </Notice>
       )}
       {draft && (
-        <div
-          className={'lesson-playground lesson-authoring' + (annotating ? ' is-annotating' : '')}
-          data-panel={mobilePanel}
-        >
+        <div className="lesson-playground lesson-authoring" data-panel={mobilePanel}>
           <header className="playground-header">
             <div className="playground-title">
               <Link href="/console/learn" aria-label="Back to lessons">
@@ -946,25 +937,12 @@ export function LessonEditor({ id }: { id?: string }) {
               className={action}
               onClick={() => {
                 setPreview(!preview);
-                setAnnotating(false);
                 setShowProposal(false);
               }}
             >
               {preview ? 'Edit this lesson' : 'Preview lesson'}
             </button>
-            {companionSection?.activity?.scene.kind === 'model' && (
-              <button
-                className={action}
-                aria-pressed={annotating}
-                onClick={() => {
-                  setAnnotating(!annotating);
-                  setShowProposal(false);
-                  setMobilePanel('lesson');
-                }}
-              >
-                {annotating ? 'Back to lesson' : 'Model annotations'}
-              </button>
-            )}
+
             <span role="status" className="text-sm text-ink-dim">
               {message ||
                 `${dirty ? 'Unsaved changes' : 'Saved'} · ${sum}/${draft.durationMinutes} minutes`}
@@ -1012,7 +990,6 @@ export function LessonEditor({ id }: { id?: string }) {
                   author
                   onNavigate={(next) => {
                     setSectionId(next);
-                    setAnnotating(false);
                     setMobilePanel('lesson');
                   }}
                 />
@@ -1033,41 +1010,7 @@ export function LessonEditor({ id }: { id?: string }) {
                     </button>
                   </Notice>
                 )}
-                {annotating && companionSection?.activity ? (
-                  <LessonAnnotations
-                    key={companionSection.id}
-                    activity={companionSection.activity}
-                    busy={busy || ['queued', 'active'].includes(task.data?.task.status ?? '')}
-                    onChange={(activity) =>
-                      change({
-                        ...draft,
-                        sections: draft.sections.map((s) =>
-                          s.id === companionSection.id ? { ...s, activity } : s,
-                        ),
-                      })
-                    }
-                    onSuggest={async (views, instruction) => {
-                      await work(async () => {
-                        const current = dirty || !id ? await save() : { id, revision };
-                        const response = await apiFetch<{ task: Task }>(
-                          `/learning/lesson-plans/${current.id}/annotations`,
-                          {
-                            method: 'POST',
-                            body: {
-                              revision: current.revision,
-                              sectionId: companionSection.id,
-                              instruction:
-                                'Create detailed component explanations for this lesson: location, function, relationships and why each component matters. Suggest visible surface pins. Preserve confirmed component IDs. Mark uncertain identities for author review. ' +
-                                (instruction ?? ''),
-                              ...(views ? { views } : {}),
-                            },
-                          },
-                        );
-                        setTaskId(response.task.id);
-                      });
-                    }}
-                  />
-                ) : preview && stageSection ? (
+                {preview && stageSection ? (
                   <Panel>
                     <h2 className="text-2xl font-semibold">{stageSection.title}</h2>
                     <p className="whitespace-pre-wrap leading-relaxed">{stageSection.body}</p>

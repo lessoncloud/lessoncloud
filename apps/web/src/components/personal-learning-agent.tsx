@@ -274,21 +274,11 @@ export function PersonalLearningAgent() {
     if (visual === 'none' || visual === 'illustrations') setVisualPreference(visual);
     if (q.get('asset')) setModel(`asset:${q.get('asset')}`);
     if (q.get('model')) setModel(`private:${q.get('model')}`);
-    if (q.get('intent') === 'labels')
-      setMessage(
-        'Propose component labels for the selected model. Keep uncertain parts unidentified.',
-      );
   }, []);
   useEffect(() => {
     if (task.data && ['queued', 'active', 'completed'].includes(task.data.task.status))
       setError('');
     if (task.data?.task.status === 'completed') {
-      if (task.data.task.result?.modelId && task.data.task.result.labels) {
-        router.push(
-          `/console/learn/library/${task.data.task.result.modelId}/annotate?thread=${threadId}&proposal=${taskId}`,
-        );
-      }
-
       if (task.data.task.result?.sourceId)
         void client.invalidateQueries({ queryKey: ['learning-sources'] });
       if (task.data.task.result?.planId) setPlanId(task.data.task.result.planId);
@@ -443,14 +433,6 @@ export function PersonalLearningAgent() {
         const url = new URL(location.href);
         url.searchParams.set('thread', current.id);
         window.history.replaceState(null, '', url.pathname + url.search);
-      }
-      if (model.startsWith('private:') && /annotat|\blabel|\bpin(?:s)?\b/i.test(message)) {
-        sessionStorage.setItem(`void-annotation-prompt:${current.id}`, message.trim());
-        router.push(
-          `/console/learn/library/${model.slice(8)}/annotate?thread=${current.id}&compose=1`,
-        );
-        setMessage('');
-        return;
       }
       const event =
         !approval && pending.current?.message === outgoing
@@ -957,16 +939,6 @@ export function PersonalLearningAgent() {
                         setMobilePreview(true);
                       }}
                     />
-                  )}
-                  {m.result?.modelId && !m.result.planId && (
-                    <div className="agent-result">
-                      <Box size={20} />
-                      <Link
-                        href={`/console/learn/library/${m.result.modelId}/annotate?proposal=${m.taskId}`}
-                      >
-                        Review component labels
-                      </Link>
-                    </div>
                   )}
                   {m.result?.lessons?.map((l) => (
                     <div className="agent-result" key={l.id}>

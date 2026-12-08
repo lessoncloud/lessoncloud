@@ -340,126 +340,18 @@ export async function privateLibraryRoutes(app: FastifyInstance, { env }: { env:
       ),
     };
   });
-  app.patch('/learning/library/:id/labels', auth, async (request) => {
+  app.patch('/learning/library/:id/labels', auth, async (request, reply) => {
     requirePrivateAuthor(request.principal!);
-    const { id } = z.object({ id: z.string().uuid() }).parse(request.params),
-      p = request.principal!;
-    const input = z
-      .object({
-        revision: z.number().int().min(0),
-        reviewed: z.boolean(),
-        labels: z
-          .array(
-            z
-              .object({
-                id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
-                label: z.string().min(2).max(100),
-                meshKey: z.string().regex(/^mesh-\d+$/),
-                explanation: z.string().max(2000),
-                function: z.string().max(2000).optional(),
-                relationships: z.string().max(2000).optional(),
-                confidence: z.enum(['named', 'uncertain']).optional(),
-                sourceRefs: z
-                  .array(
-                    z
-                      .object({ sourceId: z.string().uuid(), passageId: z.string().max(100) })
-                      .strict(),
-                  )
-                  .max(10)
-                  .default([]),
-                position: z.tuple([
-                  z.number().min(-1).max(1),
-                  z.number().min(-1).max(1),
-                  z.number().min(-1).max(1),
-                ]),
-              })
-              .strict(),
-          )
-          .max(40),
-      })
-      .strict()
-      .parse(request.body);
-    return withTenant(p.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM learning_sources WHERE id=${id}::uuid FOR UPDATE`;
-      const source = await db.learningSource.findFirst({
-        where: { id, ownerId: p.userId, mime: 'model/gltf-binary' },
-      });
-      if (!source) throw new NotFoundError('Private model');
-      const metadata = source.metadata as {
-        parts: { key: string; name: string }[];
-        revision: number;
-      };
-      if (metadata.revision !== input.revision)
-        throw new ConflictError('Model labels changed in another tab.');
-      if (
-        input.labels.some((l) => !metadata.parts.some((p) => p.key === l.meshKey)) ||
-        new Set(input.labels.map((l) => l.id)).size !== input.labels.length
-      )
-        throw new ValidationError('Each label must map to a known component mesh.');
-      if (
-        input.reviewed &&
-        (!input.labels.length || input.labels.some((l) => l.explanation.trim().length < 10))
-      )
-        throw new ValidationError(
-          'Add a useful explanation to every annotation before marking it reviewed.',
-        );
-      const refs = input.labels.flatMap((l) => l.sourceRefs);
-      if (refs.length) {
-        const sources = await db.learningSource.findMany({
-          where: {
-            id: { in: [...new Set(refs.map((r) => r.sourceId))] },
-            ownerId: p.userId,
-            status: 'ready',
-          },
-        });
-        if (
-          refs.some(
-            (r) =>
-              !sources.some(
-                (s) =>
-                  s.id === r.sourceId &&
-                  Array.isArray(s.passages) &&
-                  (s.passages as { id: string }[]).some((p) => p.id === r.passageId),
-              ),
-          )
-        )
-          throw new ValidationError(
-            'Each citation must reference one of your readable source passages.',
-          );
-      }
-      await db.learningAnnotationRevision.createMany({
-        data: [
-          {
-            tenantId: p.tenantId,
-            ownerId: p.userId,
-            modelId: id,
-            revision: metadata.revision,
-            labels: (metadata as unknown as { labels?: Prisma.InputJsonValue }).labels ?? [],
-            reviewed: !!(metadata as unknown as { labelsReviewed?: boolean }).labelsReviewed,
-          },
-          {
-            tenantId: p.tenantId,
-            ownerId: p.userId,
-            modelId: id,
-            revision: metadata.revision + 1,
-            labels: input.labels as Prisma.InputJsonValue,
-            reviewed: input.reviewed,
-          },
-        ],
-        skipDuplicates: true,
-      });
-      const updated = await db.learningSource.update({
-        where: { id },
-        data: {
-          metadata: {
-            ...metadata,
-            labels: input.labels,
-            labelsReviewed: input.reviewed,
-            revision: metadata.revision + 1,
-          } as Prisma.InputJsonValue,
-        },
-      });
-      return { model: { id, title: updated.title, metadata: updated.metadata } };
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const model = await withTenant(request.principal!.tenantId, (db) =>
+      db.learningSource.findFirst({
+        where: { id, ownerId: request.principal!.userId, mime: 'model/gltf-binary' },
+      }),
+    );
+    if (!model) throw new NotFoundError('Private model');
+    return reply.code(410).send({
+      code: 'ANNOTATION_EDITOR_RETIRED',
+      message: 'The previous annotation editor has been removed. Saved annotations are preserved.',
     });
   });
 }

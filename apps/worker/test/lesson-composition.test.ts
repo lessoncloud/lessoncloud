@@ -38,7 +38,7 @@ function content() {
   };
 }
 describe('trusted lesson content composition', () => {
-  it('attaches the selected private model and reviewed labels without generated viewer code', () => {
+  it('attaches the selected private model without reusing the removed annotation system', () => {
     const id = randomUUID(),
       def = composeLessonDraft(content(), {
         sourceIds: [],
@@ -62,13 +62,13 @@ describe('trusted lesson content composition', () => {
       });
     expect(def.privateModelId).toBe(id);
     expect(def.sections[2]!.activity?.scene).toEqual({ kind: 'model', privateModelId: id });
-    expect(def.sections[2]!.activity?.targets[0]?.meshKey).toBe('mesh-0');
+    expect(def.sections[2]!.activity?.targets).toEqual([]);
     expect(def.sections[3]!.activity?.steps[0]).toMatchObject({
       kind: 'choice',
       correctIds: ['curved'],
     });
   });
-  it('includes lesson-owned annotation explanations without inventing geometric mappings', () => {
+  it('ignores legacy generated pins while annotation authoring is retired', () => {
     const raw = content();
     Object.assign(raw.sections[2]!, {
       annotations: [
@@ -86,12 +86,7 @@ describe('trusted lesson content composition', () => {
       privateModelId: id,
       model: { id, title: 'Sphere', metadata: {} },
     });
-    expect(def.sections[2]!.activity!.targets[0]).toMatchObject({
-      label: 'Curved surface',
-      placement: 'unplaced',
-      position: [0, 0, 0],
-    });
-    expect(def.sections[2]!.activity!.targets[0]!.meshKey).toBeUndefined();
+    expect(def.sections[2]!.activity!.targets).toEqual([]);
   });
   it('distinguishes a selected model reference from invalid text citations', () => {
     const id = randomUUID(),

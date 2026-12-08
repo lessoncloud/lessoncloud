@@ -1,7 +1,7 @@
-import { LearningLibrary } from '../../../../../../components/learning-library';
+import { redirect } from 'next/navigation';
+/** Keep old bookmarks useful while the replacement editor is being designed. */
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <LearningLibrary editorModelId={id} />;
+  redirect(`/console/learn/library/${encodeURIComponent(id)}`);
 }
-
-export const metadata = { title: 'Annotate model — Void Space' };
+export const metadata = { title: 'Explore model — Void Space' };
