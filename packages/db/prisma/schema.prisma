@@ -138,6 +138,7 @@ enum FieldGuideStatus {
 
 /// §5.1 Tenant — the root of tenant isolation.
 model Tenant {
+  learningFolderItems LearningFolderItem[]
   learningThreads LearningThread[]
   learningFolders LearningFolder[]
   lessonPlans LessonPlan[]
@@ -237,6 +238,7 @@ model User {
   tenantId      String     @map("tenant_id") @db.Uuid
   email         String     @db.VarChar(254)
   fullName      String     @map("full_name") @db.VarChar(120)
+  supabaseId    String?    @map("supabase_id") @db.Uuid
   passwordHash  String?    @map("password_hash")
   googleId      String?    @map("google_id") @db.VarChar(120)
   walletAddress String?    @map("wallet_address") @db.VarChar(42)
@@ -273,6 +275,7 @@ model User {
   fieldGuideRuns  FieldGuideRun[]
   venturesCreated VenturePlan[] @relation("VentureAuthor")
 
+  @@index([supabaseId], map: "users_supabase_id_idx")
   @@unique([tenantId, email])
   @@index([email])
   @@index([googleId])
@@ -1432,6 +1435,7 @@ model RoyaltyLedger {
 }
 
 model LearningSource {
+ folderItems LearningFolderItem[]
  id String @id @default(uuid()) @db.Uuid
  tenantId String @map("tenant_id") @db.Uuid
  ownerId String @map("owner_id") @db.Uuid
@@ -1527,6 +1531,7 @@ model LearningTask {
 
 /// Agent-authored drafts. Published releases never change in place.
 model LessonPlan {
+ folderItems LearningFolderItem[]
  id String @id @default(uuid()) @db.Uuid
  tenantId String @map("tenant_id") @db.Uuid
  ownerId String @map("owner_id") @db.Uuid
@@ -1611,6 +1616,11 @@ model LessonStudy {
 
 /// Conversations and folders belong to one authenticated account, including inside an institution.
 model LearningFolder {
+ scope String @default("all") @db.VarChar(10)
+ parentId String? @map("parent_id") @db.Uuid
+ parent LearningFolder? @relation("FolderTree",fields:[parentId],references:[id],onDelete:SetNull)
+ children LearningFolder[] @relation("FolderTree")
+ items LearningFolderItem[]
  id String @id @default(uuid()) @db.Uuid
  tenantId String @map("tenant_id") @db.Uuid
  ownerId String @map("owner_id") @db.Uuid
@@ -1620,7 +1630,23 @@ model LearningFolder {
  owner User @relation(fields:[ownerId],references:[id],onDelete:Cascade)
  threads LearningThread[]
  @@index([tenantId,ownerId])
+ @@index([parentId])
  @@map("learning_folders")
+}
+model LearningFolderItem {
+ id String @id @default(uuid()) @db.Uuid
+ tenantId String @map("tenant_id") @db.Uuid
+ tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+ folderId String @map("folder_id") @db.Uuid
+ planId String? @map("plan_id") @db.Uuid
+ sourceId String? @map("source_id") @db.Uuid
+ folder LearningFolder @relation(fields:[folderId],references:[id],onDelete:Cascade)
+ plan LessonPlan? @relation(fields:[planId],references:[id],onDelete:Cascade)
+ source LearningSource? @relation(fields:[sourceId],references:[id],onDelete:Cascade)
+ @@unique([folderId,planId])
+ @@unique([folderId,sourceId])
+ @@index([tenantId,folderId],map:"learning_folder_items_tenant_folder_idx")
+ @@map("learning_folder_items")
 }
 model LearningThread {
  id String @id @default(uuid()) @db.Uuid

@@ -1,5 +1,7 @@
 'use client';
 import Link from 'next/link';
+import { MaterialFileBrowser } from './material-file-browser';
+import { useMaterialFolders, fileInFolders } from './material-folders';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -71,6 +73,7 @@ export function LearningLibrary({
   studyModelId,
 }: { editorModelId?: string; studyModelId?: string } = {}) {
   const editor = !!editorModelId;
+  const folders = useMaterialFolders();
   const { params, update: updateQuery } = useListQuery();
   const search = params.get('q') ?? '';
   const router = useRouter();
@@ -328,33 +331,25 @@ export function LearningLibrary({
         <p role="status">Reading the saved AI proposal. Your current annotations are unchanged.</p>
       </LearningLayout>
     );
-  return (
-    <LearningLayout
-      playground={editor}
-      hideHeading={!!id}
-      title="Library"
-      description="A place for your models and the knowledge around them. Everything here starts private."
-    >
-      <div className={editor ? 'annotation-editor' : `library-browser${id ? ' is-model' : ''}`}>
-        {!editor && !id && (
-          <>
-            <div className="library-toolbar">
-              <label className="library-search">
-                <Search size={17} />
-                <input
-                  aria-label="Search your models"
-                  placeholder="Find a model…"
-                  value={search}
-                  onChange={(e) => updateQuery({ q: e.target.value })}
-                />
-              </label>
-              <label className={action + ' cursor-pointer'}>
-                <Plus size={16} /> Add model
+  if (!editor && !id)
+    return (
+      <LearningLayout
+        title="Library"
+        description="Your 3D assets. Explore, annotate and organize the models used in your lessons."
+      >
+        {error && <Notice error>{error}</Notice>}
+        <MaterialFileBrowser
+          initialKind="model"
+          onOpenModel={openModel}
+          actions={
+            <>
+              <label className="file-upload">
+                Add model
                 <input
                   className="sr-only"
                   type="file"
                   accept=".glb,model/gltf-binary"
-                  disabled={busy || dirty}
+                  disabled={busy}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.currentTarget.value = '';
@@ -369,21 +364,30 @@ export function LearningLibrary({
                       });
                       const value = await response.json();
                       if (!response.ok) throw new Error(value.message ?? 'Upload failed');
-                      await q.refetch();
+                      if (folders.selected.length)
+                        await fileInFolders('source', value.model.id, folders.selected);
+                      await folders.refetch();
                       openModel(value.model.id);
                     });
                   }}
                 />
               </label>
-              <Link className={action} href="/console/models">
-                Find a model on Sketchfab <Search size={15} />
-              </Link>
-            </div>
-            <p className="library-upload-hint">
-              Upload a GLB model up to 50 MB. Your account holds up to 20 models / 200 MB.
-            </p>
-          </>
-        )}
+            </>
+          }
+        />
+        <p className="library-upload-hint">
+          Models: GLB up to 50 MB. <Link href="/console/models">Find a model on Sketchfab</Link>
+        </p>
+      </LearningLayout>
+    );
+  return (
+    <LearningLayout
+      playground={editor}
+      hideHeading={!!id}
+      title="Library"
+      description="A place for your models and the knowledge around them. Everything here starts private."
+    >
+      <div className={editor ? 'annotation-editor' : `library-browser${id ? ' is-model' : ''}`}>
         {busy && (
           <p role="status" className="text-sm text-ink-dim">
             Saving your model changes. Please keep this page open…
@@ -456,65 +460,6 @@ export function LearningLibrary({
             </div>
           )}
         <div className="library-workspace">
-          {!editor && !id && (
-            <aside className="library-models" aria-label="Your private models">
-              {q.isLoading && <p role="status">Loading your library…</p>}
-              {q.data?.models
-                .filter((m) => m.title.toLowerCase().includes(search.toLowerCase()))
-                .map((m) => (
-                  <button
-                    key={m.id}
-                    className="library-model-card"
-                    aria-pressed={id === m.id}
-                    onClick={() => openModel(m.id)}
-                  >
-                    <LibraryModelPreview
-                      key={m.metadata.viewsSourceId ?? m.id}
-                      modelUrl={`${API_PUBLIC_BASE}/learning/library/${m.id}/file`}
-                      title={m.title}
-                      src={
-                        m.metadata.viewsSourceId
-                          ? `${API_PUBLIC_BASE}/learning/library/${m.id}/thumbnail?v=${m.metadata.viewsSourceId}`
-                          : (m.metadata.provenance?.thumbnail ?? undefined)
-                      }
-                    />
-                    <strong>{m.title}</strong>
-                    <span>
-                      {m.metadata.parts.length === 1
-                        ? 'Single mesh'
-                        : `${m.metadata.parts.length} meshes`}{' '}
-                      · {m.metadata.labels?.length ?? 0} annotations
-                    </span>
-                    <small>Private · {m.metadata.labelsReviewed ? 'Reviewed' : 'Draft'}</small>
-                  </button>
-                ))}
-              {q.data && !q.error && !q.data.models.length && (
-                <Panel>
-                  <Box size={32} />
-                  <h2 className="text-lg font-semibold">Bring learning into 3D</h2>
-                  <p>
-                    Add your first model, explore its components and create annotations or a lesson.
-                  </p>
-                </Panel>
-              )}
-              {!!q.data?.models.length &&
-                !q.data?.models.some((m) =>
-                  m.title.toLowerCase().includes(search.toLowerCase()),
-                ) && (
-                  <div className="learning-list-empty" role="status">
-                    <h2>No models match this search</h2>
-                    <p>Try another model name or clear your search.</p>
-                    <button
-                      type="button"
-                      className={action}
-                      onClick={() => updateQuery({ q: null })}
-                    >
-                      Clear search
-                    </button>
-                  </div>
-                )}
-            </aside>
-          )}
           {id && !model && (
             <div className="p-6">
               <Link href="/console/learn/library" className="underline">

@@ -100,7 +100,7 @@ DECLARE
   target_table text;
   tenant_tables text[] := ARRAY[
     'harness_steps','harness_approvals','harness_outbox','harness_artifacts','harness_usage','harness_feedback',
-    'learning_threads', 'learning_folders', 'learning_agent_runs', 'learning_agent_events', 'learning_source_collections', 'learning_annotation_revisions',
+    'learning_threads', 'learning_folders', 'learning_folder_items', 'learning_agent_runs', 'learning_agent_events', 'learning_source_collections', 'learning_annotation_revisions',
     'lesson_plans', 'lesson_plan_releases', 'lesson_shares', 'lesson_grants', 'lesson_studies',
     'learning_sources',
     'learning_classes',

@@ -799,13 +799,13 @@ export function LessonEditor({ id }: { id?: string }) {
                 />
               </label>
               <label className="grid gap-2 sm:col-span-2">
-                Library asset (optional)
+                3D model
                 <select
                   className={control}
                   value={assetId}
                   onChange={(e) => setAssetId(e.target.value)}
                 >
-                  <option value="">Start from a topic</option>
+                  <option value="">Choose a 3D model</option>
                   {asset && !assets.data?.items?.some((a) => a.id === asset.id) && (
                     <option value={asset.id}>{asset.name}</option>
                   )}
@@ -819,7 +819,7 @@ export function LessonEditor({ id }: { id?: string }) {
                 </select>
               </label>
               <label className="grid gap-2 sm:col-span-2">
-                Sketchfab model link (optional)
+                Or use a Sketchfab 3D model link
                 <input
                   className={control}
                   type="url"
@@ -834,6 +834,11 @@ export function LessonEditor({ id }: { id?: string }) {
               <LessonSources selected={sourceIds} onChange={setSourceIds} />
             </div>
           </details>
+          {!assetId && !sketchfab.trim() && (
+            <p role="status">
+              Choose a 3D model under lesson resources before asking the agent to build this lesson.
+            </p>
+          )}
           <Notice>
             The agent produces an unverified draft. Review facts, quiz answers, component mappings
             and rights before sharing.
@@ -844,6 +849,7 @@ export function LessonEditor({ id }: { id?: string }) {
               disabled={
                 busy ||
                 (!!assetId && !asset) ||
+                (!assetId && !sketchfab.trim()) ||
                 topic.trim().length < 3 ||
                 ['queued', 'active'].includes(task.data?.task.status ?? '')
               }

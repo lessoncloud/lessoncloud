@@ -35,6 +35,10 @@ export async function runLearningNetwork(stages: {
     'find_models',
     'label_model',
     'generate_image',
+    'create_folder',
+    'organize_folder',
+    'rename_folder',
+    'move_folder',
   ];
   let currentStepId: string | undefined;
   const tools = toolNames.map((action) =>

@@ -99,7 +99,7 @@ export async function executeHarnessStep<T>(
   // enforced before content steps are reached; publication still needs review.
   if (
     task.kind === 'agent_turn' &&
-    context?.mode === 'act' &&
+    (context?.mode === 'act' || (context?.mode === 'plan' && kind === 'respond')) &&
     prepared.status === 'awaiting_approval'
   ) {
     await recordHarnessDecision(
@@ -111,9 +111,9 @@ export async function executeHarnessStep<T>(
         decision: 'approve',
         revision: prepared.revision,
         manifestHash: prepared.manifestHash,
-        requestKey: demoId(`act-approval:${prepared.id}:${prepared.revision}`),
+        requestKey: demoId(`${context?.mode}-approval:${prepared.id}:${prepared.revision}`),
       },
-      'act',
+      context?.mode === 'plan' ? 'conversation' : 'act',
     );
     prepared = await withTenant(tenantId, (db) =>
       db.harnessStep.findUniqueOrThrow({ where: { id: prepared.id } }),
@@ -148,7 +148,15 @@ export async function executeHarnessStep<T>(
     const result = await withGenerationScope(scope, async () => {
       const draft = await execute();
       if (
-        ['generate_image', 'image_generate', 'asset_enrich'].includes(kind) ||
+        [
+          'generate_image',
+          'image_generate',
+          'asset_enrich',
+          'create_folder',
+          'organize_folder',
+          'rename_folder',
+          'move_folder',
+        ].includes(kind) ||
         !draft ||
         typeof draft !== 'object'
       )

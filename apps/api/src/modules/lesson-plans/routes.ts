@@ -284,6 +284,8 @@ export async function lessonPlanRoutes(
     const p = request.principal!;
     requirePrivateAuthor(p);
     const input = parseBody(lessonPlanRequestSchema, request.body);
+    if(!input.assetId && !input.privateModelId && !input.sketchfabUrl)
+      throw new ValidationError('Choose a 3D model before generating a lesson. Supporting images can be added around it.');
     const asset = input.assetId ? await lessonAsset(p, input.assetId) : null;
     const sources = await withTenant(p.tenantId, (db) =>
       db.learningSource.count({

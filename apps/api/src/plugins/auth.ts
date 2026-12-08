@@ -55,6 +55,7 @@ export interface OnboardingTokenPayload {
   readonly email: string;
   readonly fullName: string;
   readonly googleId: string;
+  readonly supabaseId?: string;
   readonly typ: 'onboarding';
 }
 
@@ -83,10 +84,11 @@ declare module 'fastify' {
       email: string;
       fullName: string;
       googleId: string;
+      supabaseId?: string;
     }) => string;
     verifyOnboardingToken: (
       token: string | undefined,
-    ) => { email: string; fullName: string; googleId: string } | null;
+    ) => { email: string; fullName: string; googleId: string; supabaseId?: string } | null;
   }
 }
 
@@ -239,13 +241,15 @@ export const authPlugin = fp<AuthPluginOptions>(
     // --- FR-2.2 onboarding identity -----------------------------------------
     app.decorate(
       'signOnboardingToken',
-      (identity: { email: string; fullName: string; googleId: string }) =>
+      (identity: { email: string; fullName: string; googleId: string; supabaseId?: string }) =>
         app.jwt.sign({ ...identity, typ: 'onboarding' as const }, { expiresIn: '30m' }),
     );
 
     app.decorate(
       'verifyOnboardingToken',
-      (token: string | undefined): { email: string; fullName: string; googleId: string } | null => {
+      (
+        token: string | undefined,
+      ): { email: string; fullName: string; googleId: string; supabaseId?: string } | null => {
         if (!token) return null;
         try {
           const payload = app.jwt.verify<{
@@ -253,12 +257,14 @@ export const authPlugin = fp<AuthPluginOptions>(
             email?: string;
             fullName?: string;
             googleId?: string;
+            supabaseId?: string;
           }>(token);
           if (payload.typ !== 'onboarding' || !payload.email || !payload.googleId) return null;
           return {
             email: payload.email,
             fullName: payload.fullName ?? payload.email,
             googleId: payload.googleId,
+            ...(payload.supabaseId ? { supabaseId: payload.supabaseId } : {}),
           };
         } catch {
           // Expired or tampered: the caller restarts the SSO flow.

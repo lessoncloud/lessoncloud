@@ -26,7 +26,7 @@ export function AgentActivity({
       ) &&
       !(step.id === 'tool-generate_image' && steps.some((s) => s.id === 'image')),
   );
-  const [expanded, setExpanded] = useState(!['completed', 'cancelled'].includes(status)),
+  const [expanded, setExpanded] = useState(false),
     working = [...steps].reverse().find((s) => s.status === 'working'),
     complete = status === 'completed',
     failed = status === 'failed';
@@ -52,7 +52,9 @@ export function AgentActivity({
             ? 'The agent needs your attention'
             : complete
               ? 'Ready for your review'
-              : (working?.label ?? 'Getting started');
+              : working?.id === 'tool-respond' || !working
+                ? 'Thinking'
+                : working.label;
   return (
     <section
       className={'agent-activity ai-run-progress ' + (compact ? 'is-compact' : '')}
@@ -76,17 +78,19 @@ export function AgentActivity({
         </span>
         <span>
           <strong>{title}</strong>
-          <small>
-            {status === 'cancelled'
-              ? 'Your saved inputs remain available'
-              : complete
-                ? 'Your work is saved'
-                : failed
-                  ? 'Your request and material are saved'
-                  : status === 'awaiting_approval'
-                    ? 'Review the generation approval above to continue'
-                    : 'Working with your request and selected material'}
-          </small>
+          {!compact && (
+            <small>
+              {status === 'cancelled'
+                ? 'Your saved inputs remain available'
+                : complete
+                  ? 'Your work is saved'
+                  : failed
+                    ? 'Your request and material are saved'
+                    : status === 'awaiting_approval'
+                      ? 'Review the generation approval above to continue'
+                      : 'Working with your request and selected material'}
+            </small>
+          )}
         </span>
         <ChevronDown className={expanded ? 'is-expanded' : ''} size={16} />
       </button>
@@ -107,7 +111,7 @@ export function AgentActivity({
                     ? 'Your request could not finish'
                     : complete
                       ? 'Your work is ready'
-                      : 'Waiting for the learning agent',
+                      : 'Request received',
                   status: failed
                     ? ('failed' as const)
                     : complete

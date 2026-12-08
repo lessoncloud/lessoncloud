@@ -27,6 +27,7 @@ import {
 } from '@void-space/types';
 
 import { ValidationError } from './errors';
+import { createAssetContentClient } from '@void-space/storage';
 
 export interface StagedFile {
   readonly path: string;
@@ -168,6 +169,18 @@ export class StagingStorage {
   /** Readable stream for the pin worker (or the Blender runner). */
   open(path: string) {
     return createReadStream(path);
+  }
+
+  /** Railway services have separate disks; queue only durable content references. */
+  async durablePath(file: StagedFile): Promise<string> {
+    if (process.env.STAGING_REMOTE !== 'true') return file.path;
+    if (!this.owns(file.path)) throw new Error('Upload is outside the staging directory');
+    const { cid } = await createAssetContentClient().add({
+      filePath: file.path,
+      fileName: file.originalName,
+    });
+    await this.remove(file.path);
+    return `asset://${cid}`;
   }
 
   /** Removes a staged file once it has been pinned or abandoned. */

@@ -463,7 +463,7 @@ export async function recordHarnessDecision(
     decision: 'approve' | 'reject';
     requestKey: string;
   },
-  authorization: 'owner' | 'act' = 'owner',
+  authorization: 'owner' | 'act' | 'conversation' = 'owner',
 ) {
   const currentConfig = await harnessConfiguration(ownerId);
   return withTenant(tenantId, async (db) => {
@@ -494,6 +494,13 @@ export async function recordHarnessDecision(
         (task.input as { context?: { mode?: string } }).context?.mode !== 'act')
     )
       throw new HarnessConflict('This run did not authorize Act mode.');
+    if (
+      authorization === 'conversation' &&
+      (task.kind !== 'agent_turn' ||
+        step.kind !== 'respond' ||
+        (task.input as { context?: { mode?: string } }).context?.mode !== 'plan')
+    )
+      throw new HarnessConflict('Conversation authorization only permits a Plan mode response.');
     if (
       step.revision !== input.revision ||
       step.manifestHash !== input.manifestHash ||

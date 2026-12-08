@@ -31,7 +31,7 @@ export function LessonVisualChoice({
     if (required) setExpanded(true);
   }, [required]);
   useEffect(() => {
-    if (model || preference === 'none' || preference === 'illustrations') setExpanded(false);
+    if (model) setExpanded(false);
   }, [model, preference]);
   const query = useQuery({
     queryKey: ['lesson-model-suggestions'],
@@ -48,39 +48,16 @@ export function LessonVisualChoice({
     <section className="lesson-visual-choice" aria-label="Choose lesson visuals">
       <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary>
-          {required && !model && preference === 'ask'
-            ? 'Choose visuals to continue'
-            : 'Lesson visuals'}
-          {model
-            ? ' · model selected'
-            : preference === 'none'
-              ? ' · without visuals'
-              : preference === 'illustrations'
-                ? ' · illustrations'
-                : ' · choose a model or images'}
+          {required && !model ? 'Choose visuals to continue' : 'Lesson visuals'}
+          {model ? ' · 3D model selected' : ' · choose your 3D model'}
         </summary>
         <div className="lesson-visual-content">
-          <p>Use a 3D model, generate illustrations, or keep this lesson text only.</p>
+          <p>
+            Your lesson is built around an interactive 3D model. The agent adds supporting images
+            where they help explain a concept.
+          </p>
           <div className="lesson-visual-options" role="group" aria-label="Lesson visual approach">
             <ModelPicker value={model} onChange={onModel} disabled={disabled} />
-            <button
-              className="agent-compose-tool"
-              type="button"
-              disabled={disabled}
-              aria-pressed={preference === 'illustrations' && !model}
-              onClick={() => onPreference('illustrations')}
-            >
-              Use illustrations
-            </button>
-            <button
-              className="agent-compose-tool"
-              type="button"
-              disabled={disabled}
-              aria-pressed={preference === 'none' && !model}
-              onClick={() => onPreference('none')}
-            >
-              Without visuals
-            </button>
           </div>
           {expanded && query.isPending && <p role="status">Loading available models…</p>}
           {query.error && (
@@ -111,8 +88,8 @@ export function LessonVisualChoice({
           </div>
           {query.data?.length === 0 && (
             <p>
-              No reviewed models are available here yet. Add a custom model or choose another visual
-              approach.
+              No accessible models are available here yet. Upload a model or find one on Sketchfab
+              to build your 3D lesson.
             </p>
           )}
           <div className="lesson-visual-links">

@@ -15,3 +15,4 @@ export * from './harness-evaluation';
 export * from './lesson-workflow';
 
 export * from './lesson-visual';
+export * from './agent-instructions';

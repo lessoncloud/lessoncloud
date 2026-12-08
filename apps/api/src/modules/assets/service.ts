@@ -333,6 +333,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
 
     // §6.3 — parse mesh metadata at ingest; failures are non-fatal by design.
     const meshMetadata = file.extension === '.glb' ? await readGlbMetadata(file.path) : null;
+    const durablePath = await deps.storage.durablePath(file);
     const actorLabel = `${principal.fullName} <${principal.email}>`;
 
     await withTenant(principal.tenantId, async (db) => {
@@ -392,7 +393,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
           sizeBytes: BigInt(file.sizeBytes),
           // FR-8.1 — the CID is unknown until the pin worker has run.
           pinStatus: 'pending',
-          stagingPath: file.path,
+          stagingPath: durablePath,
           createdById: effectiveCreatorId,
           sourceTool: metadata.sourceTool ?? null,
           sourceLicense: metadata.sourceLicense ?? null,
@@ -440,7 +441,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
         queue: 'asset-store',
         entityType: 'assetVersion',
         entityId: version.id,
-        payload: { assetId, versionId: version.id, stagingPath: file.path },
+        payload: { assetId, versionId: version.id, stagingPath: durablePath },
       });
 
       if (targetStatus === 'pending') {
@@ -785,6 +786,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
   ): Promise<AssetDetail> {
     const { file, versionId, metadata } = params;
     const meshMetadata = file.extension === '.glb' ? await readGlbMetadata(file.path) : null;
+    const durablePath = await deps.storage.durablePath(file);
     const actorLabel = `${principal.fullName} <${principal.email}>`;
 
     await withTenant(principal.tenantId, async (db) => {
@@ -815,7 +817,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
           format: file.extension,
           sizeBytes: BigInt(file.sizeBytes),
           pinStatus: 'pending',
-          stagingPath: file.path,
+          stagingPath: durablePath,
           createdById: principal.userId,
           sourceTool: metadata?.sourceTool ?? null,
           sourceLicense: metadata?.sourceLicense ?? null,
@@ -869,7 +871,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
         queue: 'asset-store',
         entityType: 'assetVersion',
         entityId: versionId,
-        payload: { assetId, versionId, stagingPath: file.path },
+        payload: { assetId, versionId, stagingPath: durablePath },
       });
 
       await enqueue(db, {

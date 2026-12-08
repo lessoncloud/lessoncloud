@@ -2,6 +2,15 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { AgentResponse } from '../src/components/agent-response';
+it('keeps spaced questions in one ordered list instead of restarting every number', () => {
+  const html = renderToStaticMarkup(
+    createElement(AgentResponse, {
+      content: '1. Audience?\n\n2. Learning goal?\n\n3. Preferred format?',
+    }),
+  );
+  expect(html.match(/<ol/g) ?? []).toHaveLength(1);
+  expect(html.match(/<li>/g) ?? []).toHaveLength(3);
+});
 it('renders explanations with semantic structure and only inert model content', () => {
   const html = renderToStaticMarkup(
     createElement(AgentResponse, {

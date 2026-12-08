@@ -127,7 +127,7 @@ export async function googleRoutes(
 
     let result: AuthenticatedResult | OnboardingIdentity;
     try {
-      result = await google.exchangeCode(query.code, requestContext(request));
+      result = await google.exchangeCode(query.code, requestContext(request), query.state);
     } catch (error) {
       if (isAppError(error) && error.statusCode < 500) {
         return loginError(reply, error.message, error.code);

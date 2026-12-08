@@ -1,3 +1,4 @@
+import { supabaseCredentials, type CredentialProvider } from './supabase';
 /**
  * Authentication service (SRS §3.7, FR-2.1–2.5, FR-2.7).
  *
@@ -257,6 +258,7 @@ function permissionsFor(roles: readonly Role[]): Permission[] {
 }
 
 export interface AuthServiceDeps {
+  readonly credentials?: CredentialProvider;
   readonly accessTtl: string;
   readonly refreshTtl: string;
   readonly accessMaxAgeSeconds: number;
@@ -270,9 +272,32 @@ export interface AuthServiceDeps {
  */
 export function buildAuthService(
   app: { signAccessToken: (payload: AccessTokenPayloadShape) => string },
-  env: { readonly JWT_ACCESS_TTL: string; readonly JWT_REFRESH_TTL: string },
+  env: {
+    readonly JWT_ACCESS_TTL: string;
+    readonly JWT_REFRESH_TTL: string;
+    AUTH_PROVIDER?: 'local' | 'supabase';
+    SUPABASE_URL?: string;
+    SUPABASE_PUBLISHABLE_KEY?: string;
+    PUBLIC_WEB_ORIGIN?: string;
+  },
 ): AuthService {
+  if (
+    env.AUTH_PROVIDER === 'supabase' &&
+    (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY || !env.PUBLIC_WEB_ORIGIN)
+  )
+    throw new Error(
+      'Supabase authentication requires project URL, publishable key and public web origin',
+    );
   return createAuthService({
+    ...(env.AUTH_PROVIDER === 'supabase'
+      ? {
+          credentials: supabaseCredentials({
+            url: env.SUPABASE_URL!,
+            key: env.SUPABASE_PUBLISHABLE_KEY!,
+            webOrigin: env.PUBLIC_WEB_ORIGIN!,
+          }),
+        }
+      : {}),
     accessTtl: env.JWT_ACCESS_TTL,
     refreshTtl: env.JWT_REFRESH_TTL,
     accessMaxAgeSeconds: parseDurationSeconds(env.JWT_ACCESS_TTL, 900),
@@ -404,7 +429,10 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     }
 
     const tenantId = randomUUID();
-    const passwordHash = await hashPassword(input.password);
+    const identity = deps.credentials
+      ? await deps.credentials.register(input.email, input.password, input.fullName)
+      : undefined;
+    const passwordHash = identity ? null : await hashPassword(input.password);
     const actorLabel = `${input.fullName} <${input.email}>`;
 
     // Tenant + first TenantAdmin + settings + audit, atomically (FR-1.1, UC-01).
@@ -434,6 +462,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           email: input.email,
           fullName: input.fullName,
           passwordHash,
+          ...(identity ? { supabaseId: identity.id } : {}),
           status: 'active',
           ...(mode
             ? { learningProfile: { ageBand: input.ageBand, persona: mode, language: 'en' } }
@@ -507,6 +536,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           id: true,
           tenantId: true,
           passwordHash: true,
+          supabaseId: true,
           status: true,
           tenant: { select: { id: true, name: true, slug: true, status: true } },
         },
@@ -521,8 +551,16 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     }
 
     const matching: typeof candidates = [];
+    const identity = deps.credentials
+      ? await deps.credentials.authenticate(input.email, input.password)
+      : undefined;
     for (const candidate of candidates) {
-      if (await verifyPassword(input.password, candidate.passwordHash)) matching.push(candidate);
+      if (
+        identity
+          ? candidate.supabaseId === identity.id
+          : await verifyPassword(input.password, candidate.passwordHash)
+      )
+        matching.push(candidate);
     }
 
     if (matching.length === 0) {
@@ -771,17 +809,39 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     principal: AuthPrincipal,
     input: { currentPassword: string; newPassword: string },
   ): Promise<number> {
-    const passwordHash = await hashPassword(input.newPassword);
+    const passwordHash = deps.credentials ? null : await hashPassword(input.newPassword);
+    // Network credential checks must not hold a database transaction open.
+    const verifiedUser = await withTenant(principal.tenantId, (db) =>
+      db.user.findUnique({
+        where: { id: principal.userId },
+        select: { id: true, passwordHash: true, supabaseId: true },
+      }),
+    );
+    if (!verifiedUser) throw new NotFoundError('User');
+    if (deps.credentials) {
+      const identity = await deps.credentials.authenticate(principal.email, input.currentPassword);
+      if (!verifiedUser.supabaseId || verifiedUser.supabaseId !== identity.id)
+        throw new UnauthenticatedError('Current password is incorrect', 'INVALID_CREDENTIALS');
+      await deps.credentials.changePassword(
+        principal.email,
+        input.currentPassword,
+        input.newPassword,
+      );
+    } else if (!(await verifyPassword(input.currentPassword, verifiedUser.passwordHash))) {
+      throw new UnauthenticatedError('Current password is incorrect', 'INVALID_CREDENTIALS');
+    }
 
     return withTenant(principal.tenantId, async (db) => {
       const user = await db.user.findUnique({
         where: { id: principal.userId },
-        select: { id: true, passwordHash: true },
+        select: { id: true, passwordHash: true, supabaseId: true },
       });
       if (!user) throw new NotFoundError('User');
 
-      const valid = await verifyPassword(input.currentPassword, user.passwordHash);
-      if (!valid) {
+      if (
+        user.supabaseId !== verifiedUser.supabaseId ||
+        user.passwordHash !== verifiedUser.passwordHash
+      ) {
         throw new UnauthenticatedError('Current password is incorrect', 'INVALID_CREDENTIALS');
       }
 

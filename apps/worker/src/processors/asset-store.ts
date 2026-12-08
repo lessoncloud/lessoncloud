@@ -83,13 +83,18 @@ export function createAssetStoreProcessor(deps: AssetStoreDeps) {
         db.assetVersion.update({ where: { id: versionId }, data: { pinStatus: 'pinning' } }),
       );
 
-      if (!isInsideStaging(path))
+      const durableAddress = /^asset:\/\/([a-f0-9]{64})$/.exec(path)?.[1];
+      if (!durableAddress && !isInsideStaging(path))
         throw new UnrecoverableError('Staged asset is outside the configured upload directory');
       const started = Date.now();
-      const { cid, sizeBytes } = await content.add({
-        filePath: path,
-        fileName: `${version.assetId}-v${version.versionNumber}${version.format}`,
-      });
+      if (durableAddress && !(await content.has(durableAddress)))
+        throw new Error('Durable upload is not available in object storage');
+      const { cid, sizeBytes } = durableAddress
+        ? { cid: durableAddress, sizeBytes: Number(version.sizeBytes) }
+        : await content.add({
+            filePath: path,
+            fileName: `${version.assetId}-v${version.versionNumber}${version.format}`,
+          });
 
       await withTenant(ctx.tenantId, async (db) => {
         await db.assetVersion.update({
@@ -120,7 +125,7 @@ export function createAssetStoreProcessor(deps: AssetStoreDeps) {
         );
       });
 
-      await removeStagedFile(path);
+      if (!durableAddress) await removeStagedFile(path);
       await ctx.succeed({ cid, durationMs: Date.now() - started });
       deps.logger.info({ versionId, cid, bytes: sizeBytes }, 'asset version stored in S3');
 

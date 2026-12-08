@@ -11,6 +11,14 @@ const base = {
   onCreate: vi.fn(),
   steps: [{ id: 'draft', action: 'create_lesson' }],
 };
+it('labels a folder workflow as a plan rather than a lesson draft', () => {
+  const html = renderToStaticMarkup(
+    createElement(AgentPlanCard, { ...base, steps: [{ id: 'folder', action: 'create_folder' }] }),
+  );
+  expect(html).toContain('Run this plan');
+  expect(html).toContain('Create a folder');
+  expect(html).not.toContain('Create lesson');
+});
 it('presents one labeled question at a time and keeps creation unavailable until the brief is answered', () => {
   const html = renderToStaticMarkup(
     createElement(AgentPlanCard, {
@@ -44,6 +52,6 @@ it('keeps the creation gate closed when a required choice is unresolved', () => 
   const html = renderToStaticMarkup(
     createElement(AgentPlanCard, { ...base, ready: false, visualRequired: true }),
   );
-  expect(html).toContain('Choose how to illustrate your lesson to continue.');
+  expect(html).toContain('Choose a 3D model to continue.');
   expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Create lesson/);
 });
