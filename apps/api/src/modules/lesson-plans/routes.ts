@@ -243,23 +243,27 @@ export async function lessonPlanRoutes(
     );
     return reply.code(201).send({ plan });
   });
-  app.post('/learning/lesson-plans', auth, async (request, reply) => {
-    const p = request.principal!;
-    requirePrivateAuthor(p);
-    const definition = parseBody(lessonPlanSchema, request.body);
-    await validatePlan(p, definition);
-    const plan = await withTenant(p.tenantId, (db) =>
-      db.lessonPlan.create({
-        data: {
-          tenantId: p.tenantId,
-          ownerId: p.userId,
-          title: definition.title,
-          definition: json(definition),
-        },
-      }),
-    );
-    return reply.code(201).send({ plan });
-  });
+  app.post(
+    '/learning/lesson-plans',
+    { ...auth, bodyLimit: 8 * 1024 * 1024 },
+    async (request, reply) => {
+      const p = request.principal!;
+      requirePrivateAuthor(p);
+      const definition = parseBody(lessonPlanSchema, request.body);
+      await validatePlan(p, definition);
+      const plan = await withTenant(p.tenantId, (db) =>
+        db.lessonPlan.create({
+          data: {
+            tenantId: p.tenantId,
+            ownerId: p.userId,
+            title: definition.title,
+            definition: json(definition),
+          },
+        }),
+      );
+      return reply.code(201).send({ plan });
+    },
+  );
   app.get('/learning/lesson-plans/assets/:id', auth, async (request) => {
     const { id } = idParams.parse(request.params);
     const a = await lessonAsset(request.principal!, id);
@@ -284,8 +288,10 @@ export async function lessonPlanRoutes(
     const p = request.principal!;
     requirePrivateAuthor(p);
     const input = parseBody(lessonPlanRequestSchema, request.body);
-    if(!input.assetId && !input.privateModelId && !input.sketchfabUrl)
-      throw new ValidationError('Choose a 3D model before generating a lesson. Supporting images can be added around it.');
+    if (!input.assetId && !input.privateModelId && !input.sketchfabUrl)
+      throw new ValidationError(
+        'Choose a 3D model before generating a lesson. Supporting images can be added around it.',
+      );
     const asset = input.assetId ? await lessonAsset(p, input.assetId) : null;
     const sources = await withTenant(p.tenantId, (db) =>
       db.learningSource.count({
@@ -331,33 +337,37 @@ export async function lessonPlanRoutes(
     );
     return { plan: { ...plan, release } };
   });
-  app.patch('/learning/lesson-plans/:id', auth, async (request) => {
-    const p = request.principal!,
-      { id } = idParams.parse(request.params);
-    requirePrivateAuthor(p);
-    const input = parseBody(
-      z.object({ revision: z.number().int().min(0), definition: lessonPlanSchema }).strict(),
-      request.body,
-    );
-    await validatePlan(p, input.definition);
-    return withTenant(p.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM lesson_plans WHERE id=${id}::uuid FOR UPDATE`;
-      const plan = await ownedPlan(db, p, id);
-      if (plan.revision !== input.revision)
-        throw new ConflictError('This draft changed in another tab. Reload it before saving.');
-      return {
-        plan: await db.lessonPlan.update({
-          where: { id },
-          data: {
-            definition: json(input.definition),
-            title: input.definition.title,
-            revision: { increment: 1 },
-            review: json({}),
-          },
-        }),
-      };
-    });
-  });
+  app.patch(
+    '/learning/lesson-plans/:id',
+    { ...auth, bodyLimit: 8 * 1024 * 1024 },
+    async (request) => {
+      const p = request.principal!,
+        { id } = idParams.parse(request.params);
+      requirePrivateAuthor(p);
+      const input = parseBody(
+        z.object({ revision: z.number().int().min(0), definition: lessonPlanSchema }).strict(),
+        request.body,
+      );
+      await validatePlan(p, input.definition);
+      return withTenant(p.tenantId, async (db) => {
+        await db.$queryRaw`SELECT id FROM lesson_plans WHERE id=${id}::uuid FOR UPDATE`;
+        const plan = await ownedPlan(db, p, id);
+        if (plan.revision !== input.revision)
+          throw new ConflictError('This draft changed in another tab. Reload it before saving.');
+        return {
+          plan: await db.lessonPlan.update({
+            where: { id },
+            data: {
+              definition: json(input.definition),
+              title: input.definition.title,
+              revision: { increment: 1 },
+              review: json({}),
+            },
+          }),
+        };
+      });
+    },
+  );
   app.post('/learning/lesson-plans/:id/study', auth, async (request, reply) => {
     const p = request.principal!,
       { id } = idParams.parse(request.params),

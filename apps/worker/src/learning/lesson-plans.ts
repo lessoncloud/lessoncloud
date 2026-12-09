@@ -5,6 +5,7 @@ import { retrieveLearningSources } from './sources/retrieval';
 import { learningToolProgress, learningToolUsage } from './progress';
 import {
   composeLessonDraft,
+  studioPromptReplacer,
   composeLessonSectionDraft,
   compactLessonPrompt,
   validateRequestedQuestions,
@@ -91,7 +92,7 @@ export async function generateLessonPlanTask(
   const original = data.definition ? lessonPlanSchema.parse(data.definition) : undefined;
   const request = data.request ? lessonPlanRequestSchema.parse(data.request) : undefined;
   const selectedPrivate = original?.privateModelId ?? request?.privateModelId;
-  if (selectedPrivate && !data.model) {
+  if (selectedPrivate) {
     const model = await withTenant(tenantId, (db) =>
       db.learningSource.findFirst({
         where: { id: selectedPrivate, ownerId, mime: 'model/gltf-binary', status: 'ready' },
@@ -188,6 +189,7 @@ export async function generateLessonPlanTask(
                 sources: bounded,
               }
             : { ...data, sources: bounded },
+          studioPromptReplacer,
         ),
       },
     ],

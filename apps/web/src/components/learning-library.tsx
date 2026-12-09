@@ -25,7 +25,7 @@ interface Model {
     provenance?: { author: string; license: string; uid: string };
   };
 }
-/** Asset browsing and viewing. Annotation authoring is deliberately removed for the rebuild. */
+/** Asset browsing and viewing; annotation authoring opens the dedicated studio. */
 export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
   const router = useRouter(),
     folders = useMaterialFolders('model');
@@ -167,6 +167,9 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   )}
                 </div>
                 <div className="library-heading-actions flex flex-wrap gap-2">
+                  <Link className={action} href={`/console/learn/library/${model.id}/annotate`}>
+                    Open Annotation Studio
+                  </Link>
                   <Link className={action} href={`/console/learn/agent?model=${model.id}`}>
                     <BookOpen size={16} />
                     Create a 3D lesson

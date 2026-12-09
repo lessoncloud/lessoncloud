@@ -1,4 +1,6 @@
 'use client';
+import { LessonAnnotationStudio } from './lesson-annotation-studio';
+import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { LessonSectionVisual, LessonSectionVisualPicker } from './lesson-section-visual';
 import { lessonVisualSection } from '@void-space/types';
 import { AiWorkCenter } from './ai-work-center';
@@ -91,6 +93,7 @@ export function LessonEditor({ id }: { id?: string }) {
     [dirty, setDirty] = useState(false),
     [sectionId, setSectionId] = useState(''),
     [preview, setPreview] = useState(true),
+    [annotationsOpen, setAnnotationsOpen] = useState(false),
     [mobilePanel, setMobilePanel] = useState<'lesson' | 'assistant'>('lesson'),
     [showProposal, setShowProposal] = useState(false),
     [before, setBefore] = useState<LessonPlan | null>(null),
@@ -258,8 +261,10 @@ export function LessonEditor({ id }: { id?: string }) {
       setBusy(false);
     }
   }
-  function change(next: LessonPlan) {
-    setDraft(next);
+  function change(next: LessonPlan | ((current: LessonPlan) => LessonPlan)) {
+    setDraft((current) =>
+      typeof next === 'function' ? (current ? next(current) : current) : next,
+    );
     setDirty(true);
     setReview({});
   }
@@ -339,7 +344,7 @@ export function LessonEditor({ id }: { id?: string }) {
       ).catch((cause: unknown) => {
         if (cause instanceof Error && /annotation positions/i.test(cause.message)) {
           throw new Error(
-            'Confirm or remove the proposed pins in Model annotations before opening Study or Present. Your draft is still saved.',
+            'Confirm or remove the proposed pins in the Annotations tab before opening Study or Present. Your draft is still saved.',
           );
         }
         throw cause;
@@ -885,7 +890,10 @@ export function LessonEditor({ id }: { id?: string }) {
         </Notice>
       )}
       {draft && (
-        <div className="lesson-playground lesson-authoring" data-panel={mobilePanel}>
+        <div
+          className={`lesson-playground lesson-authoring${annotationsOpen ? ' lesson-studio-open' : ''}`}
+          data-panel={mobilePanel}
+        >
           <header className="playground-header">
             <div className="playground-title">
               <Link href="/console/learn" aria-label="Back to lessons">
@@ -897,7 +905,10 @@ export function LessonEditor({ id }: { id?: string }) {
               </div>
             </div>
             <nav aria-label="Lesson modes" className="playground-modes">
-              <button aria-current="page">
+              <button
+                aria-current={!annotationsOpen ? 'page' : undefined}
+                onClick={() => setAnnotationsOpen(false)}
+              >
                 <FilePenLine size={15} />
                 Create
               </button>
@@ -918,6 +929,13 @@ export function LessonEditor({ id }: { id?: string }) {
                 Present
               </button>
             </nav>
+            <button
+              className="playground-annotation-tab"
+              aria-pressed={annotationsOpen}
+              onClick={() => setAnnotationsOpen(!annotationsOpen)}
+            >
+              Annotations
+            </button>
             <AiWorkCenter />
             <PlaygroundFullscreen />
           </header>
@@ -1010,18 +1028,78 @@ export function LessonEditor({ id }: { id?: string }) {
                     </button>
                   </Notice>
                 )}
-                {preview && stageSection ? (
+                {annotationsOpen && selected ? (
+                  <div className="lesson-studio-content">
+                    <label className="studio-section-picker">
+                      Section to annotate
+                      <select
+                        className={control}
+                        value={selected.id}
+                        onChange={(e) => setSectionId(e.target.value)}
+                      >
+                        {draft.sections.map((s, i) => (
+                          <option key={s.id} value={s.id}>
+                            {i + 1}. {s.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <LessonAnnotationStudio
+                      key={selected.id}
+                      section={selected}
+                      plan={draft}
+                      onChange={(next) =>
+                        change((current) => ({
+                          ...current,
+                          sections: current.sections.map((s) => (s.id === next.id ? next : s)),
+                        }))
+                      }
+                    />
+                  </div>
+                ) : preview && stageSection ? (
                   <Panel>
                     <h2 className="text-2xl font-semibold">{stageSection.title}</h2>
                     <p className="whitespace-pre-wrap leading-relaxed">{stageSection.body}</p>
-                    {stageCompanion?.visual && (
+                    {stageCompanion?.annotationStudio && (
+                      <AnnotationStudioFrame
+                        key={`studio:${stageCompanion.id}`}
+                        document={stageCompanion.annotationStudio}
+                        modelFormat={
+                          stageCompanion.visual?.kind === 'asset'
+                            ? stageCompanion.visual.media.format
+                            : stageCompanion.activity?.scene.kind === 'model'
+                              ? stageCompanion.activity.scene.media?.format
+                              : undefined
+                        }
+                        title={stageCompanion.title}
+                        mode="play"
+                        modelUrl={
+                          stageCompanion.visual?.kind === 'private'
+                            ? `${API_PUBLIC_BASE}/learning/library/${stageCompanion.visual.sourceId}/file`
+                            : stageCompanion.activity?.scene.kind === 'model' &&
+                                stageCompanion.activity.scene.privateModelId
+                              ? `${API_PUBLIC_BASE}/learning/library/${stageCompanion.activity.scene.privateModelId}/file`
+                              : stageCompanion.visual?.kind === 'asset'
+                                ? `${API_PUBLIC_BASE}/content/${stageCompanion.visual.media.cid}`
+                                : stageCompanion.activity?.scene.kind === 'model' &&
+                                    stageCompanion.activity.scene.media
+                                  ? `${API_PUBLIC_BASE}/content/${stageCompanion.activity.scene.media.cid}`
+                                  : undefined
+                        }
+                      />
+                    )}
+                    {!stageCompanion?.annotationStudio && stageCompanion?.visual && (
                       <LessonSectionVisual visual={stageCompanion.visual} />
                     )}
                     {(stageSection.activity || stageCompanion?.activity) && (
                       <LessonActivity
                         key={`${stageSection.id}:${revision}:${showProposal}`}
                         activity={stageSection.activity ?? stageCompanion!.activity!}
-                        hideVisual={!!stageSection.visual || !!stageCompanion?.visual}
+                        hideVisual={
+                          !!stageSection.visual ||
+                          !!stageCompanion?.visual ||
+                          !!stageCompanion?.annotationStudio
+                        }
                         companion={
                           stageSection.activity?.scene.kind === 'none'
                             ? stageCompanion?.activity

@@ -1,7 +1,3 @@
-import { redirect } from 'next/navigation';
-/** Keep old bookmarks useful while the replacement editor is being designed. */
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  redirect(`/console/learn/library/${encodeURIComponent(id)}`);
-}
-export const metadata = { title: 'Explore model — Void Space' };
+import { AnnotationStudioWorkspace } from '../../../../../../components/annotation-studio-workspace';
+export default async function Page({params}:{params:Promise<{id:string}>}){const {id}=await params;return <AnnotationStudioWorkspace modelId={id}/>;}
+export const metadata={title:'Annotation Studio — Void Space'};

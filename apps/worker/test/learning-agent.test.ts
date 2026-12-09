@@ -1397,7 +1397,7 @@ it('does not execute a stale model-annotation tool plan', async () => {
   const before = requests.length;
   const result = await processLearningAgent(tenant, f.taskId, owner, f.input, config());
   expect(result.action).toBe('respond');
-  expect(result.message).toContain('annotation editor has been removed');
+  expect(result.message).toContain('Annotation Studio');
   expect(result.labels).toBeUndefined();
   expect(result.planId).toBeUndefined();
   expect(requests.length - before).toBe(1);

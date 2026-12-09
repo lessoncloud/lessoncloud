@@ -43,6 +43,7 @@ const groups = [
       { href: '/console/learn/agent', label: 'Ask AI', icon: MessageCircle },
       { href: '/console/learn', label: 'My lessons', icon: BookOpen },
       { href: '/console/learn/library', label: 'Library', icon: FolderOpen },
+      { href: '/console/learn/studio', label: 'Annotation Studio', icon: Boxes },
     ],
   },
   {

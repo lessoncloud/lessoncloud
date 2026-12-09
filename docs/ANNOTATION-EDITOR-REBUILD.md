@@ -24,3 +24,7 @@ No database rows, original files, saved annotation history or published releases
 Coverage includes retired write endpoints, unchanged stored lesson/model data, owner isolation, stale agent plans, queued job retirement, read-only model rendering and old-bookmark redirects. Existing lesson generation, streaming, source/image tools, folder management and playback suites are retained. Type checks and the production web build verify removal of the previous UI/component imports.
 
 Verified locally: 146 worker tests, 18 focused API integration tests and 65 web tests passed. Web, worker and API type checks passed, and an optimized web build succeeded in an isolated output directory. No browser walkthrough was performed in this removal pass. No hosted deployment was performed.
+
+## Replacement delivered
+
+The new reference-based Annotation Studio is documented in [ANNOTATION-STUDIO.md](ANNOTATION-STUDIO.md). Legacy label-generation endpoints remain retired; saved old labels were not deleted or automatically reinterpreted as the new studio format.

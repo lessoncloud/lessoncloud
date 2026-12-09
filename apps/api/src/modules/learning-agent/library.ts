@@ -1,3 +1,4 @@
+import { annotationStudioRoutes } from './annotation-studio';
 import type { AuthPrincipal } from '@void-space/types';
 import { sendPrivateFile } from '../../lib/private-files';
 import { readLearningFile, writeLearningFile, deleteLearningFile } from '@void-space/db';
@@ -159,16 +160,25 @@ export async function savePrivateLibraryModel(
   }
 }
 export async function privateLibraryRoutes(app: FastifyInstance, { env }: { env: ApiEnv }) {
+  annotationStudioRoutes(app);
   const auth = { preHandler: app.authenticate };
   app.get('/learning/library', auth, async (request) => ({
-    models: await withTenant(request.principal!.tenantId, (db) =>
-      db.learningSource.findMany({
-        where: { ownerId: request.principal!.userId, mime: 'model/gltf-binary' },
-        select: { id: true, title: true, status: true, metadata: true, createdAt: true },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      }),
-    ),
+    models: (
+      await withTenant(request.principal!.tenantId, (db) =>
+        db.learningSource.findMany({
+          where: { ownerId: request.principal!.userId, mime: 'model/gltf-binary' },
+          select: { id: true, title: true, status: true, metadata: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+        }),
+      )
+    ).map(({ metadata, ...model }) => {
+      const { annotationStudio: _studio, ...lightweight } = (metadata ?? {}) as Record<
+        string,
+        unknown
+      >;
+      return { ...model, metadata: lightweight };
+    }),
   }));
   app.post('/learning/library/upload', auth, async (request, reply) => {
     const p = request.principal!;
@@ -205,6 +215,19 @@ export async function privateLibraryRoutes(app: FastifyInstance, { env }: { env:
     const model = await withTenant(p.tenantId, (db) =>
       db.learningSource.findFirst({ where: { id, ownerId: p.userId, mime: 'model/gltf-binary' } }),
     );
+    if (!model) throw new NotFoundError('Private model');
+    const studioThumbnail = (model.metadata as { annotationStudio?: { thumbnail?: string } } | null)
+      ?.annotationStudio?.thumbnail;
+    if (
+      studioThumbnail &&
+      studioThumbnail.length <= 800000 &&
+      /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(studioThumbnail)
+    )
+      return reply
+        .header('Cache-Control', 'private, no-store')
+        .header('X-Content-Type-Options', 'nosniff')
+        .type('image/jpeg')
+        .send(Buffer.from(studioThumbnail.split(',')[1]!, 'base64'));
     const viewId = (model?.metadata as { viewsSourceId?: string } | null)?.viewsSourceId;
     const views = viewId
       ? await withTenant(p.tenantId, (db) =>

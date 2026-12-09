@@ -39,7 +39,7 @@ vi.mock('@tanstack/react-query', () => ({
   }),
 }));
 import { LearningLibrary } from '../src/components/learning-library';
-import AnnotationBookmark from '../src/app/console/learn/library/[id]/annotate/page';
+
 it('keeps model viewing, download and lesson creation without the removed annotation controls', () => {
   const html = renderToStaticMarkup(createElement(LearningLibrary, { studyModelId: 'model' }));
   expect(html).toContain('Heart model');
@@ -48,11 +48,7 @@ it('keeps model viewing, download and lesson creation without the removed annota
   expect(html).toContain('Create a 3D lesson');
   expect(html).not.toContain('Add pin');
   expect(html).not.toContain('Save annotations');
-  expect(html).not.toContain('/annotate');
+  expect(html).toContain('/library/model/annotate');
+  expect(html).toContain('Open Annotation Studio');
   expect(state.targets).toEqual([]);
-});
-it('redirects an old annotation bookmark to the existing model viewer', async () => {
-  await expect(AnnotationBookmark({ params: Promise.resolve({ id: 'model' }) })).rejects.toThrow(
-    'REDIRECT /console/learn/library/model',
-  );
 });

@@ -206,3 +206,46 @@ it('preserves author-selected section models through an AI content revision', ()
   const revised = composeLessonDraft(content(), { sourceIds: [], original: old });
   expect(revised.sections[1]!.visual).toEqual(old.sections[1]!.visual);
 });
+
+it('copies the selected model studio into a lesson and preserves it through AI revisions', async () => {
+  const { readFileSync } = await import('node:fs');
+  const document = JSON.parse(
+    readFileSync(new URL('../../../test-fixtures/annotation-studio.json', import.meta.url), 'utf8'),
+  );
+  const id = randomUUID(),
+    context = {
+      sourceIds: [],
+      privateModelId: id,
+      model: { id, title: 'Engine', metadata: { annotationStudio: document } },
+    };
+  const initial = composeLessonDraft(content(), context);
+  expect(initial.sections[2]?.annotationStudio?.annotations[0]?.label).toBe('Cylinder');
+  const revised = composeLessonDraft(content(), { ...context, original: initial });
+  expect(revised.sections[2]?.annotationStudio).toEqual(initial.sections[2]?.annotationStudio);
+});
+
+it('preserves studios on full-contract revisions and bounds annotation context sent to AI', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { studioPromptReplacer } = await import('../src/learning/lesson-composition');
+  const document = JSON.parse(
+    readFileSync(new URL('../../../test-fixtures/annotation-studio.json', import.meta.url), 'utf8'),
+  );
+  const id = randomUUID(),
+    context = {
+      sourceIds: [],
+      privateModelId: id,
+      model: { id, title: 'Engine', metadata: { annotationStudio: document } },
+    };
+  const original = composeLessonDraft(content(), context);
+  const aiRevision = structuredClone(original);
+  delete aiRevision.sections[2]!.annotationStudio;
+  const revised = composeLessonDraft(aiRevision, { ...context, original });
+  expect(revised.sections[2]!.annotationStudio).toEqual(original.sections[2]!.annotationStudio);
+  const prompt = JSON.stringify(
+    { annotationStudio: original.sections[2]!.annotationStudio },
+    studioPromptReplacer,
+  );
+  expect(prompt).toContain('The piston travels');
+  expect(prompt).not.toContain('position');
+  expect(prompt).not.toContain('quizQuestions');
+});
