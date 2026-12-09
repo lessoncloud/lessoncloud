@@ -1,7 +1,3 @@
-import { LearningLibrary } from '../../../../../../components/learning-library';
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return <LearningLibrary editorModelId={id} />;
-}
-
-export const metadata = { title: 'Annotate model — Void Space' };
+import { AnnotationStudioWorkspace } from '../../../../../../components/annotation-studio-workspace';
+export default async function Page({params}:{params:Promise<{id:string}>}){const {id}=await params;return <AnnotationStudioWorkspace modelId={id}/>;}
+export const metadata={title:'Annotation Studio — Void Space'};

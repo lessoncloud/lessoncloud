@@ -84,7 +84,8 @@ export function LessonSectionVisualPicker({
   const locked = section.activity?.steps.some((s) => ['identify', 'operate'].includes(s.kind));
   const setVisual = (visual?: Visual) => {
     const { visual: _old, ...rest } = section;
-    onChange(visual ? { ...rest, visual } : rest);
+    const { annotationStudio: _studio, ...withoutStudio } = rest;
+    onChange(visual ? { ...withoutStudio, visual } : withoutStudio);
   };
   async function selectModel(reference: string) {
     const token = ++request.current;
@@ -166,7 +167,7 @@ export function LessonSectionVisualPicker({
       {locked ? (
         <p>
           This activity checks specific model parts. Keep its model and reviewed pins together; edit
-          them in Model annotations.
+          them in the Annotations tab.
         </p>
       ) : (
         <>

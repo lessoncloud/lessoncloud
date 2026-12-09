@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { annotationStudioDocumentSchema } from './annotation-studio';
 import { experienceMediaSchema } from './experience';
 import { learningActivitySchema, learningSourceRefSchema } from './learning-activity';
 const key = z
@@ -45,6 +46,7 @@ export const lessonPlanSchema = z
             notes: z.string().max(4000).default(''),
             sourceRefs: z.array(learningSourceRefSchema).max(10).default([]),
             activity: learningActivitySchema.optional(),
+            annotationStudio: annotationStudioDocumentSchema.optional(),
             visual: z
               .discriminatedUnion('kind', [
                 z.object({ kind: z.literal('none') }).strict(),
@@ -80,6 +82,7 @@ export const lessonPlanSchema = z
   .strict()
   .superRefine((p, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
+    if(JSON.stringify(p).length>8*1024*1024) issue('Lesson data exceeds 8 MB.');
     if (p.privateModelId && p.assetId) issue('Choose one primary model for the lesson');
     if (new Set(p.sections.map((s) => s.id)).size !== p.sections.length)
       issue('Section IDs must be unique');

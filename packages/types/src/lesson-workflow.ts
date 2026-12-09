@@ -8,14 +8,7 @@ export function needsLessonVisualChoice(context: {
   privateModelId?: string;
   plan?: unknown;
 }) {
-  return (
-    !context.model &&
-    !context.asset &&
-    !context.privateModelId &&
-    (!context.visualPreference ||
-      context.visualPreference === 'ask' ||
-      context.visualPreference === 'model')
-  );
+  return !context.model && !context.asset && !context.privateModelId;
 }
 /** Supplementary illustrations never replace a 3D scene or a scored assessment. */
 export function illustrationSections(plan: LessonPlan) {

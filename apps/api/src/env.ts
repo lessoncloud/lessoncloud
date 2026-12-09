@@ -61,6 +61,12 @@ export const envSchema = z.object({
   CHAIN_EXPLORER_URL: optionalUrl,
 
   // --- auth (FR-2.3) -------------------------------------------------------
+  AUTH_PROVIDER: z.enum(['local', 'supabase']).default('local'),
+  SUPABASE_URL: optionalUrl,
+  SUPABASE_GOOGLE_ENABLED: z
+    .preprocess(blankAsUnset, z.enum(['true', 'false']).default('false'))
+    .transform((v) => v === 'true'),
+  SUPABASE_PUBLISHABLE_KEY: optionalString,
   JWT_ACCESS_SECRET: z.string().min(16),
   JWT_REFRESH_SECRET: z.string().min(16),
   JWT_ACCESS_TTL: z.string().default('15m'),

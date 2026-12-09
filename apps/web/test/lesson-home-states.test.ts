@@ -22,7 +22,8 @@ vi.mock('../src/lib/use-list-query', () => ({
   useListQuery: () => ({ params: new URLSearchParams(state.query), update: vi.fn() }),
 }));
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: { plans: state.plans, shared: state.shared }, isPending: false }),
+  useQuery: ({queryKey}:{queryKey:string[]}) => ({ data: queryKey[0] === 'material-folders' ? {folders:[]} : { plans: state.plans, shared: state.shared }, isPending: false }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 import { LessonHome } from '../src/components/lesson-home';
 beforeEach(() => {

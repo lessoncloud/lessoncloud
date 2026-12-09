@@ -1,5 +1,6 @@
 import { safeLearningEvent } from '../learning-hub/telemetry';
 import { setTimeout as pause } from 'node:timers/promises';
+import { once } from 'node:events';
 import { withTenant, type Prisma } from '@void-space/db';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -74,36 +75,46 @@ export async function learningRunRoutes(app: FastifyInstance) {
     reply.hijack();
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'private, no-store',
+      'Cache-Control': 'private, no-store, no-transform',
+      'Content-Encoding': 'identity',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
     const stopped = new AbortController();
     reply.raw.on('close', () => stopped.abort());
+    reply.raw.flushHeaders();
+    reply.raw.write('retry: 1000\n\n: connected\n\n');
     const until = Date.now() + 20000;
     try {
       while (!stopped.signal.aborted && Date.now() < until) {
         const events = await read(cursor);
         for (const event of events) {
-          reply.raw.write(
+          const ready = reply.raw.write(
             `id: ${event.sequence}\ndata: ${JSON.stringify(safeLearningEvent(event.payload))}\n\n`,
           );
+          if (!ready) await once(reply.raw, 'drain', { signal: stopped.signal });
           cursor = event.sequence;
         }
         const current = await withTenant(p.tenantId, (db) =>
           db.learningTask.findFirst({ where: { id, ownerId: p.userId }, select: { status: true } }),
         );
-        if (!current || ['completed', 'failed', 'cancelled'].includes(current.status)) {
+        if (
+          events.length < 200 &&
+          (!current || ['completed', 'failed', 'cancelled', 'expired'].includes(current.status))
+        ) {
           reply.raw.write(
             `event: terminal\ndata: ${JSON.stringify({ status: current?.status ?? 'unavailable' })}\n\n`,
           );
           break;
         }
+        if (events.length === 200) continue;
         reply.raw.write(': keepalive\n\n');
-        await pause(1000, undefined, { signal: stopped.signal }).catch(() => undefined);
+        await pause(200, undefined, { signal: stopped.signal }).catch(() => undefined);
       }
+    } catch (error) {
+      if (!stopped.signal.aborted) throw error;
     } finally {
-      reply.raw.end();
+      if (!reply.raw.writableEnded) reply.raw.end();
     }
   });
   app.get('/learning/source-collections', auth, async (request) => ({

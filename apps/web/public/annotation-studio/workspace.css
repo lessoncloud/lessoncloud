@@ -1,0 +1,14 @@
+/* Preserve the supplied studio's canvas / tools / inspector layout. */
+:root { color-scheme: dark; --primary: 24 88% 54%; }
+body { margin: 0; }
+.dam-loading { padding: 2rem; color: #c3c8ce; font: 14px system-ui, sans-serif; }
+.ts-editor { height: 100dvh; }
+body[data-mode="play"] .ts-play__back { display: none; }
+.ts-btn--primary, .ts-primary { background: #bb4b20; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #f1a17d; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+/* Canvas remains usable on small laptops; tools and inspector share a scrollable workbench on phones. */
+body[data-mode="edit"] #root>div:has(.ts-rail-btn) { min-width:980px; }
+body[data-mode="edit"] #root>div:has(.ts-rail-btn)>div:has(>.ts-status) { min-width:0; }
+.ts-btn--primary { background:#bb4b20 !important; border-color:#bb4b20 !important; }
+button[title="Click to rename"]::before {content:"3D scene · ";font-size:12px;font-weight:400;color:#929aa6;}

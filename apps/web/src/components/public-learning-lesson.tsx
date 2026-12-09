@@ -1,4 +1,5 @@
 'use client';
+import { AnnotationStudioFrame } from './annotation-studio-frame';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -66,7 +67,23 @@ export function PublicLearningLesson({ id }: { id: string }) {
               <article className="min-w-0 space-y-4">
                 <h2 className="text-2xl font-semibold">{s.title}</h2>
                 <p className="max-w-prose whitespace-pre-wrap leading-relaxed">{s.body}</p>
-                {s.activity && s.activity.scene.kind !== 'none' && (
+                {s.annotationStudio && (
+                  <AnnotationStudioFrame
+                    key={s.id}
+                    title={s.title}
+                    document={s.annotationStudio}
+                    modelFormat={
+                      s.visual?.kind === 'asset'
+                        ? s.visual.media.format
+                        : s.activity?.scene.kind === 'model'
+                          ? s.activity.scene.media?.format
+                          : undefined
+                    }
+                    mode="play"
+                    modelUrl={`${API_PUBLIC_BASE}/learning/public-lessons/${id}/visual?section=${s.id}`}
+                  />
+                )}
+                {!s.annotationStudio && s.activity && s.activity.scene.kind !== 'none' && (
                   <Visual
                     activity={s.activity}
                     selected={selected}

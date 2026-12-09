@@ -3,6 +3,7 @@ import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
 import { type LessonLicense, type LessonLicenseType } from '@void-space/types';
 import { useLearningProfile } from '../lib/learning-profile';
 import Link from 'next/link';
+import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { LessonSectionVisual } from './lesson-section-visual';
 import { lessonVisualSection } from '@void-space/types';
 import { LessonJourney } from './lesson-journey';
@@ -450,7 +451,23 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                   </div>
                 )}
                 <div className="lesson-interaction">
-                  {companionSection?.visual && (
+                  {companionSection?.annotationStudio && (
+                    <AnnotationStudioFrame
+                      key={`studio:${companionSection.id}`}
+                      title={companionSection.title}
+                      document={companionSection.annotationStudio}
+                      modelFormat={
+                        companionSection.visual?.kind === 'asset'
+                          ? companionSection.visual.media.format
+                          : companionSection.activity?.scene.kind === 'model'
+                            ? companionSection.activity.scene.media?.format
+                            : undefined
+                      }
+                      mode="play"
+                      modelUrl={`${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${companionSection.id}`}
+                    />
+                  )}
+                  {!companionSection?.annotationStudio && companionSection?.visual && (
                     <LessonSectionVisual
                       visual={companionSection.visual}
                       sourceUrl={`${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${companionSection.id}`}
@@ -466,7 +483,11 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                     ) && (
                       <LessonActivity
                         key={`visual:${s.id}`}
-                        hideVisual={!!s.visual || !!companionSection?.visual}
+                        hideVisual={
+                          !!s.visual ||
+                          !!companionSection?.visual ||
+                          !!companionSection?.annotationStudio
+                        }
                         presentationTarget={present ? presentationTarget : undefined}
                         activity={s.activity ?? companionSection!.activity!}
                         companion={

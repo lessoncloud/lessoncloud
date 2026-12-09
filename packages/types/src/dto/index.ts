@@ -15,3 +15,5 @@ export * from './learning-activity';
 export * from './lesson-plan';
 export * from './lesson-template';
 export * from './learning-evaluation';
+
+export * from './annotation-studio';

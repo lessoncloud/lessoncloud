@@ -62,9 +62,13 @@ for (const origin of (env.CORS_ORIGINS ?? '').split(',')) {
 if (env.PUBLIC_WEB_ORIGIN && !(env.CORS_ORIGINS ?? '').split(',').includes(env.PUBLIC_WEB_ORIGIN))
   issues.push('CORS_ORIGINS: include PUBLIC_WEB_ORIGIN');
 try {
-  const users = ['DATABASE_URL', 'PLATFORM_DATABASE_URL', 'MIGRATE_DATABASE_URL'].map(
-    (k) => new URL(env[k]).username,
-  );
+  const users = ['DATABASE_URL', 'PLATFORM_DATABASE_URL', 'MIGRATE_DATABASE_URL'].map((k) => {
+    const url = new URL(env[k]);
+    const login = decodeURIComponent(url.username);
+    return url.hostname.endsWith('.pooler.supabase.com')
+      ? login.replace(/\.[a-z]{20}$/, '')
+      : login;
+  });
   if (users[0] !== 'void_app' || users[1] !== 'void_platform')
     issues.push('Database runtime roles must be void_app and void_platform');
   if (new Set(users).size !== 3)
@@ -79,7 +83,15 @@ for (const [prefix, callback] of [
   const enabled = env[`${prefix}_CLIENT_ID`] || env[`${prefix}_CLIENT_SECRET`];
   if (enabled && (!env[`${prefix}_CLIENT_ID`] || !env[`${prefix}_CLIENT_SECRET`] || !env[callback]))
     issues.push(`${prefix}: configure the complete OAuth application and callback`);
-  if (!enabled) disabled.push(`${prefix} OAuth`);
+  if (
+    !enabled &&
+    !(
+      prefix === 'GOOGLE' &&
+      env.AUTH_PROVIDER === 'supabase' &&
+      env.SUPABASE_GOOGLE_ENABLED === 'true'
+    )
+  )
+    disabled.push(`${prefix} OAuth`);
 }
 if (
   env.LEARNING_AGENT_ENGINE === 'inngest' &&

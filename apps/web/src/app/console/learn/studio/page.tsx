@@ -1,0 +1,3 @@
+import { AnnotationStudioWorkspace } from '../../../../components/annotation-studio-workspace';
+export default function Page(){return <AnnotationStudioWorkspace/>;}
+export const metadata={title:'Annotation Studio — Void Space'};

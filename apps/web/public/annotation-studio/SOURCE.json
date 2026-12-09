@@ -1,0 +1,17 @@
+{
+  "name": "Teach with 3D Studio",
+  "author": "Prof. Abhi Mitra, Future Nexus Labs, Centurion University",
+  "source": "User-supplied Teach-with-3D-Studio folder",
+  "originalSha256": {
+    "app.js": "113a8b5d4279d276a71036a12eb8fca46fb5668f0c719602887880b22b23cd42",
+    "runtime.js": "4bfd8efdbc7e997d6a973a62c7f05ff821d2ec64e4b13bdc971116735294a373",
+    "app.css": "78f9ab83a1838ddeb997a4f5f3fdecf5533a7e258b92f0f2ca5d32cf270ddcb2"
+  },
+  "adaptations": [
+    "Memory-only sandbox storage",
+    "Parent message bridge and delayed mount",
+    "50 MB model import bound and ZIP expansion limits",
+    "No remote model resources",
+    "Workspace persistence copy"
+  ]
+}

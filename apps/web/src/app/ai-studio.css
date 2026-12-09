@@ -325,7 +325,7 @@
   padding: 10px 14px;
 }
 .ai-studio .agent-composer-mode {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 11px;
   gap: 8px;
 }
@@ -336,7 +336,7 @@
 }
 .ai-studio .agent-mode-switch button {
   min-height: 32px;
-  min-width: 50px;
+  min-width: 42px;
   padding: 5px 10px;
   font-size: 12px;
 }
@@ -1206,4 +1206,75 @@
   margin-top: 12px;
   font-size: 11px;
   color: var(--vs-fg-dim);
+}
+
+/* Keep the conversation composer below the reading area, with optional material in chips. */
+.ai-studio .agent-composer textarea {
+  min-height: 40px;
+  max-height: 120px;
+  padding: 7px 4px;
+}
+.ai-studio .agent-composer-bar {
+  gap: 6px;
+  align-items: center;
+}
+.ai-studio .agent-compose-tools {
+  gap: 4px;
+}
+.ai-studio .agent-attachments {
+  padding: 4px 0;
+  gap: 5px;
+  max-height: 82px;
+  overflow: auto;
+}
+.ai-studio .agent-attachments .agent-pill {
+  min-height: 30px;
+  font-size: 12px;
+  padding: 4px 8px;
+  max-width: 250px;
+}
+.ai-studio .agent-attachments .model-picker-selected-preview {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+}
+.ai-studio .agent-drawer {
+  max-height: 35dvh;
+}
+.agent-settings-short {
+  display: none;
+}
+@media (max-width: 760px) {
+  .ai-studio .agent-composer {
+    padding: 8px 10px;
+  }
+  .ai-studio .agent-settings-full {
+    display: none;
+  }
+  .ai-studio .agent-settings-short {
+    display: inline;
+  }
+  .ai-studio .agent-composer-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .ai-studio .agent-compose-tools {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .ai-studio .agent-mode-switch button {
+    min-width: 34px;
+    padding-inline: 5px;
+    min-height: 32px;
+  }
+  .ai-studio .agent-composer .agent-compose-tool {
+    min-height: 32px;
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+  .ai-studio .agent-send {
+    width: 44px;
+    height: 44px;
+  }
 }

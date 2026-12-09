@@ -59,15 +59,33 @@ export function AgentResponse({
     const listItem = line.match(/^(?:([-*])\s+|\d+[.)]\s+)(.+)$/);
     if (listItem) {
       const ordered = !listItem[1],
+        start = ordered ? Number(line.match(/^\d+/)?.[0] ?? 1) : 1,
         items: ReactNode[] = [];
       while (i < lines.length) {
+        if (!lines[i]!.trim()) {
+          let next = i + 1;
+          while (next < lines.length && !lines[next]!.trim()) next++;
+          if (
+            next < lines.length &&
+            (ordered ? /^\d+[.)]\s+/ : /^[-*]\s+/).test(lines[next]!.trim())
+          ) {
+            i = next;
+            continue;
+          }
+        }
         const item = lines[i]!.trim().match(ordered ? /^\d+[.)]\s+(.+)$/ : /^[-*]\s+(.+)$/);
         if (!item) break;
         items.push(<li key={items.length}>{inline(item[1]!)}</li>);
         i++;
       }
       blocks.push(
-        ordered ? <ol key={blocks.length}>{items}</ol> : <ul key={blocks.length}>{items}</ul>,
+        ordered ? (
+          <ol key={blocks.length} start={start === 1 ? undefined : start}>
+            {items}
+          </ol>
+        ) : (
+          <ul key={blocks.length}>{items}</ul>
+        ),
       );
       continue;
     }
