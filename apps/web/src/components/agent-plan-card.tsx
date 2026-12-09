@@ -3,6 +3,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, ClipboardList, MessageCircleQuestion } from 'lucide-react';
 import { AgentResponse } from './agent-response';
 export const actionNames: Record<string, string> = {
+  create_folder: 'Create a folder',
+  organize_folder: 'Organize selected material',
+  rename_folder: 'Rename a folder',
+  move_folder: 'Move a folder',
   create_lesson: 'Draft your lesson',
   revise_lesson: 'Prepare lesson changes',
   find_lessons: 'Find saved lessons',
@@ -49,7 +53,18 @@ export function AgentPlanCard({
     .map((question, index) => ({ question, index }))
     .filter((q) => !visualRequired || !/\b(model|illustrations?|visuals?|3d)\b/i.test(q.question));
   const asking = active && (answerable.length > 0 || visualRequired);
-  const title = !active ? 'Earlier plan' : asking ? 'Let’s shape your lesson' : 'Your lesson plan';
+  const lessonWork = steps.some((step) =>
+    ['create_lesson', 'revise_lesson', 'label_model'].includes(step.action),
+  );
+  const title = !active
+    ? 'Earlier plan'
+    : asking
+      ? lessonWork
+        ? 'Let’s shape your lesson'
+        : 'A few details'
+      : lessonWork
+        ? 'Your lesson plan'
+        : 'Your plan';
   if (!active)
     return (
       <details className="ai-plan-archive">
@@ -213,11 +228,13 @@ export function AgentPlanCard({
         <footer>
           <p>
             {visualRequired && !ready
-              ? 'Choose how to illustrate your lesson to continue.'
-              : 'Creates a private draft you can review and edit.'}
+              ? 'Choose a 3D model to continue.'
+              : lessonWork
+                ? 'Creates a private draft you can review and edit.'
+                : 'Runs the steps above in your private workspace.'}
           </p>
           <button className="ai-primary" type="button" disabled={busy || !ready} onClick={onCreate}>
-            Create lesson
+            {lessonWork ? 'Create lesson' : 'Run this plan'}
             <ArrowRight size={16} />
           </button>
         </footer>

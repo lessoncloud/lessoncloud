@@ -9,7 +9,8 @@
     "./text": "./src/text.ts",
     "./governance": "./src/governance.ts",
     "./mentor": "./src/mentor.ts",
-    "./retrieval": "./src/retrieval.ts"
+    "./retrieval": "./src/retrieval.ts",
+    "./learning-scope": "./src/learning-scope.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

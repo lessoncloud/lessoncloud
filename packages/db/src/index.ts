@@ -122,3 +122,4 @@ export {
 export { syncLessonListing } from './lesson-listing';
 
 export * from './harness';
+export { createLearningFolder, setLearningItemFolders, updateLearningFolder } from './learning-folders';

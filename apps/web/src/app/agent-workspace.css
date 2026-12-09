@@ -376,15 +376,15 @@
   border: 1px solid #ebebef;
   border-radius: 18px;
   box-shadow: 0 6px 24px #23233508;
-  padding: 18px 18px 10px;
+  padding: 10px 12px 8px;
   background: #fff;
 }
 .agent-composer textarea {
   resize: none;
-  min-height: 48px;
-  max-height: 180px;
+  min-height: 40px;
+  max-height: 120px;
   width: 100%;
-  padding: 12px 5px;
+  padding: 7px 4px;
   background: transparent;
   color: #1a1b23;
   font-size: 16px;
@@ -2721,32 +2721,6 @@
   background: #fff;
   min-width: 0;
 }
-.library-annotation-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 170px;
-  overflow: auto;
-}
-.library-annotation-list button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 10px;
-  min-height: 40px;
-  border-radius: 8px;
-  font-size: 12px;
-  background: #f4f3ef;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.library-annotation-list button[aria-pressed='true'] {
-  background: #f4e2d4;
-  color: #753d1c;
-}
-.library-annotation-list button span {
-  font-variant-numeric: tabular-nums;
-}
 .library-savebar {
   justify-content: space-between;
   padding: 14px 0;
@@ -2878,30 +2852,6 @@
   max-width: 54ch;
   color: var(--fc-muted, #656565);
   font-size: 0.875rem;
-}
-.lesson-annotation-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(15rem, 1fr);
-  gap: 1.25rem;
-}
-.lesson-annotation-grid aside {
-  min-width: 0;
-}
-.lesson-annotation-grid .learning-component {
-  flex-wrap: wrap;
-  text-align: left;
-}
-.lesson-annotation-grid .learning-component > span {
-  width: auto;
-  height: auto;
-  font-size: 0.7rem;
-  border-radius: 0.3rem;
-  padding: 0.15rem 0.3rem;
-}
-@media (max-width: 900px) {
-  .lesson-annotation-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* Readable, inert agent responses; activity and artifacts stay separate. */
@@ -3274,4 +3224,120 @@
 .agent-lesson-result footer {
   justify-content: flex-start;
   margin-top: 16px;
+}
+
+/* Conversation feedback belongs to the assistant, outside the user's message. */
+.agent-message .agent-activity.is-compact {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--vs-fg-dim);
+}
+.agent-activity.is-compact .agent-activity-summary {
+  padding: 4px 0;
+  gap: 8px;
+  min-height: 32px;
+}
+.agent-activity.is-compact .agent-activity-symbol {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.agent-activity.is-compact .agent-activity-summary strong {
+  font-size: 13px;
+  font-weight: 400;
+}
+.agent-activity.is-compact .agent-activity-steps {
+  padding: 8px 0 8px 8px;
+}
+.material-folders {
+  margin-block: 12px;
+  font-size: 13px;
+}
+.material-folder-bar,
+.material-folder-selection,
+.material-folder-create {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.material-folder-bar button,
+.material-folder-bar summary,
+.material-file-folders summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.material-folder-bar button[aria-pressed='true'] {
+  background: var(--vs-bg, #f3f3f6);
+  border-radius: 7px;
+  color: var(--vs-fg);
+}
+.material-folder-options {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+}
+.material-folder-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+.material-folder-options input {
+  flex-shrink: 0;
+}
+.material-folder-selection button {
+  padding: 5px 8px;
+  border: 1px solid var(--vs-border, #e5e5e9);
+  border-radius: 6px;
+}
+.material-folder-create {
+  padding: 10px 0;
+}
+.material-folder-create label {
+  display: grid;
+  gap: 4px;
+}
+.material-folder-create input {
+  padding: 6px 8px;
+  border: 1px solid var(--vs-border, #e5e5e9);
+  border-radius: 6px;
+}
+.material-folder-create > button {
+  padding: 6px 10px;
+  background: var(--vs-fg, #181820);
+  color: var(--vs-surface, #fff);
+  border-radius: 6px;
+}
+.material-file-folders {
+  font-size: 12px;
+  width: 100%;
+}
+.material-folder-bar > details[open] {
+  flex-basis: 100%;
+}
+.library-models > div > .library-model-card {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .agent-composer {
+    padding: 8px 10px;
+  }
+  .agent-composer .agent-compose-tool {
+    font-size: 12px;
+    padding: 4px 6px;
+  }
 }

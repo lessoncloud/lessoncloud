@@ -152,15 +152,20 @@ export async function publicLessonRoutes(
         where: { id, reviewed: true, visibility: 'public' },
       });
       if (!r) throw new NotFoundError('Public lesson');
-      const a = lessonPlanSchema
-        .parse(r.definition)
-        .sections.find((s) => s.id === section)?.activity;
+      const chosen = lessonPlanSchema.parse(r.definition).sections.find((s) => s.id === section);
+      const a = chosen?.activity;
+      if (chosen?.visual?.kind === 'asset') {
+        assetAddress = chosen.visual.media.cid;
+        return null;
+      }
       const sourceId =
-        a?.scene.kind === 'diagram'
-          ? a.scene.imageSourceId
-          : a?.scene.kind === 'model'
-            ? a.scene.privateModelId
-            : undefined;
+        chosen?.visual?.kind === 'private'
+          ? chosen.visual.sourceId
+          : a?.scene.kind === 'diagram'
+            ? a.scene.imageSourceId
+            : a?.scene.kind === 'model'
+              ? a.scene.privateModelId
+              : undefined;
       if (
         a?.scene.kind === 'model' &&
         !a.scene.privateModelId &&

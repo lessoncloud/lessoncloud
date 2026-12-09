@@ -63,6 +63,12 @@ export async function validatePlan(p: AuthPrincipal, plan: LessonPlan, publicati
   for (const section of plan.sections) {
     const visual = section.visual;
     if (
+      section.annotationStudio &&
+      !(visual && ['private', 'asset'].includes(visual.kind)) &&
+      !(section.activity?.scene.kind === 'model' && !section.activity.scene.builtin)
+    )
+      throw new ValidationError('An annotation studio must stay attached to its section model.');
+    if (
       visual &&
       section.activity?.steps.some((step) => ['identify', 'operate'].includes(step.kind))
     )

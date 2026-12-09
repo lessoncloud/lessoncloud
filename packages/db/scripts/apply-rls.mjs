@@ -86,7 +86,12 @@ if (!migrateUrl) {
 function runtimePassword(url, expectedUser, explicit, developmentDefault) {
   if (url) {
     const parsed = new URL(url);
-    if (decodeURIComponent(parsed.username) !== expectedUser)
+    const login = decodeURIComponent(parsed.username);
+    const pooled =
+      parsed.hostname.endsWith('.pooler.supabase.com') &&
+      login.startsWith(expectedUser + '.') &&
+      /^[a-z]{20}$/.test(login.slice(expectedUser.length + 1));
+    if (login !== expectedUser && !pooled)
       throw new Error(`[rls] runtime URL must use ${expectedUser}, not a migration/owner account`);
     const password = decodeURIComponent(parsed.password);
     if (explicit && password && explicit !== password)
@@ -121,11 +126,17 @@ async function ensureRole(name, password, { bypassRls }) {
     name,
   );
   if (exists) {
+    const [role] = await prisma.$queryRawUnsafe(
+      'SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = $1',
+      name,
+    );
+    if (role.rolsuper || role.rolbypassrls !== bypassRls)
+      throw new Error(
+        `[rls] ${name} has unexpected privilege attributes; refusing runtime credentials`,
+      );
     // Keep the password in sync with the environment so DATABASE_URL always works.
     await prisma.$executeRawUnsafe(
-      `ALTER ROLE ${name} WITH LOGIN PASSWORD ${quoteLiteral(password)} NOSUPERUSER ${
-        bypassRls ? 'BYPASSRLS' : 'NOBYPASSRLS'
-      }`,
+      `ALTER ROLE ${name} WITH LOGIN PASSWORD ${quoteLiteral(password)}`,
     );
     console.log(`[rls] role ${name} already exists (password re-synced)`);
     return;
@@ -150,6 +161,9 @@ async function main() {
   // intermediate blanket runtime grant or the platform role's empty privileges.
   await prisma.$transaction(
     async (tx) => {
+      // PostgreSQL requires CREATE for function ownership transfer. Keep this
+      // temporary grant inside the policy transaction, never on the runtime roles.
+      await tx.$executeRawUnsafe('GRANT CREATE ON SCHEMA public TO void_harness_reader');
       for (const [index, statement] of statements.entries()) {
         const head = statement.split('\n')[0].slice(0, 72).replace(/\s+/g, ' ');
         if (/^select/i.test(statement)) {
@@ -160,6 +174,7 @@ async function main() {
           console.log(`[rls] ${index + 1}/${statements.length} ${head} …`);
         }
       }
+      await tx.$executeRawUnsafe('REVOKE CREATE ON SCHEMA public FROM void_harness_reader');
     },
     { timeout: 30_000 },
   );

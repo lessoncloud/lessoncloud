@@ -1,10 +1,11 @@
 'use client';
 import Link from 'next/link';
+import { MaterialFileBrowser } from './material-file-browser';
+import { MaterialFolders, FileFolders, useMaterialFolders } from './material-folders';
 import { useListQuery } from '../lib/use-list-query';
 import { lessonFilter, matchesLessonFilter } from '../lib/list-query';
 import { useLearningProfile } from '../lib/learning-profile';
 import { Clock3, ArrowUpRight, Sparkles, Search, BookOpen } from 'lucide-react';
-import { LearningPathVisual } from './learning-path-visual';
 import { LessonCover, type LessonVisualKind } from './lesson-cover';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -37,6 +38,7 @@ interface Listing {
   }[];
 }
 export function LessonHome() {
+  const folders = useMaterialFolders();
   const profile = useLearningProfile();
   const teacher = profile.data?.persona === 'teacher';
   const { params, update } = useListQuery();
@@ -56,15 +58,18 @@ export function LessonHome() {
     window.dispatchEvent(new Event('void-workspace-mode'));
     setReady(true);
   }, []);
-  const plans = q.data?.plans.filter((p) => matchesLessonFilter(p, search, filter)) ?? [];
+  const plans =
+    q.data?.plans.filter(
+      (p) => matchesLessonFilter(p, search, filter) && folders.matches(p.id, 'lesson'),
+    ) ?? [];
   const shared =
-    filter === 'drafts' || filter === 'published'
+    folders.selected.length || filter === 'drafts' || filter === 'published'
       ? []
       : (q.data?.shared.filter((s) =>
           s.title.toLowerCase().includes(search.trim().toLowerCase()),
         ) ?? []);
   const count = plans.length + shared.length;
-  const clearFilters = () => update({ q: null, filter: null });
+  const clearFilters = () => update({ q: null, filter: null, folders: null });
   async function example(key: string) {
     setBusy(key);
     setError('');
@@ -78,63 +83,38 @@ export function LessonHome() {
       setBusy('');
     }
   }
+  const filterControl = (
+    <label className="lesson-shelf-filter">
+      <span className="sr-only">Show lessons</span>
+      <select
+        value={filter}
+        onChange={(e) =>
+          update({ filter: e.target.value === 'all' ? null : e.target.value, page: null })
+        }
+      >
+        <option value="all">All lessons</option>
+        <option value="drafts">Drafts</option>
+        <option value="published">Published</option>
+        <option value="shared">Shared with me</option>
+      </select>
+    </label>
+  );
   return (
     <LearningLayout
-      title={teacher ? 'Teaching materials' : 'Lessons'}
+      title={teacher ? 'Teaching materials' : 'My lessons'}
       description={
         teacher
           ? 'Prepare, review and share lessons for your learners.'
           : 'Create a lesson around an asset or an idea. Study it and keep what you learn.'
       }
     >
-      {q.data && !q.data.plans.length && !q.data.shared.length && (
-        <section className="lesson-home-intro">
-          <div className="lesson-home-intro-copy">
-            <span className="learning-eyebrow">
-              <Sparkles size={14} /> A little curiosity goes a long way
-            </span>
-            <h2>
-              {teacher ? (
-                <>
-                  Turn what you know
-                  <br />
-                  into something they can explore.
-                </>
-              ) : (
-                <>
-                  Go beyond the page.
-                  <br />
-                  See how it all fits together.
-                </>
-              )}
-            </h2>
-            <p>
-              {teacher
-                ? 'A model, your notes, or just an idea. Build a lesson with AI, bring its parts to life, and make understanding hands-on.'
-                : 'Start with a question or a model. Explore its parts, try a few questions, and build understanding at your own pace.'}
-            </p>
-            <div className="learning-inline-actions">
-              <Link className="learning-primary" href="/console/learn/agent?intent=lesson">
-                <Sparkles size={16} />
-                Create lesson
-                <ArrowUpRight size={16} />
-              </Link>
-              <Link className="learning-text-link" href="/console/learn/library">
-                Choose a 3D model <ArrowUpRight size={15} />
-              </Link>
-            </div>
-          </div>
-          <LearningPathVisual compact />
-        </section>
-      )}
       <div className="lesson-shelf-heading">
-        <div>
-          <span className="learning-eyebrow">Your workspace</span>
-          <h2>{teacher ? 'My teaching materials' : 'My lessons'}</h2>
-        </div>
         <div className="learning-inline-actions">
-          {!!q.data && (q.data.plans.length > 0 || q.data.shared.length > 0) && (
-            <Link className="learning-primary" href="/console/learn/agent?intent=lesson">
+          {!q.isPending && (
+            <Link
+              className="learning-primary"
+              href={`/console/learn/agent?intent=lesson${folders.selected.length ? `&folders=${folders.selected.join(',')}` : ''}`}
+            >
               <Sparkles size={16} />
               Create lesson
             </Link>
@@ -145,45 +125,57 @@ export function LessonHome() {
         </div>
       </div>
       {error && <Notice error>{error}</Notice>}
+      {filter !== 'shared' && (
+        <MaterialFileBrowser
+          initialKind="lesson"
+          publication={filter === 'drafts' || filter === 'published' ? filter : 'all'}
+          extraFilters={filterControl}
+        />
+      )}
       {q.error && (
         <Notice error>
           {q.error.message} <button onClick={() => void q.refetch()}>Retry</button>
         </Notice>
       )}
-      <div className="lesson-shelf-controls">
-        <label className="lesson-shelf-search">
-          <Search size={17} />
-          <span className="sr-only">Find a lesson</span>
-          <input
-            className={control}
-            value={search}
-            onChange={(e) => update({ q: e.target.value })}
-            placeholder="Search your lessons"
-          />
-        </label>
-        <label className="lesson-shelf-filter">
-          <span>Show</span>
-          <select
-            className={control}
-            value={filter}
-            onChange={(e) => update({ filter: e.target.value === 'all' ? null : e.target.value })}
-          >
-            <option value="all">All lessons</option>
-            <option value="drafts">Drafts</option>
-            <option value="published">Published</option>
-            <option value="shared">Shared with me</option>
-          </select>
-        </label>
-      </div>
+      {filter === 'shared' && (
+        <>
+          {' '}
+          <div className="lesson-shelf-controls">
+            <label className="lesson-shelf-search">
+              <Search size={17} />
+              <span className="sr-only">Find a lesson</span>
+              <input
+                className={control}
+                value={search}
+                onChange={(e) => update({ q: e.target.value })}
+                placeholder="Search your lessons"
+              />
+            </label>
+            <label className="lesson-shelf-filter">
+              <span>Show</span>
+              <select
+                className={control}
+                value={filter}
+                onChange={(e) =>
+                  update({ filter: e.target.value === 'all' ? null : e.target.value })
+                }
+              >
+                <option value="all">All lessons</option>
+                <option value="drafts">Drafts</option>
+                <option value="published">Published</option>
+                <option value="shared">Shared with me</option>
+              </select>
+            </label>
+          </div>
+        </>
+      )}
       {q.isPending && <ListLoading label="Loading your lessons…" />}
-      {q.data && !q.error && (
+      {filter === 'shared' && q.data && !q.error && (
         <p className="learning-results-count" role="status" aria-atomic="true">
           {count} {count === 1 ? 'lesson' : 'lessons'}
           {search.trim()
             ? ` matching “${search.trim()}”`
-            : filter === 'all'
-              ? ' in this view'
-              : ` in ${filter === 'shared' ? 'Shared with me' : filter}`}
+            : ` in ${filter === 'shared' ? 'Shared with me' : filter}`}
         </p>
       )}
       {shared.length > 0 && (
@@ -225,79 +217,31 @@ export function LessonHome() {
           </div>
         </section>
       )}
-      {filter !== 'shared' && (
-        <section className="space-y-3">
-          <div className="learning-lesson-grid">
-            {plans.map((p) => (
-              <article key={p.id} className="learning-lesson-card">
-                <LessonCover kind={p.preview?.kind} title={p.title} />
-                <div className="learning-lesson-card-copy">
-                  <h3 className="font-semibold">{p.title}</h3>
-                  {p.preview && <p className="learning-card-summary">{p.preview.summary}</p>}
-                  <span className="text-xs text-ink-dim">
-                    {p.releases.find((r) => r.reviewed)?.visibility === 'public'
-                      ? 'Public to everyone'
-                      : p.releases.find((r) => r.reviewed)?.visibility === 'institution'
-                        ? 'Institution-only'
-                        : 'Private'}
-                  </span>
-                  <p className="mt-1 text-sm text-ink-dim">
-                    {p.releases.some((r) => r.reviewed)
-                      ? `Published${p.releases[0]!.revision !== p.revision ? ' · newer draft' : ''}`
-                      : 'Private lesson'}
-                  </p>
-                  <div className="learning-card-meta">
-                    {p.preview && (
-                      <>
-                        <span>
-                          <Clock3 size={14} />
-                          {p.preview.durationMinutes} min
-                        </span>
-                        <span>
-                          {p.preview.componentCount
-                            ? `${p.preview.componentCount} components`
-                            : `${p.preview.sectionCount} steps`}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  <Link href={`/console/learn/drafts/${p.id}`} className="learning-card-action">
-                    Open lesson <ArrowUpRight size={16} />
-                  </Link>
-                </div>
-              </article>
-            ))}
+      {filter === 'shared' && q.data && !q.error && count === 0 && (
+        <Panel>
+          <BookOpen size={24} aria-hidden="true" />
+          <h3 className="font-semibold">
+            {filter === 'shared' && !search.trim()
+              ? 'No lessons have been shared with you yet'
+              : 'No lessons match this view'}
+          </h3>
+          <p className="text-ink-dim">
+            {filter === 'shared' && !search.trim()
+              ? 'Open a lesson code from your teacher, or explore public lessons.'
+              : 'Try a different subject or clear your filters to see all your lessons.'}
+          </p>
+          <div className="learning-inline-actions">
+            <button type="button" className={action} onClick={clearFilters}>
+              Clear filters
+            </button>
+            {filter === 'shared' && (
+              <Link className={action} href="/console/learn/join">
+                Open a lesson code
+              </Link>
+            )}
           </div>
-        </section>
+        </Panel>
       )}
-      {q.data &&
-        !q.error &&
-        count === 0 &&
-        (search.trim() || filter !== 'all' || q.data.plans.length + q.data.shared.length > 0) && (
-          <Panel>
-            <BookOpen size={24} aria-hidden="true" />
-            <h3 className="font-semibold">
-              {filter === 'shared' && !search.trim()
-                ? 'No lessons have been shared with you yet'
-                : 'No lessons match this view'}
-            </h3>
-            <p className="text-ink-dim">
-              {filter === 'shared' && !search.trim()
-                ? 'Open a lesson code from your teacher, or explore public lessons.'
-                : 'Try a different subject or clear your filters to see all your lessons.'}
-            </p>
-            <div className="learning-inline-actions">
-              <button type="button" className={action} onClick={clearFilters}>
-                Clear filters
-              </button>
-              {filter === 'shared' && (
-                <Link className={action} href="/console/learn/join">
-                  Open a lesson code
-                </Link>
-              )}
-            </div>
-          </Panel>
-        )}
       {!!q.data?.legacyLessons?.length && (
         <details className="lesson-options">
           <summary>Import a saved lesson</summary>

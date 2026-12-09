@@ -1,4 +1,5 @@
 import { generationScope, isGenerationControlError } from './governance';
+import { emitText, readProviderTextStream, TextStreamSinkError } from './text-stream';
 import { z } from 'zod';
 
 /** Server-side text generation for Ollama and OpenAI-compatible deployments. */
@@ -70,6 +71,10 @@ export interface ToolCall {
   function: { name: string; arguments: string };
 }
 export interface TextRequest {
+  /** Visible prose only. Structured plans and tool calls remain private until validated. */
+  onTextDelta?: (delta: string) => void | Promise<void>;
+  /** A fallback starts a new response attempt; clients must replace partial text. */
+  onTextReset?: () => void | Promise<void>;
   /** One schema repair, sharing the original time budget; never accepts invalid output. */
   repair?: boolean;
   /** Explicit vision calls only; text-only workflows never attach images. */
@@ -370,11 +375,12 @@ async function generateTextAttempt(
       const completionLimit =
         (request.maxTokens ?? 1024) +
         (provider.name === 'openrouter' ? 0 : (config.AI_TEXT_REASONING_TOKEN_ALLOWANCE ?? 0));
+      const streaming = !!request.onTextDelta && !request.json && !request.tools?.length;
       const payload =
         provider.protocol === 'ollama'
           ? {
               model: provider.model,
-              stream: false,
+              stream: streaming,
               // Gateways may expose OpenAI-style limits around native Ollama.
               max_tokens: completionLimit,
               temperature: request.temperature ?? 0.2,
@@ -395,7 +401,8 @@ async function generateTextAttempt(
           : {
               model: provider.model,
               messages,
-              stream: false,
+              stream: streaming,
+              ...(streaming ? { stream_options: { include_usage: true } } : {}),
               max_tokens: completionLimit,
               temperature: request.temperature ?? 0.2,
               ...(provider.name === 'openrouter' && config.OPENROUTER_DISABLE_REASONING
@@ -415,13 +422,16 @@ async function generateTextAttempt(
         typeof grant === 'object' ? Math.min(budget, grant.timeoutMs) : budget,
       );
       const signal = request.signal ? AbortSignal.any([request.signal, timer]) : timer;
+      if (streaming && request.onTextReset) await emitText(async () => request.onTextReset!(), '');
       const response = await fetchImpl(provider.url, {
         method: 'POST',
         redirect: 'error',
         signal,
         headers: {
           'content-type': 'application/json',
-          accept: 'application/json',
+          accept: streaming
+            ? 'text/event-stream, application/x-ndjson, application/json'
+            : 'application/json',
           ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}),
         },
         body: JSON.stringify(payload),
@@ -449,7 +459,21 @@ async function generateTextAttempt(
         }
         throw new Error(`Provider HTTP ${response.status}`);
       }
-      const result = parseResult(await response.json(), provider);
+      const contentType = response.headers.get('content-type') ?? '';
+      const streamed =
+        streaming && (contentType.includes('text/event-stream') || contentType.includes('ndjson'));
+      const decoded = streamed
+        ? await readProviderTextStream(response, provider.protocol, request.onTextDelta!)
+        : undefined;
+      const result: TextResult = decoded
+        ? {
+            ...decoded,
+            provider: provider.name,
+            model: decoded.model ?? provider.model,
+            toolCalls: [],
+          }
+        : parseResult(await response.json(), provider);
+      if (streaming && !streamed) await emitText(request.onTextDelta!, result.text);
       if (
         result.toolCalls.some(
           (call) => !request.tools?.some((tool) => tool.function.name === call.function.name),
@@ -481,6 +505,7 @@ async function generateTextAttempt(
           elapsedMs: Date.now() - attemptStarted,
         });
       if (isGenerationControlError(error)) throw error;
+      if (error instanceof TextStreamSinkError) throw error.original;
       if (request.signal?.aborted) throw request.signal.reason;
       // Do not retain prompts, provider bodies, URLs with credentials, or API keys in failures.
       failures.push({

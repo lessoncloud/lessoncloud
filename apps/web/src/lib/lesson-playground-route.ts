@@ -1,7 +1,4 @@
-/** Keep the application chrome out of authenticated lesson authoring and playback routes. */
+/** Keep application chrome out of authenticated lesson authoring and playback. */
 export function isLessonPlaygroundRoute(pathname: string) {
-  return (
-    /^\/console\/learn\/library\/[^/]+\/annotate\/?$/.test(pathname) ||
-    /^\/console\/learn\/(?:drafts|lessons)\/[^/]+\/?$/.test(pathname)
-  );
+  return /^\/console\/learn\/(?:drafts|lessons)\/[^/]+\/?$/.test(pathname);
 }

@@ -1,7 +1,8 @@
 import { modelPickerRoutes } from './model-picker';
+import { learningFolderRoutes } from './folders';
 import { safeLearningProgress } from '../learning-hub/telemetry';
 import { learningRunRoutes } from './runs';
-import { withTenant, type Prisma } from '@void-space/db';
+import { withTenant, createLearningFolder, type Prisma } from '@void-space/db';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { ApiEnv } from '../../env';
@@ -10,6 +11,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors'
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { enqueueLearningTask } from '../learning-hub/tasks';
 import { lessonAsset } from '../lesson-plans/service';
+import { resolveAgentMode } from '@void-space/types';
 const uuid = z.string().uuid(),
   params = z.object({ id: uuid });
 export async function learningAgentRoutes(
@@ -19,6 +21,7 @@ export async function learningAgentRoutes(
   const auth = { preHandler: app.authenticate };
   await learningRunRoutes(app);
   await modelPickerRoutes(app);
+  await learningFolderRoutes(app);
   app.get('/learning/progress', auth, async (request) => {
     const p = request.principal!,
       grants = await withTenant(p.tenantId, (db) =>
@@ -191,7 +194,7 @@ export async function learningAgentRoutes(
       .strict()
       .parse(request.body);
     const folder = await withTenant(p.tenantId, (db) =>
-      db.learningFolder.create({ data: { tenantId: p.tenantId, ownerId: p.userId, title } }),
+      createLearningFolder(db, p.tenantId, p.userId, title),
     );
     return reply.code(201).send({ folder });
   });
@@ -289,6 +292,7 @@ export async function learningAgentRoutes(
     const input = z
       .object({
         mode: z.enum(['plan', 'act']).default('act'),
+        folderIds: z.array(uuid).max(100).optional(),
         visualPreference: z.enum(['ask', 'model', 'illustrations', 'none']).default('ask'),
         illustrations: z.enum(['auto', 'off']).default('auto'),
         approvedPlanTaskId: uuid.optional(),
@@ -313,6 +317,7 @@ export async function learningAgentRoutes(
       db.learningThread.findFirst({ where: { id, ownerId: p.userId } }),
     );
     if (!thread) throw new NotFoundError('Conversation');
+    input.mode = resolveAgentMode(input.message, input.mode).mode;
     const messages = thread.messages as {
       role: string;
       content: string;
@@ -324,7 +329,22 @@ export async function learningAgentRoutes(
     if (duplicate) {
       if (duplicate.content !== input.message)
         throw new ConflictError('A message key cannot be reused.');
-      return { taskId: duplicate.taskId, threadId: id, duplicate: true };
+      const saved = duplicate.taskId
+        ? await withTenant(p.tenantId, (db) =>
+            db.learningTask.findFirst({
+              where: { id: duplicate.taskId, ownerId: p.userId },
+              select: { input: true },
+            }),
+          )
+        : null;
+      const savedMode = (saved?.input as { context?: { mode?: string } } | undefined)?.context
+        ?.mode;
+      return {
+        taskId: duplicate.taskId,
+        threadId: id,
+        mode: savedMode ?? input.mode,
+        duplicate: true,
+      };
     }
     if (thread.revision !== input.revision)
       throw new ConflictError('This conversation changed. Reload before sending.');
@@ -406,6 +426,17 @@ export async function learningAgentRoutes(
       );
 
     let approvedPlan: unknown;
+    const folderIds = input.folderIds?.length
+      ? input.folderIds
+      : thread.folderId
+        ? [thread.folderId]
+        : [];
+    if (
+      (await withTenant(p.tenantId, (db) =>
+        db.learningFolder.count({ where: { id: { in: folderIds }, ownerId: p.userId } }),
+      )) !== new Set(folderIds).size
+    )
+      throw new NotFoundError('Folder');
     if (input.approvedPlanTaskId) {
       if (input.mode !== 'act') throw new ValidationError('Start a reviewed plan in Act mode.');
       const proposal = await withTenant(p.tenantId, (db) =>
@@ -436,6 +467,7 @@ export async function learningAgentRoutes(
         threadId: id,
         context: {
           ...input,
+          folderIds,
           ...(approvedPlan ? { approvedPlan } : {}),
           sourceIds: selectedSources,
           ...(model ? { privateModelId: model.id } : {}),
@@ -488,6 +520,8 @@ export async function learningAgentRoutes(
         });
       },
     );
-    return reply.code(202).send({ taskId: task.id, threadId: id, status: task.status });
+    return reply
+      .code(202)
+      .send({ taskId: task.id, threadId: id, status: task.status, mode: input.mode });
   });
 }

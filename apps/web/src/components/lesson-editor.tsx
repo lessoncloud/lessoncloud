@@ -1,4 +1,6 @@
 'use client';
+import { LessonAnnotationStudio } from './lesson-annotation-studio';
+import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { LessonSectionVisual, LessonSectionVisualPicker } from './lesson-section-visual';
 import { lessonVisualSection } from '@void-space/types';
 import { AiWorkCenter } from './ai-work-center';
@@ -18,7 +20,6 @@ import {
   PencilLine,
   FilePenLine,
 } from 'lucide-react';
-import { LessonAnnotations } from './lesson-annotations';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
@@ -92,7 +93,7 @@ export function LessonEditor({ id }: { id?: string }) {
     [dirty, setDirty] = useState(false),
     [sectionId, setSectionId] = useState(''),
     [preview, setPreview] = useState(true),
-    [annotating, setAnnotating] = useState(false),
+    [annotationsOpen, setAnnotationsOpen] = useState(false),
     [mobilePanel, setMobilePanel] = useState<'lesson' | 'assistant'>('lesson'),
     [showProposal, setShowProposal] = useState(false),
     [before, setBefore] = useState<LessonPlan | null>(null),
@@ -260,8 +261,10 @@ export function LessonEditor({ id }: { id?: string }) {
       setBusy(false);
     }
   }
-  function change(next: LessonPlan) {
-    setDraft(next);
+  function change(next: LessonPlan | ((current: LessonPlan) => LessonPlan)) {
+    setDraft((current) =>
+      typeof next === 'function' ? (current ? next(current) : current) : next,
+    );
     setDirty(true);
     setReview({});
   }
@@ -341,7 +344,7 @@ export function LessonEditor({ id }: { id?: string }) {
       ).catch((cause: unknown) => {
         if (cause instanceof Error && /annotation positions/i.test(cause.message)) {
           throw new Error(
-            'Confirm or remove the proposed pins in Model annotations before opening Study or Present. Your draft is still saved.',
+            'Confirm or remove the proposed pins in the Annotations tab before opening Study or Present. Your draft is still saved.',
           );
         }
         throw cause;
@@ -391,7 +394,6 @@ export function LessonEditor({ id }: { id?: string }) {
                       : 'explanation';
                 const next = draft.sections.find((s) => s.kind === kind);
                 if (next) setSectionId(next.id);
-                setAnnotating(false);
                 setOnlySection(true);
                 setInstruction(prompt!);
               }}
@@ -491,9 +493,7 @@ export function LessonEditor({ id }: { id?: string }) {
                   className={action + ' playground-proposal-section'}
                   onClick={() => {
                     setSectionId(s.id);
-                    setAnnotating(false);
                     setPreview(true);
-                    setAnnotating(false);
                     setShowProposal(true);
                     setMobilePanel('lesson');
                   }}
@@ -507,7 +507,6 @@ export function LessonEditor({ id }: { id?: string }) {
               className={action}
               onClick={() => {
                 setPreview(true);
-                setAnnotating(false);
                 setShowProposal(!showProposal);
                 setMobilePanel('lesson');
               }}
@@ -799,13 +798,13 @@ export function LessonEditor({ id }: { id?: string }) {
                 />
               </label>
               <label className="grid gap-2 sm:col-span-2">
-                Library asset (optional)
+                3D model
                 <select
                   className={control}
                   value={assetId}
                   onChange={(e) => setAssetId(e.target.value)}
                 >
-                  <option value="">Start from a topic</option>
+                  <option value="">Choose a 3D model</option>
                   {asset && !assets.data?.items?.some((a) => a.id === asset.id) && (
                     <option value={asset.id}>{asset.name}</option>
                   )}
@@ -819,7 +818,7 @@ export function LessonEditor({ id }: { id?: string }) {
                 </select>
               </label>
               <label className="grid gap-2 sm:col-span-2">
-                Sketchfab model link (optional)
+                Or use a Sketchfab 3D model link
                 <input
                   className={control}
                   type="url"
@@ -834,6 +833,11 @@ export function LessonEditor({ id }: { id?: string }) {
               <LessonSources selected={sourceIds} onChange={setSourceIds} />
             </div>
           </details>
+          {!assetId && !sketchfab.trim() && (
+            <p role="status">
+              Choose a 3D model under lesson resources before asking the agent to build this lesson.
+            </p>
+          )}
           <Notice>
             The agent produces an unverified draft. Review facts, quiz answers, component mappings
             and rights before sharing.
@@ -844,6 +848,7 @@ export function LessonEditor({ id }: { id?: string }) {
               disabled={
                 busy ||
                 (!!assetId && !asset) ||
+                (!assetId && !sketchfab.trim()) ||
                 topic.trim().length < 3 ||
                 ['queued', 'active'].includes(task.data?.task.status ?? '')
               }
@@ -886,7 +891,7 @@ export function LessonEditor({ id }: { id?: string }) {
       )}
       {draft && (
         <div
-          className={'lesson-playground lesson-authoring' + (annotating ? ' is-annotating' : '')}
+          className={`lesson-playground lesson-authoring${annotationsOpen ? ' lesson-studio-open' : ''}`}
           data-panel={mobilePanel}
         >
           <header className="playground-header">
@@ -900,7 +905,10 @@ export function LessonEditor({ id }: { id?: string }) {
               </div>
             </div>
             <nav aria-label="Lesson modes" className="playground-modes">
-              <button aria-current="page">
+              <button
+                aria-current={!annotationsOpen ? 'page' : undefined}
+                onClick={() => setAnnotationsOpen(false)}
+              >
                 <FilePenLine size={15} />
                 Create
               </button>
@@ -921,6 +929,13 @@ export function LessonEditor({ id }: { id?: string }) {
                 Present
               </button>
             </nav>
+            <button
+              className="playground-annotation-tab"
+              aria-pressed={annotationsOpen}
+              onClick={() => setAnnotationsOpen(!annotationsOpen)}
+            >
+              Annotations
+            </button>
             <AiWorkCenter />
             <PlaygroundFullscreen />
           </header>
@@ -940,25 +955,12 @@ export function LessonEditor({ id }: { id?: string }) {
               className={action}
               onClick={() => {
                 setPreview(!preview);
-                setAnnotating(false);
                 setShowProposal(false);
               }}
             >
               {preview ? 'Edit this lesson' : 'Preview lesson'}
             </button>
-            {companionSection?.activity?.scene.kind === 'model' && (
-              <button
-                className={action}
-                aria-pressed={annotating}
-                onClick={() => {
-                  setAnnotating(!annotating);
-                  setShowProposal(false);
-                  setMobilePanel('lesson');
-                }}
-              >
-                {annotating ? 'Back to lesson' : 'Model annotations'}
-              </button>
-            )}
+
             <span role="status" className="text-sm text-ink-dim">
               {message ||
                 `${dirty ? 'Unsaved changes' : 'Saved'} · ${sum}/${draft.durationMinutes} minutes`}
@@ -1006,7 +1008,6 @@ export function LessonEditor({ id }: { id?: string }) {
                   author
                   onNavigate={(next) => {
                     setSectionId(next);
-                    setAnnotating(false);
                     setMobilePanel('lesson');
                   }}
                 />
@@ -1027,52 +1028,78 @@ export function LessonEditor({ id }: { id?: string }) {
                     </button>
                   </Notice>
                 )}
-                {annotating && companionSection?.activity ? (
-                  <LessonAnnotations
-                    key={companionSection.id}
-                    activity={companionSection.activity}
-                    busy={busy || ['queued', 'active'].includes(task.data?.task.status ?? '')}
-                    onChange={(activity) =>
-                      change({
-                        ...draft,
-                        sections: draft.sections.map((s) =>
-                          s.id === companionSection.id ? { ...s, activity } : s,
-                        ),
-                      })
-                    }
-                    onSuggest={async (views, instruction) => {
-                      await work(async () => {
-                        const current = dirty || !id ? await save() : { id, revision };
-                        const response = await apiFetch<{ task: Task }>(
-                          `/learning/lesson-plans/${current.id}/annotations`,
-                          {
-                            method: 'POST',
-                            body: {
-                              revision: current.revision,
-                              sectionId: companionSection.id,
-                              instruction:
-                                'Create detailed component explanations for this lesson: location, function, relationships and why each component matters. Suggest visible surface pins. Preserve confirmed component IDs. Mark uncertain identities for author review. ' +
-                                (instruction ?? ''),
-                              ...(views ? { views } : {}),
-                            },
-                          },
-                        );
-                        setTaskId(response.task.id);
-                      });
-                    }}
-                  />
+                {annotationsOpen && selected ? (
+                  <div className="lesson-studio-content">
+                    <label className="studio-section-picker">
+                      Section to annotate
+                      <select
+                        className={control}
+                        value={selected.id}
+                        onChange={(e) => setSectionId(e.target.value)}
+                      >
+                        {draft.sections.map((s, i) => (
+                          <option key={s.id} value={s.id}>
+                            {i + 1}. {s.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <LessonAnnotationStudio
+                      key={selected.id}
+                      section={selected}
+                      plan={draft}
+                      onChange={(next) =>
+                        change((current) => ({
+                          ...current,
+                          sections: current.sections.map((s) => (s.id === next.id ? next : s)),
+                        }))
+                      }
+                    />
+                  </div>
                 ) : preview && stageSection ? (
                   <Panel>
                     <h2 className="text-2xl font-semibold">{stageSection.title}</h2>
                     <p className="whitespace-pre-wrap leading-relaxed">{stageSection.body}</p>
-                    {stageCompanion?.visual && (
+                    {stageCompanion?.annotationStudio && (
+                      <AnnotationStudioFrame
+                        key={`studio:${stageCompanion.id}`}
+                        document={stageCompanion.annotationStudio}
+                        modelFormat={
+                          stageCompanion.visual?.kind === 'asset'
+                            ? stageCompanion.visual.media.format
+                            : stageCompanion.activity?.scene.kind === 'model'
+                              ? stageCompanion.activity.scene.media?.format
+                              : undefined
+                        }
+                        title={stageCompanion.title}
+                        mode="play"
+                        modelUrl={
+                          stageCompanion.visual?.kind === 'private'
+                            ? `${API_PUBLIC_BASE}/learning/library/${stageCompanion.visual.sourceId}/file`
+                            : stageCompanion.activity?.scene.kind === 'model' &&
+                                stageCompanion.activity.scene.privateModelId
+                              ? `${API_PUBLIC_BASE}/learning/library/${stageCompanion.activity.scene.privateModelId}/file`
+                              : stageCompanion.visual?.kind === 'asset'
+                                ? `${API_PUBLIC_BASE}/content/${stageCompanion.visual.media.cid}`
+                                : stageCompanion.activity?.scene.kind === 'model' &&
+                                    stageCompanion.activity.scene.media
+                                  ? `${API_PUBLIC_BASE}/content/${stageCompanion.activity.scene.media.cid}`
+                                  : undefined
+                        }
+                      />
+                    )}
+                    {!stageCompanion?.annotationStudio && stageCompanion?.visual && (
                       <LessonSectionVisual visual={stageCompanion.visual} />
                     )}
                     {(stageSection.activity || stageCompanion?.activity) && (
                       <LessonActivity
                         key={`${stageSection.id}:${revision}:${showProposal}`}
                         activity={stageSection.activity ?? stageCompanion!.activity!}
-                        hideVisual={!!stageSection.visual || !!stageCompanion?.visual}
+                        hideVisual={
+                          !!stageSection.visual ||
+                          !!stageCompanion?.visual ||
+                          !!stageCompanion?.annotationStudio
+                        }
                         companion={
                           stageSection.activity?.scene.kind === 'none'
                             ? stageCompanion?.activity

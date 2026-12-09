@@ -26,6 +26,8 @@ import { ConflictError, ServiceUnavailableError, UnauthenticatedError } from '..
 import { loadMemberships, type AuthService, type AuthenticatedResult } from './service';
 import type { SessionRequestContext } from './sessions';
 
+import { supabaseGoogleStart, supabaseGoogleExchange } from './supabase-google';
+
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
@@ -34,12 +36,14 @@ export interface GoogleProfile {
   readonly email: string;
   readonly name: string;
   readonly googleId: string;
+  readonly supabaseId?: string;
 }
 
 export interface OnboardingIdentity {
   readonly email: string;
   readonly fullName: string;
   readonly googleId: string;
+  readonly supabaseId?: string;
 }
 
 export interface GoogleSsoDeps {
@@ -55,6 +59,7 @@ export interface GoogleSsoService {
   exchangeCode(
     code: string,
     context: SessionRequestContext,
+    state?: string,
   ): Promise<AuthenticatedResult | OnboardingIdentity>;
   /** Creates a workspace for a first-time SSO identity (FR-1.1 via SSO). */
   completeOnboarding(
@@ -79,13 +84,26 @@ function required(env: ApiEnv): { clientId: string; clientSecret: string; redire
 }
 
 export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
-  const configured = Boolean(
-    deps.env.GOOGLE_CLIENT_ID && deps.env.GOOGLE_CLIENT_SECRET && deps.env.GOOGLE_REDIRECT_URI,
-  );
+  const configured =
+    deps.env.AUTH_PROVIDER === 'supabase'
+      ? deps.env.SUPABASE_GOOGLE_ENABLED
+      : Boolean(
+          deps.env.GOOGLE_CLIENT_ID &&
+          deps.env.GOOGLE_CLIENT_SECRET &&
+          deps.env.GOOGLE_REDIRECT_URI,
+        );
 
   function startUrl(): { url: string; state: string } {
-    const { clientId, redirectUri } = required(deps.env);
     const state = randomUUID();
+    if (deps.env.AUTH_PROVIDER === 'supabase') {
+      if (!configured)
+        throw new ServiceUnavailableError(
+          'Google sign-in is not configured',
+          'GOOGLE_NOT_CONFIGURED',
+        );
+      return { url: supabaseGoogleStart(deps.env, state), state };
+    }
+    const { clientId, redirectUri } = required(deps.env);
 
     const parameters = new URLSearchParams({
       client_id: clientId,
@@ -105,47 +123,60 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
   async function exchangeCode(
     code: string,
     context: SessionRequestContext,
+    state?: string,
   ): Promise<AuthenticatedResult | OnboardingIdentity> {
-    const { clientId, clientSecret, redirectUri } = required(deps.env);
+    const profile =
+      deps.env.AUTH_PROVIDER === 'supabase'
+        ? await supabaseGoogleExchange(deps.env, code, state ?? '')
+        : await (async () => {
+            const { clientId, clientSecret, redirectUri } = required(deps.env);
 
-    const tokenResponse = await fetch(GOOGLE_TOKEN_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        code,
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: redirectUri,
-        grant_type: 'authorization_code',
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
+            const tokenResponse = await fetch(GOOGLE_TOKEN_URL, {
+              method: 'POST',
+              headers: { 'content-type': 'application/x-www-form-urlencoded' },
+              body: new URLSearchParams({
+                code,
+                client_id: clientId,
+                client_secret: clientSecret,
+                redirect_uri: redirectUri,
+                grant_type: 'authorization_code',
+              }),
+              signal: AbortSignal.timeout(10_000),
+            });
 
-    if (!tokenResponse.ok) {
-      throw new UnauthenticatedError(
-        'Google rejected the authorization code',
-        'GOOGLE_CODE_REJECTED',
-      );
-    }
-    const tokens = (await tokenResponse.json()) as { access_token?: string };
-    if (!tokens.access_token) {
-      throw new UnauthenticatedError('Google returned no access token', 'GOOGLE_CODE_REJECTED');
-    }
+            if (!tokenResponse.ok) {
+              throw new UnauthenticatedError(
+                'Google rejected the authorization code',
+                'GOOGLE_CODE_REJECTED',
+              );
+            }
+            const tokens = (await tokenResponse.json()) as { access_token?: string };
+            if (!tokens.access_token) {
+              throw new UnauthenticatedError(
+                'Google returned no access token',
+                'GOOGLE_CODE_REJECTED',
+              );
+            }
 
-    const userInfoResponse = await fetch(GOOGLE_USERINFO_URL, {
-      headers: { authorization: `Bearer ${tokens.access_token}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!userInfoResponse.ok) {
-      throw new UnauthenticatedError('Could not read the Google profile', 'GOOGLE_PROFILE_FAILED');
-    }
+            const userInfoResponse = await fetch(GOOGLE_USERINFO_URL, {
+              headers: { authorization: `Bearer ${tokens.access_token}` },
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!userInfoResponse.ok) {
+              throw new UnauthenticatedError(
+                'Could not read the Google profile',
+                'GOOGLE_PROFILE_FAILED',
+              );
+            }
 
-    const profile = (await userInfoResponse.json()) as {
-      email?: string;
-      email_verified?: boolean;
-      name?: string;
-      sub?: string;
-    };
+            return (await userInfoResponse.json()) as {
+              email?: string;
+              email_verified?: boolean;
+              name?: string;
+              sub?: string;
+              supabaseId?: string;
+            };
+          })();
 
     if (!profile.email || !profile.sub || profile.email_verified === false) {
       throw new UnauthenticatedError(
@@ -166,17 +197,32 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
           id: true,
           tenantId: true,
           googleId: true,
+          supabaseId: true,
           tenant: { select: { status: true } },
         },
         orderBy: { createdAt: 'asc' },
       }),
     );
 
-    const active = memberships.filter((membership) => membership.tenant.status !== 'suspended');
+    const active = memberships.filter(
+      (membership) =>
+        membership.tenant.status !== 'suspended' &&
+        (!profile.supabaseId || membership.supabaseId === profile.supabaseId),
+    );
+    if (profile.supabaseId && memberships.length && !active.length)
+      throw new UnauthenticatedError(
+        'Sign in with the original account to link identities',
+        'IDENTITY_PROOF_REQUIRED',
+      );
     if (active.length === 0) {
       // FR-2.2 — provision on first sign-in: the caller now chooses or creates a
       // workspace via /auth/google/complete or accepts an invitation.
-      return { email, fullName, googleId: profile.sub };
+      return {
+        email,
+        fullName,
+        googleId: profile.sub,
+        ...(profile.supabaseId ? { supabaseId: profile.supabaseId } : {}),
+      };
     }
 
     // Link the Google subject id on first SSO for an existing account.
@@ -202,6 +248,8 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
     input: { persona: 'teacher' | 'learner'; ageBand: '13-17' | '18+' },
     context: SessionRequestContext,
   ): Promise<AuthenticatedResult> {
+    if (deps.env.AUTH_PROVIDER === 'supabase' && !identity.supabaseId)
+      throw new UnauthenticatedError('Restart Google sign-in', 'ONBOARDING_EXPIRED');
     if ((await loadMemberships(identity.email)).length)
       throw new ConflictError(
         'This email already has an account. Sign in to continue.',
@@ -233,6 +281,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
           fullName: identity.fullName,
           // No password: this account signs in with Google only.
           googleId: identity.googleId,
+          ...(identity.supabaseId ? { supabaseId: identity.supabaseId } : {}),
           learningProfile: { persona: input.persona, ageBand: input.ageBand, language: 'en' },
           status: 'active',
         },

@@ -38,7 +38,7 @@ function content() {
   };
 }
 describe('trusted lesson content composition', () => {
-  it('attaches the selected private model and reviewed labels without generated viewer code', () => {
+  it('attaches the selected private model without reusing the removed annotation system', () => {
     const id = randomUUID(),
       def = composeLessonDraft(content(), {
         sourceIds: [],
@@ -62,13 +62,13 @@ describe('trusted lesson content composition', () => {
       });
     expect(def.privateModelId).toBe(id);
     expect(def.sections[2]!.activity?.scene).toEqual({ kind: 'model', privateModelId: id });
-    expect(def.sections[2]!.activity?.targets[0]?.meshKey).toBe('mesh-0');
+    expect(def.sections[2]!.activity?.targets).toEqual([]);
     expect(def.sections[3]!.activity?.steps[0]).toMatchObject({
       kind: 'choice',
       correctIds: ['curved'],
     });
   });
-  it('includes lesson-owned annotation explanations without inventing geometric mappings', () => {
+  it('ignores legacy generated pins while annotation authoring is retired', () => {
     const raw = content();
     Object.assign(raw.sections[2]!, {
       annotations: [
@@ -86,12 +86,7 @@ describe('trusted lesson content composition', () => {
       privateModelId: id,
       model: { id, title: 'Sphere', metadata: {} },
     });
-    expect(def.sections[2]!.activity!.targets[0]).toMatchObject({
-      label: 'Curved surface',
-      placement: 'unplaced',
-      position: [0, 0, 0],
-    });
-    expect(def.sections[2]!.activity!.targets[0]!.meshKey).toBeUndefined();
+    expect(def.sections[2]!.activity!.targets).toEqual([]);
   });
   it('distinguishes a selected model reference from invalid text citations', () => {
     const id = randomUUID(),
@@ -210,4 +205,47 @@ it('preserves author-selected section models through an AI content revision', ()
   old.sections[1]!.visual = { kind: 'sketchfab', uid: 'a'.repeat(32), title: 'Interior view' };
   const revised = composeLessonDraft(content(), { sourceIds: [], original: old });
   expect(revised.sections[1]!.visual).toEqual(old.sections[1]!.visual);
+});
+
+it('copies the selected model studio into a lesson and preserves it through AI revisions', async () => {
+  const { readFileSync } = await import('node:fs');
+  const document = JSON.parse(
+    readFileSync(new URL('../../../test-fixtures/annotation-studio.json', import.meta.url), 'utf8'),
+  );
+  const id = randomUUID(),
+    context = {
+      sourceIds: [],
+      privateModelId: id,
+      model: { id, title: 'Engine', metadata: { annotationStudio: document } },
+    };
+  const initial = composeLessonDraft(content(), context);
+  expect(initial.sections[2]?.annotationStudio?.annotations[0]?.label).toBe('Cylinder');
+  const revised = composeLessonDraft(content(), { ...context, original: initial });
+  expect(revised.sections[2]?.annotationStudio).toEqual(initial.sections[2]?.annotationStudio);
+});
+
+it('preserves studios on full-contract revisions and bounds annotation context sent to AI', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { studioPromptReplacer } = await import('../src/learning/lesson-composition');
+  const document = JSON.parse(
+    readFileSync(new URL('../../../test-fixtures/annotation-studio.json', import.meta.url), 'utf8'),
+  );
+  const id = randomUUID(),
+    context = {
+      sourceIds: [],
+      privateModelId: id,
+      model: { id, title: 'Engine', metadata: { annotationStudio: document } },
+    };
+  const original = composeLessonDraft(content(), context);
+  const aiRevision = structuredClone(original);
+  delete aiRevision.sections[2]!.annotationStudio;
+  const revised = composeLessonDraft(aiRevision, { ...context, original });
+  expect(revised.sections[2]!.annotationStudio).toEqual(original.sections[2]!.annotationStudio);
+  const prompt = JSON.stringify(
+    { annotationStudio: original.sections[2]!.annotationStudio },
+    studioPromptReplacer,
+  );
+  expect(prompt).toContain('The piston travels');
+  expect(prompt).not.toContain('position');
+  expect(prompt).not.toContain('quizQuestions');
 });

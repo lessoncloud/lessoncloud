@@ -53,6 +53,17 @@ afterAll(async () => {
   await ctx?.close();
 });
 describe('asset-led lesson releases, access and personal study', () => {
+  it('requires a 3D model for new AI lesson generation', async () => {
+    const r = await call('POST', '/learning/lesson-plans/generate', {
+      topic: 'Human heart',
+      audience: 'Beginners aged 13+',
+      durationMinutes: 30,
+      instructions: '',
+      sourceIds: [],
+    });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().message).toContain('3D model');
+  });
   it('creates complete examples in all three visual formats and protects drafts', async () => {
     for (const key of ['geometry', 'diagram', 'process']) {
       const r = await call('POST', `/learning/lesson-plans/examples/${key}`, {});

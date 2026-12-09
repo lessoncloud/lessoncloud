@@ -110,9 +110,9 @@ describe('AI-first workspace permissions and audiences', () => {
         },
       ],
     };
-    expect((await call('PATCH', `/learning/library/${modelId}/labels`, bad)).statusCode).toBe(400);
+    expect((await call('PATCH', `/learning/library/${modelId}/labels`, bad)).statusCode).toBe(410);
     const good = { ...bad, labels: [{ ...bad.labels[0], meshKey: 'mesh-0' }] };
-    expect((await call('PATCH', `/learning/library/${modelId}/labels`, good)).statusCode).toBe(200);
+    expect((await call('PATCH', `/learning/library/${modelId}/labels`, good)).statusCode).toBe(410);
   });
   it('keeps conversations/folders private and recovers when the queue cannot start', async () => {
     const f = await call('POST', '/learning/agent/folders', { title: 'Anatomy drafts' });

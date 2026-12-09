@@ -87,3 +87,5 @@ apps/web/.next-removal*/
 # Production deployment secrets
 .env.production
 !.env.production.example
+.vercel
+.env*

@@ -11,4 +11,4 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 # Active development branch
 
-The user requested `codex/self-hosted-agent-harness` as the ongoing platform development branch. Continue work on that branch and verify it before editing. Change branches only when the user explicitly requests it.
+The user requested switching to `codex/annotation-editor-rework` for the annotation editor rebuild. The preceding platform work is checkpointed in commit `eec2d60`. Continue work on that branch and verify it before editing. Change branches only when the user explicitly requests it.

@@ -70,6 +70,33 @@ const approval = (step: { revision: number; manifestHash: string }) => ({
   manifestHash: step.manifestHash,
   requestKey: randomUUID(),
 });
+it('limits automatic Plan authorization to conversational responses', async () => {
+  const { runId, step } = await fixture();
+  await expect(
+    recordHarnessDecision(tenantId, ownerId, runId, step.id, approval(step), 'conversation'),
+  ).rejects.toThrow('only permits');
+  await withTenant(tenantId, (db) =>
+    db.learningTask.update({
+      where: { id: runId },
+      data: { input: { context: { mode: 'plan' } } },
+    }),
+  );
+  const tool = await prepareHarnessStep(tenantId, ownerId, runId, 'create', 'create_lesson', {
+    topic: 'Heart',
+  });
+  await expect(
+    recordHarnessDecision(tenantId, ownerId, runId, tool.id, approval(tool), 'conversation'),
+  ).rejects.toThrow('only permits');
+  await recordHarnessDecision(tenantId, ownerId, runId, step.id, approval(step), 'conversation');
+  expect(await withTenant(tenantId, (db) => db.harnessOutbox.count({ where: { runId } }))).toBe(0);
+  expect(
+    (
+      await withTenant(tenantId, (db) =>
+        db.harnessStep.findUniqueOrThrow({ where: { id: tool.id } }),
+      )
+    ).status,
+  ).toBe('awaiting_approval');
+});
 it('isolates owner and tenant approval access', async () => {
   const { runId, step } = await fixture();
   await expect(

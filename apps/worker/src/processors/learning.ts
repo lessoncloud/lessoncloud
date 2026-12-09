@@ -1,3 +1,4 @@
+import { classifyLearningRequest, LEARNING_SCOPE_REDIRECT } from '@void-space/ai/learning-scope';
 import { withGenerationScope } from '@void-space/ai/governance';
 import { evaluateHarness, proposeHarnessCandidate } from '../learning/evaluation';
 import { answerLessonQuestion } from '@void-space/ai/mentor';
@@ -21,7 +22,6 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod/v3';
 import { processLearningAgent } from '../learning/agent';
 import { generateLearningImage } from '../learning/images';
-import { generateLessonAnnotationsTask } from '../learning/lesson-annotations';
 import { exportLessonPlanTask, generateLessonPlanTask } from '../learning/lesson-plans';
 import type { Checkpoint } from '../learning/network';
 import { extractOffice, extractWebPage, textPassages } from '../learning/sources/documents';
@@ -141,8 +141,8 @@ export function createLearningProcessor({
           answerLessonQuestion(input.context, input.question, textAi),
         );
       } else if (task.kind === 'plan_annotate') {
-        result = await execute(task.kind, () =>
-          generateLessonAnnotationsTask(tenantId, taskId, task.ownerId, task.input, textAi),
+        throw new UnrecoverableError(
+          'The previous annotation editor has been removed. This annotation job cannot run. Saved annotations are preserved.',
         );
       } else if (task.kind === 'agent_turn') {
         result = await processLearningAgent(
@@ -160,9 +160,25 @@ export function createLearningProcessor({
             title: z.string().max(200).optional(),
           })
           .parse(task.input);
-        result = await execute(task.kind, () =>
-          generateLearningImage(tenantId, taskId, task.ownerId, input, stagingDir),
-        );
+        // Scope assessment is planning authorized by Send. Do not spend the image
+        // step's image-only provider grant on a text classification request.
+        const classify = () => classifyLearningRequest(input.prompt, textAi);
+        const classification = v2
+          ? await governedCheckpoint(
+              tenantId,
+              task.ownerId,
+              taskId,
+              checkpoint,
+            )('image-scope', classify)
+          : checkpoint
+            ? await checkpoint('image-scope', classify)
+            : await classify();
+        result =
+          classification.scope !== 'learning'
+            ? { scope: 'out_of_scope', message: LEARNING_SCOPE_REDIRECT, image: false }
+            : await execute(task.kind, () =>
+                generateLearningImage(tenantId, taskId, task.ownerId, input, stagingDir),
+              );
       } else if (task.kind === 'plan_generate') {
         result = await execute(task.kind, () =>
           generateLessonPlanTask(

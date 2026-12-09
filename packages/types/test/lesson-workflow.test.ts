@@ -13,12 +13,12 @@ const plan = () =>
     instructions: '',
     sourceIds: [],
   });
-it('requires an explicit choice and accepts selected models or deliberate alternatives', () => {
+it('requires a 3D model even when a legacy image-only or text-only preference was saved', () => {
   expect(needsLessonVisualChoice({})).toBe(true);
   expect(needsLessonVisualChoice({ visualPreference: 'model' })).toBe(true);
   expect(needsLessonVisualChoice({ model: { id: 'selected' } })).toBe(false);
-  expect(needsLessonVisualChoice({ visualPreference: 'none' })).toBe(false);
-  expect(needsLessonVisualChoice({ visualPreference: 'illustrations' })).toBe(false);
+  expect(needsLessonVisualChoice({ visualPreference: 'none' })).toBe(true);
+  expect(needsLessonVisualChoice({ visualPreference: 'illustrations' })).toBe(true);
 });
 it('attaches a private illustration while preserving quiz and model activities', () => {
   const original = plan(),

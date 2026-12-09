@@ -22,7 +22,10 @@ export default function Page() {
           <LockKeyhole size={16} /> Only you can access your originals
         </span>
         {ids.length > 0 && (
-          <Link className="learning-primary" href={`/console/learn/agent?sources=${ids.join(',')}`}>
+          <Link
+            className="learning-primary"
+            href={`/console/learn/agent?sources=${ids.join(',')}${params.get('folders') ? `&folders=${params.get('folders')}` : ''}`}
+          >
             <Sparkles size={15} /> Use {ids.length} selected{' '}
             {ids.length === 1 ? 'source' : 'sources'} with AI <ArrowUpRight size={15} />
           </Link>
