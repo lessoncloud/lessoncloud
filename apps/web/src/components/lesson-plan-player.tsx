@@ -647,7 +647,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         })
                       }
                     >
-                      Ask AI
+                      Ask a question
                     </button>
                     <p className="text-sm text-ink-dim">
                       Uses reviewed lesson material. If AI is unavailable, source-based help remains

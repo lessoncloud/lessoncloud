@@ -3,7 +3,7 @@ import { AiWorkCenter } from './ai-work-center';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
@@ -31,6 +31,7 @@ import {
   Users,
 } from 'lucide-react';
 import { isLessonPlaygroundRoute } from '../lib/lesson-playground-route';
+import { isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
 import { useSession } from '../lib/session';
 import { useClientReady } from '../lib/use-client-ready';
 import { useLearningProfile } from '../lib/learning-profile';
@@ -40,7 +41,8 @@ const groups = [
   {
     title: 'Workspace',
     items: [
-      { href: '/console/learn/agent', label: 'Ask AI', icon: MessageCircle },
+      { href: '/console/learn/agent?intent=lesson', label: 'Create a lesson', icon: Sparkles },
+      { href: '/console/learn/agent', label: 'Learning assistant', icon: MessageCircle },
       { href: '/console/learn', label: 'My lessons', icon: BookOpen },
       { href: '/console/learn/library', label: 'Library', icon: FolderOpen },
       { href: '/console/learn/studio', label: 'Annotation Studio', icon: Boxes },
@@ -66,6 +68,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const previousPath = useRef<string | null>(null);
   const pathname = usePathname(),
+    searchParams = useSearchParams(),
     { session, memberships, switchTenant, signOut, can } = useSession(),
     [open, setOpen] = useState(false),
     [collapsed, setCollapsed] = useState(false),
@@ -86,9 +89,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
     items: group.items
       .filter((item) => item.href !== '/console/learn/progress' || (!!profile.data && !teacher))
       .map((item) =>
-        teacher && item.href === '/console/learn'
-          ? { ...item, label: 'My teaching materials' }
-          : item,
+        teacher && item.href === '/console/learn' ? { ...item, label: 'Teaching materials' } : item,
       ),
   }));
   const aside = useRef<HTMLElement>(null),
@@ -218,27 +219,35 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
       : [{ title: 'Asset workspace', items: assetItems.filter((i) => can(i.permission)) }]
     : learningGroups;
   const selected =
-    [
-      ...learningGroups.flatMap((g) => g.items),
-      ...assetItems,
-      { href: '/console/catalog', label: 'Marketplace' },
-      { href: '/console/models', label: 'Find a model' },
-    ].find((i) => i.href === pathname)?.label ??
-    (pathname.startsWith('/console/learn/library/')
-      ? 'Library / Model'
-      : pathname.includes('/notifications')
-        ? 'Notifications'
-        : pathname.includes('/settings')
-          ? 'Settings'
-          : pathname.includes('/help')
-            ? 'Help'
-            : pathname.includes('/assets/')
-              ? 'Model details'
-              : pathname.includes('/drafts/')
-                ? 'Lesson playground'
-                : pathname.includes('/lessons/')
-                  ? 'Learning session'
-                  : 'Ask AI');
+    searchParams.get('intent') === 'lesson' && pathname === '/console/learn/agent'
+      ? 'Create a lesson'
+      : ([
+          ...learningGroups.flatMap((g) => g.items),
+          ...assetItems,
+          { href: '/console/catalog', label: 'Marketplace' },
+          { href: '/console/models', label: 'Find a model' },
+        ].find((i) => i.href === pathname)?.label ??
+        (/^\/console\/learn\/library\/[^/]+\/annotate$/.test(pathname)
+          ? 'Annotation Studio'
+          : pathname.startsWith('/console/learn/library/')
+            ? 'Library / Model'
+          : pathname === '/console/learn/create'
+            ? 'Create a lesson'
+            : pathname.includes('/notifications')
+              ? 'Notifications'
+              : pathname.includes('/settings')
+                ? 'Settings'
+                : pathname.includes('/help')
+                  ? 'Help'
+                  : pathname.includes('/assets/')
+                    ? 'Model details'
+                    : pathname.includes('/drafts/')
+                      ? 'Lesson playground'
+                      : pathname.includes('/lessons/')
+                        ? 'Learning session'
+                        : pathname === '/console/learn/agent'
+                          ? 'Learning assistant'
+                          : 'Workspace'));
   useEffect(() => {
     if (previousPath.current !== null && previousPath.current !== pathname)
       main.current?.focus({ preventScroll: true });
@@ -285,7 +294,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
         className={'agent-sidebar ' + (open ? 'is-open' : '')}
         aria-label={assetPage ? 'Asset navigation' : 'Learning navigation'}
       >
-        <Link href="/console/learn/agent" className="agent-brand" aria-label="Void Space">
+        <Link href="/console/learn" className="agent-brand" aria-label="Void Space home">
           <span className="agent-brand-mark">
             <Sparkles size={20} />
           </span>
@@ -344,8 +353,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
                   title={collapsed ? item.label : undefined}
                   key={item.href}
                   aria-current={
-                    pathname === item.href ||
-                    (item.href === '/console/learn/library' && pathname.startsWith(item.href + '/'))
+                    isWorkspaceNavItemCurrent(pathname, searchParams.toString(), item.href)
                       ? 'page'
                       : undefined
                   }
@@ -358,7 +366,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         {assetPage && (
-          <Link className="agent-pill" href="/console/learn/agent">
+          <Link className="agent-pill" href="/console/learn">
             <BookOpen size={16} />
             Learning workspace
           </Link>

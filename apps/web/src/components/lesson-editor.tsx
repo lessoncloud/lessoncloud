@@ -402,7 +402,7 @@ export function LessonEditor({ id }: { id?: string }) {
             </button>
           ))}
           {id && (
-            <Link className={action} href={`/console/learn/agent?plan=${id}`}>
+            <Link className={action} href={`/console/learn/agent?intent=lesson&plan=${id}`}>
               Chat about this lesson
             </Link>
           )}

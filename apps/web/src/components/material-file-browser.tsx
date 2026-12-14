@@ -220,9 +220,6 @@ export function MaterialFileBrowser({
         </button>
         <div className="file-navigation-label">
           <span>Folders</span>
-          <button type="button" aria-label="New folder" onClick={() => open({ action: 'new' })}>
-            <Plus size={16} />
-          </button>
         </div>
         {view.isPending && <p role="status">Loading folders…</p>}
         {folders.map((f) => (
@@ -398,8 +395,10 @@ export function MaterialFileBrowser({
                   Find a 3D model <ArrowRight size={14} />
                 </Link>
               ) : (
-                <Link href={`/console/learn/agent${active ? `?folders=${active.id}` : ''}`}>
-                  Create with Ask AI <ArrowRight size={14} />
+                <Link
+                  href={`/console/learn/agent?intent=lesson${active ? `&folders=${active.id}` : ''}`}
+                >
+                  Create a lesson <ArrowRight size={14} />
                 </Link>
               ))}
           </div>

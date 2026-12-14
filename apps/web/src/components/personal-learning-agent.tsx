@@ -35,7 +35,7 @@ import {
   visibleAgentReply,
   type AgentReplyStream,
 } from '../lib/agent-stream';
-import { MaterialFolders, useMaterialFolders } from './material-folders';
+import { AgentFolderPicker, useMaterialFolders } from './material-folders';
 import { folderLabel, orderFolders } from '../lib/material-folders';
 interface Result {
   message?: string;
@@ -112,12 +112,13 @@ type ActivityPage = {
     createdAt: string;
   })[];
 };
-export function PersonalLearningAgent() {
+export function PersonalLearningAgent({ initialLessonIntent = false }: { initialLessonIntent?: boolean }) {
   const folders = useMaterialFolders();
   const router = useRouter();
   const { session } = useSession();
   const client = useQueryClient();
   const [threadId, setThreadId] = useState(''),
+    [lessonIntent, setLessonIntent] = useState(initialLessonIntent),
     [message, setMessage] = useState(''),
     [sourceIds, setSourceIds] = useState<string[]>([]),
     [model, setModel] = useState(''),
@@ -151,6 +152,7 @@ export function PersonalLearningAgent() {
   const conversationRef = useRef<HTMLElement>(null);
   const previewReturnFocus = useRef<HTMLElement | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => setLessonIntent(initialLessonIntent), [initialLessonIntent]);
   useEffect(() => {
     const node = input.current;
     if (!node) return;
@@ -251,6 +253,10 @@ export function PersonalLearningAgent() {
   });
   useEffect(() => {
     const q = new URLSearchParams(location.search);
+    setLessonIntent(
+      q.get('intent') === 'lesson' ||
+        ['model', 'asset', 'plan', 'sources'].some((key) => q.has(key)),
+    );
     const startingPrompt = sessionStorage.getItem('void-start-prompt');
     if (startingPrompt) {
       setMessage(startingPrompt);
@@ -484,6 +490,7 @@ export function PersonalLearningAgent() {
     setSourceIds([]);
     setPlanId('');
     setTaskId('');
+    setLessonIntent(false);
     setError('');
     pending.current = null;
     setHistory(false);
@@ -494,6 +501,7 @@ export function PersonalLearningAgent() {
     <div
       className={
         'agent-room ai-studio' +
+        (lessonIntent ? ' is-lesson-intent' : '') +
         (!threadId && !taskId ? ' is-start' : '') +
         (preview && previewOpen ? ' has-preview' : '') +
         (answering && !running ? ' is-answering' : '')
@@ -502,9 +510,21 @@ export function PersonalLearningAgent() {
     >
       <div className="agent-room-heading">
         <div>
-          <h1>Ask AI</h1>
+          <h1>
+            {lessonIntent
+              ? planId
+                ? 'Continue this lesson'
+                : 'Create a lesson'
+              : 'Learning assistant'}
+          </h1>
           <p className="agent-room-description">
-            Plan lessons, explore models and revise saved work.
+            {lessonIntent
+              ? planId
+                ? 'Ask for a change, add a section, or keep building your lesson. You can review every update before saving.'
+                : model
+                  ? 'Your 3D model is ready. Describe what you want learners to understand, then review the lesson before saving.'
+                  : 'Describe what you want learners to understand. Build a structured lesson, then review and edit it before sharing.'
+              : 'Ask a learning question, explore a 3D model, or continue work you have already started.'}
           </p>
         </div>
         <div className="agent-room-actions">
@@ -552,17 +572,19 @@ export function PersonalLearningAgent() {
           >
             <History size={15} /> History
           </button>
-          <button
-            className="agent-pill"
-            aria-label="Create conversation folder"
-            onClick={() => setFolderForm(!folderForm)}
-          >
-            <FolderPlus size={15} />
-            Create folder
-          </button>
+          {!lessonIntent && (
+            <button
+              className="agent-pill"
+              aria-label="Create conversation folder"
+              onClick={() => setFolderForm(!folderForm)}
+            >
+              <FolderPlus size={15} />
+              Create chat folder
+            </button>
+          )}
           <button
             className="agent-pill primary"
-            aria-label="New conversation"
+            aria-label={lessonIntent ? 'Start a new lesson' : 'Start a new conversation'}
             onClick={() => {
               setThreadId('');
               setModel('');
@@ -572,11 +594,15 @@ export function PersonalLearningAgent() {
               setMessage('');
               setError('');
               pending.current = null;
-              window.history.replaceState(null, '', '/console/learn/agent');
+              window.history.replaceState(
+                null,
+                '',
+                lessonIntent ? '/console/learn/agent?intent=lesson' : '/console/learn/agent',
+              );
             }}
           >
             <Plus size={16} />
-            New chat
+            {lessonIntent ? 'New lesson' : 'New chat'}
           </button>
         </div>
       </div>
@@ -1174,7 +1200,6 @@ export function PersonalLearningAgent() {
             )}
             {settings && (
               <div id="agent-settings-panel" className="agent-drawer grid gap-3 sm:grid-cols-2">
-                <MaterialFolders view={folders} />{' '}
                 <label className="agent-compose-tool">
                   <select
                     aria-label="Lesson duration"
@@ -1227,6 +1252,7 @@ export function PersonalLearningAgent() {
               </div>
             )}
             <form className="agent-composer" onSubmit={(e) => void send(e)}>
+              {lessonIntent && <AgentFolderPicker view={folders} />}
               <label htmlFor="personal-agent-message" className="sr-only">
                 Message your learning agent
               </label>
@@ -1244,7 +1270,9 @@ export function PersonalLearningAgent() {
                 placeholder={
                   mode === 'plan'
                     ? 'What would you like to plan together?'
-                    : 'Describe a lesson or ask a question…'
+                    : lessonIntent
+                      ? 'What should this lesson help learners understand?'
+                      : 'Ask a learning question or describe what you want to explore…'
                 }
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

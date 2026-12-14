@@ -343,7 +343,7 @@ export default async function ModelPage({ params }: PageProps) {
 
               <Link
                 className="mb-3 block rounded-lg border border-hairline p-3 text-center text-sm"
-                href={`/console/learn/agent?asset=${item.assetId}`}
+                href={`/console/learn/agent?intent=lesson&asset=${item.assetId}`}
               >
                 Create lesson with this model
               </Link>
@@ -394,7 +394,8 @@ export default async function ModelPage({ params }: PageProps) {
               */}
               <div className="mt-4 flex flex-col gap-3.5 text-[13px] text-state-published">
                 <Verified>
-                  <b>Stored with a content fingerprint.</b> The file resolves through the authorized gateway at{' '}
+                  <b>Stored with a content fingerprint.</b> The file resolves through the authorized
+                  gateway at{' '}
                   <span className="font-mono text-[12px] text-ink-dim">
                     {shortCid(item.ipfsCid)}
                   </span>

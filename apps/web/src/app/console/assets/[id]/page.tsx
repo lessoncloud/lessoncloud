@@ -319,7 +319,7 @@ export default function AssetConsolePage() {
             {['approved', 'published'].includes(asset.status) && (
               <Link
                 className="inline-flex min-h-10 items-center rounded-lg border border-hairline px-3 text-sm"
-                href={`/console/learn/agent?asset=${asset.id}`}
+                href={`/console/learn/agent?intent=lesson&asset=${asset.id}`}
               >
                 Create lesson with this asset
               </Link>
@@ -734,9 +734,9 @@ export default function AssetConsolePage() {
                   </select>
                 </label>
                 <div className="text-[12px] tracking-[0.01em] text-ink-faint mt-3">
-                  Mints an ERC-721 licence on Avalanche Fuji and stores the licence document securely.
-                  Approval records the assessor decision;
-                  this button submits the actual on-chain mint.
+                  Mints an ERC-721 licence on Avalanche Fuji and stores the licence document
+                  securely. Approval records the assessor decision; this button submits the actual
+                  on-chain mint.
                 </div>
                 <button
                   type="button"
