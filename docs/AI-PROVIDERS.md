@@ -1,6 +1,6 @@
 # Shared text AI providers
 
-Void Space uses `@void-space/ai/text` for server-side text generation in lesson authoring, quizzes, annotation planning, coaching and asset metadata enrichment. Credentials stay on the server.
+LessonCloud uses `@void-space/ai/text` for server-side text generation in lesson authoring, quizzes, annotation planning, coaching and asset metadata enrichment. Credentials stay on the server.
 
 ## Configuration
 

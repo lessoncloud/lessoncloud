@@ -929,7 +929,7 @@ export async function lessonPlanRoutes(
     reply
       .header('cache-control', 'private, no-store')
       .header('x-content-type-options', 'nosniff')
-      .header('content-disposition', `attachment; filename="void-space-lesson.${result.format}"`);
+      .header('content-disposition', `attachment; filename="lessoncloud-lesson.${result.format}"`);
     return reply
       .type(
         result.format === 'pdf'

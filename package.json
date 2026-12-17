@@ -2,7 +2,7 @@
   "name": "void-space",
   "version": "2.0.0",
   "private": true,
-  "description": "Void Space \u2014 AI-assisted lesson planning, interactive 3D learning and licensed asset workspaces",
+  "description": "LessonCloud \u2014 AI-assisted lesson planning, interactive 3D learning and licensed asset workspaces",
   "packageManager": "pnpm@9.15.9",
   "engines": {
     "node": ">=20 <25"

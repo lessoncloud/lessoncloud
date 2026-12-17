@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Void Space background jobs: S3 asset storage, AI enrichment, lesson agents, extraction, exports, licensing and notifications",
+  "description": "LessonCloud background jobs: S3 asset storage, AI enrichment, lesson agents, extraction, exports, licensing and notifications",
   "main": "./src/server.ts",
   "scripts": {
     "dev": "tsx watch src/server.ts",

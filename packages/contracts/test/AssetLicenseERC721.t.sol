@@ -19,7 +19,7 @@ contract AssetLicenseERC721Test is BaseRegistryTest {
     }
 
     function test_Metadata_ReturnsDocumentedNameAndSymbol() public view {
-        assertEq(registry.name(), "VOID SPACE Asset License", "name mismatch");
+        assertEq(registry.name(), "LessonCloud Asset License", "name mismatch");
         assertEq(registry.symbol(), "VSAL", "symbol mismatch");
     }
 

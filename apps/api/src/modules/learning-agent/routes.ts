@@ -2,7 +2,14 @@ import { modelPickerRoutes } from './model-picker';
 import { learningFolderRoutes } from './folders';
 import { safeLearningProgress } from '../learning-hub/telemetry';
 import { learningRunRoutes } from './runs';
-import { withTenant, createLearningFolder, type Prisma } from '@void-space/db';
+import {
+  withTenant,
+  createLearningFolder,
+  recordHarnessDecision,
+  HarnessConflict,
+  demoId,
+  type Prisma,
+} from '@void-space/db';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { ApiEnv } from '../../env';
@@ -78,9 +85,28 @@ export async function learningAgentRoutes(
       })
       .strict()
       .parse(request.body);
-    return reply
-      .code(202)
-      .send({ task: await enqueueLearningTask(env, producer, p, 'image_generate', input) });
+    const task = await enqueueLearningTask(env, producer, p, 'image_generate', input);
+    // Pressing "Create image" with a written prompt is the person's own approval of this one
+    // bounded private step; asking a second time added a click and nothing else.
+    const step = await withTenant(p.tenantId, (db) =>
+      db.harnessStep.findFirst({
+        where: { runId: task.id, ownerId: p.userId, status: 'awaiting_approval' },
+      }),
+    );
+    if (step)
+      await recordHarnessDecision(p.tenantId, p.userId, task.id, step.id, {
+        decision: 'approve',
+        revision: step.revision,
+        manifestHash: step.manifestHash,
+        requestKey: demoId(`image-button-approval:${step.id}:${step.revision}`),
+      }).catch((error) => {
+        // Leave the step awaiting approval; the person can still approve it from AI work.
+        if (!(error instanceof HarnessConflict)) throw error;
+      });
+    const current = step
+      ? await withTenant(p.tenantId, (db) => db.learningTask.findUnique({ where: { id: task.id } }))
+      : null;
+    return reply.code(202).send({ task: current ?? task });
   });
   app.post('/learning/agent/activity/:id/retry', auth, async (request, reply) => {
     const p = request.principal!;

@@ -4,7 +4,7 @@
 
 4 December 2026. Inspected official reference pages in BrowserOS Neo, including live question/confirmation component previews, and compared them with the existing Ask AI conversation. Agent Reach's Exa backend was unavailable; official web search and Neo supplied the references.
 
-| Reference | Observed pattern | Application to Void Space |
+| Reference | Observed pattern | Application to LessonCloud |
 | --- | --- | --- |
 | [Cursor Plan Mode](https://cursor.com/blog/plan-mode) | Clarify requirements, review a plan, then explicitly build. | Questions and plan approval belong to their conversation turn. |
 | [AI Elements Question](https://elements.ai-sdk.dev/components/question) | Immediately actionable inline form, disabled submission until input exists. Inspected the working selection preview. | Answer questions in place; retain answers after a request error. |

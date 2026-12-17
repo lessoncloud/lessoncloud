@@ -12,7 +12,7 @@ import { safeNextPath } from '../../../lib/server-session';
 import { GoogleWorkspaceForm } from './workspace-form';
 
 export const metadata = {
-  title: 'Create your workspace — VOID·SPACE',
+  title: 'Create your workspace — LessonCloud',
 };
 
 export default async function GoogleWorkspacePage({
@@ -26,7 +26,7 @@ export default async function GoogleWorkspacePage({
     <main className="grid min-h-[100dvh] place-items-center bg-base p-6">
       <div className="w-full max-w-[400px] py-12">
         <div className="mb-8">
-          <Link href="/" aria-label="VOID·SPACE — home">
+          <Link href="/" aria-label="LessonCloud — home">
             <Wordmark />
           </Link>
         </div>

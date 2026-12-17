@@ -38,10 +38,10 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const item = await marketplaceItem((await params).assetId);
-  if (!item) return { title: 'Model not found — VOID·SPACE' };
+  if (!item) return { title: 'Model not found — LessonCloud' };
 
   return {
-    title: `${item.name} — VOID·SPACE`,
+    title: `${item.name} — LessonCloud`,
     description:
       item.description ??
       `${item.name}, a licensed 3D asset published by ${item.tenantName} with verifiable on-chain provenance.`,
@@ -343,7 +343,7 @@ export default async function ModelPage({ params }: PageProps) {
 
               <Link
                 className="mb-3 block rounded-lg border border-hairline p-3 text-center text-sm"
-                href={`/console/learn/agent?intent=lesson&asset=${item.assetId}`}
+                href={`/console/learn/create?asset=${item.assetId}`}
               >
                 Create lesson with this model
               </Link>

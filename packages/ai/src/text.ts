@@ -1,8 +1,19 @@
 import { generationScope, isGenerationControlError } from './governance';
 import { emitText, readProviderTextStream, TextStreamSinkError } from './text-stream';
 import { z } from 'zod';
+import {
+  beginAttempt,
+  providerKey,
+  routeProviders,
+  type RoutingStrategy,
+  type TextPurpose,
+} from './router';
+export type { TextPurpose } from './router';
 
-/** Server-side text generation for Ollama and OpenAI-compatible deployments. */
+/**
+ * Server-side text generation for Ollama and OpenAI-compatible deployments. Several self-hosted
+ * endpoints can be configured; `./router` orders them per request purpose and endpoint health.
+ */
 const unset = (value: unknown) => (typeof value === 'string' && !value.trim() ? undefined : value);
 const optionalString = z.preprocess(unset, z.string().trim().min(1).optional());
 const optionalUrl = z.preprocess(unset, z.string().url().optional());
@@ -20,6 +31,12 @@ export const textAiEnvSchema = z.object({
   AI_TEXT_MODEL: z.preprocess(unset, z.string().default('qwen2.5-coder:32b')),
   AI_TEXT_PROTOCOL: z.preprocess(unset, z.enum(['auto', 'ollama', 'openai']).default('auto')),
   AI_TEXT_API_KEY: optionalString,
+  /** A second self-hosted model. It shares load with the primary and takes over when it fails. */
+  AI_TEXT_SECONDARY_BASE_URL: optionalUrl,
+  AI_TEXT_SECONDARY_MODEL: optionalString,
+  AI_TEXT_SECONDARY_API_KEY: optionalString,
+  /** smart: purpose- and health-aware ordering. ordered: always the configured order. */
+  AI_TEXT_ROUTING: z.preprocess(unset, z.enum(['smart', 'ordered']).default('smart')),
   AI_TEXT_TIMEOUT_MS: z.preprocess(
     unset,
     z.coerce.number().int().min(100).max(120000).default(30000),
@@ -46,6 +63,10 @@ export interface TextAiConfig {
   AI_TEXT_FALLBACK_MODEL?: string | undefined;
   AI_TEXT_PROTOCOL?: 'auto' | 'ollama' | 'openai' | undefined;
   AI_TEXT_API_KEY?: string | undefined;
+  AI_TEXT_SECONDARY_BASE_URL?: string | undefined;
+  AI_TEXT_SECONDARY_MODEL?: string | undefined;
+  AI_TEXT_SECONDARY_API_KEY?: string | undefined;
+  AI_TEXT_ROUTING?: RoutingStrategy | undefined;
   AI_TEXT_TIMEOUT_MS?: number | undefined;
   AI_TEXT_REASONING_TOKEN_ALLOWANCE?: number | undefined;
   OPENROUTER_PREFERRED?: boolean | undefined;
@@ -90,6 +111,10 @@ export interface TextRequest {
   /** Consumer schema validation participates in fallback, not just envelope parsing. */
   validate?: (text: string) => void;
   signal?: AbortSignal;
+  /** What the call is for; the router picks the endpoint order from it. Defaults to draft. */
+  purpose?: TextPurpose;
+  /** Endpoints to deprioritise, e.g. the producer of a draft that is being reviewed. */
+  avoidProviders?: readonly string[];
 }
 export interface TextResult {
   text: string;
@@ -99,6 +124,8 @@ export interface TextResult {
   outputTokens: number;
   toolCalls: ToolCall[];
   finishReason: string;
+  /** Stable routing key of the endpoint that answered, for independent review. */
+  providerKey?: string;
 }
 interface Provider {
   url: string;
@@ -106,6 +133,7 @@ interface Provider {
   model: string;
   key?: string | undefined;
   name: string;
+  tier: 'local' | 'cloud';
 }
 export class TextAiError extends Error {
   constructor(readonly failures: readonly { provider: string; reason: string }[]) {
@@ -184,6 +212,7 @@ export function textProviders(config: TextAiConfig): Provider[] {
       model: config.AI_TEXT_MODEL,
       key: config.AI_TEXT_API_KEY,
       name: isRouter ? 'openrouter' : 'compatible',
+      tier: isRouter ? 'cloud' : 'local',
     });
     if (
       config.AI_TEXT_FALLBACK_MODEL?.trim() &&
@@ -202,8 +231,25 @@ export function textProviders(config: TextAiConfig): Provider[] {
         model: config.AI_TEXT_FALLBACK_MODEL,
         key: config.AI_TEXT_API_KEY,
         name: isRouter ? 'openrouter' : 'compatible',
+        tier: isRouter ? 'cloud' : 'local',
       });
     }
+  }
+  const secondaryBase = config.AI_TEXT_SECONDARY_BASE_URL?.trim();
+  const secondaryModel = config.AI_TEXT_SECONDARY_MODEL?.trim();
+  if (Boolean(secondaryBase) !== Boolean(secondaryModel))
+    throw new Error('Configure both AI_TEXT_SECONDARY_BASE_URL and AI_TEXT_SECONDARY_MODEL');
+  if (secondaryBase && secondaryModel) {
+    const url = endpoint(secondaryBase, 'openai');
+    if (!providers.some((p) => p.url === url && p.model === secondaryModel))
+      providers.push({
+        url,
+        protocol: 'openai',
+        model: secondaryModel,
+        key: config.AI_TEXT_SECONDARY_API_KEY,
+        name: 'secondary',
+        tier: 'local',
+      });
   }
   // Both are explicit: no implicit paid model or unexpected fallback destination.
   if (config.OPENROUTER_API_KEY?.trim() && config.OPENROUTER_MODEL?.trim()) {
@@ -221,6 +267,7 @@ export function textProviders(config: TextAiConfig): Provider[] {
       model: config.OPENROUTER_MODEL,
       key: config.OPENROUTER_API_KEY,
       name: 'openrouter',
+      tier: 'cloud',
     };
     // A legacy preference flag must never displace the configured self-hosted primary.
     providers.push(router);
@@ -246,6 +293,10 @@ export function visionAiConfig(config: TextAiConfig): TextAiConfig | null {
     AI_TEXT_MODEL: model,
     AI_TEXT_API_KEY: config.AI_VISION_API_KEY,
     AI_TEXT_FALLBACK_MODEL: undefined,
+    // A text model is not assumed multimodal; vision uses only its explicit route.
+    AI_TEXT_SECONDARY_BASE_URL: undefined,
+    AI_TEXT_SECONDARY_MODEL: undefined,
+    AI_TEXT_SECONDARY_API_KEY: undefined,
     AI_TEXT_PROTOCOL: 'openai',
     AI_TEXT_TIMEOUT_MS: config.AI_TEXT_TIMEOUT_MS ?? 120000,
     OPENROUTER_MODEL: fallbackModel,
@@ -332,7 +383,11 @@ async function generateTextAttempt(
   request: TextRequest,
   fetchImpl: typeof fetch = fetch,
 ): Promise<TextResult> {
-  const providers = textProviders(config);
+  const providers = routeProviders(textProviders(config), {
+    purpose: request.images?.length ? 'vision' : request.purpose,
+    avoid: request.avoidProviders,
+    strategy: config.AI_TEXT_ROUTING,
+  });
   const failures: { provider: string; reason: string }[] = [];
   const timeout = config.AI_TEXT_TIMEOUT_MS ?? 30_000;
   const deadline = Date.now() + timeout;
@@ -343,6 +398,7 @@ async function generateTextAttempt(
     let reservation: string | undefined;
     const attemptStarted = Date.now();
     const scope = generationScope();
+    const attempt = beginAttempt(provider);
     try {
       if (provider.protocol === 'ollama' && request.tools?.length)
         throw new Error('Tool calls require an OpenAI-compatible chat endpoint');
@@ -495,7 +551,9 @@ async function generateTextAttempt(
           elapsedMs: Date.now() - attemptStarted,
         });
       reservation = undefined;
-      return result;
+      attempt.succeeded();
+      scope?.providersUsed?.push(providerKey(provider));
+      return { ...result, providerKey: providerKey(provider) };
     } catch (error) {
       if (reservation)
         await scope!.finish(reservation, {
@@ -504,22 +562,27 @@ async function generateTextAttempt(
           outputTokens: 0,
           elapsedMs: Date.now() - attemptStarted,
         });
+      if (
+        isGenerationControlError(error) ||
+        error instanceof TextStreamSinkError ||
+        request.signal?.aborted
+      )
+        attempt.failed('', true);
       if (isGenerationControlError(error)) throw error;
       if (error instanceof TextStreamSinkError) throw error.original;
       if (request.signal?.aborted) throw request.signal.reason;
       // Do not retain prompts, provider bodies, URLs with credentials, or API keys in failures.
-      failures.push({
-        provider: provider.name,
-        reason:
-          error instanceof Error &&
-          /^(Provider HTTP \d+|Configured model is unavailable|Provider reported an error|Empty generation|Incomplete generation|Truncated generation|Output validation failed)$/.test(
-            error.message,
-          )
-            ? error.message
-            : error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)
-              ? 'Provider timed out'
-              : 'Invalid or unavailable response',
-      });
+      const reason =
+        error instanceof Error &&
+        /^(Provider HTTP \d+|Configured model is unavailable|Provider reported an error|Empty generation|Incomplete generation|Truncated generation|Output validation failed)$/.test(
+          error.message,
+        )
+          ? error.message
+          : error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)
+            ? 'Provider timed out'
+            : 'Invalid or unavailable response';
+      attempt.failed(reason);
+      failures.push({ provider: provider.name, reason });
     }
   }
   throw new TextAiError(failures);
@@ -587,4 +650,103 @@ export async function generateText(
       fetchImpl,
     );
   }
+}
+
+export interface ProviderProbe {
+  provider: string;
+  model: string;
+  origin: string;
+  tier: 'local' | 'cloud';
+  reachable: boolean;
+  modelServed: boolean | null;
+  latencyMs: number | null;
+  detail: string;
+}
+
+/**
+ * Ask each configured endpoint which models it serves. Credential-free result: never returns
+ * keys, response bodies or full URLs. A healthy probe also clears the router's circuit for it.
+ */
+export async function probeTextProviders(
+  config: TextAiConfig,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 6000,
+): Promise<ProviderProbe[]> {
+  return Promise.all(
+    textProviders(config).map(async (provider): Promise<ProviderProbe> => {
+      const origin = new URL(provider.url).origin;
+      const base = { provider: provider.name, model: provider.model, origin, tier: provider.tier };
+      if (provider.protocol !== 'openai')
+        return {
+          ...base,
+          reachable: false,
+          modelServed: null,
+          latencyMs: null,
+          detail: 'Probe is available for OpenAI-compatible endpoints only',
+        };
+      const url = provider.url.replace(/\/chat\/completions$/, '/models');
+      const started = Date.now();
+      const attempt = beginAttempt(provider);
+      try {
+        const response = await fetchImpl(url, {
+          redirect: 'error',
+          signal: AbortSignal.timeout(timeoutMs),
+          headers: {
+            accept: 'application/json',
+            ...(provider.key ? { authorization: `Bearer ${provider.key}` } : {}),
+          },
+        });
+        const latencyMs = Date.now() - started;
+        if (!response.ok) {
+          attempt.failed(`Provider HTTP ${response.status}`);
+          return {
+            ...base,
+            reachable: response.status !== 404,
+            modelServed: null,
+            latencyMs,
+            detail:
+              response.status === 401 || response.status === 403
+                ? 'Endpoint rejected the configured API key'
+                : `Endpoint returned HTTP ${response.status}`,
+          };
+        }
+        const body = (await response.json().catch(() => null)) as {
+          data?: { id?: unknown }[];
+        } | null;
+        const ids = Array.isArray(body?.data)
+          ? body!.data.map((m) => (typeof m?.id === 'string' ? m.id : '')).filter(Boolean)
+          : [];
+        const served = ids.length ? ids.includes(provider.model) : null;
+        attempt.succeeded();
+        return {
+          ...base,
+          reachable: true,
+          modelServed: served,
+          latencyMs,
+          detail:
+            served === false
+              ? `Model not listed; endpoint serves ${ids.slice(0, 5).join(', ')}`
+              : served
+                ? 'Model is served'
+                : 'Endpoint reachable; model list unavailable',
+        };
+      } catch (error) {
+        attempt.failed(
+          error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)
+            ? 'Provider timed out'
+            : 'Invalid or unavailable response',
+        );
+        return {
+          ...base,
+          reachable: false,
+          modelServed: null,
+          latencyMs: null,
+          detail:
+            error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)
+              ? 'Endpoint timed out'
+              : 'Endpoint unreachable',
+        };
+      }
+    }),
+  );
 }

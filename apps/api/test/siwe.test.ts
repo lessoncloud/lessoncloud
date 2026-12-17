@@ -200,7 +200,7 @@ describe('FR-2.6 Sign-In with Ethereum', () => {
       nonce,
       uri: 'https://evil.example',
       version: '1',
-      statement: 'Sign in to VOID·SPACE.',
+      statement: 'Sign in to LessonCloud.',
       issuedAt: new Date(),
     });
     const signature = await account.signMessage({ message: foreign });

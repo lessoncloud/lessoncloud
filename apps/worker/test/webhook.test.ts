@@ -81,12 +81,12 @@ describe('FR-11.4 webhook dispatch', () => {
     expect(calls[0]?.url).toBe('https://receiver.test/hook');
     const init = calls[0]?.init as RequestInit;
     const headers = init.headers as Record<string, string>;
-    expect(headers['x-void-space-event']).toBe('asset.published');
+    expect(headers['x-lessoncloud-event']).toBe('asset.published');
 
     // The signature must verify against the bytes actually sent — a receiver recomputes it over
     // the raw body it received, so signing a re-serialised copy would not verify.
     const raw = init.body as string;
-    expect(headers['x-void-space-signature']).toBe(signPayload('shared-secret', raw));
+    expect(headers['x-lessoncloud-signature']).toBe(signPayload('shared-secret', raw));
 
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     expect(parsed.event).toBe('asset.published');

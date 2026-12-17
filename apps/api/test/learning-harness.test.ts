@@ -518,7 +518,7 @@ describe('private learning harness', () => {
     ).toBe(404);
   });
 });
-it('prepares v2 image approval before queueing and refuses another owner or tenant admin', async () => {
+it('treats Create image as the owner approval and refuses another owner or tenant admin', async () => {
   const { vi } = await import('vitest');
   vi.stubEnv('LEARNING_HARNESS_VERSION', '2');
   const enabled = ctx.env.AI_IMAGE_ENABLED;
@@ -530,10 +530,12 @@ it('prepares v2 image approval before queueing and refuses another owner or tena
     expect(response.statusCode, response.body).toBe(202);
     const task = response.json().task;
     taskIds.push(task.id);
-    expect(task.status).toBe('awaiting_approval');
+    // Pressing the button with a written prompt approves this one bounded step for its owner.
+    expect(task.status).toBe('queued');
     const run = (await call('GET', `/learning/agent/runs/${task.id}`)).json();
     expect(run.workflowVersion).toBe(2);
     const step = run.steps[0];
+    expect(step.status).toBe('approved');
     expect(
       (await call('GET', `/learning/agent/runs/${task.id}`, undefined, other)).statusCode,
     ).toBe(404);
@@ -553,17 +555,6 @@ it('prepares v2 image approval before queueing and refuses another owner or tena
         )
       ).statusCode,
     ).toBe(409);
-    const accepted = await call(
-      'POST',
-      `/learning/agent/runs/${task.id}/steps/${step.id}/approval`,
-      decision,
-    );
-    expect(accepted.statusCode, accepted.body).toBe(200);
-    expect(
-      (
-        await call('POST', `/learning/agent/runs/${task.id}/steps/${step.id}/approval`, decision)
-      ).json().duplicate,
-    ).toBe(true);
     expect(
       await withTenant(tenant, (db) => db.harnessOutbox.count({ where: { runId: task.id } })),
     ).toBe(1);

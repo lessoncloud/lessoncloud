@@ -162,6 +162,7 @@ export async function generateLessonPlanTask(
     .max(120000)
     .parse(process.env.LEARNING_GENERATION_TIMEOUT_MS ?? 120000);
   const generationRequest: TextRequest = {
+    purpose: 'draft',
     maxTokens: data.sectionId ? 1600 : 2800,
     json: true,
     temperature: 0.2,
@@ -392,7 +393,7 @@ export async function renderLessonExport(
     const doc = new PDFDocument({
         size: 'A4',
         margin: 48,
-        info: { Title: def.title, Author: 'Void Space' },
+        info: { Title: def.title, Author: 'LessonCloud' },
       }),
       chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
@@ -452,7 +453,7 @@ export async function renderLessonExport(
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE';
   pptx.title = def.title;
-  pptx.author = 'Void Space';
+  pptx.author = 'LessonCloud';
   pptx.subject = def.summary;
   const add = (title: string, text: string, notes: string) => {
     const slide = pptx.addSlide();

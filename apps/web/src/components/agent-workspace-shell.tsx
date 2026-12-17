@@ -18,7 +18,6 @@ import {
   LogOut,
   Menu,
   X,
-  MessageCircle,
   Search,
   Settings,
   ShieldCheck,
@@ -32,6 +31,7 @@ import {
 } from 'lucide-react';
 import { isLessonPlaygroundRoute } from '../lib/lesson-playground-route';
 import { isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
+import { useMenuLightDismiss } from '../lib/use-light-dismiss';
 import { useSession } from '../lib/session';
 import { useClientReady } from '../lib/use-client-ready';
 import { useLearningProfile } from '../lib/learning-profile';
@@ -41,8 +41,7 @@ const groups = [
   {
     title: 'Workspace',
     items: [
-      { href: '/console/learn/agent?intent=lesson', label: 'Create a lesson', icon: Sparkles },
-      { href: '/console/learn/agent', label: 'Learning assistant', icon: MessageCircle },
+      { href: '/console/learn/create', label: 'Create lesson', icon: Sparkles },
       { href: '/console/learn', label: 'My lessons', icon: BookOpen },
       { href: '/console/learn/library', label: 'Library', icon: FolderOpen },
       { href: '/console/learn/studio', label: 'Annotation Studio', icon: Boxes },
@@ -75,6 +74,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
     [search, setSearch] = useState(''),
     [error, setError] = useState('');
   const profile = useLearningProfile();
+  useMenuLightDismiss();
   const platform = useQuery({
     queryKey: ['platform-access'],
     enabled: !!session,
@@ -219,35 +219,29 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
       : [{ title: 'Asset workspace', items: assetItems.filter((i) => can(i.permission)) }]
     : learningGroups;
   const selected =
-    searchParams.get('intent') === 'lesson' && pathname === '/console/learn/agent'
-      ? 'Create a lesson'
-      : ([
-          ...learningGroups.flatMap((g) => g.items),
-          ...assetItems,
-          { href: '/console/catalog', label: 'Marketplace' },
-          { href: '/console/models', label: 'Find a model' },
-        ].find((i) => i.href === pathname)?.label ??
-        (/^\/console\/learn\/library\/[^/]+\/annotate$/.test(pathname)
-          ? 'Annotation Studio'
-          : pathname.startsWith('/console/learn/library/')
-            ? 'Library / Model'
-          : pathname === '/console/learn/create'
-            ? 'Create a lesson'
-            : pathname.includes('/notifications')
-              ? 'Notifications'
-              : pathname.includes('/settings')
-                ? 'Settings'
-                : pathname.includes('/help')
-                  ? 'Help'
-                  : pathname.includes('/assets/')
-                    ? 'Model details'
-                    : pathname.includes('/drafts/')
-                      ? 'Lesson playground'
-                      : pathname.includes('/lessons/')
-                        ? 'Learning session'
-                        : pathname === '/console/learn/agent'
-                          ? 'Learning assistant'
-                          : 'Workspace'));
+    [
+      ...learningGroups.flatMap((g) => g.items),
+      ...assetItems,
+      { href: '/console/catalog', label: 'Marketplace' },
+      { href: '/console/models', label: 'Find a model' },
+    ].find((i) => i.href === pathname)?.label ??
+    (/^\/console\/learn\/library\/[^/]+\/annotate$/.test(pathname)
+      ? 'Annotation Studio'
+      : pathname.startsWith('/console/learn/library/')
+        ? 'Library / Model'
+        : pathname.includes('/notifications')
+          ? 'Notifications'
+          : pathname.includes('/settings')
+            ? 'Settings'
+            : pathname.includes('/help')
+              ? 'Help'
+              : pathname.includes('/assets/')
+                ? 'Model details'
+                : pathname.includes('/drafts/')
+                  ? 'Lesson playground'
+                  : pathname.includes('/lessons/')
+                    ? 'Learning session'
+                    : 'Workspace');
   useEffect(() => {
     if (previousPath.current !== null && previousPath.current !== pathname)
       main.current?.focus({ preventScroll: true });
@@ -294,11 +288,11 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
         className={'agent-sidebar ' + (open ? 'is-open' : '')}
         aria-label={assetPage ? 'Asset navigation' : 'Learning navigation'}
       >
-        <Link href="/console/learn" className="agent-brand" aria-label="Void Space home">
+        <Link href="/console/learn" className="agent-brand" aria-label="LessonCloud home">
           <span className="agent-brand-mark">
             <Sparkles size={20} />
           </span>
-          <span>Void Space</span>
+          <span>LessonCloud</span>
         </Link>
         <button
           type="button"

@@ -35,7 +35,7 @@ const DEMO_PASSWORD = 'VoidSpace!2026';
 const DEMO_TENANTS = {
   platform: {
     id: demoId('tenant:platform'),
-    name: 'VOID·SPACE Platform',
+    name: 'LessonCloud Platform',
     slug: 'void-space-platform',
   },
   aurora: {
@@ -339,7 +339,7 @@ export async function runSeed(): Promise<SeedSummary> {
 export function printSummary(summary: SeedSummary): void {
   const lines = [
     '',
-    '  VOID·SPACE demo data ready',
+    '  LessonCloud demo data ready',
     '  ─────────────────────────────────────────────────────────────',
     `  tenants        ${summary.tenants}`,
     `  users          ${summary.users}`,

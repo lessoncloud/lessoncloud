@@ -35,7 +35,7 @@ test('selected model survives a conversation reload and provider failure returns
     });
     expect(upload.status()).toBe(201);
     const model = (await upload.json()).model;
-    await page.goto(`/console/learn/agent?model=${model.id}`);
+    await page.goto(`/console/learn/create?model=${model.id}`);
     const taskId = randomUUID();
     let threadId = '';
     // Reproduce a terminal provider failure without depending on a live external model.
@@ -71,7 +71,7 @@ test('selected model survives a conversation reload and provider failure returns
       page.getByRole('alert').filter({ hasText: 'The AI service could not finish' }),
     ).toBeVisible();
     // Reopen from a bare history link, which has no model query parameter.
-    await page.goto(`/console/learn/agent?thread=${threadId}`);
+    await page.goto(`/console/learn/create?thread=${threadId}`);
     await expect(page).toHaveURL(new RegExp(`model=${model.id}`));
     await page.reload();
     await expect(page.getByRole('button', { name: 'Choose a model for the agent' })).toContainText(

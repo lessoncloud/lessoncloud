@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# VOID·SPACE — full local stack (SRS §9.2)
+# LessonCloud — full local stack (SRS §9.2)
 #
 #   pnpm dev:up    -> infra + edge, then migrations, RLS and contract deploy
 #   pnpm dev       -> api, worker, web in watch mode (natively, fast iteration)

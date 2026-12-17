@@ -12,7 +12,7 @@ export default function IndividualSignup() {
   return (
     <main id="main" className="agent-workspace agent-onboarding">
       <div className="agent-onboarding-card">
-        <Link href="/learn">← Learning at Void Space</Link>
+        <Link href="/learn">← Learning at LessonCloud</Link>
         <h1 className="text-3xl font-semibold">Start your own learning space</h1>
         <p className="text-ink-dim">
           Your personal agent, lessons and private model library. Choose how you want to use your
@@ -57,7 +57,7 @@ export default function IndividualSignup() {
               localStorage.setItem('void-workspace-mode', 'learning');
               const next = new URLSearchParams(location.search).get('next');
               location.assign(
-                next?.startsWith('/console/learn/join?') ? next : '/console/learn/agent',
+                next?.startsWith('/console/learn/join?') ? next : '/console/learn/create',
               );
             } catch (err) {
               setError((err as Error).message);
@@ -124,7 +124,7 @@ export default function IndividualSignup() {
         </form>
         <p>
           Already registered?{' '}
-          <Link href="/login?next=/console/learn/agent" className="underline">
+          <Link href="/login?next=/console/learn/create" className="underline">
             Sign in
           </Link>
         </p>

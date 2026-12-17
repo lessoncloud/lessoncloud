@@ -165,9 +165,9 @@ export function LoginForm({
     );
   return (
     <main id="main" className="agent-workspace agent-onboarding learning-signin">
-      <section className="learning-signin-story" aria-label="Welcome to Void Space">
+      <section className="learning-signin-story" aria-label="Welcome to LessonCloud">
         <Link href="/" className="text-xl font-semibold">
-          void space /
+          lessoncloud /
         </Link>
         <div>
           <p>Your next moment of understanding.</p>
@@ -184,7 +184,7 @@ export function LoginForm({
       <section className="flex items-center justify-center px-6 lg:px-12">
         <div className="learning-login-form-column">
           <div className="mb-8 flex items-center justify-between">
-            <Link href="/" aria-label="VOID·SPACE — home">
+            <Link href="/" aria-label="LessonCloud — home">
               <Wordmark />
             </Link>
           </div>

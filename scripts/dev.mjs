@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Start Void Space's web, API, background worker and configured learning runtime. */
+/** Start LessonCloud's web, API, background worker and configured learning runtime. */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -41,7 +41,7 @@ if (ready.some((value) => !value)) {
     env: process.env,
   });
   if (up.status !== 0)
-    throw new Error('Void Space infrastructure could not start. Check Docker and run pnpm dev:up.');
+    throw new Error('LessonCloud infrastructure could not start. Check Docker and run pnpm dev:up.');
 }
 const endpoint = setting('S3_ENDPOINT');
 if (endpoint && fs.existsSync(path.join(rootDir, '.env.storage.local'))) {
@@ -109,4 +109,4 @@ for (const [name, port] of [
   if (await checkPort(port, 'localhost')) console.log(`[dev] Reusing ${name} on :${port}.`);
   else launch(name, ['--filter', `@void-space/${name}`, 'dev']);
 }
-console.log('Void Space: http://localhost:3000 · API: http://localhost:4000');
+console.log('LessonCloud: http://localhost:3000 · API: http://localhost:4000');

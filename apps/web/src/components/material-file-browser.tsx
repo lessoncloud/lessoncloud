@@ -164,7 +164,7 @@ export function MaterialFileBrowser({
     chosen = files.filter((f) => selected.includes(f.id));
   const children = folders.filter((f) => (f.parentId ?? null) === (active?.id ?? null));
   const folderMenu = (id: string) => (
-    <details className="file-folder-menu">
+    <details className="file-folder-menu" data-menu>
       <summary aria-label={`Actions for ${folders.find((f) => f.id === id)?.title}`}>
         <MoreHorizontal size={16} />
       </summary>
@@ -396,9 +396,9 @@ export function MaterialFileBrowser({
                 </Link>
               ) : (
                 <Link
-                  href={`/console/learn/agent?intent=lesson${active ? `&folders=${active.id}` : ''}`}
+                  href={`/console/learn/create${active ? `?folders=${active.id}` : ''}`}
                 >
-                  Create a lesson <ArrowRight size={14} />
+                  Create lesson <ArrowRight size={14} />
                 </Link>
               ))}
           </div>

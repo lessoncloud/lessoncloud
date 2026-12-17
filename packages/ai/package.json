@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Shared server-side text generation for Void Space learning and asset enrichment.",
+  "description": "Shared server-side text generation for LessonCloud learning and asset enrichment.",
   "exports": {
     ".": "./src/text.ts",
     "./text": "./src/text.ts",
     "./governance": "./src/governance.ts",
+    "./router": "./src/router.ts",
     "./mentor": "./src/mentor.ts",
     "./retrieval": "./src/retrieval.ts",
     "./learning-scope": "./src/learning-scope.ts"

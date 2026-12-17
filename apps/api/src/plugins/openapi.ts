@@ -27,7 +27,7 @@ export const openApiPlugin = fp<ApiEnv>(
     openapi: {
       openapi: '3.0.3',
       info: {
-        title: 'VOID·SPACE API',
+        title: 'LessonCloud API',
         description:
           'Multi-tenant 3D asset lifecycle API: ingestion, AI-assisted metadata, review, ' +
           'IPFS-backed storage and on-chain licensing. Authentication is cookie-based for ' +

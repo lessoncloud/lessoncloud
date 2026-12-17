@@ -103,11 +103,11 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
     await queue.current;
   }
   return (
-    <main className="studio-workspace">
+    <div className="studio-workspace">
       <header className="studio-workspace-header">
         <Link href={modelId ? '/console/learn/studio' : '/console/learn/library'}>
           <ArrowLeft size={16} />
-          {modelId ? 'Annotation Studio' : 'Model library'}
+          {modelId ? 'All studio models' : 'Model library'}
         </Link>
         <div>
           <strong>Annotation Studio</strong>
@@ -117,7 +117,7 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
           </span>
         </div>
         {savedId && (
-          <Link href={`/console/learn/agent?intent=lesson&model=${savedId}`}>
+          <Link href={`/console/learn/create?model=${savedId}`}>
             Start a lesson with this model
             <ExternalLink size={14} />
           </Link>
@@ -240,6 +240,6 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
           }}
         />
       )}
-    </main>
+    </div>
   );
 }

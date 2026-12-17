@@ -46,6 +46,11 @@ export const providerPolicySchema = z
     textBaseUrl: z.string().url(),
     textModel: z.string().min(1).max(160),
     textSecretRef: z.enum(['AI_TEXT_API_KEY']),
+    /** A second self-hosted text model that shares load and takes over on failure. */
+    textSecondaryBaseUrl: z.string().url().optional(),
+    textSecondaryModel: z.string().min(1).max(160).optional(),
+    textSecondarySecretRef: z.enum(['AI_TEXT_SECONDARY_API_KEY']).optional(),
+    routing: z.enum(['smart', 'ordered']).default('smart'),
     visionBaseUrl: z.string().url().optional(),
     visionModel: z.string().max(160).optional(),
     visionSecretRef: z.enum(['AI_VISION_API_KEY']).optional(),
@@ -56,7 +61,11 @@ export const providerPolicySchema = z
     cloudFallback: z.boolean().default(true),
     imageSize: z.enum(['512x512', '768x768', '1024x1024']).default('1024x1024'),
   })
-  .strict();
+  .strict()
+  .refine((p) => Boolean(p.textSecondaryBaseUrl) === Boolean(p.textSecondaryModel), {
+    message: 'Configure both the secondary text endpoint and its model, or neither.',
+    path: ['textSecondaryModel'],
+  });
 export type ProviderPolicy = z.infer<typeof providerPolicySchema>;
 export const harnessFeedbackSchema = z
   .object({

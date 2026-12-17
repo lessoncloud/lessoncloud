@@ -32,5 +32,5 @@ export async function main(): Promise<void> {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
   await app.listen({ port: env.API_PORT, host: '0.0.0.0' });
-  app.log.info(`VOID·SPACE API listening on :${env.API_PORT} (${env.NODE_ENV})`);
+  app.log.info(`LessonCloud API listening on :${env.API_PORT} (${env.NODE_ENV})`);
 }

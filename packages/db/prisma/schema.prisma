@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// VOID·SPACE — Prisma schema (SRS §5.1 "Core Entities", §5.2 "Key Relationships")
+// LessonCloud — Prisma schema (SRS §5.1 "Core Entities", §5.2 "Key Relationships")
 //
 // Multi-tenancy: shared database, shared schema, one `tenant_id` column on every
 // tenant-scoped table, enforced twice — application-layer checks *and* PostgreSQL

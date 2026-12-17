@@ -194,7 +194,7 @@ export function LessonPresentationControls({
         <output aria-label="Section timer">
           {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
         </output>
-        <details className="presentation-playback-options">
+        <details className="presentation-playback-options" data-menu>
           <summary>Playback options</summary>
           <div className="presentation-actions">
             <button

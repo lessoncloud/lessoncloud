@@ -1,5 +1,5 @@
 -- ---------------------------------------------------------------------------
--- VOID·SPACE — Row-Level Security policies and runtime grants
+-- LessonCloud — Row-Level Security policies and runtime grants
 -- (SRS §3.5 "Multi-Tenancy Strategy", §5.3 "Row-Level Security Summary",
 --  FR-1.6, FR-13.3, NFR-SEC.5)
 --

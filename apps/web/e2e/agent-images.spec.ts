@@ -64,7 +64,7 @@ test('image generation failure stays in history and can be resumed after reload'
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...(await response.json()), imageAvailable: true } });
     });
-    await page.goto('/console/learn/agent');
+    await page.goto('/console/learn/create');
     await page
       .getByRole('textbox', {
         name: 'Message your learning agent',

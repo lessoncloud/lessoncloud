@@ -1,6 +1,6 @@
 # Annotation Studio
 
-Annotation Studio is a platform-owned React and Three.js workspace. It uses the Void Space theme and shares one editor between model-library annotation and lesson authoring. Study and Present use the same learner experience. The supplied Teach-with-3D-Studio application was audited as a workflow reference; its bundled HTML/CSS/JavaScript editor is not shipped or embedded.
+Annotation Studio is a platform-owned React and Three.js workspace. It uses the LessonCloud theme and shares one editor between model-library annotation and lesson authoring. Study and Present use the same learner experience. The supplied Teach-with-3D-Studio application was audited as a workflow reference; its bundled HTML/CSS/JavaScript editor is not shipped or embedded.
 
 ## Authoring tools
 
@@ -28,7 +28,7 @@ Studio quizzes are self-assessment practice and do not award platform assessment
 
 ## Boundaries
 
-The legacy standalone mode used browser-local storage, while Void Space persists through the authenticated workspace and supports portable offline export. The reference also includes device AR/hologram controls, but Void Space's annotation schema currently requires `ar_usdz_url` to be null and has no USDZ conversion pipeline; those controls cannot launch a real AR experience yet. Annotation translations can be entered in supported languages, but there is no translation-generation service wired into this editor. Model input is limited to 50 MB and remains subject to the existing validator and private-library quota.
+The legacy standalone mode used browser-local storage, while LessonCloud persists through the authenticated workspace and supports portable offline export. The reference also includes device AR/hologram controls, but LessonCloud's annotation schema currently requires `ar_usdz_url` to be null and has no USDZ conversion pipeline; those controls cannot launch a real AR experience yet. Annotation translations can be entered in supported languages, but there is no translation-generation service wired into this editor. Model input is limited to 50 MB and remains subject to the existing validator and private-library quota.
 
 ## Verification
 

@@ -1,6 +1,6 @@
-# Void Space
+# LessonCloud
 
-Void Space combines an AI-assisted learning workspace with a separate asset workspace.
+LessonCloud combines an AI-assisted learning workspace with a separate asset workspace.
 
 - **Learning:** ask the lesson agent, attach sources or models, build and edit lesson plans, annotate models, review drafts, publish to a chosen audience, study and present.
 - **Library:** private models and reusable annotations, including attributed Sketchfab imports.

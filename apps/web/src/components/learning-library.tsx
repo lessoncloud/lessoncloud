@@ -172,7 +172,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   </Link>
                   <Link
                     className={action}
-                    href={`/console/learn/agent?intent=lesson&model=${model.id}`}
+                    href={`/console/learn/create?model=${model.id}`}
                   >
                     <BookOpen size={16} />
                     Create a 3D lesson

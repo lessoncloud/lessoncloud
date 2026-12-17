@@ -392,7 +392,11 @@ export function LessonSources({
               return (
                 <>
                   {source?.metadata?.generated && (
-                    <small>AI-generated illustration · review before teaching</small>
+                    <small>
+                      {source.metadata.reviewed
+                        ? 'AI-generated illustration · checked by you'
+                        : 'AI-generated illustration · review before teaching'}
+                    </small>
                   )}
                   {!!source?.passages.length && (
                     <details>

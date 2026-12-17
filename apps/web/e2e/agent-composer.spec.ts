@@ -52,7 +52,7 @@ for (const mobile of [false, true])
         cancelled = true;
         return route.fulfill({ json: { status: 'cancelled' } });
       });
-      await page.goto('/console/learn/agent');
+      await page.goto('/console/learn/create');
       const input = page.getByRole('textbox', { name: 'Message your learning agent', exact: true });
       await expect(input).toBeVisible();
       const height = () => input.evaluate((node) => node.getBoundingClientRect().height);

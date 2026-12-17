@@ -1,10 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ChevronDown, Folder, Plus } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
 import { useListQuery } from '../lib/use-list-query';
 import { folderLabel, orderFolders } from '../lib/material-folders';
+import { useDismissable } from '../lib/use-light-dismiss';
 export interface MaterialFolder {
   id: string;
   title: string;
@@ -46,7 +47,7 @@ export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialF
         <button type="button" aria-pressed={!view.selected.length} onClick={() => view.select([])}>
           All materials
         </button>
-        <details>
+        <details data-menu>
           <summary>
             <Folder size={15} />
             {view.selected.length
@@ -156,10 +157,13 @@ export function AgentFolderPicker({ view }: { view: ReturnType<typeof useMateria
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const client = useQueryClient();
+  const root = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismissable(root, open, close);
   const folders = orderFolders(view.data?.folders ?? []);
   const selectedNames = folders.filter((folder) => view.selected.includes(folder.id));
   return (
-    <div className="agent-folder-picker">
+    <div className="agent-folder-picker" ref={root}>
       <button
         type="button"
         className="agent-folder-picker-trigger"
@@ -272,7 +276,7 @@ export function FileFolders({ kind, itemId }: { kind: 'lesson' | 'source'; itemI
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   return (
-    <details className="material-file-folders">
+    <details className="material-file-folders" data-menu>
       <summary>
         <Folder size={14} />
         Organize

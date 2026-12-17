@@ -1,4 +1,4 @@
-# Current Void Space architecture
+# Current LessonCloud architecture
 
 ## Product surfaces
 

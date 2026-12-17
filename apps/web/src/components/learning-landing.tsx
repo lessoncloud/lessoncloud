@@ -8,7 +8,7 @@ export function LearningLanding() {
   function start(attach = false) {
     if (attach) sessionStorage.setItem('void-start-attachments', 'true');
     if (prompt.trim()) sessionStorage.setItem('void-start-prompt', prompt.trim());
-    location.assign(`/console/learn/agent${attach ? '?attach=true' : ''}`);
+    location.assign(`/console/learn/create${attach ? '?attach=true' : ''}`);
   }
   return (
     <main id="main" className="learning-site">
@@ -79,7 +79,7 @@ export function LearningLanding() {
             Interactive lessons · AI-assisted planning · Your private model library
           </p>
         </section>
-        <section className="learning-audiences" aria-label="Who Void Space is for">
+        <section className="learning-audiences" aria-label="Who LessonCloud is for">
           <span>Made for curious minds</span>
           <span>Independent learners</span>
           <span>Educators</span>

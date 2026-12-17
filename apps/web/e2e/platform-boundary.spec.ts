@@ -20,7 +20,7 @@ test('learning and asset pages have no retired editor launch or guide routes', a
     tenant = (await (await page.request.get('/api/v1/auth/me')).json()).user.activeTenantId;
     for (const path of [
       '/',
-      '/console/learn/agent',
+      '/console/learn/create',
       '/console/learn/library',
       '/console/models',
       '/console/catalog',

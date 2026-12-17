@@ -24,7 +24,7 @@ export default function Page() {
         {ids.length > 0 && (
           <Link
             className="learning-primary"
-            href={`/console/learn/agent?intent=lesson&sources=${ids.join(',')}${params.get('folders') ? `&folders=${params.get('folders')}` : ''}`}
+            href={`/console/learn/create?sources=${ids.join(',')}${params.get('folders') ? `&folders=${params.get('folders')}` : ''}`}
           >
             <Sparkles size={15} /> Use {ids.length} selected{' '}
             {ids.length === 1 ? 'source' : 'sources'} with AI <ArrowUpRight size={15} />

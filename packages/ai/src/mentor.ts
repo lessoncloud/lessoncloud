@@ -80,6 +80,7 @@ export async function answerLessonQuestion(
       const result = await generateText(
         config,
         {
+          purpose: 'chat',
           maxTokens: 800,
           json: true,
           temperature: 0.2,

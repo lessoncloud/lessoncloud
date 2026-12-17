@@ -402,7 +402,7 @@ export function LessonEditor({ id }: { id?: string }) {
             </button>
           ))}
           {id && (
-            <Link className={action} href={`/console/learn/agent?intent=lesson&plan=${id}`}>
+            <Link className={action} href={`/console/learn/create?plan=${id}`}>
               Chat about this lesson
             </Link>
           )}
@@ -968,11 +968,16 @@ export function LessonEditor({ id }: { id?: string }) {
             <button
               className={action}
               onClick={() => {
+                // The publish panel lives in the assistant column, which Annotations hides.
+                setAnnotationsOpen(false);
                 setMobilePanel('assistant');
-                if (publishRef.current) {
-                  publishRef.current.open = true;
-                  publishRef.current.scrollIntoView({ block: 'nearest' });
-                }
+                requestAnimationFrame(() => {
+                  const panel = publishRef.current;
+                  if (!panel) return;
+                  panel.open = true;
+                  panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                  panel.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+                });
               }}
             >
               Review &amp; share

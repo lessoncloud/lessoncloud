@@ -1,4 +1,4 @@
-# Void Space launch costing correction
+# LessonCloud launch costing correction
 
 Reviewed 30 November 2026. This revision replaces the previous recommendation to budget $455–$520/month as the platform launch baseline. The previous workbook remains historical evidence for its larger configuration. It is not the minimum price of serving 100 people.
 

@@ -6,6 +6,7 @@ import { OrbitControls, Html } from '@react-three/drei';
 import type { LearningActivity, LearningTarget } from '@void-space/types';
 import { ModelStage } from './model-stage';
 import { API_PUBLIC_BASE } from '../lib/api';
+import { useScrollSafeZoom } from '../lib/use-scroll-safe-zoom';
 export default function LearningVisual({
   activity,
   selected,
@@ -40,6 +41,8 @@ export default function LearningVisual({
     () => (labelElement ? { current: labelElement } : undefined),
     [labelElement],
   );
+  const [zoomRoot, setZoomRoot] = useState<HTMLDivElement | null>(null);
+  const zoom = useScrollSafeZoom(zoomRoot);
   const scene = activity.scene;
   const pickSurface = (position: [number, number, number], meshKey: string) => {
     if (onSurfacePick) {
@@ -60,8 +63,9 @@ export default function LearningVisual({
   if (scene.kind === 'model' && scene.builtin)
     return (
       <div
+        ref={setZoomRoot}
         className="learning-model-canvas"
-        aria-label="Interactive 3D components. Drag to orbit, scroll to zoom; use the component buttons for keyboard access."
+        aria-label="Interactive 3D components. Drag to orbit; click the scene, then scroll to zoom. Use the component buttons for keyboard access."
       >
         <Canvas camera={{ position: [0, 2, 5], fov: 45 }}>
           <ambientLight intensity={1.5} />
@@ -109,7 +113,7 @@ export default function LearningVisual({
               ),
           )}
           <gridHelper args={[10, 10, '#50616e', '#2c3944']} />
-          <OrbitControls makeDefault enableDamping />
+          <OrbitControls makeDefault enableDamping enableZoom={zoom} />
         </Canvas>
         <div ref={setLabelElement} className="learning-label-portal" />
       </div>

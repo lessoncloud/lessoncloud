@@ -1,4 +1,4 @@
-# Void Space launch planning
+# LessonCloud launch planning
 
 The editable [Notion project home](https://app.notion.com/p/426bdc83299e812cb13dcfe0c81317ca) contains the roadmap, five review documents, 18 planned tasks, open/status/completed views and proposed review agendas. No calendar events or production services have been created.
 

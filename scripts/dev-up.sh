@@ -36,7 +36,7 @@ if [ ! -f docker/certs/void-space.crt ]; then
 fi
 
 # --- 2. containers ----------------------------------------------------------
-info "starting VOID·SPACE infra + edge (postgres, redis, nginx)"
+info "starting LessonCloud infra + edge (postgres, redis, nginx)"
 EDGE_WEB_UPSTREAM=host.docker.internal:3000 \
 EDGE_API_UPSTREAM=host.docker.internal:4000 \
   docker compose --profile infra --profile edge up -d
@@ -60,13 +60,13 @@ wait_for_service postgres "pg_isready -U ${POSTGRES_USER:-voidspace} -d ${POSTGR
 wait_for_service redis "redis-cli ping"
 
 # --- 4. databases -----------------------------------------------------------
-info "generating VOID·SPACE Prisma client"
+info "generating LessonCloud Prisma client"
 pnpm --silent db:generate
 
-info "applying VOID·SPACE database migrations"
+info "applying LessonCloud database migrations"
 pnpm --silent db:migrate
 
-info "applying VOID·SPACE Row-Level Security policies and grants"
+info "applying LessonCloud Row-Level Security policies and grants"
 pnpm --silent db:rls
 
 # --- 5. Avalanche Fuji contract --------------------------------------------
@@ -79,12 +79,12 @@ fi
 
 cat <<'EOF'
 
-  ✔ local stack is up (VOID·SPACE).
+  ✔ local stack is up (LessonCloud).
 
-    next:  pnpm dev         # starts VOID·SPACE in watch mode
+    next:  pnpm dev         # starts LessonCloud in watch mode
            pnpm db:seed     # demo tenant, users and sample assets
 
-    VOID·SPACE:
+    LessonCloud:
       web:   http://localhost:3000   (or https://localhost)
       api:   http://localhost:4000   (or https://localhost/api/v1/health)
 

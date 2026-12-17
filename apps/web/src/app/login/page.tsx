@@ -18,7 +18,7 @@ import { getServerSession, safeNextPath } from '../../lib/server-session';
 import { LoginForm } from './login-form';
 
 export const metadata = {
-  title: 'Sign in — VOID·SPACE',
+  title: 'Sign in — LessonCloud',
 };
 
 export default async function LoginPage({

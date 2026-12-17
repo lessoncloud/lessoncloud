@@ -159,13 +159,14 @@ export function HarnessArtifacts() {
               </time>
             )}
             {a.result.answer && <p style={{ whiteSpace: 'pre-wrap' }}>{a.result.answer}</p>}
-            {a.result.image && a.referenceId && (
-              <img
-                alt="Generated illustration awaiting factual review"
-                src={`${API_PUBLIC_BASE}/learning/sources/${a.referenceId}/file`}
-                className="max-h-64 max-w-full object-contain"
-              />
-            )}
+            {(a.result.image || ['generate_image', 'image_generate'].includes(a.kind)) &&
+              a.referenceId && (
+                <img
+                  alt="Generated illustration awaiting factual review"
+                  src={`${API_PUBLIC_BASE}/learning/sources/${a.referenceId}/file`}
+                  className="max-h-64 max-w-full object-contain"
+                />
+              )}
             {a.result.qualityReview && (
               <details className="ai-execution-details">
                 <summary>Draft review notes</summary>
@@ -188,7 +189,13 @@ export function HarnessArtifacts() {
                 disabled={busy || a.reviewStatus === 'reviewed'}
                 onClick={() => void action(a.id, 'review', { confirmed: true })}
               >
-                I reviewed this draft
+                {a.reviewStatus === 'reviewed'
+                  ? 'Reviewed'
+                  : ['generate_image', 'image_generate'].includes(a.kind)
+                    ? 'I checked this image'
+                    : a.kind === 'respond'
+                      ? 'I checked this answer'
+                      : 'I reviewed this draft'}
               </button>
               <button
                 className="agent-pill"

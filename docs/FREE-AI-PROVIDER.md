@@ -1,4 +1,4 @@
-# Free text AI for Void Space
+# Free text AI for LessonCloud
 
 The existing server-side text adapter supports the original Ollama endpoint and OpenRouter. A dedicated OpenRouter key was created through the owner's browser with a $0 credit limit and 90-day expiry. The key belongs only in the ignored root `.env` or the server's secret store; never add it to frontend variables, source, screenshots or logs.
 

@@ -27,6 +27,7 @@ import {
 } from '../../../../lib/format';
 import { ModelViewer } from '../../../../components/model-viewer';
 import { AssetIntegrityPanel } from '../../../../components/asset-integrity-panel';
+import { EnrichmentPending } from '../../../../components/enrichment-pending';
 import { type DecodedGeometry, type SceneSummary } from '../../../../lib/geometry';
 import { useToast } from '../../../../components/toast';
 import { Panel } from '../../../../components/ui/card';
@@ -319,7 +320,7 @@ export default function AssetConsolePage() {
             {['approved', 'published'].includes(asset.status) && (
               <Link
                 className="inline-flex min-h-10 items-center rounded-lg border border-hairline px-3 text-sm"
-                href={`/console/learn/agent?intent=lesson&asset=${asset.id}`}
+                href={`/console/learn/create?asset=${asset.id}`}
               >
                 Create lesson with this asset
               </Link>
@@ -626,9 +627,7 @@ export default function AssetConsolePage() {
                 ) : null}
               </div>
             ) : (
-              <div className="animate-dot-pulse font-mono text-[12px] text-ink-dim px-5 py-4">
-                Enrichment pending…
-              </div>
+              <EnrichmentPending versionId={version?.id} />
             )}
           </Panel>
 

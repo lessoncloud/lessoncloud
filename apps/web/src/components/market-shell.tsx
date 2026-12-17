@@ -16,7 +16,7 @@ export function Wordmark() {
         ))}
         <circle cx="20" cy="20" r="3" fill="currentColor" />
       </svg>
-      <span>/</span>void space
+      <span>/</span>lessoncloud
     </span>
   );
 }
@@ -24,7 +24,7 @@ export function MarketHeader({ current }: { current?: PublicSurface; announcemen
   return (
     <header className="public-site-header">
       <nav className="learning-site-nav" aria-label="Main navigation">
-        <Link href="/" aria-label="Void Space home">
+        <Link href="/" aria-label="LessonCloud home">
           <Wordmark />
         </Link>
         <div className="learning-site-links">
@@ -34,7 +34,7 @@ export function MarketHeader({ current }: { current?: PublicSurface; announcemen
             Marketplace
           </Link>
         </div>
-        <Link className="learning-outline" href="/console/learn/agent">
+        <Link className="learning-outline" href="/console/learn/create">
           Open workspace
           <ArrowUpRight size={17} />
         </Link>
@@ -51,7 +51,7 @@ export function MarketFooter() {
       <nav aria-label="Footer">
         <Link href="/learn/discover">Public lessons</Link>
         <Link href="/catalog">Marketplace</Link>
-        <Link href="/console/learn/agent">Workspace</Link>
+        <Link href="/console/learn/create">Workspace</Link>
       </nav>
       <span>Learn through exploration.</span>
     </footer>

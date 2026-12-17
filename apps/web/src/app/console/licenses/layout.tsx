@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export const metadata = { title: 'Licences — Void Space' };
+export const metadata = { title: 'Licences — LessonCloud' };
 
 export default function PageLayout({ children }: { children: ReactNode }) {
   return children;

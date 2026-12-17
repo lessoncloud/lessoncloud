@@ -433,13 +433,6 @@ function SurfaceModel({
         autoRotate={autoRotate}
         autoRotateSpeed={0.65}
       />
-      {placing && (
-        <Html position={[0, 0, 0]} center distanceFactor={16}>
-          <span className="annotation-place-cursor">
-            <MousePointer2 size={14} /> Click a model surface to place this point
-          </span>
-        </Html>
-      )}
     </>
   );
 }

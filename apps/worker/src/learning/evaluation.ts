@@ -59,6 +59,7 @@ export async function evaluateHarness(tenantId: string, ownerId: string, runId: 
           },
           () =>
             generateText(scope.textConfig!, {
+              purpose: 'draft',
               maxTokens: 800,
               messages: [
                 {
@@ -154,6 +155,7 @@ export async function proposeHarnessCandidate(tenantId: string, ownerId: string,
   const scope = await harnessScope(tenantId, ownerId, runId, null);
   const output = await withGenerationScope({ ...scope, mode: 'evaluation' }, () =>
     generateText(scope.textConfig!, {
+      purpose: 'review',
       maxTokens: 1500,
       json: true,
       temperature: 0.1,

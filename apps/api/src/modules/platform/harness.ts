@@ -84,9 +84,12 @@ export async function harnessGovernanceRoutes(app: FastifyInstance) {
   app.post('/platform/harness/providers', admin, async (request) => {
     const { access } = await requirePlatformConsole(request, true),
       policy = providerPolicySchema.parse(request.body);
-    for (const url of [policy.textBaseUrl, policy.visionBaseUrl, policy.imageUrl].filter(
-      (x): x is string => Boolean(x),
-    )) {
+    for (const url of [
+      policy.textBaseUrl,
+      policy.textSecondaryBaseUrl,
+      policy.visionBaseUrl,
+      policy.imageUrl,
+    ].filter((x): x is string => Boolean(x))) {
       const u = new URL(url);
       if (
         u.username ||

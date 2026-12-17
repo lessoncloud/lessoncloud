@@ -313,15 +313,6 @@
   font-size: 13px;
   line-height: 1.55;
 }
-.agent-room.is-lesson-intent .agent-room-heading h1::before {
-  content: 'LESSON BUILDER';
-  display: block;
-  margin-bottom: 4px;
-  color: var(--vs-accent);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
 .agent-room.is-lesson-intent .agent-room-actions .agent-pill.primary {
   background: var(--vs-accent);
   border-color: var(--vs-accent);
@@ -3361,4 +3352,36 @@
     font-size: 12px;
     padding: 4px 6px;
   }
+}
+.agent-response-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-hairline, #e6e2dc);
+  border-radius: 10px;
+}
+.agent-response-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.agent-response-table th,
+.agent-response-table td {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-hairline, #e6e2dc);
+  overflow-wrap: normal;
+  min-width: 96px;
+}
+.agent-response-table th {
+  background: #faf8f5;
+  font-weight: 600;
+}
+.agent-response-table tr:last-child td {
+  border-bottom: 0;
+}
+.agent-response hr {
+  border: 0;
+  border-top: 1px solid var(--color-hairline, #e6e2dc);
 }

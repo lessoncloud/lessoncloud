@@ -128,7 +128,10 @@ export default function OverviewPage() {
         actions={
           <>
             {can('asset:upload-own') ? (
-              <Link href="/console/library" className={buttonVariants({ variant: 'primary' })}>
+              <Link
+                href="/console/library?intake=1"
+                className={buttonVariants({ variant: 'primary' })}
+              >
                 Upload an asset
               </Link>
             ) : null}

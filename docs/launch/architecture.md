@@ -1,4 +1,4 @@
-# Void Space launch architecture
+# LessonCloud launch architecture
 
 The current Next.js, Fastify, worker, PostgreSQL and S3 design remains the foundation. Add generation and speech behind replaceable interfaces; keep platform CPU services separate from GPU inference. The browser renders 3D scenes on the user's device.
 

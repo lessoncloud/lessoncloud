@@ -18,7 +18,7 @@ for (const mobile of [false, true])
     let tenant = '';
     try {
       await page.goto('/login');
-      const story = await page.getByRole('region', { name: 'Welcome to Void Space' }).boundingBox(),
+      const story = await page.getByRole('region', { name: 'Welcome to LessonCloud' }).boundingBox(),
         form = await page
           .locator('form')
           .filter({ has: page.getByRole('button', { name: 'Sign in', exact: true }) })

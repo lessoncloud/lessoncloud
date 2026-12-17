@@ -13,7 +13,7 @@ SKETCHFAB_REDIRECT_URI=http://localhost:3000/api/v1/tools/sketchfab/callback
 SKETCHFAB_WEB_ORIGIN=http://localhost:3000
 ```
 
-The local application has issued credentials configured. Do not commit or include them in client bundles. Production requires an approved HTTPS callback and matching website origin; no public Void Space deployment is configured here.
+The local application has issued credentials configured. Do not commit or include them in client bundles. Production requires an approved HTTPS callback and matching website origin; no public LessonCloud deployment is configured here.
 
 OAuth tokens are sealed into purpose-separated encrypted HttpOnly cookies, bound to the current user and tenant. The connection expires with the provider access token. Reconnect when it expires. Disconnect clears the local connection; provider authorization can be revoked in the account's connected applications.
 

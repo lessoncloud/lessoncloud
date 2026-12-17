@@ -5,7 +5,7 @@ const steps = [
   {
     title: 'Start with your agent',
     icon: MessageCircle,
-    href: '/console/learn/agent',
+    href: '/console/learn/create',
     text: 'Describe what you want to learn or teach. Add a model or your notes when useful. The agent creates a private draft and shows its work as it goes.',
   },
   {

@@ -3,4 +3,4 @@ export default function Page() {
   return <LearningSettings />;
 }
 
-export const metadata = { title: 'Settings — Void Space' };
+export const metadata = { title: 'Settings — LessonCloud' };

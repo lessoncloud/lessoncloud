@@ -150,7 +150,7 @@ export function createSiweService(deps: SiweDeps): SiweService {
       // cannot be replayed as a sign-in (and vice versa, by policy in verify()).
       statement: params.principal
         ? `Link this wallet to ${params.principal.email} in ${params.principal.tenantName}.`
-        : 'Sign in to VOID·SPACE. This request costs no gas and sends no transaction.',
+        : 'Sign in to LessonCloud. This request costs no gas and sends no transaction.',
       issuedAt: new Date(),
       expirationTime: new Date(Date.now() + NONCE_TTL_MS),
     });

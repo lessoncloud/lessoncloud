@@ -41,7 +41,7 @@ export async function downloadPublicSource(
         family: address.family,
         lookup: (_hostname, _options, callback) => callback(null, address.address, address.family),
         headers: {
-          'User-Agent': 'VoidSpaceSourceImporter/1.0',
+          'User-Agent': 'LessonCloudSourceImporter/1.0',
           Accept: 'text/html,application/pdf,text/plain,image/*',
         },
         signal: signal

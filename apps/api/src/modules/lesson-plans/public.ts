@@ -124,7 +124,7 @@ export async function publicLessonRoutes(
       throw new NotFoundError('Public lesson licence');
     reply.header('Cache-Control', 'no-store');
     return {
-      name: 'Void Space lesson release licence',
+      name: 'LessonCloud lesson release licence',
       subject: 'lesson-release',
       author: license.authorLabel,
       releaseId: id,

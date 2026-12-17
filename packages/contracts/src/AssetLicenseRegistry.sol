@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 /**
  * @title AssetLicenseRegistry
- * @notice On-chain licensing and provenance registry for VOID·SPACE (VS-SRS-2.0 §3.9.2).
+ * @notice On-chain licensing and provenance registry for LessonCloud (VS-SRS-2.0 §3.9.2).
  *
  * Every approved-and-published asset receives one non-fungible ERC-721 license
  * token that anchors which exact content was approved, by whom (the platform's
@@ -24,7 +24,7 @@ pragma solidity ^0.8.24;
  */
 contract AssetLicenseRegistry {
     // ------------------------------------------------------------------ ERC-721
-    string public constant name = "VOID SPACE Asset License";
+    string public constant name = "LessonCloud Asset License";
     string public constant symbol = "VSAL";
 
     address public owner;

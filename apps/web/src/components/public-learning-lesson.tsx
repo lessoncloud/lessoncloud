@@ -28,7 +28,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
     <main id="main" className="agent-workspace agent-onboarding">
       <div className="mx-auto max-w-6xl space-y-6 rounded-2xl bg-white p-6 sm:p-10">
         <nav className="flex gap-5 text-sm">
-          <Link href="/learn">Void Space</Link>
+          <Link href="/learn">LessonCloud</Link>
           <Link href="/learn/discover">Public lessons</Link>
         </nav>
         {q.error && <Notice error>{q.error.message}</Notice>}
