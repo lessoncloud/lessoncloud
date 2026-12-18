@@ -1,7 +1,6 @@
 .git
 **/node_modules
 **/.next*
-**/.turbo
 **/*.tsbuildinfo
 .env
 .env.*
@@ -14,11 +13,11 @@
 **/test-results
 **/playwright-report
 **/generated
-packages/contracts/out
-packages/contracts/cache
-packages/contracts/broadcast
-packages/contracts/.contracts-state.json
-packages/contracts/.env*
+contracts/out
+contracts/cache
+contracts/broadcast
+contracts/.contracts-state.json
+contracts/.env*
 docker/certs
 screenshots
 outputs

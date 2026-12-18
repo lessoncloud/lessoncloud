@@ -1,9 +1,9 @@
 /** Synthetic image readiness check; no learner material or credentials are logged. */
 import { createRequire } from 'node:module';
-import { loadRootEnv } from '../packages/db/src/env';
-import { generateText, TextAiError } from '../packages/ai/src/text';
+import { loadRootEnv } from '../src/lib/db/env';
+import { generateText, TextAiError } from '../src/lib/ai/text';
 loadRootEnv({ override: false });
-const sharp = createRequire(new URL('../apps/worker/package.json', import.meta.url))('sharp');
+const sharp = createRequire(new URL('../package.json', import.meta.url))('sharp');
 const bytes = await sharp({
   create: { width: 64, height: 64, channels: 3, background: { r: 220, g: 30, b: 30 } },
 })

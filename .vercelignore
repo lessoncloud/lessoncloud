@@ -1,7 +1,6 @@
 .git
 **/node_modules
 **/.next*
-**/.turbo
 **/.env*
 .env*
 **/generated
@@ -15,9 +14,10 @@
 models
 outputs
 screenshots
-packages/contracts/out
-packages/contracts/cache
-packages/contracts/broadcast
+contracts/out
+contracts/cache
+contracts/broadcast
+contracts/.contracts-state.json
 **/*.log
 **/*.dump
 **/*.tsbuildinfo

@@ -26,7 +26,7 @@ The random free router selected a mandatory-reasoning model that exhausted the b
 Run a small, explicit live check from the repository root:
 
 ```sh
-pnpm --filter @void-space/api exec tsx ../../scripts/check-text-ai.mts
+pnpm ai:check
 ```
 
 The check sends only a synthetic readiness request and reports provider/model, success and latency. It does not establish that long generations, every free endpoint or future quota will succeed.

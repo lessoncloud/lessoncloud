@@ -30,14 +30,14 @@ playwright-report/
 test-results/
 
 # foundry
-packages/contracts/out/
-packages/contracts/cache/
-packages/contracts/broadcast/
-packages/contracts/.contracts-state.json
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/.contracts-state.json
 
 # generated artifacts (regenerated from source of truth: prisma schema / forge abi)
-packages/db/generated/
-packages/types/src/contracts/*.abi.json
+src/generated/
+src/lib/types/contracts/*.abi.json
 
 # editors / os
 .DS_Store
@@ -59,9 +59,7 @@ screenshots/*
 
 # One-off Playwright capture scripts
 .shot*.mjs
-apps/web/.shot*.mjs
-apps/web/.tmp-*.mjs
-packages/db/check-shapes.mts
+.tmp-*.mjs
 
 # Ad-hoc browser screenshot output from verification runs
 .shots/

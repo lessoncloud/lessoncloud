@@ -1,8 +1,8 @@
-import { loadRootEnv } from '../packages/db/src/env';
+import { loadRootEnv } from '../src/lib/db/env';
 loadRootEnv();
 const { withPlatform, withTenant, readLearningFile, writeLearningFile, disconnectAll } =
-  await import('../packages/db/src/index');
-const { checksum } = await import('../packages/storage/src/index');
+  await import('../src/lib/db/index');
+const { checksum } = await import('../src/lib/storage/index');
 const apply = process.argv.includes('--apply');
 if (!process.env.S3_BUCKET)
   throw new Error('Configure and test S3_BUCKET before migration. Existing files are unchanged.');

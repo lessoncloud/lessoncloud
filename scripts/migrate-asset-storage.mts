@@ -1,7 +1,7 @@
 /** Copy legacy content without changing identifiers or deleting source data. --apply writes S3. */
-import { loadRootEnv } from '../packages/db/src/env';
-import { PrismaClient } from '../packages/db/generated/client/index.js';
-import { assetObjectKey, assetStore } from '../packages/storage/src/index';
+import { loadRootEnv } from '../src/lib/db/env';
+import { PrismaClient } from '../src/generated/client/index.js';
+import { assetObjectKey, assetStore } from '../src/lib/storage/index';
 import { createHash } from 'node:crypto';
 import { mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

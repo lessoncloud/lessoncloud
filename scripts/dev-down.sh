@@ -9,7 +9,7 @@ cd "${ROOT_DIR}"
 if [ "${1:-}" = "--volumes" ] || [ "${1:-}" = "-v" ]; then
   echo "[dev:down] stopping containers and removing volumes (pgdata, redisdata, uploads)"
   docker compose --profile infra --profile edge --profile app down --volumes --remove-orphans
-  rm -f packages/contracts/.contracts-state.json
+  rm -f contracts/.contracts-state.json
 else
   echo "[dev:down] stopping containers (data volumes preserved)"
   docker compose --profile infra --profile edge --profile app down --remove-orphans

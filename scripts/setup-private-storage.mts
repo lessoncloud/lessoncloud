@@ -1,5 +1,5 @@
-import { loadRootEnv } from '../packages/db/src/env';
-import { S3ObjectStore, s3Configuration, checksum } from '../packages/storage/src/index';
+import { loadRootEnv } from '../src/lib/db/env';
+import { S3ObjectStore, s3Configuration, checksum } from '../src/lib/storage/index';
 import { randomUUID } from 'node:crypto';
 loadRootEnv();
 const config = s3Configuration(process.env);

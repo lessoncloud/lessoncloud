@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Start LessonCloud's web, API, background worker and configured learning runtime. */
+/** Start LessonCloud: unified Next.js (:3000) + local Inngest dev server (:8288). */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const envPath = path.join(rootDir, '.env');
 const envText = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
+
 function setting(name, fallback = '') {
   return (
     process.env[name] ??
@@ -17,6 +18,7 @@ function setting(name, fallback = '') {
     fallback
   );
 }
+
 function checkPort(port, host = '127.0.0.1') {
   return new Promise((resolve) => {
     const socket = net.createConnection({ port: Number(port), host }, () => {
@@ -30,43 +32,89 @@ function checkPort(port, host = '127.0.0.1') {
     });
   });
 }
-const ready = await Promise.all([
-  checkPort(setting('POSTGRES_PORT', '5432')),
-  checkPort(setting('REDIS_PORT', '6379')),
-]);
-if (ready.some((value) => !value)) {
+
+function localDatabaseTarget() {
+  const rawUrl = setting('DATABASE_URL');
+  if (!rawUrl) {
+    return { isLocal: true, host: '127.0.0.1', port: Number(setting('POSTGRES_PORT', '5432')) };
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    const isLocal = ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
+    return {
+      isLocal,
+      host: parsed.hostname,
+      port: Number(parsed.port || setting('POSTGRES_PORT', '5432')),
+    };
+  } catch {
+    return { isLocal: true, host: '127.0.0.1', port: Number(setting('POSTGRES_PORT', '5432')) };
+  }
+}
+
+const bin = (name) => path.join(rootDir, 'node_modules', '.bin', name);
+
+if (!fs.existsSync(path.join(rootDir, 'src', 'generated', 'client', 'index.js'))) {
+  const gen = spawnSync(bin('prisma'), ['generate'], { cwd: rootDir, stdio: 'inherit' });
+  if (gen.status !== 0) process.exit(gen.status ?? 1);
+}
+
+const dbTarget = localDatabaseTarget();
+if (dbTarget.isLocal && !(await checkPort(dbTarget.port, '127.0.0.1'))) {
+  const dockerCheck = spawnSync('docker', ['info'], { stdio: 'ignore' });
+  if (dockerCheck.status !== 0) {
+    console.error(
+      `[dev] Local PostgreSQL is not running on 127.0.0.1:${dbTarget.port} and Docker Desktop is stopped.\n` +
+        '      Either start Docker Desktop (then re-run), start PostgreSQL locally, or set DATABASE_URL in .env to your remote Supabase/Neon PostgreSQL.',
+    );
+    process.exit(1);
+  }
   const up = spawnSync('bash', ['scripts/dev-up.sh'], {
     cwd: rootDir,
     stdio: 'inherit',
     env: process.env,
   });
-  if (up.status !== 0)
-    throw new Error('LessonCloud infrastructure could not start. Check Docker and run pnpm dev:up.');
-}
-const endpoint = setting('S3_ENDPOINT');
-if (endpoint && fs.existsSync(path.join(rootDir, '.env.storage.local'))) {
-  const url = new URL(endpoint);
-  if (
-    ['localhost', '127.0.0.1'].includes(url.hostname) &&
-    url.port === '9000' &&
-    !(await checkPort(9000))
-  ) {
-    const storage = spawnSync(
-      'docker',
-      ['compose', '-f', 'docker-compose.storage.yml', 'up', '-d', '--wait', '--wait-timeout', '60'],
-      { cwd: rootDir, stdio: 'inherit', env: process.env },
-    );
-    if (storage.status !== 0)
-      throw new Error('Private object storage could not start. Check Docker before uploading.');
+  if (up.status !== 0) {
+    console.error('[dev] Could not start local PostgreSQL via Docker. Check `pnpm dev:up` logs.');
+    process.exit(1);
   }
 }
+
+const endpoint = setting('S3_ENDPOINT');
+if (endpoint && fs.existsSync(path.join(rootDir, '.env.storage.local'))) {
+  try {
+    const url = new URL(endpoint);
+    if (
+      ['localhost', '127.0.0.1'].includes(url.hostname) &&
+      url.port === '9000' &&
+      !(await checkPort(9000))
+    ) {
+      const storage = spawnSync(
+        'docker',
+        ['compose', '-f', 'docker-compose.storage.yml', 'up', '-d', '--wait', '--wait-timeout', '60'],
+        { cwd: rootDir, stdio: 'inherit', env: process.env },
+      );
+      if (storage.status !== 0) {
+        console.warn('[dev] Private object storage (MinIO) did not start; using local staging fallback.');
+      }
+    }
+  } catch {
+    // Ignore invalid optional S3_ENDPOINT here; runtime env validation reports cleanly.
+  }
+}
+
 const children = [];
 let stopping = false;
-function launch(label, args) {
-  const child = spawn('pnpm', args, {
+const childEnv = {
+  ...process.env,
+  INNGEST_DEV: setting('INNGEST_DEV', '1'),
+  INNGEST_BASE_URL: setting('INNGEST_BASE_URL', 'http://127.0.0.1:8288'),
+};
+
+function launch(label, command, args) {
+  const child = spawn(command, args, {
     cwd: rootDir,
     stdio: ['inherit', 'pipe', 'pipe'],
-    env: process.env,
+    env: childEnv,
   });
   children.push(child);
   for (const [stream, output] of [
@@ -88,6 +136,7 @@ function launch(label, args) {
     }
   });
 }
+
 function cleanup(code = 0) {
   if (stopping) return;
   stopping = true;
@@ -99,14 +148,20 @@ function cleanup(code = 0) {
 }
 process.on('SIGINT', () => cleanup());
 process.on('SIGTERM', () => cleanup());
-if (setting('LEARNING_AGENT_ENGINE') === 'inngest' && !(await checkPort(8288)))
-  launch('learning', ['--filter', '@void-space/worker', 'learning:dev']);
-for (const [name, port] of [
-  ['web', 3000],
-  ['api', Number(setting('API_PORT', '4000'))],
-  ['worker', Number(setting('LEARNING_HARNESS_PORT', '4030'))],
-]) {
-  if (await checkPort(port, 'localhost')) console.log(`[dev] Reusing ${name} on :${port}.`);
-  else launch(name, ['--filter', `@void-space/${name}`, 'dev']);
+
+const webPort = Number(setting('WEB_PORT', '3000'));
+if (childEnv.INNGEST_DEV !== '0' && !(await checkPort(8288))) {
+  launch('inngest', bin('inngest'), [
+    'dev',
+    '--host',
+    '127.0.0.1',
+    '--no-discovery',
+    '--persist',
+    '-u',
+    `http://127.0.0.1:${webPort}/api/inngest`,
+  ]);
 }
-console.log('LessonCloud: http://localhost:3000 · API: http://localhost:4000');
+if (await checkPort(webPort, 'localhost')) console.log(`[dev] Reusing web on :${webPort}.`);
+else launch('web', bin('next'), ['dev', '--port', String(webPort)]);
+
+console.log(`LessonCloud (Next.js + Inngest): http://localhost:${webPort}`);

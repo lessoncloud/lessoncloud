@@ -1,0 +1,286 @@
+/** Web API client using same-origin `/api/v1` calls with httpOnly session cookies. */
+import type { ApiError } from '@/lib/types';
+
+export const API_PUBLIC_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? '/api/v1';
+
+/** An API failure carrying the stable `code` the UI branches on. */
+export class ApiRequestError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+  readonly requestId: string | undefined;
+
+  constructor(status: number, body: Partial<ApiError>, fallback: string) {
+    super(body.message ?? fallback);
+    this.name = 'ApiRequestError';
+    this.status = status;
+    this.code = body.code ?? 'UNKNOWN';
+    this.details = body.details;
+    this.requestId = body.requestId;
+  }
+}
+
+interface RequestOptions {
+  readonly signal?: AbortSignal;
+  readonly method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  readonly body?: unknown;
+  /** Absolute URL used by server components; defaults to the proxied browser path. */
+  readonly baseUrl?: string;
+  readonly cookieHeader?: string;
+  readonly suppressErrorLog?: boolean;
+  /** Internal: prevents an infinite refresh→retry→refresh loop. */
+  readonly skipRefresh?: boolean;
+}
+
+async function parse<T>(response: Response, path: string): Promise<T> {
+  if (response.status === 204) return undefined as T;
+
+  const text = await response.text();
+  let payload: unknown;
+  if (text.length > 0) {
+    try {
+      payload = JSON.parse(text) as unknown;
+    } catch {
+      if (!response.ok) {
+        throw new ApiRequestError(
+          response.status,
+          {},
+          `The API returned a non-JSON error response (${response.status}) for ${path}`,
+        );
+      }
+      throw new ApiRequestError(response.status, {}, `The API returned invalid JSON for ${path}`);
+    }
+  }
+
+  if (!response.ok) {
+    const body = (payload ?? {}) as Partial<ApiError>;
+    throw new ApiRequestError(
+      response.status,
+      body,
+      `${response.status} ${response.statusText} for ${path}`,
+    );
+  }
+
+  return payload as T;
+}
+
+/**
+ * Exchange the rotating refresh cookie for a fresh access cookie (FR-2.3).
+ *
+ * The access token lives ≤15 minutes by mandate, so *something* has to perform this exchange or
+ * every session would end fifteen minutes after sign-in. It is client-only by design: only a
+ * browser can persist the rotated httpOnly cookie that comes back.
+ *
+ * Single-flight: several queries can 401 together on a cold load, and they must share one
+ * exchange. Multiple concurrent rotations of the same token would trip the server's reuse
+ * detection (§3.7) and revoke the whole session family.
+ */
+let refreshInFlight: Promise<boolean> | null = null;
+
+export function refreshSession(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const response = await fetch(`${API_PUBLIC_BASE}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { accept: 'application/json' },
+        cache: 'no-store',
+      });
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      // Cleared in a microtask so concurrent callers awaiting this promise all observe the result.
+      void Promise.resolve().then(() => {
+        refreshInFlight = null;
+      });
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+/** Paths where a 401 is the answer rather than a cue to refresh. */
+const NO_REFRESH_PATHS = ['/auth/refresh', '/auth/login', '/auth/register', '/auth/invite'];
+
+/**
+ * Calls the API. `credentials: 'include'` is what makes cookie auth work from the browser;
+ * from a server component the cookie header is forwarded explicitly instead.
+ *
+ * On 401 the call is retried once behind a silent refresh, so an expired access token is a
+ * non-event: the user keeps working and only a genuinely dead session reaches the sign-in screen.
+ */
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options);
+
+  const canRefresh =
+    response.status === 401 &&
+    !options.skipRefresh &&
+    !options.cookieHeader &&
+    typeof window !== 'undefined' &&
+    !NO_REFRESH_PATHS.some((prefix) => path.startsWith(prefix));
+
+  if (canRefresh && (await refreshSession())) {
+    return parse<T>(await send(path, options), path);
+  }
+
+  return parse<T>(response, path);
+}
+
+/** Issues one request; kept separate so `apiFetch` can retry it verbatim after a refresh. */
+async function send(path: string, options: RequestOptions): Promise<Response> {
+  const base = options.baseUrl ?? API_PUBLIC_BASE;
+  const url = path.startsWith('http') ? path : `${base}${path}`;
+
+  return fetch(url, {
+    method: options.method ?? 'GET',
+    signal: options.signal,
+    headers: {
+      accept: 'application/json',
+      ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(options.cookieHeader ? { cookie: options.cookieHeader } : {}),
+    },
+    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    cache: 'no-store',
+    ...(options.cookieHeader ? {} : { credentials: 'include' as RequestCredentials }),
+  });
+}
+
+/** Download a binary through the same cookie refresh and error handling as JSON requests. */
+export async function apiDownload(path: string): Promise<Blob> {
+  let response = await send(path, {});
+  if (response.status === 401 && typeof window !== 'undefined' && (await refreshSession())) {
+    response = await send(path, {});
+  }
+  if (!response.ok) return parse<never>(response, path);
+  return response.blob();
+}
+
+async function sha256Hex(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function putPresignedFile(
+  url: string,
+  headers: Record<string, string>,
+  file: Blob,
+  onProgress?: (percent: number) => void,
+): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('PUT', url);
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress)
+        onProgress(Math.round((event.loaded / event.total) * 90));
+    };
+    request.onerror = () => reject(new ApiRequestError(0, {}, 'Network error during storage upload'));
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) resolve();
+      else reject(new ApiRequestError(request.status, {}, `Storage upload failed (${request.status})`));
+    };
+    request.send(file);
+  });
+}
+
+/** Upload an asset directly to private object storage, then finalize it through the API. */
+export async function apiUploadAsset<T>(
+  file: File,
+  metadata: Record<string, unknown>,
+  onProgress?: (percent: number) => void,
+): Promise<T> {
+  const sha256 = await sha256Hex(file);
+  const intent = await apiFetch<{
+    alreadyPresent?: boolean;
+    uploadUrl?: string;
+    headers?: Record<string, string>;
+  }>('/assets/upload-intent', {
+    method: 'POST',
+    body: { fileName: file.name, sizeBytes: file.size, sha256, mime: file.type || undefined },
+  });
+
+  if (!intent.alreadyPresent) {
+    if (!intent.uploadUrl || !intent.headers) throw new ApiRequestError(500, {}, 'Upload could not be started');
+    await putPresignedFile(intent.uploadUrl, intent.headers, file, onProgress);
+  }
+
+  onProgress?.(95);
+  const result = await apiFetch<T>('/assets/complete-upload', {
+    method: 'POST',
+    body: {
+      fileName: file.name,
+      sizeBytes: file.size,
+      sha256,
+      mime: file.type || undefined,
+      metadata,
+    },
+  });
+  onProgress?.(100);
+  return result;
+}
+
+/**
+ * Upload a private learning model or source document directly to S3 when configured,
+ * falling back to multipart upload when running against local disk storage.
+ */
+export async function apiUploadLearningFile<T>(options: {
+  intentPath: string;
+  completePath: string;
+  multipartPath: string;
+  file: Blob;
+  fileName: string;
+  mime?: string;
+}): Promise<T> {
+  const sha256 = await sha256Hex(options.file);
+  const intent = await apiFetch<{
+    directUpload: boolean;
+    sourceId?: string;
+    uploadUrl?: string;
+    headers?: Record<string, string>;
+  }>(options.intentPath, {
+    method: 'POST',
+    body: {
+      fileName: options.fileName,
+      sizeBytes: options.file.size,
+      sha256,
+      ...(options.mime ? { mime: options.mime } : {}),
+    },
+  });
+
+  if (!intent.directUpload) {
+    const form = new FormData();
+    form.append('file', options.file, options.fileName);
+    let response = await fetch(`${API_PUBLIC_BASE}${options.multipartPath}`, {
+      method: 'POST',
+      credentials: 'include',
+      body: form,
+    });
+    if (response.status === 401 && typeof window !== 'undefined' && (await refreshSession())) {
+      response = await fetch(`${API_PUBLIC_BASE}${options.multipartPath}`, {
+        method: 'POST',
+        credentials: 'include',
+        body: form,
+      });
+    }
+    return parse<T>(response, options.multipartPath);
+  }
+
+  if (!intent.sourceId || !intent.uploadUrl || !intent.headers) {
+    throw new ApiRequestError(500, {}, 'Upload could not be started');
+  }
+  await putPresignedFile(intent.uploadUrl, intent.headers, options.file);
+  return apiFetch<T>(options.completePath, {
+    method: 'POST',
+    body: {
+      sourceId: intent.sourceId,
+      fileName: options.fileName,
+      sizeBytes: options.file.size,
+      sha256,
+      ...(options.mime ? { mime: options.mime } : {}),
+    },
+  });
+}

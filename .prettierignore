@@ -5,20 +5,19 @@ dist
 build
 .next
 out
-.turbo
 coverage
 playwright-report
 test-results
 .thumbnails
 .audit
 .screenshots
-packages/db/generated
-packages/contracts/out
-packages/contracts/cache
-packages/contracts/lib
+src/generated
+contracts/out
+contracts/cache
+contracts/lib
 DESIGN.md
 
 # User-supplied compiled studio engine; maintain via scripts/vendor-annotation-studio.py.
-apps/web/public/annotation-studio/app.js
-apps/web/public/annotation-studio/runtime.js
-apps/web/public/annotation-studio/app.css
+public/annotation-studio/app.js
+public/annotation-studio/runtime.js
+public/annotation-studio/app.css

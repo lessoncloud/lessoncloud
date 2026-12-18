@@ -1,11 +1,11 @@
 /** Verify configured text providers with a public, non-sensitive prompt. */
-import { loadRootEnv } from '../packages/db/src/env';
+import { loadRootEnv } from '../src/lib/db/env';
 import {
   generateText,
   TextAiError,
   textAiEnvSchema,
   textProviders,
-} from '../packages/ai/src/text';
+} from '../src/lib/ai/text';
 
 loadRootEnv({ override: false });
 const config = textAiEnvSchema.parse(process.env);

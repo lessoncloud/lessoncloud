@@ -29,13 +29,15 @@ pnpm dev
 
 `configure-local-storage.mts` creates ignored local credentials and refuses to overwrite an existing S3 configuration. Existing installations should keep their current settings. For containerized API/worker access to local MinIO, set `S3_CONTAINER_ENDPOINT=http://host.docker.internal:9000`. AWS deployments can leave the endpoint unset.
 
-Web: `http://localhost:3000`. API: `http://localhost:4000/api/v1`. The edge serves `https://localhost` when its development certificate is installed.
+Web: `http://localhost:3000` (serves UI, `/api/v1/*`, and `/api/inngest` in one Next.js process). Local Inngest dev server runs on `http://127.0.0.1:8288`.
 
 The development launcher starts/reuses the configured learning runtime and local object storage. AI provider configuration is optional for manual authoring; see [AI providers](docs/AI-PROVIDERS.md). Image generation remains disabled until its provider is available.
 
 ## Storage
 
 Asset and private learning bytes use S3-compatible storage. Object keys and credentials stay server-side. Private learning sources have owner-scoped delivery; asset content checks workspace permissions or an explicit public listing before streaming. Byte ranges are supported. Private responses are not cached publicly.
+
+Browser asset uploads use a short-lived signed S3 PUT, followed by an authenticated API completion request. Configure bucket CORS for the LessonCloud origin and the signed checksum headers described in [deployment preparation](docs/DEPLOYMENT.md). The API verifies the stored checksum and length before adding the asset to the tenant library.
 
 Historical `ipfsCid`, `ipfsMetadataCid`, `pinStatus` and `ipfs_pin` database names remain compatibility fields for stored records. They no longer select an IPFS backend. New asset identifiers are SHA-256 digests; existing identifiers are preserved. New work uses the `asset-store` queue. Historical `/ipfs/:address` URLs forward to the authorized object gateway.
 
@@ -50,7 +52,7 @@ The migrator defaults to verification only. It copies and verifies bytes without
 
 ## Background work
 
-Active queues: learning, asset storage, AI metadata enrichment, chain licensing and notifications. Inngest supplies durable agent execution; BullMQ supplies extraction, file/export and asset jobs. They are distinct responsibilities.
+Active workflows: learning, asset storage, AI metadata enrichment, chain licensing, notifications, and harness outbox reconciliation — all served by Inngest at `/api/inngest` inside Next.js.
 
 Legacy standalone classes/programs/simulations, spatial rooms, field guides, careers/credential minting, ventures, EON publishing, Blender optimization, Poly Pizza, Meshy and the older Sketchfab token adapter have been retired. Existing historical database records are preserved; those APIs and workers are not mounted. Current lessons, interactive activity scoring, institution access and Sketchfab OAuth remain.
 
@@ -61,12 +63,10 @@ Asset ownership contracts remain separate from file storage. The registry source
 ## Maintenance and verification
 
 ```sh
-pnpm maintenance:jobs                  # dry-run
-pnpm maintenance:jobs -- --apply        # backup + audit + repair; preserves history
-pnpm --filter @void-space/api test
-pnpm --filter @void-space/worker test
-pnpm --filter @void-space/web test
-pnpm --filter @void-space/web build
+pnpm test
+pnpm test:integration
+pnpm typecheck
+pnpm build
 ```
 
 Maintenance scripts operate from the repository root internally. Keep source documents, database records, object-store volumes and agent checkpoints out of generic cache cleanup.

@@ -6,7 +6,7 @@
  * JSX and checks each against the *compiled* stylesheet — catching both a class deleted by accident and
  * one that was never defined in the first place.
  *
- * It needs a build to have run: `pnpm --filter @void-space/web build`, then `pnpm ui:classes`. It reads
+ * It needs a build to have run: `pnpm build`, then `pnpm ui:classes`. It reads
  * the compiled output rather than the source because Tailwind is what decides whether a utility exists,
  * and only the output shows the escaped selector it was emitted as.
  *
@@ -27,8 +27,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const SRC = new URL('../apps/web/src/', import.meta.url).pathname;
-const CSS_DIR = new URL('../apps/web/.next/static/css/', import.meta.url).pathname;
+const SRC = new URL('../src/', import.meta.url).pathname;
+const CSS_DIR = new URL('../.next/static/css/', import.meta.url).pathname;
 
 function walk(directory, extension) {
   const out = [];
@@ -48,13 +48,13 @@ try {
   if (error.code !== 'ENOENT') throw error;
   console.error(
     `No compiled stylesheet at ${CSS_DIR}\n` +
-      'Run the web build first:  pnpm --filter @void-space/web build',
+      'Run the web build first:  pnpm build',
   );
   process.exit(1);
 }
 
 if (cssFiles.length === 0) {
-  console.error(`No CSS in ${CSS_DIR}. Run the web build first:  pnpm --filter @void-space/web build`);
+  console.error(`No CSS in ${CSS_DIR}. Run the web build first:  pnpm build`);
   process.exit(1);
 }
 

@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 #
-# One-command local bring-up (SRS §9.1).
-#
-#   1. ensure .env + development TLS certificate exist
-#   2. start the infra services (postgres, redis) and the edge
+# One-command local bring-up:
+#   1. ensure .env exists
+#   2. start PostgreSQL
 #   3. wait for readiness
-#   4. apply Prisma migrations, then the RLS policies/grants
-#   5. use the already-deployed Avalanche Fuji AssetLicenseRegistry address
+#   4. apply Prisma client generation, migrations, and RLS policies/grants
 #
-# Afterwards run `pnpm dev` for api/worker/web in watch mode.
+# Afterwards run `pnpm dev` for Next.js + Inngest dev in watch mode.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,31 +16,19 @@ info() { printf '\033[1;36m[dev:up]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[dev:up]\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31m[dev:up]\033[0m %s\n' "$*" >&2; exit 1; }
 
-# --- 1. environment file ----------------------------------------------------
 if [ ! -f .env ]; then
   info "creating .env from .env.example"
   cp .env.example .env
 fi
 
-# Make the chain settings available to the explicit Fuji validation below as well as to Compose.
 set -a
 # shellcheck disable=SC1091
 . ./.env
 set +a
 
-if [ ! -f docker/certs/void-space.crt ]; then
-  info "generating development TLS certificate"
-  bash docker/scripts/gen-dev-certs.sh
-fi
+info "starting LessonCloud database (postgres)"
+docker compose up -d postgres
 
-# --- 2. containers ----------------------------------------------------------
-info "starting LessonCloud infra + edge (postgres, redis, nginx)"
-EDGE_WEB_UPSTREAM=host.docker.internal:3000 \
-EDGE_API_UPSTREAM=host.docker.internal:4000 \
-  docker compose --profile infra --profile edge up -d
-
-
-# --- 3. readiness -----------------------------------------------------------
 wait_for_service() {
   local service="$1" probe="$2" attempts="${3:-60}"
   info "waiting for ${service} to become ready"
@@ -57,9 +43,7 @@ wait_for_service() {
 }
 
 wait_for_service postgres "pg_isready -U ${POSTGRES_USER:-voidspace} -d ${POSTGRES_DB:-voidspace}"
-wait_for_service redis "redis-cli ping"
 
-# --- 4. databases -----------------------------------------------------------
 info "generating LessonCloud Prisma client"
 pnpm --silent db:generate
 
@@ -69,7 +53,6 @@ pnpm --silent db:migrate
 info "applying LessonCloud Row-Level Security policies and grants"
 pnpm --silent db:rls
 
-# --- 5. Avalanche Fuji contract --------------------------------------------
 if [ -z "${CHAIN_RPC_URL:-}" ] || [ -z "${CONTRACT_ADDRESS:-}" ]; then
   warn "Avalanche Fuji contract is not configured. Set CHAIN_RPC_URL and CONTRACT_ADDRESS in .env."
   warn "Deploy once with: pnpm contracts:deploy:fuji"
@@ -79,13 +62,12 @@ fi
 
 cat <<'EOF'
 
-  ✔ local stack is up (LessonCloud).
+  ✔ local database is up (LessonCloud).
 
-    next:  pnpm dev         # starts LessonCloud in watch mode
+    next:  pnpm dev         # starts Next.js (:3000) + Inngest dev (:8288)
            pnpm db:seed     # demo tenant, users and sample assets
 
     LessonCloud:
-      web:   http://localhost:3000   (or https://localhost)
-      api:   http://localhost:4000   (or https://localhost/api/v1/health)
+      web:   http://localhost:3000
 
 EOF

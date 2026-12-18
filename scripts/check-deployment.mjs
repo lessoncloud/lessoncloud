@@ -28,12 +28,13 @@ for (const key of [
   'DATABASE_URL',
   'PLATFORM_DATABASE_URL',
   'MIGRATE_DATABASE_URL',
-  'REDIS_URL',
   'S3_BUCKET',
   'PUBLIC_WEB_ORIGIN',
   'CORS_ORIGINS',
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
+  'INNGEST_EVENT_KEY',
+  'INNGEST_SIGNING_KEY',
 ])
   required(key);
 for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'])
@@ -93,13 +94,6 @@ for (const [prefix, callback] of [
   )
     disabled.push(`${prefix} OAuth`);
 }
-if (
-  env.LEARNING_AGENT_ENGINE === 'inngest' &&
-  (!env.INNGEST_EVENT_KEY || !env.INNGEST_SIGNING_KEY || !env.INNGEST_BASE_URL)
-)
-  issues.push('Inngest: configure production base URL, signing key and event key');
-if (env.LEARNING_AGENT_ENGINE && !['bullmq', 'inngest'].includes(env.LEARNING_AGENT_ENGINE))
-  issues.push('LEARNING_AGENT_ENGINE: use bullmq or inngest');
 if (!env.AI_TEXT_BASE_URL && !env.AI_BASE_URL && !env.OPENROUTER_API_KEY)
   issues.push('Text AI: configure a provider before offering agent generation');
 if (!env.CONTRACT_ADDRESS || !env.CHAIN_RPC_URL) disabled.push('On-chain publishing');

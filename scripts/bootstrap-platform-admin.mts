@@ -1,13 +1,15 @@
-import { loadRootEnv } from '../packages/db/src/env';
+import { loadRootEnv } from '../src/lib/db/env';
 loadRootEnv();
-const { withPlatform, disconnectAll } = await import('../packages/db/src/index');
+const { withPlatform, disconnectAll } = await import('../src/lib/db/index');
 const userId = process.argv[process.argv.indexOf('--user-id') + 1];
 const email = process.argv[process.argv.indexOf('--confirm-email') + 1];
 if (
   !process.argv.includes('--user-id') ||
   !process.argv.includes('--confirm-email') ||
-  !/^[a-f0-9-]{36}$/i.test(userId ?? '') ||
-  !email?.includes('@')
+  !userId ||
+  !email ||
+  !/^[a-f0-9-]{36}$/i.test(userId) ||
+  !email.includes('@')
 ) {
   throw new Error(
     'Usage: tsx scripts/bootstrap-platform-admin.mts --user-id <existing UUID> --confirm-email <exact account email>',
