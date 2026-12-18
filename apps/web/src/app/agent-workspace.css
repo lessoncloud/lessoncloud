@@ -2753,6 +2753,53 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+.agent-composer-sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(480px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow: auto;
+  color: var(--fc-fg);
+  background: var(--fc-bg);
+  border: 1px solid var(--vs-line);
+  border-radius: 20px 0 0 20px;
+  box-shadow: -18px 0 60px rgb(30 25 20 / 14%);
+}
+.agent-composer-sheet::backdrop {
+  background: rgb(24 22 20 / 35%);
+  backdrop-filter: blur(2px);
+}
+.agent-composer-sheet-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  background: var(--fc-bg);
+  border-bottom: 1px solid var(--vs-line);
+}
+.agent-composer-sheet-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+.agent-composer-sheet-content {
+  display: grid;
+  gap: 18px;
+  padding: 20px 22px 28px;
+}
+.agent-composer-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
 .agent-room button:focus-visible,
 .library-workspace button:focus-visible {
   outline: 2px solid #aa6138;
@@ -2767,6 +2814,16 @@
   }
 }
 @media (max-width: 760px) {
+  .agent-composer-sheet {
+    inset: auto 0 0;
+    width: 100%;
+    height: auto;
+    max-height: min(85dvh, 760px);
+    border-radius: 20px 20px 0 0;
+  }
+  .agent-composer-sheet-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .library-workspace.has-model {
     grid-template-columns: minmax(0, 1fr);
   }

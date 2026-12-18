@@ -227,6 +227,63 @@ export async function processLearningAgent(
       `${attached.length} source documents${data.context.model ? ' and your selected model' : ''}`,
     );
   }
+  // Plain conversation does not need the coordinator's second model round trip.
+  // Keep every request that could touch workspace data on the validated harness path.
+  if (
+    v2 &&
+    modeInstruction.mode === 'act' &&
+    !data.context.approvedPlan &&
+    !data.context.sourceIds.length &&
+    !data.context.model &&
+    !data.context.asset &&
+    !data.context.plan &&
+    !data.context.annotationWorkspace &&
+    !requestsWorkspaceAction(data.context.message)
+  ) {
+    await learningToolProgress(tenantId, taskId, 'respond', 'Preparing an explanation', 'working');
+    const stream = learningReplyStream(tenantId, taskId);
+    const answer = await checkpoint(
+      'action-respond',
+      () =>
+        stream.run((signal) =>
+          generateText(textAi, {
+            signal,
+            maxTokens: 1200,
+            onTextReset: stream.reset,
+            onTextDelta: stream.delta,
+            messages: [
+              { role: 'system', content: CONVERSATION_INSTRUCTIONS },
+              {
+                role: 'user',
+                content: JSON.stringify({
+                  conversation: data.messages.slice(-12),
+                  question: data.context.message,
+                  preferences: {
+                    mode: data.context.mode,
+                    audience: data.context.audience,
+                    durationMinutes: data.context.durationMinutes,
+                    visualPreference: data.context.visualPreference,
+                    illustrations: data.context.illustrations,
+                    folderIds: data.context.folderIds,
+                  },
+                }),
+              },
+            ],
+          }),
+        ),
+      {
+        kind: 'respond',
+        intent: {
+          summary: data.context.message,
+          input: { threadId: data.threadId, message: data.context.message },
+        },
+      },
+    );
+    await stream.finish();
+    await learningToolUsage(tenantId, taskId, 'respond', answer);
+    await learningToolProgress(tenantId, taskId, 'respond', 'Preparing an explanation', 'complete');
+    return persistResult({ action: 'respond', message: answer.text, sources: [] });
+  }
   // Only owned, ready assets with compatible AI rights are candidates. The model may
   // select one for a new lesson, but cannot invent IDs or cross an ownership boundary.
   const modelCandidates =
@@ -1014,4 +1071,26 @@ export async function processLearningAgent(
       return result;
     });
   }
+}
+
+function requestsWorkspaceAction(message: string) {
+  const text = message.trim();
+  if (
+    /\b(?:my|this|selected|current|recent|last)\b.{0,60}\b(?:lesson|class|folder|model|image|illustration|source|annotation|library|material|conversation)\b/i.test(
+      text,
+    )
+  )
+    return true;
+  if (/^(?:what|why|when|where|who|which|how|explain|tell me about)\b/i.test(text)) return false;
+  return (
+    /^(?:(?:please|can you|could you|would you|i need you to|i want you to)\s+)*(?:create|make|build|draft|prepare|plan|find|search|show|open|move|rename|organize|generate|draw|edit|revise|update|delete|remove|add|put|attach|upload)\b/i.test(
+      text,
+    ) ||
+    /\b(?:create|make|build|draft|prepare|plan|find|search|show|open|move|rename|organize|generate|draw|edit|revise|update|delete|remove|add|put|attach|upload)\b.{0,100}\b(?:lesson|class|folder|model|image|illustration|source|annotation|library|teaching session)\b/i.test(
+      text,
+    ) ||
+    /\b(?:need|want|would like)\b.{0,60}\b(?:lesson|class|folder|model|image|illustration|source|annotation)\b/i.test(
+      text,
+    )
+  );
 }

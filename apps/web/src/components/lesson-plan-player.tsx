@@ -8,7 +8,7 @@ import { LessonSectionVisual } from './lesson-section-visual';
 import { lessonVisualSection } from '@void-space/types';
 import { LessonJourney } from './lesson-journey';
 import { LessonAudienceQuestion } from './lesson-audience-question';
-import { AiWorkCenter } from './ai-work-center';
+import dynamic from 'next/dynamic';
 import { LessonPresentationControls } from './lesson-presentation-controls';
 import { PlaygroundFullscreen } from './playground-fullscreen';
 import {
@@ -34,6 +34,9 @@ import { apiFetch, apiDownload, API_PUBLIC_BASE } from '../lib/api';
 import { LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { LessonActivity, type LessonAction } from './lesson-activity';
 import { SketchfabWorkbench } from './sketchfab-workbench';
+const AiWorkCenter = dynamic(() => import('./ai-work-center').then((m) => m.AiWorkCenter), {
+  loading: () => null,
+});
 interface Progress {
   revision: number;
   state: {

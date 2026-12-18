@@ -8,7 +8,8 @@ export function learningReplyStream(tenantId: string, taskId: string) {
   let attemptId = randomUUID(),
     text = '',
     pending = '',
-    lastFlush = 0;
+    lastFlush = 0,
+    lastSnapshot = 0;
   async function save(type: 'text-start' | 'text-delta' | 'text-end', delta?: string) {
     await withTenant(tenantId, async (db) => {
       await db.$queryRaw`SELECT id FROM learning_tasks WHERE id=${taskId}::uuid FOR UPDATE`;
@@ -27,16 +28,19 @@ export function learningReplyStream(tenantId: string, taskId: string) {
         task.result && typeof task.result === 'object' && !Array.isArray(task.result)
           ? task.result
           : {};
-      await db.learningTask.update({
-        where: { id: taskId },
-        data: {
-          result: {
-            ...previous,
-            partialResponse: text,
-            streamAttemptId: attemptId,
-          } as Prisma.InputJsonValue,
-        },
-      });
+      if (type !== 'text-delta' || Date.now() - lastSnapshot >= 1500) {
+        await db.learningTask.update({
+          where: { id: taskId },
+          data: {
+            result: {
+              ...previous,
+              partialResponse: text,
+              streamAttemptId: attemptId,
+            } as Prisma.InputJsonValue,
+          },
+        });
+        lastSnapshot = Date.now();
+      }
     });
     lastFlush = Date.now();
   }
@@ -82,6 +86,7 @@ export function learningReplyStream(tenantId: string, taskId: string) {
       text = '';
       pending = '';
       lastFlush = 0;
+      lastSnapshot = 0;
       await save('text-start');
     },
     async delta(chunk: string) {
@@ -91,7 +96,9 @@ export function learningReplyStream(tenantId: string, taskId: string) {
         );
       text += chunk;
       pending += chunk;
-      if (Date.now() - lastFlush >= 120 || pending.length >= 512) await flush();
+      // The SSE reader polls on a 200 ms cadence. Batching at 180 ms keeps
+      // visible updates responsive without a database transaction per token.
+      if (Date.now() - lastFlush >= 180 || pending.length >= 512) await flush();
     },
     async finish() {
       await flush();

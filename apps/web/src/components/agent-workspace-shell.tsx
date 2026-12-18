@@ -1,5 +1,5 @@
 'use client';
-import { AiWorkCenter } from './ai-work-center';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
+  Activity,
   Bell,
   BookOpen,
   ChevronLeft,
@@ -36,6 +37,10 @@ import { useClientReady } from '../lib/use-client-ready';
 import { useLearningProfile } from '../lib/learning-profile';
 import { Avatar } from './ui/avatar';
 import type { Permission } from '@void-space/types';
+const AiWorkCenterDialog = dynamic(
+  () => import('./ai-work-center').then((module) => module.AiWorkCenterDialog),
+  { loading: () => null },
+);
 const groups = [
   {
     title: 'Workspace',
@@ -68,6 +73,9 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
   const pathname = usePathname(),
     { session, memberships, switchTenant, signOut, can } = useSession(),
     [open, setOpen] = useState(false),
+    [aiWorkLoaded, setAiWorkLoaded] = useState(false),
+    [aiWorkOpen, setAiWorkOpen] = useState(false),
+    [aiAttention, setAiAttention] = useState(0),
     [collapsed, setCollapsed] = useState(false),
     [search, setSearch] = useState(''),
     [error, setError] = useState('');
@@ -462,7 +470,35 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
           <span aria-hidden>/</span>
           <strong>{selected}</strong>
           <div className="agent-topbar-actions">
-            <AiWorkCenter />
+            <button
+              type="button"
+              className="ai-work-trigger"
+              aria-label={
+                aiAttention ? `AI work · ${aiAttention} requests need attention` : 'AI work'
+              }
+              aria-haspopup="dialog"
+              aria-expanded={aiWorkOpen}
+              onClick={() => {
+                setAiWorkLoaded(true);
+                setAiWorkOpen(true);
+              }}
+            >
+              <Activity size={16} />
+              <span>AI work</span>
+              {aiAttention > 0 && (
+                <span className="ai-work-count">
+                  {aiAttention}
+                  <span className="sr-only"> need attention</span>
+                </span>
+              )}
+            </button>
+            {aiWorkLoaded && (
+              <AiWorkCenterDialog
+                open={aiWorkOpen}
+                onClose={() => setAiWorkOpen(false)}
+                onAttentionChange={setAiAttention}
+              />
+            )}
             <Link href="/console/learn/notifications" aria-label="Notifications">
               <Bell size={18} />
             </Link>
