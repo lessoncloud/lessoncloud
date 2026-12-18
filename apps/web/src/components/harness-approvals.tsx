@@ -5,16 +5,23 @@ import type { HarnessStepView } from '@void-space/types';
 import { apiFetch } from '../lib/api';
 
 /** One shared inbox covers chat, lesson drafts, annotations and source illustrations. */
-export function HarnessApprovals({ runId }: { runId?: string }) {
+export function HarnessApprovals({
+  runId,
+  steps: suppliedSteps,
+}: {
+  runId?: string;
+  steps?: HarnessStepView[];
+}) {
   const cache = useQueryClient(),
     [busy, setBusy] = useState<string | null>(null),
     [error, setError] = useState('');
   const query = useQuery({
     queryKey: ['harness-approvals'],
     queryFn: () => apiFetch<{ steps: HarnessStepView[] }>('/learning/harness/approvals'),
-    refetchInterval: 5000,
+    enabled: suppliedSteps === undefined,
+    refetchInterval: suppliedSteps === undefined ? 5000 : false,
   });
-  const steps = (query.data?.steps ?? []).filter(
+  const steps = (suppliedSteps ?? query.data?.steps ?? []).filter(
     (step) =>
       !runId || (step.runId === runId && ['failed', 'awaiting_approval'].includes(step.status)),
   );

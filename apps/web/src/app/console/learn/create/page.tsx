@@ -1,5 +1,10 @@
-import { LessonEditor } from '../../../../components/lesson-editor';
+import dynamic from 'next/dynamic';
 import { PersonalLearningAgent } from '../../../../components/personal-learning-agent';
+
+const LessonEditor = dynamic(
+  () => import('../../../../components/lesson-editor').then((module) => module.LessonEditor),
+  { loading: () => <p role="status">Opening lesson editor…</p> },
+);
 
 /**
  * The single place to create: the harness decides whether a message is a question, a plan or

@@ -6,8 +6,7 @@ import { AgentLessonResult } from './agent-lesson-result';
 import type { AgentInteractionMode, LessonVisualPreference, LessonPlan } from '@void-space/types';
 import { LibraryModelPreview } from './library-model-preview';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUp,
@@ -19,7 +18,6 @@ import {
   Link2,
   Plus,
   Search,
-  Box,
   History,
   ImagePlus,
   X,
@@ -35,7 +33,7 @@ import {
   visibleAgentReply,
   type AgentReplyStream,
 } from '../lib/agent-stream';
-import { AgentFolderPicker, useMaterialFolders } from './material-folders';
+import { AgentFolderPicker, MaterialFolders, useMaterialFolders } from './material-folders';
 import { folderLabel, orderFolders } from '../lib/material-folders';
 interface Result {
   message?: string;
@@ -119,7 +117,6 @@ type ComposerPanel = 'attach' | 'settings' | null;
  */
 export function PersonalLearningAgent() {
   const folders = useMaterialFolders();
-  const router = useRouter();
   const { session } = useSession();
   const client = useQueryClient();
   const [threadId, setThreadId] = useState(''),
@@ -205,8 +202,6 @@ export function PersonalLearningAgent() {
     queryFn: () =>
       apiFetch<{ thread: Thread; tasks: Task[] }>(`/learning/agent/threads/${threadId}`),
     enabled: !!threadId,
-    refetchInterval: (q) =>
-      q.state.data?.tasks.some((t) => ['queued', 'active'].includes(t.status)) ? 2000 : false,
   });
   const latestAssistant = thread.data?.thread.messages.filter((m) => m.role === 'assistant').at(-1);
   const answering =
@@ -253,7 +248,7 @@ export function PersonalLearningAgent() {
     refetchInterval: (q) =>
       ['completed', 'failed', 'cancelled', 'expired'].includes(q.state.data?.task.status ?? '')
         ? false
-        : 1500,
+        : 2500,
   });
   useEffect(() => {
     const q = new URLSearchParams(location.search);
@@ -385,10 +380,6 @@ export function PersonalLearningAgent() {
         setReplyStream((current) => applyAgentReplyEvent(current, taskId, sequence, payload));
       } catch {
         return;
-      }
-      if (Date.now() - streamCursor.current.refreshedAt > 1000) {
-        streamCursor.current.refreshedAt = Date.now();
-        void task.refetch();
       }
     };
     events.addEventListener('terminal', () => {
@@ -1150,107 +1141,99 @@ export function PersonalLearningAgent() {
                 )}
               </div>
             )}
-            {panel && (
-              <div
-                id={panel === 'attach' ? 'agent-attachments-panel' : 'agent-settings-panel'}
-                className="agent-drawer agent-composer-panel"
-                role="region"
-                aria-label={panel === 'attach' ? 'Attach material' : 'Lesson settings'}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && !e.defaultPrevented) {
-                    setPanel(null);
-                    input.current?.focus();
-                  }
+            {panel === 'attach' && (
+              <AgentComposerSheet
+                id="agent-attachments-panel"
+                title="Attach material"
+                onClose={() => {
+                  setPanel(null);
+                  input.current?.focus();
                 }}
               >
-                <header className="agent-composer-panel-head">
-                  <strong>{panel === 'attach' ? 'Attach material' : 'Lesson settings'}</strong>
-                  <button type="button" className="agent-pill" onClick={() => setPanel(null)}>
-                    Done
-                  </button>
-                </header>
-                {panel === 'attach' ? (
-                  <>
-                    <LessonSources
-                      selected={sourceIds}
-                      onChange={(ids) => {
-                        restoredContext.current = threadId;
-                        setSourceIds(ids);
-                      }}
-                    />
-                    <Link
-                      className="mt-3 inline-block text-xs underline"
-                      href="/console/learn/library"
+                <LessonSources
+                  selected={sourceIds}
+                  onChange={(ids) => {
+                    restoredContext.current = threadId;
+                    setSourceIds(ids);
+                  }}
+                />
+                <Link className="mt-3 inline-block text-xs underline" href="/console/learn/library">
+                  Upload a private 3D model in Library
+                </Link>
+              </AgentComposerSheet>
+            )}
+            {panel === 'settings' && (
+              <AgentComposerSheet
+                id="agent-settings-panel"
+                title="Lesson settings"
+                onClose={() => {
+                  setPanel(null);
+                  input.current?.focus();
+                }}
+              >
+                <LessonVisualChoice
+                  required={modelRequired}
+                  model={model}
+                  preference={visualPreference}
+                  onModel={chooseModel}
+                  onPreference={(value) => {
+                    chooseModel('');
+                    setVisualPreference(value);
+                    const url = new URL(location.href);
+                    url.searchParams.set('visualPreference', value);
+                    window.history.replaceState(null, '', url.pathname + url.search);
+                  }}
+                  disabled={busy || running}
+                />
+                <div className="agent-composer-sheet-grid agent-settings-grid">
+                  <MaterialFolders view={folders} />
+                  <label>
+                    Length
+                    <select
+                      aria-label="Lesson duration"
+                      value={duration}
+                      onChange={(e) => setDuration(Number(e.target.value))}
                     >
-                      Upload a private 3D model in Library
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <LessonVisualChoice
-                      required={modelRequired}
-                      model={model}
-                      preference={visualPreference}
-                      onModel={chooseModel}
-                      onPreference={(value) => {
-                        chooseModel('');
-                        setVisualPreference(value);
-                        const url = new URL(location.href);
-                        url.searchParams.set('visualPreference', value);
-                        window.history.replaceState(null, '', url.pathname + url.search);
-                      }}
-                      disabled={busy || running}
+                      {[15, 30, 45, 60, 90, 120].map((n) => (
+                        <option key={n} value={n}>
+                          {n} min
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Audience
+                    <input
+                      value={audience}
+                      maxLength={200}
+                      onChange={(e) => setAudience(e.target.value)}
                     />
-                    <div className="agent-settings-grid">
-                      <label>
-                        Length
-                        <select
-                          aria-label="Lesson duration"
-                          value={duration}
-                          onChange={(e) => setDuration(Number(e.target.value))}
-                        >
-                          {[15, 30, 45, 60, 90, 120].map((n) => (
-                            <option key={n} value={n}>
-                              {n} min
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Audience
-                        <input
-                          value={audience}
-                          maxLength={200}
-                          onChange={(e) => setAudience(e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        Lesson to revise
-                        <select value={planId} onChange={(e) => setPlanId(e.target.value)}>
-                          <option value="">Create a new lesson</option>
-                          {lessons.data?.plans.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.title}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="agent-settings-check">
-                        <input
-                          type="checkbox"
-                          checked={illustrations}
-                          disabled={busy || running}
-                          onChange={(e) => {
-                            setIllustrations(e.target.checked);
-                            pending.current = null;
-                          }}
-                        />
-                        Add useful section illustrations
-                      </label>
-                    </div>
-                  </>
-                )}
-              </div>
+                  </label>
+                  <label>
+                    Lesson to revise
+                    <select value={planId} onChange={(e) => setPlanId(e.target.value)}>
+                      <option value="">Create a new lesson</option>
+                      {lessons.data?.plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="agent-settings-check">
+                    <input
+                      type="checkbox"
+                      checked={illustrations}
+                      disabled={busy || running}
+                      onChange={(e) => {
+                        setIllustrations(e.target.checked);
+                        pending.current = null;
+                      }}
+                    />
+                    Add useful section illustrations
+                  </label>
+                </div>
+              </AgentComposerSheet>
             )}
             <form className="agent-composer" onSubmit={(e) => void send(e)}>
               <AgentFolderPicker view={folders} />
@@ -1310,6 +1293,7 @@ export function PersonalLearningAgent() {
                     type="button"
                     className="agent-compose-tool"
                     aria-expanded={panel === 'attach'}
+                    aria-haspopup="dialog"
                     aria-controls={panel === 'attach' ? 'agent-attachments-panel' : undefined}
                     onClick={() => togglePanel('attach')}
                   >
@@ -1321,6 +1305,7 @@ export function PersonalLearningAgent() {
                     type="button"
                     className="agent-compose-tool"
                     aria-expanded={panel === 'settings'}
+                    aria-haspopup="dialog"
                     aria-controls={panel === 'settings' ? 'agent-settings-panel' : undefined}
                     onClick={() => togglePanel('settings')}
                   >
@@ -1425,5 +1410,47 @@ export function PersonalLearningAgent() {
         )}
       </div>
     </div>
+  );
+}
+
+function AgentComposerSheet({
+  id,
+  title,
+  onClose,
+  children,
+}: {
+  id: string;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    node.showModal();
+    return () => {
+      if (node.open) node.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      id={id}
+      className="agent-composer-sheet"
+      aria-labelledby={`${id}-title`}
+      onCancel={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <header className="agent-composer-sheet-header">
+        <h2 id={`${id}-title`}>{title}</h2>
+        <button type="button" className="agent-compose-tool" onClick={onClose}>
+          Close
+        </button>
+      </header>
+      <div className="agent-composer-sheet-content">{children}</div>
+    </dialog>
   );
 }

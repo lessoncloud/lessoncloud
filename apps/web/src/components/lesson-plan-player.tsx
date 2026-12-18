@@ -4,12 +4,10 @@ import { type LessonLicense, type LessonLicenseType } from '@void-space/types';
 import { useLearningProfile } from '../lib/learning-profile';
 import { useSession } from '../lib/session';
 import Link from 'next/link';
-import { AnnotationStudioFrame } from './annotation-studio-frame';
-import { LessonSectionVisual } from './lesson-section-visual';
+import dynamic from 'next/dynamic';
 import { lessonVisualSection } from '@void-space/types';
 import { LessonJourney } from './lesson-journey';
 import { LessonAudienceQuestion } from './lesson-audience-question';
-import { AiWorkCenter } from './ai-work-center';
 import { LessonPresentationControls } from './lesson-presentation-controls';
 import { PlaygroundFullscreen } from './playground-fullscreen';
 import {
@@ -35,6 +33,17 @@ import { apiFetch, apiDownload, API_PUBLIC_BASE } from '../lib/api';
 import { LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { LessonActivity, type LessonAction } from './lesson-activity';
 import { SketchfabWorkbench } from './sketchfab-workbench';
+const AnnotationStudioFrame = dynamic(
+  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
+  { ssr: false, loading: () => <p role="status">Loading 3D annotations…</p> },
+);
+const LessonSectionVisual = dynamic(
+  () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
+  { ssr: false, loading: () => <p role="status">Loading 3D model…</p> },
+);
+const AiWorkCenter = dynamic(() => import('./ai-work-center').then((m) => m.AiWorkCenter), {
+  loading: () => null,
+});
 interface Progress {
   revision: number;
   state: {

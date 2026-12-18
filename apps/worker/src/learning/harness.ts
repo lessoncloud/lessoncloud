@@ -167,6 +167,7 @@ export async function executeHarnessStep<T>(
         [
           'generate_image',
           'image_generate',
+          'respond',
           'asset_enrich',
           'create_folder',
           'organize_folder',

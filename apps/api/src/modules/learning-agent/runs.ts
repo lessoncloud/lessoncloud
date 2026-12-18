@@ -85,6 +85,8 @@ export async function learningRunRoutes(app: FastifyInstance) {
     reply.raw.flushHeaders();
     reply.raw.write('retry: 1000\n\n: connected\n\n');
     const until = Date.now() + 20000;
+    let currentStatus = task.status;
+    let statusCheckedAt = 0;
     try {
       while (!stopped.signal.aborted && Date.now() < until) {
         const events = await read(cursor);
@@ -95,15 +97,22 @@ export async function learningRunRoutes(app: FastifyInstance) {
           if (!ready) await once(reply.raw, 'drain', { signal: stopped.signal });
           cursor = event.sequence;
         }
-        const current = await withTenant(p.tenantId, (db) =>
-          db.learningTask.findFirst({ where: { id, ownerId: p.userId }, select: { status: true } }),
-        );
+        if (Date.now() - statusCheckedAt >= 1000) {
+          const current = await withTenant(p.tenantId, (db) =>
+            db.learningTask.findFirst({
+              where: { id, ownerId: p.userId },
+              select: { status: true },
+            }),
+          );
+          currentStatus = current?.status ?? 'unavailable';
+          statusCheckedAt = Date.now();
+        }
         if (
           events.length < 200 &&
-          (!current || ['completed', 'failed', 'cancelled', 'expired'].includes(current.status))
+          ['completed', 'failed', 'cancelled', 'expired', 'unavailable'].includes(currentStatus)
         ) {
           reply.raw.write(
-            `event: terminal\ndata: ${JSON.stringify({ status: current?.status ?? 'unavailable' })}\n\n`,
+            `event: terminal\ndata: ${JSON.stringify({ status: currentStatus })}\n\n`,
           );
           break;
         }

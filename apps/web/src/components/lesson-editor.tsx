@@ -1,9 +1,7 @@
 'use client';
-import { LessonAnnotationStudio } from './lesson-annotation-studio';
-import { AnnotationStudioFrame } from './annotation-studio-frame';
-import { LessonSectionVisual, LessonSectionVisualPicker } from './lesson-section-visual';
+import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { lessonVisualSection } from '@void-space/types';
-import { AiWorkCenter } from './ai-work-center';
+import dynamic from 'next/dynamic';
 import { HarnessApprovals } from './harness-approvals';
 import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
 import { readLessonLicense, type LessonLicenseType, type LessonLicense } from '@void-space/types';
@@ -40,6 +38,21 @@ import { LessonSources } from './lesson-sources';
 import { LessonSectionEditor } from './lesson-section-editor';
 import { SketchfabWorkbench } from './sketchfab-workbench';
 import { LessonActivity } from './lesson-activity';
+const LessonAnnotationStudio = dynamic(
+  () => import('./lesson-annotation-studio').then((m) => m.LessonAnnotationStudio),
+  { ssr: false, loading: () => <p role="status">Loading annotation studio…</p> },
+);
+const AnnotationStudioFrame = dynamic(
+  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
+  { ssr: false, loading: () => <p role="status">Loading 3D annotations…</p> },
+);
+const LessonSectionVisual = dynamic(
+  () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
+  { ssr: false, loading: () => <p role="status">Loading 3D model…</p> },
+);
+const AiWorkCenter = dynamic(() => import('./ai-work-center').then((m) => m.AiWorkCenter), {
+  loading: () => null,
+});
 function visualSourceUrl(activity?: LearningActivity) {
   return activity?.scene.kind === 'diagram' && activity.scene.imageSourceId
     ? `${API_PUBLIC_BASE}/learning/sources/${activity.scene.imageSourceId}/file`
@@ -322,11 +335,6 @@ export function LessonEditor({ id }: { id?: string }) {
     setDirty(true);
     setMessage('Editable structure created. Add reviewed subject content before sharing.');
   }
-  const companionSection =
-    draft?.sections.find((s) => s.id === sectionId && s.activity?.scene.kind === 'model') ??
-    draft?.sections.find(
-      (x) => x.kind !== 'quiz' && x.activity && x.activity.scene.kind !== 'none',
-    );
   const selected = draft?.sections.find((s) => s.id === sectionId) ?? draft?.sections[0];
   const proposal = task.data?.task.result?.proposal ? task.data.task.result.definition : null;
   const sum = draft?.sections.reduce((n, s) => n + s.minutes, 0) ?? 0;
