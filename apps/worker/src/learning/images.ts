@@ -24,22 +24,33 @@ async function imageRequest(
   )
     throw Error('Invalid image provider configuration');
   const signal = AbortSignal.timeout(timeoutMs);
-  const response = await fetchImpl(url, {
-    method: 'POST',
-    redirect: 'error',
-    signal,
-    headers: {
-      'content-type': 'application/json',
-      ...(config.key ? { authorization: `Bearer ${config.key}` } : {}),
-    },
-    body: JSON.stringify({
-      model: config.model,
-      prompt,
-      size: config.size ?? '1024x1024',
-      response_format: 'b64_json',
-      n: 1,
-    }),
-  });
+  const response = await (async () => {
+    try {
+      return await fetchImpl(url, {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: {
+          'content-type': 'application/json',
+          ...(config.key ? { authorization: `Bearer ${config.key}` } : {}),
+        },
+        body: JSON.stringify({
+          model: config.model,
+          prompt,
+          size: config.size ?? '1024x1024',
+          response_format: 'b64_json',
+          n: 1,
+        }),
+      });
+    } catch {
+      if (signal.aborted)
+        throw Error('The image service did not answer in time. Try again in a moment.');
+      // Nothing reached the service (DNS, refused connection, expired tunnel): say so plainly.
+      throw Error(
+        `The image service could not be reached at ${url.origin}. Check that it is running, then try again.`,
+      );
+    }
+  })();
   if (!response.ok)
     throw Error(
       `The image service returned HTTP ${response.status}. Check the configured image model and endpoint, then try again.`,

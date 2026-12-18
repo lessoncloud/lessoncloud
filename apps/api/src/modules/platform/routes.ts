@@ -126,7 +126,7 @@ export async function platformRoutes(app: FastifyInstance, { env }: { env: ApiEn
       reply.header('Cache-Control', 'no-store');
       return {
         secret,
-        uri: `otpauth://totp/${encodeURIComponent('Void Space Platform:' + request.principal!.email)}?secret=${secret}&issuer=Void%20Space&algorithm=SHA1&digits=6&period=30`,
+        uri: `otpauth://totp/${encodeURIComponent('LessonCloud Platform:' + request.principal!.email)}?secret=${secret}&issuer=LessonCloud&algorithm=SHA1&digits=6&period=30`,
       };
     },
   );

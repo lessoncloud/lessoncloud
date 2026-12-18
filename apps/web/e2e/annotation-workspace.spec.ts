@@ -229,7 +229,7 @@ for (const mobile of [false, true])
       ).toBeVisible();
       await page.getByRole('tab', { name: /Annotations/ }).click();
       await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Reviewed cube surface');
-      await page.goto(`/console/learn/agent?model=${model.id}`);
+      await page.goto(`/console/learn/create?model=${model.id}`);
       await page
         .getByRole('textbox', { name: 'Message your learning agent', exact: true })
         .fill('Improve the annotations on this model.');

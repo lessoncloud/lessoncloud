@@ -64,7 +64,7 @@ test('conversation history is visible and preserves every saved task after reloa
         ],
       },
     });
-    await page.goto('/console/learn/agent');
+    await page.goto('/console/learn/create');
     const composer = page.getByRole('textbox', {
       name: 'Message your learning agent',
       exact: true,

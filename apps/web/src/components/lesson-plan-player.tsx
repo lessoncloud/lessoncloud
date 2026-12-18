@@ -2,13 +2,12 @@
 import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
 import { type LessonLicense, type LessonLicenseType } from '@void-space/types';
 import { useLearningProfile } from '../lib/learning-profile';
+import { useSession } from '../lib/session';
 import Link from 'next/link';
-import { AnnotationStudioFrame } from './annotation-studio-frame';
-import { LessonSectionVisual } from './lesson-section-visual';
+import dynamic from 'next/dynamic';
 import { lessonVisualSection } from '@void-space/types';
 import { LessonJourney } from './lesson-journey';
 import { LessonAudienceQuestion } from './lesson-audience-question';
-import dynamic from 'next/dynamic';
 import { LessonPresentationControls } from './lesson-presentation-controls';
 import { PlaygroundFullscreen } from './playground-fullscreen';
 import {
@@ -34,6 +33,14 @@ import { apiFetch, apiDownload, API_PUBLIC_BASE } from '../lib/api';
 import { LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { LessonActivity, type LessonAction } from './lesson-activity';
 import { SketchfabWorkbench } from './sketchfab-workbench';
+const AnnotationStudioFrame = dynamic(
+  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
+  { ssr: false, loading: () => <p role="status">Loading 3D annotations…</p> },
+);
+const LessonSectionVisual = dynamic(
+  () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
+  { ssr: false, loading: () => <p role="status">Loading 3D model…</p> },
+);
 const AiWorkCenter = dynamic(() => import('./ai-work-center').then((m) => m.AiWorkCenter), {
   loading: () => null,
 });
@@ -71,6 +78,7 @@ interface Task {
 }
 export function LessonPlanPlayer({ id }: { id: string }) {
   const profile = useLearningProfile();
+  const { session } = useSession();
   const [licenseType, setLicenseType] = useState<LessonLicenseType>('All-Rights-Reserved');
   const [tenant, setTenant] = useState(''),
     [present, setPresent] = useState(false),
@@ -106,11 +114,16 @@ export function LessonPlanPlayer({ id }: { id: string }) {
   } | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(location.search);
-    setTenant(q.get('tenant') ?? '');
     setPresent(q.get('present') === 'true');
     localStorage.setItem('void-workspace-mode', 'learning');
     window.dispatchEvent(new Event('void-workspace-mode'));
   }, []);
+  // A sharing link names its workspace; a signed-in person opening a bare link reads it from
+  // their active workspace instead of hitting a dead end.
+  useEffect(() => {
+    const fromLink = new URLSearchParams(location.search).get('tenant');
+    setTenant(fromLink || session?.tenant.id || session?.user.activeTenantId || '');
+  }, [session?.tenant.id, session?.user.activeTenantId]);
   const q = useQuery({
     queryKey: ['lesson-release', id, tenant, present],
     queryFn: () =>
@@ -228,7 +241,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     const url = URL.createObjectURL(blob),
       a = document.createElement('a');
     a.href = url;
-    a.download = `void-space-lesson.${task.data?.task.result?.format ?? 'pdf'}`;
+    a.download = `lessoncloud-lesson.${task.data?.task.result?.format ?? 'pdf'}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -243,7 +256,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
       }
     >
       {q.isPending && tenant && <Notice>Loading lesson…</Notice>}
-      {!tenant && <Notice>Open this lesson from Lessons or use its complete sharing link.</Notice>}
+      {!tenant && <Notice>Loading lesson…</Notice>}
       {q.error && (
         <Notice error>
           {q.error.message}{' '}
@@ -650,7 +663,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         })
                       }
                     >
-                      Ask AI
+                      Ask a question
                     </button>
                     <p className="text-sm text-ink-dim">
                       Uses reviewed lesson material. If AI is unavailable, source-based help remains

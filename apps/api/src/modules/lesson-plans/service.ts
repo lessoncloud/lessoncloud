@@ -189,7 +189,7 @@ export async function validatePlan(p: AuthPrincipal, plan: LessonPlan, publicati
       const metadata = image?.metadata as { generated?: boolean; reviewed?: boolean } | undefined;
       if (publication && metadata?.generated && !metadata.reviewed)
         throw new ValidationError(
-          'Review generated illustrations in generation results before sharing this lesson.',
+          'Check the generated illustrations first: open AI work → Created work and choose “I checked this image” for each one.',
         );
       if (
         imageId &&

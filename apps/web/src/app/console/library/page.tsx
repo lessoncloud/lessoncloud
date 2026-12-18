@@ -20,7 +20,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
-import type { AssetStatus, Paginated } from '@void-space/types';
+import { DEFAULT_ASSET_CATEGORIES, type AssetStatus, type Paginated } from '@void-space/types';
 
 import { apiFetch } from '../../../lib/api';
 import { formatBytes, formatNumber, formatRelative } from '../../../lib/format';
@@ -100,6 +100,7 @@ function Library() {
       initialQuery={urlQuery}
       initialStatus={status}
       initialCategory={category}
+      initialIntake={searchParams.get('intake') === '1'}
     />
   );
 }
@@ -108,10 +109,12 @@ function LibraryView({
   initialQuery,
   initialStatus,
   initialCategory,
+  initialIntake,
 }: {
   readonly initialQuery: string;
   readonly initialStatus: AssetStatus | '';
   readonly initialCategory: string;
+  readonly initialIntake: boolean;
 }) {
   const { can } = useSession();
   const router = useRouter();
@@ -123,7 +126,8 @@ function LibraryView({
   const [status, setStatus] = useState<AssetStatus | ''>(initialStatus);
   const [category, setCategory] = useState(initialCategory);
   const [page, setPage] = useState(1);
-  const [uploading, setUploading] = useState(false);
+  // "Upload an asset" elsewhere links here with ?intake=1 so the form is already open.
+  const [uploading, setUploading] = useState(initialIntake);
 
   const canUpload = can('asset:upload-own');
 
@@ -166,7 +170,11 @@ function LibraryView({
   }
 
   const categories = useMemo(
-    () => (tenant.data?.settings.allowedCategories ?? []).map((value) => ({ value, label: value })),
+    () =>
+      (tenant.data?.settings.allowedCategories?.length
+        ? tenant.data.settings.allowedCategories
+        : DEFAULT_ASSET_CATEGORIES
+      ).map((value) => ({ value, label: value })),
     [tenant.data],
   );
 

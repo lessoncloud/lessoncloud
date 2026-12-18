@@ -1,7 +1,5 @@
 'use client';
-import { LessonAnnotationStudio } from './lesson-annotation-studio';
-import { AnnotationStudioFrame } from './annotation-studio-frame';
-import { LessonSectionVisual, LessonSectionVisualPicker } from './lesson-section-visual';
+import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { lessonVisualSection } from '@void-space/types';
 import dynamic from 'next/dynamic';
 import { HarnessApprovals } from './harness-approvals';
@@ -40,6 +38,18 @@ import { LessonSources } from './lesson-sources';
 import { LessonSectionEditor } from './lesson-section-editor';
 import { SketchfabWorkbench } from './sketchfab-workbench';
 import { LessonActivity } from './lesson-activity';
+const LessonAnnotationStudio = dynamic(
+  () => import('./lesson-annotation-studio').then((m) => m.LessonAnnotationStudio),
+  { ssr: false, loading: () => <p role="status">Loading annotation studio…</p> },
+);
+const AnnotationStudioFrame = dynamic(
+  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
+  { ssr: false, loading: () => <p role="status">Loading 3D annotations…</p> },
+);
+const LessonSectionVisual = dynamic(
+  () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
+  { ssr: false, loading: () => <p role="status">Loading 3D model…</p> },
+);
 const AiWorkCenter = dynamic(() => import('./ai-work-center').then((m) => m.AiWorkCenter), {
   loading: () => null,
 });
@@ -400,7 +410,7 @@ export function LessonEditor({ id }: { id?: string }) {
             </button>
           ))}
           {id && (
-            <Link className={action} href={`/console/learn/agent?plan=${id}`}>
+            <Link className={action} href={`/console/learn/create?plan=${id}`}>
               Chat about this lesson
             </Link>
           )}
@@ -966,11 +976,16 @@ export function LessonEditor({ id }: { id?: string }) {
             <button
               className={action}
               onClick={() => {
+                // The publish panel lives in the assistant column, which Annotations hides.
+                setAnnotationsOpen(false);
                 setMobilePanel('assistant');
-                if (publishRef.current) {
-                  publishRef.current.open = true;
-                  publishRef.current.scrollIntoView({ block: 'nearest' });
-                }
+                requestAnimationFrame(() => {
+                  const panel = publishRef.current;
+                  if (!panel) return;
+                  panel.open = true;
+                  panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                  panel.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+                });
               }}
             >
               Review &amp; share

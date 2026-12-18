@@ -113,7 +113,7 @@ export function LessonHome() {
           {!q.isPending && (
             <Link
               className="learning-primary"
-              href={`/console/learn/agent?intent=lesson${folders.selected.length ? `&folders=${folders.selected.join(',')}` : ''}`}
+              href={`/console/learn/create${folders.selected.length ? `?folders=${folders.selected.join(',')}` : ''}`}
             >
               <Sparkles size={16} />
               Create lesson

@@ -1,4 +1,4 @@
-# Void Space AI model evaluation
+# LessonCloud AI model evaluation
 
 Use existing weights; no foundation-model training is included. This shortlist establishes candidate suitability and licence constraints. It does not claim task quality, throughput or GPU capacity has been benchmarked.
 

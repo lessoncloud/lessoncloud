@@ -1,4 +1,4 @@
-# Void Space deployment costing
+# LessonCloud deployment costing
 
 Published tariffs checked on 28 November 2026. These are reproducible infrastructure estimates for explicit provisioned configurations and workload assumptions, not a provider quote or a measured capacity guarantee. Platform hosting, AI, voice and blockchain remain separate.
 

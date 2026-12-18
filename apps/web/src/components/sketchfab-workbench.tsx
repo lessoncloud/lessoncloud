@@ -299,7 +299,7 @@ export function SketchfabWorkbench({
       )}
       {!compact && !status && (
         <p className="text-xs text-ink-dim">
-          Account status is unavailable. Shared model links still work; reconnect to Void Space to
+          Account status is unavailable. Shared model links still work; reconnect to LessonCloud to
           use account features.
         </p>
       )}

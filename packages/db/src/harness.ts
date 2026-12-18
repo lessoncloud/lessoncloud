@@ -37,6 +37,12 @@ export function environmentProviderPolicy(): ProviderPolicy {
       process.env.AI_TEXT_BASE_URL || process.env.AI_BASE_URL || 'http://127.0.0.1:11434/v1',
     textModel: process.env.AI_TEXT_MODEL || 'unconfigured',
     textSecretRef: 'AI_TEXT_API_KEY',
+    textSecondaryBaseUrl: process.env.AI_TEXT_SECONDARY_BASE_URL || undefined,
+    textSecondaryModel: process.env.AI_TEXT_SECONDARY_MODEL || undefined,
+    textSecondarySecretRef: process.env.AI_TEXT_SECONDARY_BASE_URL
+      ? 'AI_TEXT_SECONDARY_API_KEY'
+      : undefined,
+    routing: process.env.AI_TEXT_ROUTING === 'ordered' ? 'ordered' : 'smart',
     visionBaseUrl: process.env.AI_VISION_BASE_URL || undefined,
     visionModel: process.env.AI_VISION_MODEL || undefined,
     visionSecretRef: 'AI_VISION_API_KEY',
@@ -309,6 +315,12 @@ export async function harnessManifest(
   const providers = [
     { purpose, model: model || 'unconfigured', origin: url ? new URL(url).origin : 'unconfigured' },
   ];
+  if (purpose === 'text' && policy.textSecondaryBaseUrl && policy.textSecondaryModel)
+    providers.push({
+      purpose: 'text (shared load and failover)',
+      model: policy.textSecondaryModel,
+      origin: new URL(policy.textSecondaryBaseUrl).origin,
+    });
   if (purpose === 'vision')
     providers.push({
       purpose: 'text recovery',
@@ -380,6 +392,8 @@ export async function prepareHarnessStep(
   intent: unknown,
   dependsOn: string[] = [],
   context?: { db: TenantClient; configuration: Awaited<ReturnType<typeof harnessConfiguration>> },
+  /** The caller approves this step itself (Act mode); do not flag the task as waiting on a person. */
+  options: { delegated?: boolean } = {},
 ) {
   const config = context?.configuration ?? (await harnessConfiguration(ownerId));
   const prepare = async (db: TenantClient) => {
@@ -441,13 +455,15 @@ export async function prepareHarnessStep(
             expiresAt: new Date(Date.now() + HARNESS_LIMITS.approvalMs),
           },
         });
-    await db.learningTask.update({
-      where: { id: runId },
-      data: { status: 'awaiting_approval', error: null },
-    });
-    await db.learningAgentEvent.create({
-      data: { tenantId, runId, payload: { type: 'approval_required', stepId: step.id } },
-    });
+    if (!options.delegated) {
+      await db.learningTask.update({
+        where: { id: runId },
+        data: { status: 'awaiting_approval', error: null },
+      });
+      await db.learningAgentEvent.create({
+        data: { tenantId, runId, payload: { type: 'approval_required', stepId: step.id } },
+      });
+    }
     return step;
   };
   return context ? prepare(context.db) : withTenant(tenantId, prepare);
@@ -541,9 +557,10 @@ export async function recordHarnessDecision(
         where: { id: stepId },
         data: { status: 'approved', approvedAt: new Date(), error: null },
       });
+      // An owner approval re-queues the run; a delegated approval continues the running turn.
       await db.learningTask.update({
         where: { id: runId },
-        data: { status: 'queued', error: null },
+        data: { status: authorization === 'owner' ? 'queued' : 'active', error: null },
       });
       if (authorization === 'owner')
         await db.harnessOutbox.upsert({

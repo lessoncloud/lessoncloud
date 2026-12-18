@@ -33,7 +33,7 @@ import {
   visibleAgentReply,
   type AgentReplyStream,
 } from '../lib/agent-stream';
-import { MaterialFolders, useMaterialFolders } from './material-folders';
+import { AgentFolderPicker, MaterialFolders, useMaterialFolders } from './material-folders';
 import { folderLabel, orderFolders } from '../lib/material-folders';
 interface Result {
   message?: string;
@@ -110,6 +110,11 @@ type ActivityPage = {
     createdAt: string;
   })[];
 };
+type ComposerPanel = 'attach' | 'settings' | null;
+/**
+ * Create lesson: the one place to talk, plan and build. The harness decides from each message
+ * whether to answer, plan together or carry out work, so there is no separate assistant mode.
+ */
 export function PersonalLearningAgent() {
   const folders = useMaterialFolders();
   const { session } = useSession();
@@ -132,8 +137,9 @@ export function PersonalLearningAgent() {
     [historyTab, setHistoryTab] = useState<'conversations' | 'activity'>('conversations'),
     [folderForm, setFolderForm] = useState(false),
     [folderTitle, setFolderTitle] = useState(''),
-    [attachments, setAttachments] = useState(false),
-    [settings, setSettings] = useState(false);
+    [panel, setPanel] = useState<ComposerPanel>(null);
+  const togglePanel = (next: Exclude<ComposerPanel, null>) =>
+    setPanel((current) => (current === next ? null : next));
   const [preview, setPreview] = useState<{
     id: string;
     proposalTaskId?: string;
@@ -252,7 +258,7 @@ export function PersonalLearningAgent() {
       sessionStorage.removeItem('void-start-prompt');
     }
     if (q.get('attach') === 'true' || sessionStorage.getItem('void-start-attachments') === 'true') {
-      setAttachments(true);
+      setPanel('attach');
       sessionStorage.removeItem('void-start-attachments');
     }
     const incomingSources = (q.get('sources') ?? '')
@@ -283,7 +289,9 @@ export function PersonalLearningAgent() {
       void activity.refetch();
       void client.invalidateQueries({ queryKey: ['material-folders'] });
     }
-    if (task.data?.task.status === 'failed')
+    // A failed image request explains itself (with a retry) in its own activity card; the
+    // page-level alert and its "continue without AI" lesson fallback are for lesson turns.
+    if (task.data?.task.status === 'failed' && task.data.task.kind !== 'image_generate')
       setError(
         task.data.task.error === 'No configured text provider returned a valid response'
           ? 'The AI service could not finish this request. Your conversation and selected model are saved. Try again or continue with an editable lesson.'
@@ -343,13 +351,13 @@ export function PersonalLearningAgent() {
       setVisualPreference('model');
     }
   }, [task.data?.task.id, task.data?.task.result?.selectedModel?.reference]);
+  const modelRequired = !!task.data?.task.result?.modelSelectionRequired && !model;
+  useEffect(() => {
+    if (modelRequired && !latestAssistant?.result?.planning) setPanel('settings');
+  }, [modelRequired, latestAssistant?.taskId]);
   const running =
     !!taskId &&
     !['completed', 'failed', 'cancelled', 'expired'].includes(task.data?.task.status ?? '');
-  const modelSelectionRequired = !!task.data?.task.result?.modelSelectionRequired && !model;
-  useEffect(() => {
-    if (modelSelectionRequired) setSettings(true);
-  }, [modelSelectionRequired]);
   useEffect(() => {
     if (!running || task.data?.task.kind !== 'agent_turn' || typeof EventSource === 'undefined')
       return;
@@ -461,7 +469,7 @@ export function PersonalLearningAgent() {
       setMessage('');
       await client.invalidateQueries({ queryKey: ['agent-thread', current.id] });
       await list.refetch();
-      setAttachments(false);
+      setPanel(null);
     } catch (e) {
       setError((e as Error).message);
       if ((e as { status?: number }).status === 409) {
@@ -483,12 +491,13 @@ export function PersonalLearningAgent() {
     pending.current = null;
     setHistory(false);
     setHistoryTab('conversations');
-    window.history.replaceState(null, '', `/console/learn/agent?thread=${id}`);
+    window.history.replaceState(null, '', `/console/learn/create?thread=${id}`);
   }
   return (
     <div
       className={
         'agent-room ai-studio' +
+        ' is-lesson-intent' +
         (!threadId && !taskId ? ' is-start' : '') +
         (preview && previewOpen ? ' has-preview' : '') +
         (answering && !running ? ' is-answering' : '')
@@ -497,9 +506,13 @@ export function PersonalLearningAgent() {
     >
       <div className="agent-room-heading">
         <div>
-          <h1>Ask AI</h1>
+          <h1>{planId ? 'Continue this lesson' : 'Create lesson'}</h1>
           <p className="agent-room-description">
-            Plan lessons, explore models and revise saved work.
+            {planId
+              ? 'Ask for a change, add a section, or keep building your lesson. You review every update before it is saved.'
+              : model
+                ? 'Your 3D model is ready. Ask a question, plan together, or describe the lesson you want to build.'
+                : 'Ask a question, plan together, or describe what to build. LessonCloud works out the next step and checks with you before saving.'}
           </p>
         </div>
         <div className="agent-room-actions">
@@ -523,8 +536,6 @@ export function PersonalLearningAgent() {
                 });
                 setTaskId(r.task.id);
                 setMessage('');
-                setHistory(true);
-                setHistoryTab('activity');
                 const url = new URL(location.href);
                 url.searchParams.set('task', r.task.id);
                 window.history.replaceState(null, '', url.pathname + url.search);
@@ -548,16 +559,8 @@ export function PersonalLearningAgent() {
             <History size={15} /> History
           </button>
           <button
-            className="agent-pill"
-            aria-label="Create conversation folder"
-            onClick={() => setFolderForm(!folderForm)}
-          >
-            <FolderPlus size={15} />
-            Create folder
-          </button>
-          <button
             className="agent-pill primary"
-            aria-label="New conversation"
+            aria-label="Start something new"
             onClick={() => {
               setThreadId('');
               setModel('');
@@ -566,58 +569,24 @@ export function PersonalLearningAgent() {
               setTaskId('');
               setMessage('');
               setError('');
+              setPanel(null);
               pending.current = null;
-              window.history.replaceState(null, '', '/console/learn/agent');
+              window.history.replaceState(null, '', '/console/learn/create');
             }}
           >
             <Plus size={16} />
-            New chat
+            New
           </button>
         </div>
       </div>
-      {folderForm && (
-        <form
-          className="agent-drawer flex flex-wrap items-end gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setBusy(true);
-            void apiFetch('/learning/agent/folders', {
-              method: 'POST',
-              body: { title: folderTitle },
-            })
-              .then(() => {
-                setFolderForm(false);
-                setFolderTitle('');
-                void list.refetch();
-                void client.invalidateQueries({ queryKey: ['material-folders'] });
-              })
-              .catch((e) => setError(e.message))
-              .finally(() => setBusy(false));
-          }}
-        >
-          <label className="grid gap-2 text-xs">
-            Folder name
-            <input
-              className="rounded-lg border border-hairline bg-white p-2"
-              autoFocus
-              maxLength={120}
-              value={folderTitle}
-              onChange={(e) => setFolderTitle(e.target.value)}
-            />
-          </label>
-          <button className="agent-pill primary" disabled={busy || !folderTitle.trim()}>
-            Create folder
-          </button>
-          <button type="button" className="agent-pill" onClick={() => setFolderForm(false)}>
-            Cancel
-          </button>
-        </form>
-      )}
       <LearningHistoryDialog open={history} onClose={() => setHistory(false)}>
         <section className="agent-thread-list" aria-label="Conversations">
           <header className="agent-history-header">
             <h2>History</h2>
             <div>
+              <button aria-expanded={folderForm} onClick={() => setFolderForm(!folderForm)}>
+                <FolderPlus size={14} aria-hidden="true" /> New folder
+              </button>
               <button
                 aria-pressed={historyTab === 'conversations'}
                 onClick={() => setHistoryTab('conversations')}
@@ -632,6 +601,44 @@ export function PersonalLearningAgent() {
               </button>
             </div>
           </header>
+          {folderForm && (
+            <form
+              className="agent-drawer flex flex-wrap items-end gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setBusy(true);
+                void apiFetch('/learning/agent/folders', {
+                  method: 'POST',
+                  body: { title: folderTitle },
+                })
+                  .then(() => {
+                    setFolderForm(false);
+                    setFolderTitle('');
+                    void list.refetch();
+                    void client.invalidateQueries({ queryKey: ['material-folders'] });
+                  })
+                  .catch((e) => setError(e.message))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              <label className="grid gap-2 text-xs">
+                Folder name
+                <input
+                  className="rounded-lg border border-hairline bg-white p-2"
+                  autoFocus
+                  maxLength={120}
+                  value={folderTitle}
+                  onChange={(e) => setFolderTitle(e.target.value)}
+                />
+              </label>
+              <button className="agent-pill primary" disabled={busy || !folderTitle.trim()}>
+                Create folder
+              </button>
+              <button type="button" className="agent-pill" onClick={() => setFolderForm(false)}>
+                Cancel
+              </button>
+            </form>
+          )}
           <label className="flex items-center gap-2 p-2">
             <Search size={16} />
             <input
@@ -816,7 +823,7 @@ export function PersonalLearningAgent() {
               {thread.data.thread.messages.map((m, i) => (
                 <article key={`${m.taskId ?? i}-${m.role}`} className={`agent-message ${m.role}`}>
                   <span className="mb-1 block text-xs text-ink-dim">
-                    {m.role === 'user' ? 'You' : 'Void Space'}
+                    {m.role === 'user' ? 'You' : 'LessonCloud'}
                   </span>
                   {m.role === 'assistant' ? (
                     !m.result?.planning && !m.result?.planId ? (
@@ -977,7 +984,7 @@ export function PersonalLearningAgent() {
                     data-streaming={running || undefined}
                   >
                     <span className="mb-1 block text-xs text-ink-dim">
-                      Void Space
+                      LessonCloud
                       {task.data?.task.status === 'failed'
                         ? ' · Response interrupted'
                         : task.data?.task.status === 'cancelled'
@@ -1049,8 +1056,8 @@ export function PersonalLearningAgent() {
                     model.startsWith('private:')
                       ? `/console/learn/library?model=${model.slice(8)}`
                       : model.startsWith('asset:')
-                        ? `/console/learn/create?asset=${model.slice(6)}`
-                        : '/console/learn/create'
+                        ? `/console/learn/create?manual=1&asset=${model.slice(6)}`
+                        : '/console/learn/create?manual=1'
                   }
                 >
                   {model.startsWith('private:')
@@ -1093,7 +1100,7 @@ export function PersonalLearningAgent() {
             {(model || sourceIds.length > 0 || planId || folders.selected.length > 0) && (
               <div className="agent-attachments" aria-label="Selected material">
                 {folders.selected.length > 0 && (
-                  <button type="button" className="agent-pill" onClick={() => setSettings(true)}>
+                  <button type="button" className="agent-pill" onClick={() => setPanel('settings')}>
                     Working in{' '}
                     {folders.selected.length === 1
                       ? folderLabel(folders.data?.folders ?? [], folders.selected[0]!, true)
@@ -1121,117 +1128,115 @@ export function PersonalLearningAgent() {
                   </button>
                 )}
                 {!!sourceIds.length && (
-                  <button type="button" className="agent-pill" onClick={() => setAttachments(true)}>
+                  <button type="button" className="agent-pill" onClick={() => setPanel('attach')}>
                     <Link2 size={14} />
                     {sourceIds.length} sources
                   </button>
                 )}
                 {planId && (
-                  <button type="button" className="agent-pill" onClick={() => setSettings(true)}>
+                  <button type="button" className="agent-pill" onClick={() => setPanel('settings')}>
                     <BookOpen size={14} />
                     {lessons.data?.plans.find((p) => p.id === planId)?.title ?? 'Selected lesson'}
                   </button>
                 )}
               </div>
             )}
-            <>
-              {attachments && (
-                <AgentComposerSheet
-                  id="agent-attachments-panel"
-                  title="Sources and 3D models"
-                  onClose={() => setAttachments(false)}
-                >
-                  <LessonSources
-                    selected={sourceIds}
-                    onChange={(ids) => {
-                      restoredContext.current = threadId;
-                      setSourceIds(ids);
-                    }}
-                  />
-                  <Link
-                    className="mt-3 inline-block text-xs underline"
-                    href="/console/learn/library"
-                  >
-                    Upload a private 3D model in Library
-                  </Link>
-                </AgentComposerSheet>
-              )}
-              {settings && (
-                <AgentComposerSheet
-                  id="agent-settings-panel"
-                  title="Lesson settings"
-                  onClose={() => setSettings(false)}
-                >
-                  <LessonVisualChoice
-                    required={modelSelectionRequired}
-                    model={model}
-                    preference={visualPreference}
-                    onModel={chooseModel}
-                    onPreference={(value) => {
-                      chooseModel('');
-                      setVisualPreference(value);
-                      const url = new URL(location.href);
-                      url.searchParams.set('visualPreference', value);
-                      window.history.replaceState(null, '', url.pathname + url.search);
-                    }}
-                    disabled={busy || running}
-                  />
-                  <div className="agent-composer-sheet-grid">
-                    <MaterialFolders view={folders} />
-                    <label className="agent-compose-tool">
-                      <select
-                        aria-label="Lesson duration"
-                        value={duration}
-                        onChange={(e) => setDuration(Number(e.target.value))}
-                      >
-                        {[15, 30, 45, 60, 90, 120].map((n) => (
-                          <option key={n} value={n}>
-                            {n} min
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="grid gap-2 text-xs">
-                      Audience
-                      <input
-                        className="rounded-lg border border-hairline bg-white p-2"
-                        value={audience}
-                        maxLength={200}
-                        onChange={(e) => setAudience(e.target.value)}
-                      />
-                    </label>
-                    <label className="grid gap-2 text-xs">
-                      Lesson to revise
-                      <select
-                        className="rounded-lg border border-hairline bg-white p-2"
-                        value={planId}
-                        onChange={(e) => setPlanId(e.target.value)}
-                      >
-                        <option value="">Create a new lesson</option>
-                        {lessons.data?.plans.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={illustrations}
-                        disabled={busy || running}
-                        onChange={(e) => {
-                          setIllustrations(e.target.checked);
-                          pending.current = null;
-                        }}
-                      />{' '}
-                      Add useful section illustrations
-                    </label>
-                  </div>
-                </AgentComposerSheet>
-              )}
-            </>
+            {panel === 'attach' && (
+              <AgentComposerSheet
+                id="agent-attachments-panel"
+                title="Attach material"
+                onClose={() => {
+                  setPanel(null);
+                  input.current?.focus();
+                }}
+              >
+                <LessonSources
+                  selected={sourceIds}
+                  onChange={(ids) => {
+                    restoredContext.current = threadId;
+                    setSourceIds(ids);
+                  }}
+                />
+                <Link className="mt-3 inline-block text-xs underline" href="/console/learn/library">
+                  Upload a private 3D model in Library
+                </Link>
+              </AgentComposerSheet>
+            )}
+            {panel === 'settings' && (
+              <AgentComposerSheet
+                id="agent-settings-panel"
+                title="Lesson settings"
+                onClose={() => {
+                  setPanel(null);
+                  input.current?.focus();
+                }}
+              >
+                <LessonVisualChoice
+                  required={modelRequired}
+                  model={model}
+                  preference={visualPreference}
+                  onModel={chooseModel}
+                  onPreference={(value) => {
+                    chooseModel('');
+                    setVisualPreference(value);
+                    const url = new URL(location.href);
+                    url.searchParams.set('visualPreference', value);
+                    window.history.replaceState(null, '', url.pathname + url.search);
+                  }}
+                  disabled={busy || running}
+                />
+                <div className="agent-composer-sheet-grid agent-settings-grid">
+                  <MaterialFolders view={folders} />
+                  <label>
+                    Length
+                    <select
+                      aria-label="Lesson duration"
+                      value={duration}
+                      onChange={(e) => setDuration(Number(e.target.value))}
+                    >
+                      {[15, 30, 45, 60, 90, 120].map((n) => (
+                        <option key={n} value={n}>
+                          {n} min
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Audience
+                    <input
+                      value={audience}
+                      maxLength={200}
+                      onChange={(e) => setAudience(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Lesson to revise
+                    <select value={planId} onChange={(e) => setPlanId(e.target.value)}>
+                      <option value="">Create a new lesson</option>
+                      {lessons.data?.plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="agent-settings-check">
+                    <input
+                      type="checkbox"
+                      checked={illustrations}
+                      disabled={busy || running}
+                      onChange={(e) => {
+                        setIllustrations(e.target.checked);
+                        pending.current = null;
+                      }}
+                    />
+                    Add useful section illustrations
+                  </label>
+                </div>
+              </AgentComposerSheet>
+            )}
             <form className="agent-composer" onSubmit={(e) => void send(e)}>
+              <AgentFolderPicker view={folders} />
               <label htmlFor="personal-agent-message" className="sr-only">
                 Message your learning agent
               </label>
@@ -1249,7 +1254,7 @@ export function PersonalLearningAgent() {
                 placeholder={
                   mode === 'plan'
                     ? 'What would you like to plan together?'
-                    : 'Describe a lesson or ask a question…'
+                    : 'Ask a question, plan a lesson, or describe what to create…'
                 }
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -1287,10 +1292,10 @@ export function PersonalLearningAgent() {
                   <button
                     type="button"
                     className="agent-compose-tool"
-                    aria-expanded={attachments}
+                    aria-expanded={panel === 'attach'}
                     aria-haspopup="dialog"
-                    aria-controls={attachments ? 'agent-attachments-panel' : undefined}
-                    onClick={() => setAttachments(!attachments)}
+                    aria-controls={panel === 'attach' ? 'agent-attachments-panel' : undefined}
+                    onClick={() => togglePanel('attach')}
                   >
                     <Link2 size={13} />
                     Attach{sourceIds.length ? ` (${sourceIds.length})` : ''}
@@ -1299,10 +1304,10 @@ export function PersonalLearningAgent() {
                   <button
                     type="button"
                     className="agent-compose-tool"
-                    aria-expanded={settings}
+                    aria-expanded={panel === 'settings'}
                     aria-haspopup="dialog"
-                    aria-controls={settings ? 'agent-settings-panel' : undefined}
-                    onClick={() => setSettings(!settings)}
+                    aria-controls={panel === 'settings' ? 'agent-settings-panel' : undefined}
+                    onClick={() => togglePanel('settings')}
                   >
                     <span className="agent-settings-full">Lesson settings</span>
                     <span className="agent-settings-short">Settings</span>

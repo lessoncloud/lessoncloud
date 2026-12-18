@@ -170,7 +170,10 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   <Link className={action} href={`/console/learn/library/${model.id}/annotate`}>
                     Open Annotation Studio
                   </Link>
-                  <Link className={action} href={`/console/learn/agent?model=${model.id}`}>
+                  <Link
+                    className={action}
+                    href={`/console/learn/create?model=${model.id}`}
+                  >
                     <BookOpen size={16} />
                     Create a 3D lesson
                   </Link>

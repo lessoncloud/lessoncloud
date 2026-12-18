@@ -70,6 +70,7 @@ import {
   type SceneSummary,
 } from '@/lib/geometry';
 import { shortCid } from '@/lib/format';
+import { useScrollSafeZoom } from '@/lib/use-scroll-safe-zoom';
 
 /** Kinds of model the browser can render natively. */
 const NATIVE_FORMATS = new Set(['glb', 'gltf', 'obj', 'stl', 'ply', 'fbx']);
@@ -1714,6 +1715,8 @@ export function ModelViewer({
   const [box, setBox] = useState<THREE.Box3 | null>(null);
 
   const wrapper = useRef<HTMLDivElement>(null);
+  const [zoomRoot, setZoomRoot] = useState<HTMLDivElement | null>(null);
+  const zoomEnabled = useScrollSafeZoom(zoomRoot, expanded);
   const modelRef = useRef<THREE.Group>(null);
   const captureRef = useRef<(() => string) | null>(null);
 
@@ -2025,7 +2028,7 @@ export function ModelViewer({
       style={{ background: BACKDROPS[backdrop] }}
       onDoubleClick={refitInPlace}
     >
-      <div className="model-viewer-viewport">
+      <div className="model-viewer-viewport" ref={setZoomRoot}>
         <ViewerBoundary label={label ?? 'model'} sourceUrl={url} onFault={() => setFaulted(true)}>
           <Canvas
             dpr={[1, 2]}
@@ -2106,6 +2109,7 @@ export function ModelViewer({
               enableDamping
               dampingFactor={0.08}
               enablePan
+              enableZoom={zoomEnabled}
               autoRotate={spinning}
               autoRotateSpeed={0.9}
             />
@@ -2164,7 +2168,7 @@ export function ModelViewer({
           <button type="button" onClick={refitInPlace}>
             Frame model
           </button>
-          <details>
+          <details data-menu>
             <summary>View options</summary>
             <div>
               <button type="button" aria-pressed={showGrid} onClick={() => setShowGrid(!showGrid)}>
@@ -2395,11 +2399,11 @@ export function ModelViewer({
             <div className="model-viewer-hint">
               {presentation ? (
                 <>
-                  <strong>Drag</strong> to orbit · <strong>scroll</strong> to zoom
+                  <strong>Drag</strong> to orbit · <strong>click, then scroll</strong> to zoom
                 </>
               ) : (
                 <>
-                  <strong>Orbit</strong> drag · <strong>Zoom</strong> scroll ·{' '}
+                  <strong>Orbit</strong> drag · <strong>Zoom</strong> click, then scroll ·{' '}
                   <strong>Re-frame</strong> double-click
                   <span className="model-viewer-hint-sep" aria-hidden />
                   every control is also a key — they are printed on the buttons

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { ModelPicker } from './model-picker';
@@ -13,7 +13,6 @@ interface Item {
 }
 export function LessonVisualChoice({
   model,
-  preference,
   onModel,
   onPreference,
   disabled,
@@ -30,9 +29,13 @@ export function LessonVisualChoice({
   useEffect(() => {
     if (required) setExpanded(true);
   }, [required]);
+  // Collapse only when the person picks a different model, not on every re-render or preference
+  // change, which used to snap the panel shut while they were still choosing.
+  const previousModel = useRef(model);
   useEffect(() => {
-    if (model) setExpanded(false);
-  }, [model, preference]);
+    if (model && model !== previousModel.current) setExpanded(false);
+    previousModel.current = model;
+  }, [model]);
   const query = useQuery({
     queryKey: ['lesson-model-suggestions'],
     enabled: expanded,

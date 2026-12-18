@@ -7,6 +7,8 @@ export interface GenerationScope {
   textConfig?: TextAiConfig;
   imageConfig?: { url: string; model: string; key?: string; size?: string };
   guidance?: string;
+  /** Routing keys of the endpoints that produced this step's output, for independent review. */
+  providersUsed?: string[];
   reserve: (
     provider: string,
     model: string,

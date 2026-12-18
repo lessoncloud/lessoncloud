@@ -272,6 +272,7 @@ export function createCompatibleEnricher(
       const response = await generateText(
         config,
         {
+          purpose: 'classify',
           messages: [
             { role: 'system', content: systemPrompt(input.strict) },
             { role: 'user', content: userPrompt(input) },

@@ -65,9 +65,11 @@ for (const mobile of [false, true])
           caret: 'initial',
         });
       }
-      await page.getByRole('button', { name: 'Create conversation folder', exact: true }).click();
-      await page.getByLabel('Folder name', { exact: true }).fill('My learning notes');
-      await page.getByRole('button', { name: 'Create folder', exact: true }).click();
+      await page.getByRole('button', { name: 'Search conversations', exact: true }).click();
+      const history = page.getByRole('dialog', { name: 'Saved conversations and AI work' });
+      await history.getByRole('button', { name: 'New folder', exact: true }).click();
+      await history.getByLabel('Folder name', { exact: true }).fill('My learning notes');
+      await history.getByRole('button', { name: 'Create folder', exact: true }).click();
       await expect(page.getByLabel('Folder name', { exact: true })).toHaveCount(0);
       const folder = (
         await (await page.request.get('/api/v1/learning/agent/threads')).json()
@@ -78,7 +80,7 @@ for (const mobile of [false, true])
       });
       expect(response.status()).toBe(201);
       const id = (await response.json()).thread.id;
-      await page.goto(`/console/learn/agent?thread=${id}`);
+      await page.goto(`/console/learn/create?thread=${id}`);
       await expect(page.getByRole('combobox', { name: 'Folder', exact: true })).toHaveValue(
         folder.id,
       );

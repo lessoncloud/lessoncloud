@@ -40,6 +40,12 @@ export async function harnessScope(
     AI_TEXT_MODEL: p.textModel,
     AI_TEXT_API_KEY: process.env[p.textSecretRef],
     AI_TEXT_FALLBACK_MODEL: undefined,
+    AI_TEXT_SECONDARY_BASE_URL: p.textSecondaryBaseUrl,
+    AI_TEXT_SECONDARY_MODEL: p.textSecondaryModel,
+    AI_TEXT_SECONDARY_API_KEY: p.textSecondarySecretRef
+      ? process.env[p.textSecondarySecretRef]
+      : undefined,
+    AI_TEXT_ROUTING: p.routing,
     AI_VISION_BASE_URL: p.visionBaseUrl,
     AI_VISION_MODEL: p.visionModel,
     AI_VISION_API_KEY: p.visionSecretRef ? process.env[p.visionSecretRef] : undefined,
@@ -53,6 +59,7 @@ export async function harnessScope(
     mode: stepId ? 'approved' : 'planning',
     textConfig,
     guidance: config.guidance,
+    providersUsed: [],
     ...(p.imageUrl && p.imageModel
       ? {
           imageConfig: {
@@ -89,19 +96,28 @@ export async function executeHarnessStep<T>(
   execute: () => Promise<T>,
   dependsOn: string[] = [],
 ): Promise<T> {
-  let prepared = await prepareHarnessStep(tenantId, ownerId, runId, key, kind, intent, dependsOn);
-  if (prepared.status === 'succeeded') return prepared.result as T;
   const task = await withTenant(tenantId, (db) =>
     db.learningTask.findFirstOrThrow({ where: { id: runId, ownerId } }),
   );
   const context = (task.input as { context?: { mode?: string } }).context;
   // Send in Act mode delegates bounded private generation. Model selection is
   // enforced before content steps are reached; publication still needs review.
-  if (
+  const delegated =
     task.kind === 'agent_turn' &&
-    (context?.mode === 'act' || (context?.mode === 'plan' && kind === 'respond')) &&
-    prepared.status === 'awaiting_approval'
-  ) {
+    (context?.mode === 'act' || (context?.mode === 'plan' && kind === 'respond'));
+  let prepared = await prepareHarnessStep(
+    tenantId,
+    ownerId,
+    runId,
+    key,
+    kind,
+    intent,
+    dependsOn,
+    undefined,
+    { delegated },
+  );
+  if (prepared.status === 'succeeded') return prepared.result as T;
+  if (delegated && prepared.status === 'awaiting_approval') {
     await recordHarnessDecision(
       tenantId,
       ownerId,
@@ -168,9 +184,13 @@ export async function executeHarnessStep<T>(
         method: 'Deterministic validation; semantic review unavailable within the approved budget.',
       };
       try {
+        // A second agent reviews the draft, preferring a different model from the producer.
+        const producers = [...(scope.providersUsed ?? [])];
         const critique = await generateText(
           { ...scope.textConfig!, AI_TEXT_TIMEOUT_MS: 15000 },
           {
+            purpose: 'review',
+            avoidProviders: producers,
             maxTokens: 600,
             json: true,
             temperature: 0,
@@ -199,7 +219,10 @@ export async function executeHarnessStep<T>(
         qualityReview = {
           needsHumanReview: true,
           issues: JSON.parse(critique.text).issues,
-          method: 'Bounded model critique plus deterministic validation.',
+          method:
+            critique.providerKey && producers.length && !producers.includes(critique.providerKey)
+              ? 'Independent model critique plus deterministic validation.'
+              : 'Bounded model critique plus deterministic validation.',
         };
       } catch {
         /* Review remains explicit when optional critique has no capacity or budget. Commit still rechecks cancellation and sources. */
@@ -235,7 +258,9 @@ export async function executeHarnessStep<T>(
         step.id,
         token,
         error instanceof Error ? error.message : 'Generation failed',
-        kind === 'generate_image' || kind === 'image_generate',
+        // A request that never reached the image service cannot have completed remotely.
+        (kind === 'generate_image' || kind === 'image_generate') &&
+          !(error instanceof Error && /could not be reached/.test(error.message)),
       );
     throw error;
   } finally {

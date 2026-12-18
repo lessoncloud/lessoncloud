@@ -9,7 +9,7 @@ import { browseMarketplace, marketplaceFacets, SORT_OPTIONS } from '../../lib/pu
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Catalogue — licensed 3D assets · VOID·SPACE',
+  title: 'Catalogue — licensed 3D assets · LessonCloud',
   description:
     'Browse licensed 3D models with verifiable provenance, ownership records and secure object storage.',
 };

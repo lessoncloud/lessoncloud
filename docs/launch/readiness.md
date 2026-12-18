@@ -1,4 +1,4 @@
-# Void Space feature readiness
+# LessonCloud feature readiness
 
 Latest audit: [1 December 2026](tdd-2026-12-01.md), covering the current dirty working tree, 454 passing tests and fresh-install fixes. Individual teacher/learner onboarding is the agreed scope; institution rollout is deferred. Public staging and live Fuji qualification remain unverified.
 

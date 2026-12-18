@@ -1,4 +1,4 @@
-# Void Space cleanup and storage migration
+# LessonCloud cleanup and storage migration
 
 Completed locally on 28 November 2026. This describes source changes and the local development installation, not a public deployment.
 
@@ -56,7 +56,7 @@ Historical learning tables/records, original content identifiers and on-chain re
 
 ## Intentional limits
 
-No public Void Space deployment or new on-chain transaction was performed. A configured Fuji RPC and an updated registry deployment are required before enabling S3-backed chain publishing; existing immutable contracts cannot acquire the new HTTPS metadata behavior through a source edit. Manual/library/lesson workflows do not require that service. Image generation remains disabled as requested; existing AI providers and manual authoring remain.
+No public LessonCloud deployment or new on-chain transaction was performed. A configured Fuji RPC and an updated registry deployment are required before enabling S3-backed chain publishing; existing immutable contracts cannot acquire the new HTTPS metadata behavior through a source edit. Manual/library/lesson workflows do not require that service. Image generation remains disabled as requested; existing AI providers and manual authoring remain.
 
 The existing Inngest/OpenTelemetry peer-range warnings remain upstream dependency compatibility notices. No package versions were upgraded merely to suppress them. No claim is made that every external provider or publicly deployed installation was exercised by this local cleanup.
 

@@ -4,4 +4,4 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return <LearningLibrary studyModelId={id} />;
 }
 
-export const metadata = { title: 'Explore model — Void Space' };
+export const metadata = { title: 'Explore model — LessonCloud' };

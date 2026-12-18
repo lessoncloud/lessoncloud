@@ -17,7 +17,7 @@ export default async function Page() {
   return (
     <main id="main" className="agent-workspace agent-onboarding">
       <section className="mx-auto max-w-5xl space-y-6 rounded-2xl bg-white p-8">
-        <Link href="/learn">← Void Space learning</Link>
+        <Link href="/learn">← LessonCloud learning</Link>
         <h1 className="text-3xl font-semibold">Public lessons</h1>
         <p>
           Explore lessons shared by teachers and independent authors. Authors review their own

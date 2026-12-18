@@ -281,7 +281,7 @@ export function LessonActivity({
                 disabled={coaching?.busy}
                 onClick={() => onAsk(target.id)}
               >
-                Ask AI about this component
+                Help me understand
               </button>
             )}
           </aside>

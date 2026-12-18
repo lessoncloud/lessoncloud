@@ -56,7 +56,7 @@ export interface WebhookDeps {
   readonly loadHooks?: (tenantId: string) => Promise<readonly WebhookRecord[]>;
 }
 
-/** The `X-Void-Space-Signature` header value for a payload. */
+/** The `X-LessonCloud-Signature` header value for a payload. */
 export function signPayload(secret: string, body: string): string {
   return `sha256=${createHmac('sha256', secret).update(body, 'utf8').digest('hex')}`;
 }
@@ -119,8 +119,8 @@ export function createWebhookDispatcher(deps: WebhookDeps) {
             headers: {
               'content-type': 'application/json',
               'user-agent': 'void-space-webhook/1.0',
-              'x-void-space-event': params.event,
-              'x-void-space-signature': signPayload(hook.secret, body),
+              'x-lessoncloud-event': params.event,
+              'x-lessoncloud-signature': signPayload(hook.secret, body),
             },
             body,
             signal: AbortSignal.timeout(timeoutMs),

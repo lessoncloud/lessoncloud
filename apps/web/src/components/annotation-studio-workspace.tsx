@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Boxes, Check, ExternalLink } from 'lucide-react';
 import type { AnnotationStudioDocument } from '@void-space/types';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
@@ -42,6 +42,14 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
     queryKey: ['annotation-studio', modelId],
     enabled: !!modelId,
     queryFn: () => apiFetch<Saved>(`/learning/library/${modelId}/studio`),
+  });
+  const modelInfo = useQuery({
+    queryKey: ['annotation-studio-model', modelId],
+    enabled: !!modelId,
+    queryFn: () =>
+      apiFetch<{ item: { title: string } }>(
+        `/learning/model-picker/selected?reference=${encodeURIComponent(`private:${modelId}`)}`,
+      ),
   });
   const models = useQuery({
     queryKey: ['learning-library'],
@@ -95,11 +103,11 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
     await queue.current;
   }
   return (
-    <main className="studio-workspace">
+    <div className="studio-workspace">
       <header className="studio-workspace-header">
-        <Link href="/console/learn/library">
+        <Link href={modelId ? '/console/learn/studio' : '/console/learn/library'}>
           <ArrowLeft size={16} />
-          Library
+          {modelId ? 'All studio models' : 'Model library'}
         </Link>
         <div>
           <strong>Annotation Studio</strong>
@@ -109,8 +117,8 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
           </span>
         </div>
         {savedId && (
-          <Link href={`/console/learn/agent?model=${savedId}`}>
-            Use model in a lesson
+          <Link href={`/console/learn/create?model=${savedId}`}>
+            Start a lesson with this model
             <ExternalLink size={14} />
           </Link>
         )}
@@ -138,23 +146,56 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
         <section className="studio-home">
           <header>
             <div>
-              <h1>Teach through the model</h1>
+              <h1>Make a 3D model teachable</h1>
               <p>
-                Choose a library model or start with a model file. Add labels, explanations and a
-                practice quiz, then use them in your lessons.
+                Add clear labels, explanations, visual effects and quick practice. Then attach the
+                annotated model to a lesson so learners can explore it in Study and Present.
               </p>
             </div>
             <button className={action} onClick={() => setCreating(true)}>
-              New studio · import a model
+              Import a 3D model
             </button>
           </header>
-          <h2>Your models</h2>
+          <ol className="studio-workflow" aria-label="How annotation works">
+            <li>
+              <span>1</span>
+              <div>
+                <strong>Choose a model</strong>
+                <small>Use a saved model or import one</small>
+              </div>
+            </li>
+            <li>
+              <span>2</span>
+              <div>
+                <strong>Add teaching points</strong>
+                <small>Label parts and guide exploration</small>
+              </div>
+            </li>
+            <li>
+              <span>3</span>
+              <div>
+                <strong>Use it in a lesson</strong>
+                <small>Practice in Study and Present</small>
+              </div>
+            </li>
+          </ol>
+          <div className="studio-model-heading">
+            <h2>Your 3D models</h2>
+            <p>Choose a model to add or update its annotations.</p>
+          </div>
           {models.isPending ? (
             <p role="status">Loading your models…</p>
           ) : models.error ? (
             <Notice error>{models.error.message}</Notice>
           ) : !models.data?.models.length ? (
-            <p>No models yet. Import your own or try a practice model in a new studio.</p>
+            <div className="studio-empty">
+              <Boxes size={22} aria-hidden="true" />
+              <strong>No 3D models yet</strong>
+              <p>Import a model to add interactive labels and explanations for a lesson.</p>
+              <button className={action} onClick={() => setCreating(true)}>
+                Import your first model
+              </button>
+            </div>
           ) : (
             <div className="studio-model-grid">
               {models.data.models.map((m) => (
@@ -188,15 +229,17 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
         <p role="status">Opening your saved studio…</p>
       ) : (
         <AnnotationStudioFrame
+          title={studio.data?.document?.scene.title ?? modelInfo.data?.item.title ?? '3D lesson'}
           document={studio.data?.document}
           modelUrl={modelId ? `${API_PUBLIC_BASE}/learning/library/${modelId}/file` : undefined}
           onChange={(...args) => void save(...args)}
           onClose={() => {
-            if (!unsaved.current) router.push('/console/learn/library');
+            if (!unsaved.current && creating) setCreating(false);
+            else if (!unsaved.current) router.push('/console/learn/studio');
             else setError('Wait for the workspace save, or download a backup before leaving.');
           }}
         />
       )}
-    </main>
+    </div>
   );
 }

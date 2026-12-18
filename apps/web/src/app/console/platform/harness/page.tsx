@@ -45,6 +45,29 @@ export default function HarnessPage() {
     }
   }
   const rows = records.data?.records ?? [];
+  // Until the administrator verifies, every control below would fail: show the gate instead.
+  if (records.error)
+    return (
+      <LearningLayout
+        title="Harness governance"
+        description="Review prompt improvements, authorize bounded evaluations, and control rollout."
+      >
+        <Panel>
+          <h2 className="text-xl font-semibold">Verify your administrator identity</h2>
+          <p>
+            {records.error instanceof Error
+              ? records.error.message
+              : 'Platform administration needs a verified session.'}
+          </p>
+          <p className="text-sm text-ink-dim">
+            Verification opens a 15-minute administration session. Return here afterwards.
+          </p>
+          <a className={action} href="/console/platform">
+            Open platform access and authenticator
+          </a>
+        </Panel>
+      </LearningLayout>
+    );
   return (
     <LearningLayout
       title="Harness governance"
@@ -53,7 +76,7 @@ export default function HarnessPage() {
       <a className={action} href="/console/platform">
         Platform access and authenticator
       </a>
-      {(error || records.error) && <Notice error>{error || String(records.error)}</Notice>}
+      {error && <Notice error>{error}</Notice>}
       <Panel>
         <h2 className="text-xl font-semibold">Provider policy</h2>
         <p>

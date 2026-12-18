@@ -48,7 +48,7 @@ export default function Page() {
           <Panel>
             <h2 className="text-xl font-semibold">You’re in your personal workspace</h2>
             <p>
-              Void Space is your personal teaching and learning platform. Share reviewed lessons
+              LessonCloud is your personal teaching and learning platform. Share reviewed lessons
               with selected people or publish them for everyone.
             </p>
             <Link className={action} href="/console/learn">

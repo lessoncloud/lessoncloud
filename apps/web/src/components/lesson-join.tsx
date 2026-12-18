@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '../lib/api';
 import { LearningLayout, Panel, Notice, action, control } from './learning-ui';
@@ -8,9 +8,36 @@ export function LessonJoin() {
     [code, setCode] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const open = useCallback(
+    (value: string) => {
+      setBusy(true);
+      setError('');
+      void apiFetch<{ releaseId: string; tenantId: string }>('/learning/lesson-plans/join', {
+        method: 'POST',
+        body: { code: value.trim() },
+      })
+        .then((r) => router.replace(`/console/learn/lessons/${r.releaseId}?tenant=${r.tenantId}`))
+        .catch((e: Error & { status?: number }) => {
+          setError(
+            e.status === 400 || e.status === 404 || /validation|not found|invalid/i.test(e.message)
+              ? 'This lesson code is not valid or has been turned off. Check it with your educator and try again.'
+              : e.message,
+          );
+          setBusy(false);
+        });
+    },
+    [router],
+  );
+  const opened = useRef(false);
   useEffect(() => {
-    setCode(new URLSearchParams(location.search).get('code') ?? '');
-  }, []);
+    const fromLink = new URLSearchParams(location.search).get('code') ?? '';
+    setCode(fromLink);
+    // A sharing link is the request to open the lesson; only a typed code needs the button.
+    if (fromLink.trim() && !opened.current) {
+      opened.current = true;
+      open(fromLink);
+    }
+  }, [open]);
   return (
     <LearningLayout
       title="Open a lesson"
@@ -21,19 +48,7 @@ export function LessonJoin() {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            setBusy(true);
-            setError('');
-            void apiFetch<{ releaseId: string; tenantId: string }>('/learning/lesson-plans/join', {
-              method: 'POST',
-              body: { code: code.trim() },
-            })
-              .then((r) =>
-                router.replace(`/console/learn/lessons/${r.releaseId}?tenant=${r.tenantId}`),
-              )
-              .catch((e) => {
-                setError(e.message);
-                setBusy(false);
-              });
+            open(code);
           }}
         >
           <label className="grid gap-2">

@@ -2,7 +2,7 @@
   "name": "@void-space/contracts",
   "version": "2.0.0",
   "private": true,
-  "description": "AssetLicenseRegistry.sol — ERC-721 licensing & provenance contract for VOID·SPACE (SRS §3.9, §6.5).",
+  "description": "AssetLicenseRegistry.sol — ERC-721 licensing & provenance contract for LessonCloud (SRS §3.9, §6.5).",
   "scripts": {
     "build": "forge build",
     "test": "forge test -vv",

@@ -15,7 +15,12 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { ALLOWED_ASSET_EXTENSIONS, MAX_ASSET_SIZE_BYTES, SOURCE_TOOLS } from '@void-space/types';
+import {
+  ALLOWED_ASSET_EXTENSIONS,
+  DEFAULT_ASSET_CATEGORIES,
+  MAX_ASSET_SIZE_BYTES,
+  SOURCE_TOOLS,
+} from '@void-space/types';
 
 import { ApiRequestError, apiUpload } from '../lib/api';
 import { formatBytes } from '../lib/format';
@@ -29,6 +34,8 @@ export function UploadPanel({ categories }: { categories: readonly string[] }) {
 
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState('');
+  // An empty workspace list means "not restricted": offer the platform's default categories.
+  const options: readonly string[] = categories.length > 0 ? categories : DEFAULT_ASSET_CATEGORIES;
   const [category, setCategory] = useState(categories[0] ?? 'Other');
   const [tags, setTags] = useState('');
   const [sourceTool, setSourceTool] = useState<string>('Blender');
@@ -89,7 +96,9 @@ export function UploadPanel({ categories }: { categories: readonly string[] }) {
 
     try {
       await apiUpload('/assets', form, setProgress);
-      setDone(`${name.trim()} ingested${submitForReview ? ' and queued for review' : ' as a draft'}`);
+      setDone(
+        `${name.trim()} ingested${submitForReview ? ' and queued for review' : ' as a draft'}`,
+      );
       setFile(null);
       setName('');
       setTags('');
@@ -162,7 +171,7 @@ export function UploadPanel({ categories }: { categories: readonly string[] }) {
             value={category}
             onChange={(event) => setCategory(event.target.value)}
           >
-            {(categories.length > 0 ? categories : ['Other']).map((option) => (
+            {options.map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>
@@ -186,7 +195,9 @@ export function UploadPanel({ categories }: { categories: readonly string[] }) {
         </label>
 
         <label className="block md:col-span-2">
-          <span className="text-[12px] tracking-[0.01em] text-ink-faint">Tags · comma separated</span>
+          <span className="text-[12px] tracking-[0.01em] text-ink-faint">
+            Tags · comma separated
+          </span>
           <input
             className="h-10 w-full rounded-control border border-hairline bg-surface px-3 text-[15px] text-ink transition-colors duration-150 ease-standard hover:border-hairline-strong focus:border-brand focus:outline-none mt-1.5"
             value={tags}
@@ -252,4 +263,3 @@ export function UploadPanel({ categories }: { categories: readonly string[] }) {
     </div>
   );
 }
-

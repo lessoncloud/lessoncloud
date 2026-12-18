@@ -51,7 +51,7 @@ export async function runLearningNetwork(stages: {
   // No request is sent through this descriptor: each specialist uses generateText instead.
   const network = createNetwork({
     defaultModel: openai({ model: 'void-space-provider-adapter' }),
-    name: 'Void Space private learning',
+    name: 'LessonCloud private learning',
     agents: [source, coordinator, ...tools, reviewer],
     maxIter: (stages.maxActions ?? 2) + 4,
     router: () => {

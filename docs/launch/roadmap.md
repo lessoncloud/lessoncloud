@@ -1,4 +1,4 @@
-# Void Space launch roadmap
+# LessonCloud launch roadmap
 
 Planning baseline: 28 November 2026. Day 1 starts when the team agrees a start date. Milestones are cumulative calendar-day targets, not claims that development has been completed.
 

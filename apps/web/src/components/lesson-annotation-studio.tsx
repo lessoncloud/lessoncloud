@@ -60,8 +60,8 @@ export function LessonAnnotationStudio({
         <div>
           <h2>{section.title}</h2>
           <p>
-            Labels, explanations, effects and practice quizzes stay with this section. Save the
-            lesson draft when you’re ready.
+            Add guided labels and practice here. Learners can explore the same 3D annotations in
+            Study and Present; everything stays attached to this lesson section.
           </p>
         </div>
       </header>

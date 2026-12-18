@@ -37,3 +37,18 @@ it('turns attached reference IDs into source names without inventing references'
   expect(html).not.toContain('source-123');
   expect(html).toContain('source-456');
 });
+it('renders model tables, rules, italics and <br> cells without passing HTML through', () => {
+  const html = renderToStaticMarkup(
+    createElement(AgentResponse, {
+      content:
+        'Plan\n\n---\n\n| Time | Activity |\n|------|----------|\n| **0–5 min** | Ask: *“Why?”*<br>Discuss |\n| 5–10 min | <b>x</b> |\n\nKeep 2 * 3 * 4 literal.',
+    }),
+  );
+  expect(html).toContain('<hr/>');
+  expect(html).toContain('<th>Time</th>');
+  expect(html).toContain('<td><strong>0–5 min</strong></td>');
+  expect(html).toContain('<em>“Why?”</em><br/>Discuss');
+  expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
+  expect(html).toContain('2 * 3 * 4');
+  expect(html).not.toContain('|------|');
+});

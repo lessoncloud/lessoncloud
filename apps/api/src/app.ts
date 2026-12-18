@@ -6,7 +6,7 @@ import { publicLessonRoutes } from './modules/lesson-plans/public';
 import { learningWorkspaceRoutes } from './modules/learning-agent/workspace';
 import { learningAgentRoutes } from './modules/learning-agent/routes';
 import { privateLibraryRoutes } from './modules/learning-agent/library';
-import { isTextAiConfigured, textProviders } from '@void-space/ai/text';
+import { isTextAiConfigured, probeTextProviders, textProviders } from '@void-space/ai/text';
 /**
  * Fastify application factory (SRS §3.1 "API-first").
  *
@@ -175,16 +175,27 @@ export async function buildApp(env: ApiEnv): Promise<FastifyInstance> {
     await producer.close();
   });
 
-  app.get('/api/v1/ai/status', { preHandler: app.authenticate }, async () => ({
-    configured: isTextAiConfigured(env),
-    providers: textProviders(env).map(({ name, model, protocol }) => ({
+  app.get('/api/v1/ai/status', { preHandler: app.authenticate }, async (request) => {
+    const probe = (request.query as { probe?: string } | undefined)?.probe === 'true';
+    const providers = textProviders(env).map(({ name, model, protocol, tier }) => ({
       provider: name,
       model,
       protocol,
-    })),
-    availability: 'not_probed',
-    localLessonGuide: true,
-  }));
+      tier,
+    }));
+    return {
+      configured: isTextAiConfigured(env),
+      routing: env.AI_TEXT_ROUTING ?? 'smart',
+      providers,
+      image: {
+        enabled: env.AI_IMAGE_ENABLED && !!env.AI_IMAGE_BASE_URL,
+        model: env.AI_IMAGE_MODEL ?? null,
+        origin: env.AI_IMAGE_BASE_URL ? new URL(env.AI_IMAGE_BASE_URL).origin : null,
+      },
+      availability: probe ? await probeTextProviders(env) : 'not_probed',
+      localLessonGuide: true,
+    };
+  });
 
   // --- health (used by nginx/compose and by the web app) --------------------
   const startedAt = Date.now();

@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetRouterHealth } from '../src/router';
 import {
   generateText,
   isTextAiConfigured,
@@ -23,6 +24,7 @@ const chat = (content = 'A housing protects the components.') =>
     choices: [{ message: { content }, finish_reason: 'stop' }],
     usage: { prompt_tokens: 4, completion_tokens: 8 },
   });
+beforeEach(() => resetRouterHealth());
 describe('Text provider routing', () => {
   it('rejects a paid direct OpenRouter fallback under free-only configuration', () => {
     expect(() =>

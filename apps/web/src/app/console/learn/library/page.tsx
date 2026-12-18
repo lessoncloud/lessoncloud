@@ -3,4 +3,4 @@ export default function Page() {
   return <LearningLibrary />;
 }
 
-export const metadata = { title: 'My model library — Void Space' };
+export const metadata = { title: 'My model library — LessonCloud' };

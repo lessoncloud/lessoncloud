@@ -1,38 +1,35 @@
 # Annotation Studio
 
-The supplied **Teach with 3D Studio** is integrated as the actual studio engine, rather than approximating its editor with the retired label forms. Attribution to Prof. Abhi Mitra / Future Nexus Labs / Centurion University remains in the studio and source notice.
+Annotation Studio is a platform-owned React and Three.js workspace. It uses the LessonCloud theme and shares one editor between model-library annotation and lesson authoring. Study and Present use the same learner experience. The supplied Teach-with-3D-Studio application was audited as a workflow reference; its bundled HTML/CSS/JavaScript editor is not shipped or embedded.
 
-## Where to use it
+## Authoring tools
 
-- **Workspace → Annotation Studio** lists private library models and opens a new import session.
-- **Library → model → Open Annotation Studio** edits that model’s saved studio.
-- **Lesson playground → Annotations** chooses a section and edits its own studio snapshot. Save draft persists it with the lesson. Study and Present run the supplied interactive player.
-- AI-created exploration sections copy the selected private model’s saved studio, when available. AI revisions preserve an existing section studio, including full-contract responses. Text-model prompts receive at most 20 label/explanation summaries and omit geometry, quizzes and thumbnails. The agent points authors to the studio rather than inventing mesh coordinates.
+- **Labels:** import supported 3D models, add ordered points, attach each point to a moving model part or place it freely, edit label and translated heading/body, select marker colors, reorder by drag or arrow, duplicate, move and delete points, and choose pulse, isolate, X-ray or explode effects. Annotation-triggered model clips and looping are supported.
+- **Guide:** a guided checklist with progress, collapse/expand, one-step or all-step views, optional-step skips, “Show me” navigation to the relevant tool, and completion state. It covers model navigation, opening view, points and explanations, effects, animation, lighting, quiz, lesson credit/details, learner preview and portable export.
+- **Quiz:** create a quiz, choose identify or locate for each point, reorder/remove questions, shuffle distractors, and preview the activity. Learners receive per-answer feedback, a score summary, retake control and model-surface selection for locate questions. Identify questions need multiple labelled points to provide meaningful choices.
+- **Camera:** set and save the opening angle, reset the camera and capture a lesson thumbnail.
+- **Lighting:** change the key light position, key intensity and ambient fill with a live preview; explicitly save the setup.
+- **Animation:** inspect clips, rename them, choose the opening clip, preview/play/pause, seek, step in 0.1-second increments, jump to the end, loop and set 0.25×/0.5×/1×/2× playback speed.
+- **Details:** edit lesson title, author, subject, topic, learning summary and viewing style. Review or enter model title, creator, profile, license and source attribution. Sketchfab ZIP credits are parsed when supplied by the archive.
 
-The studio includes surface placement, dragging/repositioning, ordered labels, duplication/deletion, undo/redo, explanations, mesh attachment, Pulse/Isolate/X-ray/Explode, animation triggers and playback controls, opening view, lighting, contextual guide, identify/locate practice quizzes, results/retry, and portable `.3dexperience` ZIP import/export. Practice model builders and model conversion from GLB, glTF with sidecars, ZIP, OBJ/MTL, FBX, STL and PLY remain available. Imports become self-contained GLB before entering DAM’s existing model validator.
+The editor also offers built-in procedural practice models, undo/redo, autosave to the authenticated private workspace, fullscreen authoring, a learner preview with guided point navigation, quick practice, animation controls, annotation visibility, auto-rotation, speech narration and portable `.3dexperience` import/export.
+
+## Model formats
+
+The editor imports GLB, glTF with external buffers/textures, OBJ with MTL files, STL, PLY, FBX, DAE, 3MF and Sketchfab ZIP downloads. Model bytes use the existing private storage service. `.3dexperience` exports package lesson data, model bytes, translations, credit and an optional thumbnail.
 
 ## Persistence and lesson boundaries
 
-Model bytes use the existing private storage service. `GET/PUT /learning/library/:id/studio` stores a validated document under model metadata with its own `studioRevision`. Writes lock the owned model and compare the expected revision; another tab’s edits cannot be silently overwritten. Existing model metadata and legacy labels are preserved. Heavy studio documents are excluded from library listing responses. The owned thumbnail endpoint can serve the studio’s captured JPEG preview.
+`GET/PUT /learning/library/:id/studio` stores a validated document under model metadata with its own `studioRevision`. Writes lock the owned model and compare the expected revision; another tab's edits cannot be silently overwritten. Existing model metadata and legacy labels are preserved. Heavy studio documents are excluded from library listing responses. The owned thumbnail endpoint can serve the captured JPEG preview.
 
-Each section can contain `annotationStudio`, validated by the shared schema. It stays attached to the existing private/asset visual or model activity. Changing a section visual clears the old studio. Existing lesson ownership, review, publication, release-model access, grading and licensing checks remain in force. Study/publication snapshots copy the document; later library or draft edits do not alter a release.
+Each lesson section can contain `annotationStudio`, validated by the shared schema. It stays attached to the existing private/asset visual or model activity. Changing a section visual clears the old studio. Existing lesson ownership, review, publication, release-model access, grading and licensing checks remain in force. Study/publication snapshots copy the document; later library or draft edits do not alter a release.
 
-The studio’s quizzes are **self-assessment practice**. They do not award platform assessment credit. Existing lesson quizzes continue through the server’s grading path, whose answer keys are removed from learner payloads. The studio’s explanations and target identities are learning content, not hidden exam keys. Narration remains unavailable where the supplied reference has no audio; no translation/TTS functionality is claimed.
+Studio quizzes are self-assessment practice and do not award platform assessment credit. Existing lesson quizzes continue through the server grading path, whose answer keys are removed from learner payloads. Studio annotations are instructional content, not hidden exam keys.
 
-## Isolation and limits
+## Boundaries
 
-The engine runs only inside an opaque-origin iframe (`allow-scripts allow-downloads`, no `allow-same-origin`). It has no auth credentials, API access, parent DOM access, or persistent browser storage. Its IndexedDB/localStorage calls use session-only adapters; the parent owns network persistence. Message reception checks the exact iframe window, validates documents, and ignores edit messages in playback mode. Child CSP blocks network requests; model resources arrive as authorized blobs. Missing/remote texture sidecars fail explicitly.
+The legacy standalone mode used browser-local storage, while LessonCloud persists through the authenticated workspace and supports portable offline export. The reference also includes device AR/hologram controls, but LessonCloud's annotation schema currently requires `ar_usdz_url` to be null and has no USDZ conversion pipeline; those controls cannot launch a real AR experience yet. Annotation translations can be entered in supported languages, but there is no translation-generation service wired into this editor. Model input is limited to 50 MB and remains subject to the existing validator and private-library quota.
 
-Models: 50 MB input, existing 2M-triangle / 500-mesh validator and private-library quota. Model ZIP expansion: 100 MB, 50 MB per entry, 1024 entries, traversal rejected. Lesson packages retain the supplied manifest/hash/path validation. Documents: at most 100 annotations, 100 practice questions, 400 translations and 2 MB; whole lesson JSON is bounded at 8 MB. Failed saves remain visible with retry and export-backup guidance. Revision conflicts require reopening/reconciling, never force-overwrite.
+## Verification
 
-## Maintaining the supplied engine
-
-`apps/web/public/annotation-studio/SOURCE.json` records hashes of the supplied compiled files. Run `python3 scripts/vendor-annotation-studio.py /path/to/Teach-with-3D-Studio` to reproduce the engine adaptations; exact patch anchors fail closed if the upstream bundle changes. `bridge.js`, `workspace.css`, and `index.html` are DAM-owned adapter files. The compiled vendor assets are excluded from formatter rewrites and loaded only when a studio frame opens.
-
-The reference is a packaged offline artifact, not its original unbundled sources. REA analysis plus focused readable-source inspection covered the application/editor/player/import/export behavior; third-party renderer internals were not audited line by line. Keep the original supplier attribution and obtain an updated source distribution for future deep renderer changes.
-
-## Verification on 8 December 2026
-
-BrowserOS Neo: practice engine creation, geometry rendering, two surface labels, text explanation, Pulse, quiz creation, correct answer/results, reopen after save, portable download and reimport (IDs remapped), attach to a separate example lesson, Save draft, Study and Present. Automated checks cover document validation, opaque sandbox, model ownership, revision conflict, metadata preservation, immutable study snapshots, AI composition attachment/preservation and existing web/worker behavior. Production build and package typechecks pass.
-
-Not claimed: all-format/device/browser coverage, mobile authoring parity, screen-reader/WCAG certification, performance profiling, or a new production deployment. The full desktop workbench scrolls on narrow screens. Public-preview studio access uses the existing published lesson/model authorization boundary; no public lesson was published during QA.
+The editor was reviewed in BrowserOS Neo at desktop width, including the Guide, practice model and learner preview. `pnpm --filter @void-space/web typecheck`, the focused annotation-studio tests and `pnpm --filter @void-space/web build` pass. This is not a formal WCAG certification or exhaustive device/browser performance profile.

@@ -25,6 +25,7 @@ const attribution = z.object({
 export const annotationStudioDocumentSchema = z
   .object({
     id: uuid,
+    author_name: z.string().max(500).nullable().optional(),
     scene: z.object({
       id: uuid,
       title: z.string().min(1).max(500),
@@ -78,7 +79,12 @@ export const annotationStudioDocumentSchema = z
           id: uuid,
           scene_id: uuid,
           label: z.string().max(1000),
+          color: z
+            .string()
+            .regex(/^#[0-9a-fA-F]{6}$/)
+            .optional(),
           position: point,
+          mesh_local_position: point.nullable().optional(),
           normal: point,
           order_index: z.number().int().min(0),
           created_at: date,

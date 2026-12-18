@@ -27,7 +27,7 @@ else
   openssl req -x509 -nodes -newkey rsa:2048 -days 825 \
     -keyout "${KEY_FILE}" \
     -out "${CERT_FILE}" \
-    -subj "/C=IN/ST=Local/L=Local/O=VOID SPACE Dev/CN=localhost" \
+    -subj "/C=IN/ST=Local/L=Local/O=LessonCloud Dev/CN=localhost" \
     -addext "subjectAltName=DNS:localhost,DNS:*.localhost,IP:127.0.0.1,IP:::1" \
     >/dev/null 2>&1
 fi

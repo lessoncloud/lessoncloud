@@ -3,4 +3,4 @@ export default function Page() {
   return <LessonHome />;
 }
 
-export const metadata = { title: 'My lessons — Void Space' };
+export const metadata = { title: 'My lessons — LessonCloud' };

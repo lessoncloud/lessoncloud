@@ -360,7 +360,7 @@ export function MarketplaceEngagement({ assetId }: { assetId: string }) {
                 href="/login"
                 className="inline-flex h-8 items-center justify-center rounded-control border border-hairline-strong bg-surface px-3.5 text-[12.5px] font-semibold text-ink hover:bg-surface-raised transition-colors shrink-0"
               >
-                Sign in to VOID·SPACE
+                Sign in to LessonCloud
               </Link>
             </div>
           )}

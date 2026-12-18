@@ -14,7 +14,7 @@ if (
 const store = new S3ObjectStore(config);
 await store.ensureDevelopmentBucket();
 const key = `health/${randomUUID()}`,
-  bytes = Buffer.from('Void Space private object storage check');
+  bytes = Buffer.from('LessonCloud private object storage check');
 try {
   await store.put(key, bytes, 'text/plain');
   const object = await store.get(key);
