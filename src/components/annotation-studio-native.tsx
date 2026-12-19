@@ -358,7 +358,11 @@ function SurfaceModel({
         const duration = activeClip.duration || 0;
         const raw = mixer.time;
         const displayTime =
-          duration > 0 ? (animationLoop || (effect && effect.loop_animation) ? raw % duration : Math.min(raw, duration)) : 0;
+          duration > 0
+            ? animationLoop || (effect && effect.loop_animation)
+              ? raw % duration
+              : Math.min(raw, duration)
+            : 0;
         onAnimationTime(displayTime);
       }
     }
@@ -405,7 +409,12 @@ function SurfaceModel({
       const basePosition = basePositions.current.get(node);
       if (basePosition) {
         node.position.copy(basePosition);
-        if (mode === 'explode' && node instanceof THREE.Mesh && targetUuid && node.uuid === targetUuid) {
+        if (
+          mode === 'explode' &&
+          node instanceof THREE.Mesh &&
+          targetUuid &&
+          node.uuid === targetUuid
+        ) {
           const world = node.getWorldPosition(new THREE.Vector3());
           const direction = world.clone().sub(sceneCenter);
           if (direction.lengthSq() > 0.0001) direction.normalize();
@@ -420,7 +429,8 @@ function SurfaceModel({
       if (!(node instanceof THREE.Mesh)) return;
       const isEffectTarget = !!targetUuid && node.uuid === targetUuid;
       const ghost =
-        mode === 'xray' || ((mode === 'isolate' || mode === 'explode') && !!targetUuid && !isEffectTarget);
+        mode === 'xray' ||
+        ((mode === 'isolate' || mode === 'explode') && !!targetUuid && !isEffectTarget);
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       materials.forEach((material) => {
         if (
@@ -496,11 +506,7 @@ function SurfaceModel({
       />
       <directionalLight position={[-4, 1, -3]} intensity={1.2} color="#f5bb8e" />
       <Bounds key={cameraTargetKey} fit margin={1.45}>
-        <primitive
-          object={scene}
-          onPointerDown={handlePointerDown}
-          onClick={handleSurface}
-        />
+        <primitive object={scene} onPointerDown={handlePointerDown} onClick={handleSurface} />
       </Bounds>
       {/* Pure 2D screen-space projection for HTML 3D callouts & SVG leader lines — zero React 19 root conflicts! */}
       {showAnnotations && annotation.length > 0 && (
@@ -626,11 +632,7 @@ function PinProjector({
       const anchor = anchors.get(item.id);
       if (anchor && item.mesh_local_position) {
         anchor.updateWorldMatrix(true, false);
-        pos.set(
-          item.mesh_local_position.x,
-          item.mesh_local_position.y,
-          item.mesh_local_position.z,
-        );
+        pos.set(item.mesh_local_position.x, item.mesh_local_position.y, item.mesh_local_position.z);
         anchor.localToWorld(pos);
       }
       const ndc = projected.current.copy(pos).project(camera);
@@ -725,12 +727,9 @@ function PinProjector({
           const edgeX = side === 'left' ? GUTTER_X + cardW : size.width - GUTTER_X - cardW;
           const midY = item.cardY + CARD_H * 0.5;
           const elbowX =
-            side === 'left'
-              ? Math.min(item.ax - 4, edgeX + 20)
-              : Math.max(item.ax + 4, edgeX - 20);
+            side === 'left' ? Math.min(item.ax - 4, edgeX + 20) : Math.max(item.ax + 4, edgeX - 20);
           const validElbow =
-            (side === 'left' && item.ax > edgeX + 8) ||
-            (side === 'right' && item.ax < edgeX - 8);
+            (side === 'left' && item.ax > edgeX + 8) || (side === 'right' && item.ax < edgeX - 8);
 
           if (card) {
             card.dataset.visible = 'true';
@@ -841,6 +840,7 @@ function AnnotationPinsOverlay({
   displayMode,
   pinRefs,
   onSelect,
+  concealNames = false,
 }: {
   annotations: Annotation[];
   selectedId: string;
@@ -848,6 +848,8 @@ function AnnotationPinsOverlay({
   displayMode: LabelDisplayMode;
   pinRefs: React.MutableRefObject<PinOverlayRefs>;
   onSelect: (id: string) => void;
+  /** Practice questions must not show the answer on the model. */
+  concealNames?: boolean;
 }) {
   if (!visible || !annotations.length) return null;
 
@@ -856,10 +858,7 @@ function AnnotationPinsOverlay({
   };
 
   return (
-    <div
-      className={`annotation-pins-overlay is-mode-${displayMode}`}
-      aria-label="Model labels"
-    >
+    <div className={`annotation-pins-overlay is-mode-${displayMode}`} aria-label="Model labels">
       {/* Dynamic orthogonal SVG leader lines connecting surface anchor dots to callout cards */}
       <svg className="annotation-leader-svg" aria-hidden="true">
         {annotations.map((item, index) => {
@@ -915,7 +914,11 @@ function AnnotationPinsOverlay({
             data-hovered="false"
             className={`annotation-surface-dot${selected ? ' is-selected' : ''}`}
             style={{ '--annotation-marker-color': color } as React.CSSProperties}
-            aria-label={`Focus point ${index + 1}: ${item.label || `Point ${index + 1}`}`}
+            aria-label={
+              concealNames
+                ? `Point ${index + 1}`
+                : `Focus point ${index + 1}: ${item.label || `Point ${index + 1}`}`
+            }
             onPointerEnter={() => setHovered(item.id)}
             onPointerLeave={() => {
               if (pinRefs.current.hoveredId === item.id) setHovered('');
@@ -950,7 +953,11 @@ function AnnotationPinsOverlay({
             data-mode={displayMode}
             className={`annotation-callout-card${selected ? ' is-selected' : ''}`}
             style={{ '--annotation-marker-color': color } as React.CSSProperties}
-            aria-label={`Annotation ${index + 1}: ${item.label || `Point ${index + 1}`}`}
+            aria-label={
+              concealNames
+                ? `Point ${index + 1}`
+                : `Annotation ${index + 1}: ${item.label || `Point ${index + 1}`}`
+            }
             onPointerEnter={() => setHovered(item.id)}
             onPointerLeave={() => {
               if (pinRefs.current.hoveredId === item.id) setHovered('');
@@ -962,13 +969,49 @@ function AnnotationPinsOverlay({
             }}
           >
             <span className="annotation-callout-num">{index + 1}</span>
-            <span className="annotation-callout-text">{item.label || `Point ${index + 1}`}</span>
+            <span className="annotation-callout-text">
+              {concealNames ? '?' : item.label || `Point ${index + 1}`}
+            </span>
           </button>
         );
       })}
     </div>
   );
 }
+
+/** Languages a teacher can add without typing a code. */
+const LESSON_LANGUAGES = [
+  'en',
+  'es',
+  'fr',
+  'de',
+  'it',
+  'pt',
+  'nl',
+  'ru',
+  'ar',
+  'hi',
+  'bn',
+  'ta',
+  'te',
+  'mr',
+  'gu',
+  'kn',
+  'ml',
+  'pa',
+  'ur',
+  'zh',
+  'ja',
+  'ko',
+  'id',
+  'ms',
+  'th',
+  'vi',
+  'tr',
+  'pl',
+  'sw',
+  'fil',
+];
 
 export function AnnotationStudioNative({
   document: initial,
@@ -993,7 +1036,7 @@ export function AnnotationStudioNative({
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(initial?.scene.title ?? title);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
-  const [guideVisible, setGuideVisible] = useState(!(initial?.annotations?.length));
+  const [guideVisible, setGuideVisible] = useState(!initial?.annotations?.length);
   const pinRefs = useRef<PinOverlayRefs>(createPinOverlayRefs());
   const [guideSkipped, setGuideSkipped] = useState<string[]>([]);
   const [lightingSaved, setLightingSaved] = useState(false);
@@ -1006,6 +1049,7 @@ export function AnnotationStudioNative({
   const [placingNew, setPlacingNew] = useState(false);
   const [newPointPinMode] = useState<'mesh' | 'world'>('mesh');
   const [learnerTab, setLearnerTab] = useState<'explore' | 'practice'>('explore');
+  const [inspectorSpeaking, setInspectorSpeaking] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [quizQuestion, setQuizQuestion] = useState(0);
   const [quizSelection, setQuizSelection] = useState('');
@@ -1025,8 +1069,12 @@ export function AnnotationStudioNative({
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [creditError, setCreditError] = useState('');
   const [cameraResetTick, setCameraResetTick] = useState(0);
-  const [azDraft, setAzDraft] = useState(String(Math.round(initial?.scene.default_view_azimuth_deg ?? 0)));
-  const [elDraft, setElDraft] = useState(String(Math.round(90 - (initial?.scene.default_view_polar_deg ?? 68))));
+  const [azDraft, setAzDraft] = useState(
+    String(Math.round(initial?.scene.default_view_azimuth_deg ?? 0)),
+  );
+  const [elDraft, setElDraft] = useState(
+    String(Math.round(90 - (initial?.scene.default_view_polar_deg ?? 68))),
+  );
   const cameraInitializedFor = useRef<string | null>(null);
   const [animationLoop, setAnimationLoop] = useState(true);
   const [animationNames, setAnimationNames] = useState<Record<string, string>>(
@@ -1121,7 +1169,12 @@ export function AnnotationStudioNative({
       .copy(controls.target)
       .add(new THREE.Vector3().setFromSpherical(spherical));
     controls.update();
-  }, [document?.id, document?.scene.default_view_azimuth_deg, document?.scene.default_view_polar_deg, loaded]);
+  }, [
+    document?.id,
+    document?.scene.default_view_azimuth_deg,
+    document?.scene.default_view_polar_deg,
+    loaded,
+  ]);
   useEffect(() => {
     setAzDraft(String(Math.round(document?.scene.default_view_azimuth_deg ?? 0)));
     setElDraft(String(Math.round(90 - (document?.scene.default_view_polar_deg ?? 68))));
@@ -1970,7 +2023,9 @@ export function AnnotationStudioNative({
       THREE.MathUtils.degToRad(az),
     );
     orbitRef.current.target.copy(center);
-    orbitRef.current.object.position.copy(center).add(new THREE.Vector3().setFromSpherical(spherical));
+    orbitRef.current.object.position
+      .copy(center)
+      .add(new THREE.Vector3().setFromSpherical(spherical));
     orbitRef.current.update();
     setCameraResetTick((tick) => tick + 1);
     notify('Camera reset');
@@ -2140,18 +2195,33 @@ export function AnnotationStudioNative({
       setLearnerTab('explore');
       return;
     }
-    window.setTimeout(
-      () => {
-        const target = window.document.querySelector<HTMLElement>(
-          `[data-guide-target="${step.target}"]`,
-        );
-        target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        target?.focus({ preventScroll: true });
-        target?.classList.add('is-guide-highlight');
-        window.setTimeout(() => target?.classList.remove('is-guide-highlight'), 2400);
-      },
-      step.tab ? 100 : 0,
-    );
+    let targetKey = step.target;
+    let delay = step.tab ? 100 : 0;
+    // The inspector and effect controls exist only while a teaching point is selected.
+    if (targetKey === 'inspector' || targetKey === 'effect') {
+      if (!ordered.length) {
+        notify('Add a teaching point first — then you can edit it here.');
+        setActiveTab('labels');
+        targetKey = 'add-label';
+      } else if (!selected) {
+        setSelectedId(ordered[0]!.id);
+        delay = 180;
+      }
+    }
+    if (targetKey === 'canvas') notify('Drag to rotate, scroll to zoom, right-drag to pan.');
+    window.setTimeout(() => {
+      const target = window.document.querySelector<HTMLElement>(
+        `[data-guide-target="${targetKey}"]`,
+      );
+      if (!target) return;
+      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      target.focus({ preventScroll: true });
+      target.classList.remove('is-guide-highlight');
+      // Restart the pulse when the same step is shown twice in a row.
+      void target.offsetWidth;
+      target.classList.add('is-guide-highlight');
+      window.setTimeout(() => target.classList.remove('is-guide-highlight'), 2400);
+    }, delay);
   }
   const options = currentQuestion
     ? [currentQuestion.annotation_id, ...currentQuestion.distractor_ids]
@@ -2159,6 +2229,18 @@ export function AnnotationStudioNative({
         .filter((item): item is Annotation => !!item)
     : [];
   const learningMode = mode === 'play' || previewMode;
+  // While a practice question is open, the model must not reveal its answer.
+  const practiceConcealed =
+    learningMode && learnerTab === 'practice' && !!currentQuestion && !quizScore && !quizFinished;
+  const practiceTargetId =
+    learningMode && learnerTab === 'practice' && currentQuestion?.question_type === 'identify'
+      ? currentQuestion.annotation_id
+      : '';
+
+  useEffect(() => {
+    // Point the camera at the part being asked about, without naming it.
+    if (practiceTargetId) selectLearnerPoint(practiceTargetId);
+  }, [practiceTargetId, quizQuestion]);
 
   useEffect(() => {
     setSpeechAvailable(typeof window !== 'undefined' && 'speechSynthesis' in window);
@@ -2173,7 +2255,9 @@ export function AnnotationStudioNative({
     }
     const text =
       learnerTab === 'practice'
-        ? `${currentQuestion?.question_type === 'locate' ? 'Find this part on the model' : 'Select the part named below'}. ${document?.translations.find((item) => item.annotation_id === currentQuestion?.annotation_id && item.language_code === document.scene.default_language)?.title ?? ''}`
+        ? currentQuestion?.question_type === 'locate'
+          ? `Find this part on the model. ${document?.translations.find((item) => item.annotation_id === currentQuestion?.annotation_id && item.language_code === document.scene.default_language)?.title ?? ''}`
+          : 'Which part is highlighted? Look at the marked point on the model, then choose its name.'
         : `${document?.translations.find((item) => item.annotation_id === ordered[activeStep]?.id && item.language_code === document.scene.default_language)?.title ?? ''}. ${document?.translations.find((item) => item.annotation_id === ordered[activeStep]?.id && item.language_code === document.scene.default_language)?.body ?? ''}`;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.onend = () => setReadAloud(false);
@@ -2300,13 +2384,12 @@ export function AnnotationStudioNative({
 
   const activeClip =
     loaded && loaded.animations.length
-      ? (loaded.animations[Math.max(0, clipIndex >= 0 ? clipIndex : (document?.scene.default_animation_index ?? 0))] ??
-          loaded.animations[0])
+      ? (loaded.animations[
+          Math.max(0, clipIndex >= 0 ? clipIndex : (document?.scene.default_animation_index ?? 0))
+        ] ?? loaded.animations[0])
       : undefined;
   const activeClipIdx =
-    clipIndex >= 0
-      ? clipIndex
-      : Math.max(0, document?.scene.default_animation_index ?? 0);
+    clipIndex >= 0 ? clipIndex : Math.max(0, document?.scene.default_animation_index ?? 0);
   const railItems: readonly {
     id: 'camera' | 'lighting' | 'labels' | 'animation' | 'quiz' | 'details';
     label: string;
@@ -2319,15 +2402,16 @@ export function AnnotationStudioNative({
     { id: 'labels', label: 'Labels', title: 'Labels', Icon: Tag, tour: 'add-label' },
     { id: 'animation', label: 'Animation', title: 'Animation', Icon: Repeat, tour: 'animation' },
     { id: 'quiz', label: 'Quiz', title: 'Quiz', Icon: ClipboardCheck, tour: 'tab-quiz' },
-    { id: 'details', label: 'Details', title: 'Lesson details and credits', Icon: FileText, tour: 'details' },
+    {
+      id: 'details',
+      label: 'Details',
+      title: 'Lesson details and credits',
+      Icon: FileText,
+      tour: 'details',
+    },
   ];
-  const activeRailId = detailsOpen
-    ? 'details'
-    : activeTab === 'practice'
-      ? 'quiz'
-      : activeTab;
-  const saveLabel =
-    saveStatus === 'saving' ? 'Saving changes…' : 'Saved to workspace';
+  const activeRailId = detailsOpen ? 'details' : activeTab === 'practice' ? 'quiz' : activeTab;
+  const saveLabel = saveStatus === 'saving' ? 'Saving changes…' : 'Saved to workspace';
 
   return (
     <div ref={studioRef} className={`annotation-native ${learningMode ? 'is-learning' : ''}`}>
@@ -2546,11 +2630,13 @@ export function AnnotationStudioNative({
           )}
           <div className="annotation-learner-tools">
             <div className="studio-label-mode-pills" role="group" aria-label="Label display style">
-              {([
-                ['callouts', 'Callouts'],
-                ['pins', 'Pins'],
-                ['active', 'Focus'],
-              ] as const).map(([value, label]) => (
+              {(
+                [
+                  ['callouts', 'Callouts'],
+                  ['pins', 'Pins'],
+                  ['active', 'Focus'],
+                ] as const
+              ).map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
@@ -2694,7 +2780,9 @@ export function AnnotationStudioNative({
                 or click to choose the file. For a .gltf, select it together with its .bin and
                 texture files.
               </span>
-              <small>GLB, GLTF + files, OBJ + MTL, STL, PLY, FBX, DAE, 3MF or Sketchfab ZIP · up to 50 MB</small>
+              <small>
+                GLB, GLTF + files, OBJ + MTL, STL, PLY, FBX, DAE, 3MF or Sketchfab ZIP · up to 50 MB
+              </small>
             </div>
             <input
               ref={fileRef}
@@ -2882,13 +2970,15 @@ export function AnnotationStudioNative({
                         </div>
                       </div>
                       <label className="studio-field">
-                        <span>LIGHT INTENSITY · {(document.scene.light_intensity ?? 3).toFixed(1)}</span>
+                        <span>
+                          LIGHT INTENSITY · {(document.scene.light_intensity ?? 3).toFixed(1)}
+                        </span>
                         <input
                           type="number"
                           min="0"
                           max="10"
                           step="0.1"
-                          value={document.scene.light_intensity ?? 3}
+                          value={Math.round((document.scene.light_intensity ?? 3) * 100) / 100}
                           onChange={(event) => {
                             const raw = Number(event.target.value);
                             if (!Number.isFinite(raw)) return;
@@ -2909,7 +2999,7 @@ export function AnnotationStudioNative({
                           step="0.1"
                           aria-label="Light intensity slider"
                           className="studio-range"
-                          value={document.scene.light_intensity ?? 3}
+                          value={Math.round((document.scene.light_intensity ?? 3) * 100) / 100}
                           onChange={(event) => {
                             commit({
                               ...document,
@@ -2923,13 +3013,16 @@ export function AnnotationStudioNative({
                         />
                       </label>
                       <label className="studio-field">
-                        <span>AMBIENT BRIGHTNESS · {(document.scene.ambient_intensity ?? 1.25).toFixed(1)}</span>
+                        <span>
+                          AMBIENT BRIGHTNESS ·{' '}
+                          {(document.scene.ambient_intensity ?? 1.25).toFixed(1)}
+                        </span>
                         <input
                           type="number"
                           min="0"
                           max="5"
                           step="0.1"
-                          value={document.scene.ambient_intensity ?? 1.25}
+                          value={Math.round((document.scene.ambient_intensity ?? 1.25) * 100) / 100}
                           onChange={(event) => {
                             const raw = Number(event.target.value);
                             if (!Number.isFinite(raw)) return;
@@ -2950,7 +3043,7 @@ export function AnnotationStudioNative({
                           step="0.1"
                           aria-label="Ambient brightness slider"
                           className="studio-range"
-                          value={document.scene.ambient_intensity ?? 1.25}
+                          value={Math.round((document.scene.ambient_intensity ?? 1.25) * 100) / 100}
                           onChange={(event) => {
                             commit({
                               ...document,
@@ -3086,9 +3179,7 @@ export function AnnotationStudioNative({
                                 <button
                                   type="button"
                                   className="studio-clip-play"
-                                  aria-label={
-                                    isPlayingClip ? `Pause ${name}` : `Play ${name}`
-                                  }
+                                  aria-label={isPlayingClip ? `Pause ${name}` : `Play ${name}`}
                                   onClick={() => setClipIndex(isPlayingClip ? -1 : index)}
                                 >
                                   {isPlayingClip ? (
@@ -3261,7 +3352,11 @@ export function AnnotationStudioNative({
                           >
                             <Repeat size={13} />
                           </button>
-                          <div className="studio-speed-pills" role="group" aria-label="Playback speed">
+                          <div
+                            className="studio-speed-pills"
+                            role="group"
+                            aria-label="Playback speed"
+                          >
                             {[0.25, 0.5, 1, 2].map((speed) => (
                               <button
                                 key={speed}
@@ -3453,12 +3548,18 @@ export function AnnotationStudioNative({
                   </div>
                 )}
                 <div className="studio-canvas-hud">
-                  <div className="studio-label-mode-pills" role="group" aria-label="Label display style">
-                    {([
-                      ['callouts', 'All'],
-                      ['pins', 'Pins'],
-                      ['active', 'Focus'],
-                    ] as const).map(([value, label]) => (
+                  <div
+                    className="studio-label-mode-pills"
+                    role="group"
+                    aria-label="Label display style"
+                  >
+                    {(
+                      [
+                        ['callouts', 'All'],
+                        ['pins', 'Pins'],
+                        ['active', 'Focus'],
+                      ] as const
+                    ).map(([value, label]) => (
                       <button
                         key={value}
                         type="button"
@@ -3683,26 +3784,49 @@ export function AnnotationStudioNative({
                       </select>
                     </label>
                     <div className="annotation-language-actions">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const code = window.prompt('Language code (for example, es or hi)');
-                          if (code) addLanguage(code.trim());
+                      <select
+                        aria-label="Add a language"
+                        value=""
+                        onChange={(event) => {
+                          if (event.target.value) addLanguage(event.target.value);
                         }}
                       >
-                        Add a language
-                      </button>
+                        <option value="">Add a language…</option>
+                        {LESSON_LANGUAGES.filter(
+                          (code) => !document.scene.supported_languages.includes(code),
+                        ).map((code) => (
+                          <option key={code} value={code}>
+                            {new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code}
+                          </option>
+                        ))}
+                      </select>
                       <button
                         type="button"
+                        disabled={!speechAvailable}
+                        title={
+                          speechAvailable
+                            ? undefined
+                            : 'Read-aloud is not available in this browser'
+                        }
+                        aria-pressed={inspectorSpeaking}
                         onClick={() => {
                           if (!('speechSynthesis' in window)) return;
                           window.speechSynthesis.cancel();
-                          window.speechSynthesis.speak(
-                            new SpeechSynthesisUtterance(`${translation.title}. ${translation.body}`),
+                          if (inspectorSpeaking) {
+                            setInspectorSpeaking(false);
+                            return;
+                          }
+                          const utterance = new SpeechSynthesisUtterance(
+                            `${translation.title}. ${translation.body}`,
                           );
+                          utterance.lang = selectedLanguage;
+                          utterance.onend = () => setInspectorSpeaking(false);
+                          utterance.onerror = () => setInspectorSpeaking(false);
+                          setInspectorSpeaking(true);
+                          window.speechSynthesis.speak(utterance);
                         }}
                       >
-                        Listen
+                        {inspectorSpeaking ? 'Stop' : 'Listen'}
                       </button>
                     </div>
                     <label className="studio-field">
@@ -3922,10 +4046,7 @@ export function AnnotationStudioNative({
                               scene: {
                                 ...document.scene,
                                 viewer_mode: event.target.value as
-                                  | 'cinematic'
-                                  | 'guided'
-                                  | 'free'
-                                  | 'present',
+                                  'cinematic' | 'guided' | 'free' | 'present',
                               },
                             })
                           }
@@ -4025,9 +4146,9 @@ export function AnnotationStudioNative({
                       onClick={() => {
                         const anyFilled = Boolean(
                           creditDraft.modelName.trim() ||
-                            creditDraft.authorName.trim() ||
-                            creditDraft.licenseLabel.trim() ||
-                            creditDraft.sourceUrl.trim(),
+                          creditDraft.authorName.trim() ||
+                          creditDraft.licenseLabel.trim() ||
+                          creditDraft.sourceUrl.trim(),
                         );
                         const validUrl = (url: string) => {
                           try {
@@ -4114,12 +4235,20 @@ export function AnnotationStudioNative({
                 />
               </Canvas>
               <AnnotationPinsOverlay
-                annotations={ordered}
+                annotations={
+                  practiceConcealed && currentQuestion?.question_type === 'identify'
+                    ? ordered.filter((item) => item.id === currentQuestion.annotation_id)
+                    : ordered
+                }
                 selectedId={selectedId}
-                visible={annotationVisibility}
-                displayMode={labelDisplayMode}
+                visible={
+                  annotationVisibility &&
+                  !(practiceConcealed && currentQuestion?.question_type === 'locate')
+                }
+                displayMode={practiceConcealed ? 'pins' : labelDisplayMode}
                 pinRefs={pinRefs}
-                onSelect={selectLearnerPoint}
+                onSelect={practiceConcealed ? () => undefined : selectLearnerPoint}
+                concealNames={practiceConcealed}
               />
             </section>
             <aside className="annotation-learning-panel">
@@ -4251,20 +4380,21 @@ export function AnnotationStudioNative({
                         <h2>
                           {currentQuestion.question_type === 'locate'
                             ? 'Find this part on the model'
-                            : 'Select the part named below'}
+                            : 'Which part is highlighted?'}
                         </h2>
                         <p>
-                          {document.translations.find(
-                            (item) =>
-                              item.annotation_id === currentQuestion.annotation_id &&
-                              item.language_code === document.scene.default_language,
-                          )?.title ||
-                            document.annotations.find(
-                              (item) => item.id === currentQuestion.annotation_id,
-                            )?.label}
                           {currentQuestion.question_type === 'locate'
-                            ? ' · Select a surface on the model to answer.'
-                            : ''}
+                            ? `${
+                                document.translations.find(
+                                  (item) =>
+                                    item.annotation_id === currentQuestion.annotation_id &&
+                                    item.language_code === document.scene.default_language,
+                                )?.title ||
+                                document.annotations.find(
+                                  (item) => item.id === currentQuestion.annotation_id,
+                                )?.label
+                              } · Select a surface on the model to answer.`
+                            : 'Look at the marked point on the model, then choose its name.'}
                         </p>
                       </div>
                       {currentQuestion.question_type === 'identify' && (
@@ -4278,7 +4408,6 @@ export function AnnotationStudioNative({
                               onClick={() => {
                                 setQuizSelection(option.id);
                                 setQuizScore(null);
-                                selectLearnerPoint(option.id);
                               }}
                             >
                               <span>{String.fromCharCode(65 + options.indexOf(option))}</span>

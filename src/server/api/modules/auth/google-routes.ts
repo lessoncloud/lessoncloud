@@ -66,10 +66,7 @@ export interface GoogleRoutesOptions {
   readonly env: ApiEnv;
 }
 
-export async function googleRoutes(
-  app: ApiApp,
-  options: GoogleRoutesOptions,
-): Promise<void> {
+export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): Promise<void> {
   const { env } = options;
   const secure = cookieSecurity(env);
   const accessMaxAgeSeconds = parseDurationSeconds(env.JWT_ACCESS_TTL, 900);
@@ -101,7 +98,8 @@ export async function googleRoutes(
     // The state cookie must be set on the host Google returns to. A sign-in begun on an alias
     // (www, a preview URL, the git-branch URL) would otherwise come back without its cookie.
     const canonical = env.GOOGLE_REDIRECT_URI ? new URL(env.GOOGLE_REDIRECT_URI) : null;
-    const host = firstHeader(request.headers['x-forwarded-host']) ?? firstHeader(request.headers.host);
+    const host =
+      firstHeader(request.headers['x-forwarded-host']) ?? firstHeader(request.headers.host);
     if (canonical && host && host.toLowerCase() !== canonical.host.toLowerCase()) {
       const target = new URL('/api/v1/auth/google/start', canonical.origin);
       target.searchParams.set('next', next);
@@ -110,7 +108,10 @@ export async function googleRoutes(
     const { url, state } = google.startUrl();
     const cookieBase = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/api/v1/auth' };
     // Keep the few most recent attempts so a second tab or a double click does not void the first.
-    const pending = [state, ...readStates(request.cookies[OAUTH_STATE_COOKIE])].slice(0, MAX_PENDING_STATES);
+    const pending = [state, ...readStates(request.cookies[OAUTH_STATE_COOKIE])].slice(
+      0,
+      MAX_PENDING_STATES,
+    );
     reply.setCookie(OAUTH_STATE_COOKIE, pending.join('.'), { ...cookieBase, maxAge: 600 });
     reply.setCookie(OAUTH_NEXT_COOKIE, next, { ...cookieBase, maxAge: 600 });
     // Redirect the browser straight to Google.

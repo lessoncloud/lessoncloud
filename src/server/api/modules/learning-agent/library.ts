@@ -308,6 +308,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
       source.storagePath,
       'model/gltf-binary',
       env.STAGING_DIR,
+      { revalidate: true },
     );
   });
   app.get('/learning/library/:id/thumbnail', auth, async (request, reply) => {
