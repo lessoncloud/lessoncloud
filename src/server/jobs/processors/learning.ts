@@ -15,6 +15,7 @@ import {
   type Prisma,
 } from '@/lib/db';
 import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { z } from 'zod/v3';
@@ -33,18 +34,42 @@ import {
   type JobExecution,
 } from '../lib/job-tracking';
 
+/**
+ * pdf.js's standard fonts, found on disk. Bundlers rewrite `require.resolve` into module ids,
+ * so look the folder up from the working directory instead. Fonts are optional for text.
+ */
+function pdfStandardFontsDirectory(): string | undefined {
+  const modules = join(process.cwd(), 'node_modules');
+  const candidates = [join(modules, 'pdfjs-dist', 'standard_fonts')];
+  try {
+    // pnpm keeps the real package under .pnpm; serverless tracing copies that path.
+    for (const entry of readdirSync(join(modules, '.pnpm')))
+      if (entry.startsWith('pdfjs-dist@'))
+        candidates.push(
+          join(modules, '.pnpm', entry, 'node_modules', 'pdfjs-dist', 'standard_fonts'),
+        );
+  } catch {
+    // No pnpm store layout here.
+  }
+  try {
+    const resolved = createRequire(import.meta.url).resolve('pdfjs-dist/package.json');
+    if (typeof resolved === 'string') candidates.unshift(join(dirname(resolved), 'standard_fonts'));
+  } catch {
+    // Fall through to the working-directory candidate.
+  }
+  const found = candidates.find((dir) => existsSync(dir));
+  return found ? `${found}/` : undefined;
+}
+
 export async function extractLearningPdf(bytes: Uint8Array) {
   ensureDomMatrix();
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const fonts = pdfStandardFontsDirectory();
   const task = getDocument({
     data: new Uint8Array(bytes),
     isEvalSupported: false,
     useSystemFonts: false,
-    standardFontDataUrl:
-      join(
-        dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')),
-        'standard_fonts',
-      ) + '/',
+    ...(fonts ? { standardFontDataUrl: fonts } : {}),
   });
   const pdf = await task.promise;
   try {
@@ -213,12 +238,7 @@ export function createLearningProcessor({
           mime = downloaded.mime;
           metadata.resolvedUrl = downloaded.url;
           const directory = join(learningStorageRoot(stagingDir), tenantId);
-          storagePath = await writeLearningFile(
-            join(directory, sourceId),
-            bytes,
-            stagingDir,
-            mime,
-          );
+          storagePath = await writeLearningFile(join(directory, sourceId), bytes, stagingDir, mime);
         } else {
           if (!storagePath || !isLearningStoragePath(storagePath, stagingDir))
             throw new UnrecoverableError('Private source is missing. Upload it again.');
