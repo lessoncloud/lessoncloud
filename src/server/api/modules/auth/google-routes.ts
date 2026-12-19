@@ -16,6 +16,7 @@ import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
 import type { ApiEnv } from '../../env';
 import {
+  ACCESS_COOKIE,
   OAUTH_NEXT_COOKIE,
   OAUTH_STATE_COOKIE,
   ONBOARDING_COOKIE,
@@ -32,6 +33,18 @@ import { createGoogleSsoService, type OnboardingIdentity } from './google';
 import { buildAuthService, type AuthService, type AuthenticatedResult } from './service';
 
 const ONBOARDING_TTL_SECONDS = 30 * 60;
+const MAX_PENDING_STATES = 4;
+const STATE_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
+
+function readStates(value: unknown): string[] {
+  if (typeof value !== 'string') return [];
+  return value.split('.').filter((item) => STATE_PATTERN.test(item));
+}
+
+function firstHeader(value: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw?.split(',')[0]?.trim() || undefined;
+}
 
 /**
  * The page Google returns to is a browser navigation, so the destination has to
@@ -84,10 +97,21 @@ export async function googleRoutes(
   }
 
   app.get('/google/start', async (request, reply) => {
-    const { url, state } = google.startUrl();
     const next = safeOAuthNext((request.query as { next?: unknown }).next);
+    // The state cookie must be set on the host Google returns to. A sign-in begun on an alias
+    // (www, a preview URL, the git-branch URL) would otherwise come back without its cookie.
+    const canonical = env.GOOGLE_REDIRECT_URI ? new URL(env.GOOGLE_REDIRECT_URI) : null;
+    const host = firstHeader(request.headers['x-forwarded-host']) ?? firstHeader(request.headers.host);
+    if (canonical && host && host.toLowerCase() !== canonical.host.toLowerCase()) {
+      const target = new URL('/api/v1/auth/google/start', canonical.origin);
+      target.searchParams.set('next', next);
+      return reply.redirect(target.toString(), 302);
+    }
+    const { url, state } = google.startUrl();
     const cookieBase = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/api/v1/auth' };
-    reply.setCookie(OAUTH_STATE_COOKIE, state, { ...cookieBase, maxAge: 600 });
+    // Keep the few most recent attempts so a second tab or a double click does not void the first.
+    const pending = [state, ...readStates(request.cookies[OAUTH_STATE_COOKIE])].slice(0, MAX_PENDING_STATES);
+    reply.setCookie(OAUTH_STATE_COOKIE, pending.join('.'), { ...cookieBase, maxAge: 600 });
     reply.setCookie(OAUTH_NEXT_COOKIE, next, { ...cookieBase, maxAge: 600 });
     // Redirect the browser straight to Google.
     return reply.redirect(url, 302);
@@ -113,17 +137,33 @@ export async function googleRoutes(
       return loginError(reply, 'Missing code or state from Google', 'GOOGLE_BAD_CALLBACK');
     }
 
-    const expectedState = request.cookies[OAUTH_STATE_COOKIE];
-    if (!expectedState || expectedState !== query.state) {
-      // Login-CSRF attempt, or a stale/replayed callback.
+    const pendingStates = readStates(request.cookies[OAUTH_STATE_COOKIE]);
+    if (!pendingStates.includes(query.state)) {
+      // A replayed callback after a completed sign-in (back button, refresh) is not an attack:
+      // the browser already holds a session, so continue to the workspace instead of failing.
+      if (request.cookies[ACCESS_COOKIE] && env.GOOGLE_REDIRECT_URI) {
+        return reply.redirect(`${webOrigin(env.GOOGLE_REDIRECT_URI)}/console`, 302);
+      }
+      // Login-CSRF attempt, or a stale callback.
       return loginError(reply, 'OAuth state mismatch', 'GOOGLE_STATE_MISMATCH');
     }
-    reply.clearCookie(OAUTH_STATE_COOKIE, {
-      path: '/api/v1/auth',
-      secure,
-      httpOnly: true,
-      sameSite: 'lax',
-    });
+    const remaining = pendingStates.filter((value) => value !== query.state);
+    if (remaining.length) {
+      reply.setCookie(OAUTH_STATE_COOKIE, remaining.join('.'), {
+        path: '/api/v1/auth',
+        secure,
+        httpOnly: true,
+        sameSite: 'lax',
+        maxAge: 600,
+      });
+    } else {
+      reply.clearCookie(OAUTH_STATE_COOKIE, {
+        path: '/api/v1/auth',
+        secure,
+        httpOnly: true,
+        sameSite: 'lax',
+      });
+    }
 
     let result: AuthenticatedResult | OnboardingIdentity;
     try {
