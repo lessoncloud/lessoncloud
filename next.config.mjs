@@ -17,10 +17,11 @@ const nextConfig = {
     'viem',
   ],
   outputFileTracingIncludes: {
-    // pdf.js reads its standard fonts by path at runtime, so tracing cannot discover them.
+    // pdf.js loads its worker and standard fonts by path at runtime; tracing cannot discover them.
     '/api/**': [
       './src/generated/client/**/*',
       './node_modules/.pnpm/pdfjs-dist@*/node_modules/pdfjs-dist/standard_fonts/**/*',
+      './node_modules/.pnpm/pdfjs-dist@*/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
     ],
     '/*': ['./src/generated/client/**/*'],
   },
