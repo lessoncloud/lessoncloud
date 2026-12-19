@@ -32,4 +32,4 @@ The legacy standalone mode used browser-local storage, while LessonCloud persist
 
 ## Verification
 
-The editor was reviewed in BrowserOS Neo at desktop width, including the Guide, practice model and learner preview. `pnpm --filter @void-space/web typecheck`, the focused annotation-studio tests and `pnpm --filter @void-space/web build` pass. This is not a formal WCAG certification or exhaustive device/browser performance profile.
+The editor matches the Teach-with-3D-Studio UI/UX layout (3-zone top bar, icon rail, dedicated tool drawer, full-bleed canvas with floating HUD and Guide overlay, Label Inspector, bottom status bar, and Lesson details modal) styled in LessonCloud's light warm-orange theme. `pnpm typecheck`, the focused annotation-studio tests and `pnpm build` pass. This is not a formal WCAG certification or exhaustive device/browser performance profile.

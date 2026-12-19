@@ -270,9 +270,10 @@ export async function assetRoutes(app: ApiApp, options: AssetRoutesOptions): Pro
       const query = parseQuery(assetListQuerySchema, request.query);
       // FR-3.5 — a Creator browses their own library; reviewers and admins see the whole
       // tenant; the Viewer role is narrowed to published assets inside the service.
-      const scoped: AssetListQuery = principal.permissions.includes('review:decide')
-        ? query
-        : { ...query, creatorId: principal.userId };
+      const scoped: AssetListQuery =
+        principal.permissions.includes('review:decide') || query.publishedOnly || principal.readOnly
+          ? query
+          : { ...query, creatorId: principal.userId };
 
       return reply.status(200).send(await assets.list(principal, scoped));
     },

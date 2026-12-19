@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { PrismaClient } from '../../../packages/db/generated/client/index.js';
+import { PrismaClient } from '../src/generated/client/index.js';
 import { solidCubeFixture } from './solid-cube-fixture';
-import { loadRootEnv } from '../../../packages/db/src/env';
+import { loadRootEnv } from '../src/lib/db/env';
 loadRootEnv({ override: false });
 for (const mobile of [false, true])
   test(`personal agent workspace, folders and private model library (${mobile ? 'touch' : 'desktop'})`, async ({
@@ -48,7 +48,7 @@ for (const mobile of [false, true])
         await menu.tap();
         await expect(
           page
-            .getByRole('navigation', { name: 'Asset tools' })
+            .getByRole('navigation', { name: 'Workspace sections' })
             .getByRole('link', { name: 'Marketplace', exact: true }),
         ).toBeVisible();
         await page.keyboard.press('Escape');
@@ -57,7 +57,7 @@ for (const mobile of [false, true])
       } else {
         await expect(
           page
-            .getByRole('navigation', { name: 'Asset tools' })
+            .getByRole('navigation', { name: 'Workspace sections' })
             .getByRole('link', { name: 'Marketplace', exact: true }),
         ).toBeVisible();
         await page.screenshot({

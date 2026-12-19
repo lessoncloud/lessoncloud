@@ -221,7 +221,7 @@ export function MarketplaceEngagement({ assetId }: { assetId: string }) {
                   'rounded-control border p-4 transition-colors',
                   comment.hidden
                     ? 'border-amber-500/30 bg-amber-500/5'
-                    : 'border-hairline bg-surface-raised/40 hover:bg-surface-raised/60',
+                    : 'border-hairline bg-surface-raised hover:bg-veil-8',
                 )}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -238,7 +238,7 @@ export function MarketplaceEngagement({ assetId }: { assetId: string }) {
                           </span>
                         ) : null}
                         {comment.mine ? (
-                          <span className="rounded-[4px] border border-brand/30 bg-brand/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-warm">
+                          <span className="rounded-[4px] border border-heat-40 bg-heat-12 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-warm">
                             You
                           </span>
                         ) : null}
@@ -286,7 +286,7 @@ export function MarketplaceEngagement({ assetId }: { assetId: string }) {
 
                 {/* Moderation reason form drawer */}
                 {moderatingId === comment.id ? (
-                  <div className="mt-3 rounded-control border border-hairline bg-surface p-3 animate-fade-in">
+                  <div className="mt-3 rounded-control border border-hairline bg-surface p-3 animate-rise">
                     <label className="block text-[11.5px] font-medium text-ink-dim mb-1">
                       Reason for removal (shown to author):
                     </label>
@@ -352,7 +352,7 @@ export function MarketplaceEngagement({ assetId }: { assetId: string }) {
               </div>
             </form>
           ) : (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-control border border-hairline bg-surface-raised/40 p-4">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-control border border-hairline bg-surface-raised p-4">
               <span className="text-[13px] text-ink-dim text-center sm:text-left">
                 Sign in to like this model or join the discussion.
               </span>

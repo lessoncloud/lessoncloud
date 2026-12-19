@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { PrismaClient } from '../../../packages/db/generated/client/index.js';
-import { loadRootEnv } from '../../../packages/db/src/env';
-import { lessonTemplate } from '../../../packages/types/src/dto/lesson-template';
+import { PrismaClient } from '../src/generated/client/index.js';
+import { loadRootEnv } from '../src/lib/db/env';
+import { lessonTemplate } from '../src/lib/types/dto/lesson-template';
 loadRootEnv({ override: false });
 const uid = '1b04c610b29e4892a9afdfb8bce6d56c';
 test('Sketchfab reference previews in current lessons and stays out of quizzes', async ({

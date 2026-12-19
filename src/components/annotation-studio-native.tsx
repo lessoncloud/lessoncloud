@@ -1,34 +1,48 @@
 'use client';
 
 import { Canvas, useFrame } from '@react-three/fiber';
-import { Bounds, Html, OrbitControls } from '@react-three/drei';
+import { Bounds, OrbitControls } from '@react-three/drei';
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
-  Check,
+  Camera,
   ChevronLeft,
   ChevronRight,
-  Camera,
   CircleHelp,
+  ClipboardCheck,
   Copy,
   Download,
   Eye,
+  FileText,
   Focus,
-  Lightbulb,
+  MapPin,
   Maximize2,
   MousePointer2,
   Move3D,
-  Plus,
   Pause,
+  Pencil,
   Play,
+  Plus,
+  Repeat,
   RotateCcw,
   RotateCw,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  Star,
+  StepBack,
+  StepForward,
+  Sun,
+  Tag,
   Trash2,
   Upload,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { annotationStudioDocumentSchema, type AnnotationStudioDocument } from '@/lib/types';
+import { BrandLogo } from './brand-logo';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
@@ -245,11 +259,10 @@ function SurfaceModel({
   playbackSpeed = 1,
   animationPaused = false,
   animationLoop = true,
-  seekTime = 0,
+  seekRequest,
   onAnimationTime,
   showAnnotations = true,
   onSurface,
-  onMarker,
   selectedId,
   placing,
   readOnly,
@@ -259,6 +272,9 @@ function SurfaceModel({
   keyIntensity,
   lightPosition = { x: 4, y: 6, z: 5 },
   autoRotate = false,
+  cameraTargetKey,
+  pinRefs,
+  labelDisplayMode = 'callouts',
 }: {
   scene: THREE.Object3D;
   animations: THREE.AnimationClip[];
@@ -267,20 +283,22 @@ function SurfaceModel({
   playbackSpeed?: number;
   animationPaused?: boolean;
   animationLoop?: boolean;
-  seekTime?: number;
+  seekRequest?: { time: number; seq: number } | null;
   onAnimationTime?: (time: number) => void;
   showAnnotations?: boolean;
   onSurface: (hit: SurfaceHit) => void;
-  onMarker: (id: string) => void;
   selectedId: string;
   placing: boolean;
   readOnly: boolean;
   interactiveSurface?: boolean;
-  controlsRef?: React.RefObject<any>;
+  controlsRef?: React.RefObject<React.ComponentRef<typeof OrbitControls> | null>;
   ambientIntensity: number;
   keyIntensity: number;
   lightPosition?: { x: number; y: number; z: number };
   autoRotate?: boolean;
+  cameraTargetKey?: string;
+  pinRefs: React.MutableRefObject<PinOverlayRefs>;
+  labelDisplayMode?: LabelDisplayMode;
 }) {
   const mixer = useMemo(() => new THREE.AnimationMixer(scene), [scene]);
   const effect = selectedId ? annotation.find((item) => item.id === selectedId) : undefined;
@@ -288,42 +306,75 @@ function SurfaceModel({
     () => new THREE.Box3().setFromObject(scene).getCenter(new THREE.Vector3()),
     [scene],
   );
-  const seekRef = useRef(seekTime);
+  const lastSeekSeq = useRef(-1);
   const lastTimeReport = useRef(0);
+  const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
   const activeAnimation = animationPaused
     ? -1
     : effect && (effect.trigger_animation_index ?? -1) >= 0
       ? effect.trigger_animation_index!
       : animationIndex;
+  const activeClip = activeAnimation >= 0 ? animations[activeAnimation] : undefined;
+
   useEffect(() => {
     mixer.stopAllAction();
-    if (activeAnimation >= 0 && animations[activeAnimation]) {
-      const action = mixer.clipAction(animations[activeAnimation]).reset();
-      if ((effect && !effect.loop_animation) || (!effect && !animationLoop))
+    if (activeClip) {
+      const action = mixer.clipAction(activeClip).reset();
+      if ((effect && !effect.loop_animation) || (!effect && !animationLoop)) {
         action.setLoop(THREE.LoopOnce, 1).clampWhenFinished = true;
+      } else {
+        action.setLoop(THREE.LoopRepeat, Infinity);
+      }
       action.play();
     }
     return () => {
       mixer.stopAllAction();
     };
-  }, [activeAnimation, animations, effect?.id, effect?.loop_animation, animationLoop, mixer]);
-  useFrame((_, delta) => {
+  }, [activeClip, effect?.id, effect?.loop_animation, animationLoop, mixer]);
+
+  useFrame((state, delta) => {
     mixer.timeScale = playbackSpeed;
-    if (seekRef.current !== seekTime) {
-      seekRef.current = seekTime;
-      mixer.setTime(seekTime);
+    if (seekRequest && seekRequest.seq !== lastSeekSeq.current) {
+      lastSeekSeq.current = seekRequest.seq;
+      if (animations.length) {
+        if (activeAnimation < 0) {
+          // Allow scrubbing while paused by briefly binding the first clip.
+          const previewClip = animations[0];
+          if (previewClip) {
+            const action = mixer.clipAction(previewClip);
+            action.play();
+            mixer.setTime(seekRequest.time);
+            action.paused = true;
+          }
+        } else {
+          mixer.setTime(seekRequest.time);
+        }
+      }
     }
-    mixer.update(Math.min(delta, 0.1));
-    if (onAnimationTime && _.clock.elapsedTime - lastTimeReport.current > 0.2) {
-      lastTimeReport.current = _.clock.elapsedTime;
-      onAnimationTime(mixer.time);
+    if (activeClip) {
+      mixer.update(Math.min(delta, 0.1));
+      if (onAnimationTime && state.clock.elapsedTime - lastTimeReport.current > 0.15) {
+        lastTimeReport.current = state.clock.elapsedTime;
+        const duration = activeClip.duration || 0;
+        const raw = mixer.time;
+        const displayTime =
+          duration > 0 ? (animationLoop || (effect && effect.loop_animation) ? raw % duration : Math.min(raw, duration)) : 0;
+        onAnimationTime(displayTime);
+      }
     }
   });
-  const effectObject = effect ? findByPath(scene, effect.mesh_path) : null;
+
+  const effectObject = useMemo(
+    () => (effect ? findByPath(scene, effect.mesh_path) : null),
+    [effect?.id, effect?.mesh_path, scene],
+  );
   const baseScales = useRef(new Map<THREE.Object3D, THREE.Vector3>());
   const basePositions = useRef(new Map<THREE.Object3D, THREE.Vector3>());
+
   useEffect(() => {
     const materials: THREE.Material[] = [];
+    baseScales.current.clear();
+    basePositions.current.clear();
     scene.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
       baseScales.current.set(node, node.scale.clone());
@@ -331,8 +382,11 @@ function SurfaceModel({
       const original = Array.isArray(node.material) ? node.material : [node.material];
       const cloned = original.map((material) => {
         const copy = material.clone();
-        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial)
+        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial) {
           copy.userData.annotationStudioOriginalColor = copy.color.clone();
+          copy.userData.annotationStudioOriginalOpacity = copy.opacity;
+          copy.userData.annotationStudioOriginalTransparent = copy.transparent;
+        }
         materials.push(copy);
         return copy;
       });
@@ -340,19 +394,22 @@ function SurfaceModel({
     });
     return () => materials.forEach((material) => material.dispose());
   }, [scene]);
-  useFrame(({ clock }) => {
+
+  // Apply material / explode state only when selection or effect changes (not every frame).
+  useEffect(() => {
+    const mode = effect?.visual_effect ?? 'none';
+    const targetUuid = effectObject?.uuid ?? null;
     scene.traverse((node) => {
       const base = baseScales.current.get(node);
-      if (!base) return;
-      const isEffectTarget = !!effectObject && node.uuid === effectObject.uuid;
-      const pulse = effect?.visual_effect === 'pulse' && isEffectTarget;
-      node.scale.copy(base).multiplyScalar(pulse ? 1 + Math.sin(clock.elapsedTime * 4) * 0.055 : 1);
+      if (base) node.scale.copy(base);
       const basePosition = basePositions.current.get(node);
       if (basePosition) {
         node.position.copy(basePosition);
-        if (effect?.visual_effect === 'explode' && node instanceof THREE.Mesh && isEffectTarget) {
+        if (mode === 'explode' && node instanceof THREE.Mesh && targetUuid && node.uuid === targetUuid) {
           const world = node.getWorldPosition(new THREE.Vector3());
-          const direction = world.clone().sub(sceneCenter).normalize();
+          const direction = world.clone().sub(sceneCenter);
+          if (direction.lengthSq() > 0.0001) direction.normalize();
+          else direction.set(0, 1, 0);
           const parent = node.parent;
           if (parent) {
             const localOffset = parent.worldToLocal(world.add(direction.multiplyScalar(0.85)));
@@ -361,34 +418,60 @@ function SurfaceModel({
         }
       }
       if (!(node instanceof THREE.Mesh)) return;
-      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      const isEffectTarget = !!targetUuid && node.uuid === targetUuid;
       const ghost =
-        effect?.visual_effect === 'xray' ||
-        ((effect?.visual_effect === 'isolate' || effect?.visual_effect === 'explode') &&
-          !isEffectTarget);
+        mode === 'xray' || ((mode === 'isolate' || mode === 'explode') && !!targetUuid && !isEffectTarget);
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
       materials.forEach((material) => {
         if (
           material instanceof THREE.MeshStandardMaterial ||
           material instanceof THREE.MeshPhongMaterial
         ) {
-          material.transparent = ghost;
-          material.opacity = ghost ? (effect?.visual_effect === 'xray' ? 0.28 : 0.18) : 1;
+          const origOpacity =
+            (material.userData.annotationStudioOriginalOpacity as number | undefined) ?? 1;
+          const origTransparent =
+            (material.userData.annotationStudioOriginalTransparent as boolean | undefined) ?? false;
+          material.transparent = ghost ? true : origTransparent;
+          material.opacity = ghost ? (mode === 'xray' ? 0.28 : 0.18) : origOpacity;
           material.depthWrite = !ghost;
+          material.needsUpdate = true;
           const originalColor = material.userData.annotationStudioOriginalColor as
             THREE.Color | undefined;
-          if (effect?.visual_effect === 'isolate' && !isEffectTarget) material.color.set('#b7b1a7');
+          if (mode === 'isolate' && targetUuid && !isEffectTarget) material.color.set('#b7b1a7');
           else if (originalColor) material.color.copy(originalColor);
         }
       });
     });
+  }, [effect?.visual_effect, effectObject?.uuid, scene, sceneCenter]);
+
+  // Only pulse scales continuously in useFrame.
+  useFrame(({ clock }) => {
+    if (effect?.visual_effect !== 'pulse' || !effectObject) return;
+    const base = baseScales.current.get(effectObject);
+    if (!base) return;
+    const factor = 1 + Math.sin(clock.elapsedTime * 4) * 0.055;
+    effectObject.scale.copy(base).multiplyScalar(factor);
   });
+
+  const handlePointerDown = (event: { clientX: number; clientY: number }) => {
+    pointerDownPos.current = { x: event.clientX, y: event.clientY };
+  };
+
   const handleSurface = (event: {
+    clientX: number;
+    clientY: number;
     stopPropagation: () => void;
     point: THREE.Vector3;
     face?: THREE.Face | null;
     object: THREE.Object3D;
   }) => {
     if (readOnly && !placing && !interactiveSurface) return;
+    const start = pointerDownPos.current;
+    pointerDownPos.current = null;
+    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) {
+      // User was dragging to orbit, not clicking to place a label.
+      return;
+    }
     event.stopPropagation();
     const normal = event.face?.normal
       ? event.face.normal
@@ -403,6 +486,7 @@ function SurfaceModel({
       path: meshPath(event.object),
     });
   };
+
   return (
     <>
       <ambientLight intensity={ambientIntensity} />
@@ -411,20 +495,23 @@ function SurfaceModel({
         intensity={keyIntensity}
       />
       <directionalLight position={[-4, 1, -3]} intensity={1.2} color="#f5bb8e" />
-      <Bounds fit clip observe margin={1.25}>
-        <primitive object={scene} onClick={handleSurface} />
-        {showAnnotations &&
-          annotation.map((item, index) => (
-            <AnnotationPin
-              key={item.id}
-              scene={scene}
-              item={item}
-              index={index}
-              selected={selectedId === item.id}
-              onSelect={onMarker}
-            />
-          ))}
+      <Bounds key={cameraTargetKey} fit margin={1.45}>
+        <primitive
+          object={scene}
+          onPointerDown={handlePointerDown}
+          onClick={handleSurface}
+        />
       </Bounds>
+      {/* Pure 2D screen-space projection for HTML 3D callouts & SVG leader lines — zero React 19 root conflicts! */}
+      {showAnnotations && annotation.length > 0 && (
+        <PinProjector
+          scene={scene}
+          annotations={annotation}
+          selectedId={selectedId}
+          displayMode={labelDisplayMode}
+          pinRefs={pinRefs}
+        />
+      )}
       <OrbitControls
         ref={controlsRef}
         makeDefault
@@ -437,59 +524,449 @@ function SurfaceModel({
   );
 }
 
-function AnnotationPin({
+type LabelDisplayMode = 'callouts' | 'pins' | 'active';
+
+type PinOverlayRefs = {
+  dots: Map<string, HTMLButtonElement>;
+  cards: Map<string, HTMLButtonElement>;
+  lines: Map<string, SVGPolylineElement>;
+  elbows: Map<string, SVGCircleElement>;
+  cardWidths: Map<string, number>;
+  sides: Map<string, 'left' | 'right'>;
+  hoveredId: string;
+};
+
+function createPinOverlayRefs(): PinOverlayRefs {
+  return {
+    dots: new Map(),
+    cards: new Map(),
+    lines: new Map(),
+    elbows: new Map(),
+    cardWidths: new Map(),
+    sides: new Map(),
+    hoveredId: '',
+  };
+}
+
+/**
+ * Projects every annotation's exact 3D surface anchor onto the sibling HTML/SVG overlay.
+ *
+ * In `callouts` mode (default on desktop viewports), cards are sorted vertically and
+ * stacked neatly in left/right gutters with collision avoidance + orthogonal SVG leader
+ * lines so the 3D model stays clear and NO labels ever overlap each other.
+ */
+function PinProjector({
   scene,
-  item,
-  index,
-  selected,
-  onSelect,
+  annotations,
+  selectedId,
+  displayMode,
+  pinRefs,
 }: {
   scene: THREE.Object3D;
-  item: Annotation;
-  index: number;
-  selected: boolean;
+  annotations: Annotation[];
+  selectedId: string;
+  displayMode: LabelDisplayMode;
+  pinRefs: React.MutableRefObject<PinOverlayRefs>;
+}) {
+  const worldPos = useRef(new THREE.Vector3());
+  const projected = useRef(new THREE.Vector3());
+  const worldNormal = useRef(new THREE.Vector3());
+  const toCamera = useRef(new THREE.Vector3());
+  const anchors = useMemo(() => {
+    const map = new Map<string, THREE.Object3D>();
+    for (const item of annotations) {
+      if (item.mesh_local_position && item.mesh_path?.length) {
+        const node = findByPath(scene, item.mesh_path);
+        if (node) map.set(item.id, node);
+      }
+    }
+    return map;
+  }, [annotations, scene]);
+
+  useEffect(() => {
+    pinRefs.current.cardWidths.clear();
+  }, [annotations, displayMode, pinRefs]);
+
+  useFrame(({ camera, size }) => {
+    const refs = pinRefs.current;
+    const effectiveMode: LabelDisplayMode =
+      displayMode === 'callouts' && (size.width < 520 || annotations.length > 14)
+        ? 'pins'
+        : displayMode;
+
+    const CARD_H = 34;
+    const GAP = 8;
+    const STEP = CARD_H + GAP;
+    const GUTTER_X = 16;
+    const SAFE_TOP = 64;
+    const SAFE_BOTTOM = Math.max(SAFE_TOP + CARD_H + 12, size.height - 62);
+    const centerX = size.width * 0.5;
+    const hoveredId = refs.hoveredId;
+
+    type ProjectedPin = {
+      id: string;
+      ax: number;
+      ay: number;
+      side: 'left' | 'right';
+      back: boolean;
+      selected: boolean;
+      hovered: boolean;
+      cardY: number;
+    };
+
+    const visibleItems: ProjectedPin[] = [];
+
+    for (const item of annotations) {
+      const dot = refs.dots.get(item.id);
+      const card = refs.cards.get(item.id);
+      const line = refs.lines.get(item.id);
+      const elbow = refs.elbows.get(item.id);
+
+      const pos = worldPos.current.set(item.position.x, item.position.y, item.position.z);
+      const anchor = anchors.get(item.id);
+      if (anchor && item.mesh_local_position) {
+        anchor.updateWorldMatrix(true, false);
+        pos.set(
+          item.mesh_local_position.x,
+          item.mesh_local_position.y,
+          item.mesh_local_position.z,
+        );
+        anchor.localToWorld(pos);
+      }
+      const ndc = projected.current.copy(pos).project(camera);
+      const inFront = ndc.z >= -1 && ndc.z <= 1;
+      const ax = (ndc.x * 0.5 + 0.5) * size.width;
+      const ay = (-ndc.y * 0.5 + 0.5) * size.height;
+      const inBounds = ax >= -40 && ax <= size.width + 40 && ay >= -40 && ay <= size.height + 40;
+      const selected = selectedId === item.id;
+      const hovered = hoveredId === item.id;
+
+      const hiddenByMode = effectiveMode === 'active' && !selected;
+      if (!inFront || !inBounds || hiddenByMode) {
+        if (dot) dot.dataset.visible = 'false';
+        if (card) card.dataset.visible = 'false';
+        if (line) line.dataset.visible = 'false';
+        if (elbow) elbow.dataset.visible = 'false';
+        continue;
+      }
+
+      let back = false;
+      if (!selected && !hovered && item.normal) {
+        worldNormal.current.set(item.normal.x, item.normal.y, item.normal.z).normalize();
+        toCamera.current.subVectors(camera.position, pos).normalize();
+        back = worldNormal.current.dot(toCamera.current) < -0.25;
+      }
+
+      // Hysteresis avoids flicker when an anchor crosses viewport center while orbiting.
+      const prevSide = refs.sides.get(item.id);
+      let side: 'left' | 'right';
+      if (prevSide && Math.abs(ax - centerX) < 38) side = prevSide;
+      else side = ax < centerX ? 'left' : 'right';
+      refs.sides.set(item.id, side);
+
+      visibleItems.push({ id: item.id, ax, ay, side, back, selected, hovered, cardY: ay });
+    }
+
+    if (effectiveMode === 'callouts') {
+      const resolveColumn = (items: ProjectedPin[], side: 'left' | 'right') => {
+        if (!items.length) return;
+        items.sort((a, b) => a.ay - b.ay);
+        // Forward pass: push overlapping cards downward.
+        let cursor = SAFE_TOP;
+        for (const item of items) {
+          const desired = Math.max(SAFE_TOP, item.ay - CARD_H * 0.5);
+          item.cardY = Math.max(desired, cursor);
+          cursor = item.cardY + STEP;
+        }
+        // Backward pass: keep the column inside the bottom safe margin.
+        const maxBottom = SAFE_BOTTOM - CARD_H;
+        const last = items[items.length - 1]!;
+        if (last.cardY > maxBottom) {
+          last.cardY = maxBottom;
+          for (let i = items.length - 2; i >= 0; i--) {
+            const next = items[i + 1]!;
+            const curr = items[i]!;
+            if (curr.cardY > next.cardY - STEP) curr.cardY = next.cardY - STEP;
+          }
+          // Final clamp against top safe margin.
+          if (items[0]!.cardY < SAFE_TOP) {
+            let floor = SAFE_TOP;
+            for (const item of items) {
+              item.cardY = Math.max(item.cardY, floor);
+              floor = item.cardY + STEP;
+            }
+          }
+        }
+
+        for (const item of items) {
+          const dot = refs.dots.get(item.id);
+          const card = refs.cards.get(item.id);
+          const line = refs.lines.get(item.id);
+          const elbow = refs.elbows.get(item.id);
+          const active = item.selected || item.hovered;
+          const backAttr = item.back ? 'true' : 'false';
+          const hoveredAttr = item.hovered ? 'true' : 'false';
+
+          if (dot) {
+            dot.dataset.visible = 'true';
+            dot.dataset.back = backAttr;
+            dot.dataset.hovered = hoveredAttr;
+            dot.style.transform = `translate3d(${item.ax.toFixed(1)}px, ${item.ay.toFixed(1)}px, 0)`;
+          }
+
+          let cardW = refs.cardWidths.get(item.id);
+          if (card && !cardW) {
+            cardW = Math.min(206, Math.max(88, card.offsetWidth || 140));
+            refs.cardWidths.set(item.id, cardW);
+          }
+          cardW = cardW ?? 140;
+
+          const cardX = side === 'left' ? GUTTER_X : size.width - GUTTER_X;
+          const edgeX = side === 'left' ? GUTTER_X + cardW : size.width - GUTTER_X - cardW;
+          const midY = item.cardY + CARD_H * 0.5;
+          const elbowX =
+            side === 'left'
+              ? Math.min(item.ax - 4, edgeX + 20)
+              : Math.max(item.ax + 4, edgeX - 20);
+          const validElbow =
+            (side === 'left' && item.ax > edgeX + 8) ||
+            (side === 'right' && item.ax < edgeX - 8);
+
+          if (card) {
+            card.dataset.visible = 'true';
+            card.dataset.back = backAttr;
+            card.dataset.hovered = hoveredAttr;
+            card.dataset.side = side;
+            card.dataset.mode = 'callouts';
+            card.style.transform =
+              side === 'left'
+                ? `translate3d(${cardX.toFixed(1)}px, ${item.cardY.toFixed(1)}px, 0)`
+                : `translate3d(${cardX.toFixed(1)}px, ${item.cardY.toFixed(1)}px, 0) translateX(-100%)`;
+          }
+
+          if (line) {
+            line.dataset.visible = 'true';
+            line.dataset.back = backAttr;
+            line.dataset.active = active ? 'true' : 'false';
+            line.setAttribute(
+              'points',
+              validElbow
+                ? `${edgeX.toFixed(1)},${midY.toFixed(1)} ${elbowX.toFixed(1)},${midY.toFixed(1)} ${item.ax.toFixed(1)},${item.ay.toFixed(1)}`
+                : `${edgeX.toFixed(1)},${midY.toFixed(1)} ${item.ax.toFixed(1)},${item.ay.toFixed(1)}`,
+            );
+          }
+
+          if (elbow) {
+            elbow.dataset.visible = 'true';
+            elbow.dataset.back = backAttr;
+            elbow.dataset.active = active ? 'true' : 'false';
+            elbow.setAttribute('cx', edgeX.toFixed(1));
+            elbow.setAttribute('cy', midY.toFixed(1));
+          }
+        }
+      };
+
+      resolveColumn(
+        visibleItems.filter((item) => item.side === 'left'),
+        'left',
+      );
+      resolveColumn(
+        visibleItems.filter((item) => item.side === 'right'),
+        'right',
+      );
+      return;
+    }
+
+    // `pins` or `active` mode: numbered anchor dots right on the 3D surface;
+    // the active/hovered annotation floats a crisp leader + card above its point.
+    for (const item of visibleItems) {
+      const dot = refs.dots.get(item.id);
+      const card = refs.cards.get(item.id);
+      const line = refs.lines.get(item.id);
+      const elbow = refs.elbows.get(item.id);
+      const active = item.selected || item.hovered;
+      const backAttr = item.back ? 'true' : 'false';
+      const hoveredAttr = item.hovered ? 'true' : 'false';
+
+      if (dot) {
+        dot.dataset.visible = 'true';
+        dot.dataset.back = backAttr;
+        dot.dataset.hovered = hoveredAttr;
+        dot.style.transform = `translate3d(${item.ax.toFixed(1)}px, ${item.ay.toFixed(1)}px, 0)`;
+      }
+
+      if (active) {
+        const cardY = Math.max(SAFE_TOP, item.ay - 62);
+        const cardX = Math.max(96, Math.min(size.width - 96, item.ax));
+        const bottomY = cardY + CARD_H;
+        if (card) {
+          card.dataset.visible = 'true';
+          card.dataset.back = 'false';
+          card.dataset.hovered = hoveredAttr;
+          card.dataset.side = 'center';
+          card.dataset.mode = effectiveMode;
+          card.style.transform = `translate3d(${cardX.toFixed(1)}px, ${cardY.toFixed(1)}px, 0) translateX(-50%)`;
+        }
+        if (line) {
+          line.dataset.visible = 'true';
+          line.dataset.back = 'false';
+          line.dataset.active = 'true';
+          line.setAttribute(
+            'points',
+            `${cardX.toFixed(1)},${bottomY.toFixed(1)} ${item.ax.toFixed(1)},${item.ay.toFixed(1)}`,
+          );
+        }
+        if (elbow) {
+          elbow.dataset.visible = 'true';
+          elbow.dataset.back = 'false';
+          elbow.dataset.active = 'true';
+          elbow.setAttribute('cx', cardX.toFixed(1));
+          elbow.setAttribute('cy', bottomY.toFixed(1));
+        }
+      } else {
+        if (card) card.dataset.visible = 'false';
+        if (line) line.dataset.visible = 'false';
+        if (elbow) elbow.dataset.visible = 'false';
+      }
+    }
+  });
+
+  return null;
+}
+
+function AnnotationPinsOverlay({
+  annotations,
+  selectedId,
+  visible,
+  displayMode,
+  pinRefs,
+  onSelect,
+}: {
+  annotations: Annotation[];
+  selectedId: string;
+  visible: boolean;
+  displayMode: LabelDisplayMode;
+  pinRefs: React.MutableRefObject<PinOverlayRefs>;
   onSelect: (id: string) => void;
 }) {
-  const group = useRef<THREE.Group>(null);
-  const anchor = useMemo(
-    () =>
-      item.mesh_local_position && item.mesh_path?.length ? findByPath(scene, item.mesh_path) : null,
-    [item.mesh_local_position, item.mesh_path, scene],
-  );
-  useFrame(() => {
-    if (!group.current) return;
-    const position = new THREE.Vector3(item.position.x, item.position.y, item.position.z);
-    if (anchor && item.mesh_local_position) {
-      anchor.updateWorldMatrix(true, false);
-      position.set(
-        item.mesh_local_position.x,
-        item.mesh_local_position.y,
-        item.mesh_local_position.z,
-      );
-      anchor.localToWorld(position);
-    }
-    group.current.position.copy(position);
-  });
-  const color = item.color ?? annotationColors[index % annotationColors.length]!;
+  if (!visible || !annotations.length) return null;
+
+  const setHovered = (id: string) => {
+    pinRefs.current.hoveredId = id;
+  };
+
   return (
-    <group ref={group}>
-      <Html position={[0, 0, 0]} distanceFactor={8} zIndexRange={[20, 0]}>
-        <button
-          type="button"
-          className={`annotation-marker${selected ? ' is-selected' : ''}`}
-          style={{ borderColor: color, '--annotation-marker-color': color } as React.CSSProperties}
-          aria-label={`Annotation: ${item.label}`}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSelect(item.id);
-          }}
-        >
-          <span>{index + 1}</span>
-          {item.label}
-        </button>
-      </Html>
-    </group>
+    <div
+      className={`annotation-pins-overlay is-mode-${displayMode}`}
+      aria-label="Model labels"
+    >
+      {/* Dynamic orthogonal SVG leader lines connecting surface anchor dots to callout cards */}
+      <svg className="annotation-leader-svg" aria-hidden="true">
+        {annotations.map((item, index) => {
+          const color = item.color ?? annotationColors[index % annotationColors.length]!;
+          const selected = selectedId === item.id;
+          return (
+            <g
+              key={item.id}
+              className={`annotation-leader-group${selected ? ' is-selected' : ''}`}
+              style={{ '--annotation-marker-color': color } as React.CSSProperties}
+            >
+              <polyline
+                ref={(node) => {
+                  if (node) pinRefs.current.lines.set(item.id, node);
+                  else pinRefs.current.lines.delete(item.id);
+                }}
+                className="annotation-leader-line"
+                data-visible="false"
+                data-back="false"
+                data-active={selected ? 'true' : 'false'}
+                fill="none"
+              />
+              <circle
+                ref={(node) => {
+                  if (node) pinRefs.current.elbows.set(item.id, node);
+                  else pinRefs.current.elbows.delete(item.id);
+                }}
+                className="annotation-leader-node"
+                data-visible="false"
+                data-back="false"
+                data-active={selected ? 'true' : 'false'}
+                r="3"
+              />
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Surface anchor dots pinned precisely to each 3D coordinate */}
+      {annotations.map((item, index) => {
+        const selected = selectedId === item.id;
+        const color = item.color ?? annotationColors[index % annotationColors.length]!;
+        return (
+          <button
+            key={`dot-${item.id}`}
+            type="button"
+            ref={(node) => {
+              if (node) pinRefs.current.dots.set(item.id, node);
+              else pinRefs.current.dots.delete(item.id);
+            }}
+            data-visible="false"
+            data-back="false"
+            data-hovered="false"
+            className={`annotation-surface-dot${selected ? ' is-selected' : ''}`}
+            style={{ '--annotation-marker-color': color } as React.CSSProperties}
+            aria-label={`Focus point ${index + 1}: ${item.label || `Point ${index + 1}`}`}
+            onPointerEnter={() => setHovered(item.id)}
+            onPointerLeave={() => {
+              if (pinRefs.current.hoveredId === item.id) setHovered('');
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelect(item.id);
+            }}
+          >
+            <span className="annotation-surface-num">{index + 1}</span>
+          </button>
+        );
+      })}
+
+      {/* Collision-resolved HTML callout cards */}
+      {annotations.map((item, index) => {
+        const selected = selectedId === item.id;
+        const color = item.color ?? annotationColors[index % annotationColors.length]!;
+        return (
+          <button
+            key={`card-${item.id}`}
+            type="button"
+            ref={(node) => {
+              if (node) pinRefs.current.cards.set(item.id, node);
+              else pinRefs.current.cards.delete(item.id);
+            }}
+            data-visible="false"
+            data-back="false"
+            data-hovered="false"
+            data-side="left"
+            data-mode={displayMode}
+            className={`annotation-callout-card${selected ? ' is-selected' : ''}`}
+            style={{ '--annotation-marker-color': color } as React.CSSProperties}
+            aria-label={`Annotation ${index + 1}: ${item.label || `Point ${index + 1}`}`}
+            onPointerEnter={() => setHovered(item.id)}
+            onPointerLeave={() => {
+              if (pinRefs.current.hoveredId === item.id) setHovered('');
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelect(item.id);
+            }}
+          >
+            <span className="annotation-callout-num">{index + 1}</span>
+            <span className="annotation-callout-text">{item.label || `Point ${index + 1}`}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -510,9 +987,14 @@ export function AnnotationStudioNative({
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(initial?.annotations[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<
-    'labels' | 'guide' | 'practice' | 'camera' | 'lighting' | 'animation' | 'details'
+    'labels' | 'practice' | 'camera' | 'lighting' | 'animation'
   >('labels');
-  const [guideVisible, setGuideVisible] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(initial?.scene.title ?? title);
+  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
+  const [guideVisible, setGuideVisible] = useState(!(initial?.annotations?.length));
+  const pinRefs = useRef<PinOverlayRefs>(createPinOverlayRefs());
   const [guideSkipped, setGuideSkipped] = useState<string[]>([]);
   const [lightingSaved, setLightingSaved] = useState(false);
   const [tourViewedModel, setTourViewedModel] = useState(false);
@@ -522,7 +1004,7 @@ export function AnnotationStudioNative({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [placingNew, setPlacingNew] = useState(false);
-  const [newPointPinMode, setNewPointPinMode] = useState<'mesh' | 'world'>('mesh');
+  const [newPointPinMode] = useState<'mesh' | 'world'>('mesh');
   const [learnerTab, setLearnerTab] = useState<'explore' | 'practice'>('explore');
   const [activeStep, setActiveStep] = useState(0);
   const [quizQuestion, setQuizQuestion] = useState(0);
@@ -537,13 +1019,23 @@ export function AnnotationStudioNative({
   );
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [animationTime, setAnimationTime] = useState(0);
+  const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | null>(null);
+  const seekSeqRef = useRef(0);
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [creditError, setCreditError] = useState('');
+  const [cameraResetTick, setCameraResetTick] = useState(0);
+  const [azDraft, setAzDraft] = useState(String(Math.round(initial?.scene.default_view_azimuth_deg ?? 0)));
+  const [elDraft, setElDraft] = useState(String(Math.round(90 - (initial?.scene.default_view_polar_deg ?? 68))));
+  const cameraInitializedFor = useRef<string | null>(null);
   const [animationLoop, setAnimationLoop] = useState(true);
   const [animationNames, setAnimationNames] = useState<Record<string, string>>(
     initial?.scene.animation_names ?? {},
   );
   const [animationRename, setAnimationRename] = useState<number | null>(null);
   const [annotationVisibility, setAnnotationVisibility] = useState(true);
-  const [autoRotate, setAutoRotate] = useState((initial?.scene.idle_rotate_seconds ?? 0) > 0);
+  const [labelDisplayMode, setLabelDisplayMode] = useState<LabelDisplayMode>('callouts');
+  const [autoRotate] = useState((initial?.scene.idle_rotate_seconds ?? 0) > 0);
   const [readAloud, setReadAloud] = useState(false);
   const [speechAvailable, setSpeechAvailable] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState(initial?.scene.default_language ?? 'en');
@@ -565,7 +1057,7 @@ export function AnnotationStudioNative({
   const fileRef = useRef<HTMLInputElement>(null);
   const sourceInput = useRef<HTMLInputElement>(null);
   const packageInput = useRef<HTMLInputElement>(null);
-  const orbitRef = useRef<any>(null);
+  const orbitRef = useRef<React.ComponentRef<typeof OrbitControls> | null>(null);
   const studioRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const renderSceneRef = useRef<THREE.Scene | null>(null);
@@ -600,14 +1092,28 @@ export function AnnotationStudioNative({
     return () => window.removeEventListener('fullscreenchange', onFullscreen);
   }, []);
 
+  const notify = useCallback((message: string) => {
+    setToastMsg(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToastMsg(''), 2200);
+  }, []);
+  const requestSeek = useCallback((time: number) => {
+    const safe = Math.max(0, Number.isFinite(time) ? time : 0);
+    setAnimationTime(safe);
+    seekSeqRef.current += 1;
+    setSeekRequest({ time: safe, seq: seekSeqRef.current });
+  }, []);
   useEffect(() => {
-    if (!document || !orbitRef.current) return;
+    if (!document || !orbitRef.current || !loaded) return;
     const { default_view_azimuth_deg: azimuth, default_view_polar_deg: polar } = document.scene;
     if (azimuth == null || polar == null) return;
+    if (cameraInitializedFor.current === document.id) return;
+    cameraInitializedFor.current = document.id;
     const controls = orbitRef.current;
     const offset = controls.object.position.clone().sub(controls.target);
+    const distance = Math.max(offset.length(), 1);
     const spherical = new THREE.Spherical(
-      offset.length(),
+      distance,
       THREE.MathUtils.degToRad(polar),
       THREE.MathUtils.degToRad(azimuth),
     );
@@ -615,7 +1121,11 @@ export function AnnotationStudioNative({
       .copy(controls.target)
       .add(new THREE.Vector3().setFromSpherical(spherical));
     controls.update();
-  }, [document?.scene.default_view_azimuth_deg, document?.scene.default_view_polar_deg, loaded]);
+  }, [document?.id, document?.scene.default_view_azimuth_deg, document?.scene.default_view_polar_deg, loaded]);
+  useEffect(() => {
+    setAzDraft(String(Math.round(document?.scene.default_view_azimuth_deg ?? 0)));
+    setElDraft(String(Math.round(90 - (document?.scene.default_view_polar_deg ?? 68))));
+  }, [document?.scene.default_view_azimuth_deg, document?.scene.default_view_polar_deg]);
 
   useEffect(() => {
     if (!loaded?.animations.length || !document?.scene.autoplay_animation) return;
@@ -649,6 +1159,7 @@ export function AnnotationStudioNative({
       };
       setDocument(updated);
       if (save && modelBlob && mode === 'edit') {
+        setSaveStatus('saving');
         pendingChange.current = { document: updated, model: modelBlob, newModel };
         if (saveTimer.current) clearTimeout(saveTimer.current);
         saveTimer.current = setTimeout(() => {
@@ -656,6 +1167,7 @@ export function AnnotationStudioNative({
           pendingChange.current = null;
           saveTimer.current = null;
           if (pending) callback.current?.(pending.document, pending.model, pending.newModel);
+          setSaveStatus('saved');
         }, 300);
       }
     },
@@ -1063,6 +1575,7 @@ export function AnnotationStudioNative({
       );
       setDownloadedCopy(true);
       setError('');
+      notify('Lesson file exported');
     } catch (cause) {
       setError((cause as Error).message || 'Could not create the lesson file.');
     }
@@ -1207,6 +1720,7 @@ export function AnnotationStudioNative({
     });
     setSelectedId(annotationId);
     cancelPlacement();
+    notify('Label placed');
   }
 
   function reorder(id: string, direction: -1 | 1) {
@@ -1240,6 +1754,7 @@ export function AnnotationStudioNative({
       quiz: quizQuestions.length ? document.quiz : null,
     });
     if (selectedId === id) setSelectedId(remaining[0]?.id ?? '');
+    notify('Label deleted');
   }
 
   function duplicateAnnotation(id: string) {
@@ -1270,6 +1785,7 @@ export function AnnotationStudioNative({
       translations: [...document.translations, ...translations],
     });
     setSelectedId(copyId);
+    notify('Label duplicated');
   }
 
   function toggleQuestion(id: string, checked: boolean) {
@@ -1388,16 +1904,76 @@ export function AnnotationStudioNative({
   function saveOpeningView() {
     if (!document || !orbitRef.current) return;
     const offset = orbitRef.current.object.position.clone().sub(orbitRef.current.target);
+    const length = Math.max(offset.length(), 0.0001);
+    const azimuth = Math.round(THREE.MathUtils.radToDeg(Math.atan2(offset.x, offset.z)));
+    const polar = Math.round(
+      THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(offset.y / length, -1, 1))),
+    );
+    setAzDraft(String(azimuth));
+    setElDraft(String(90 - polar));
     commit({
       ...document,
       scene: {
         ...document.scene,
-        default_view_azimuth_deg: THREE.MathUtils.radToDeg(Math.atan2(offset.x, offset.z)),
-        default_view_polar_deg: THREE.MathUtils.radToDeg(
-          Math.acos(THREE.MathUtils.clamp(offset.y / offset.length(), -1, 1)),
-        ),
+        default_view_azimuth_deg: azimuth,
+        default_view_polar_deg: polar,
       },
     });
+    notify('Opening view saved');
+  }
+
+  function applyOpeningAngles() {
+    if (!document || !orbitRef.current) return;
+    const az = Number(azDraft);
+    const el = Number(elDraft);
+    if (!Number.isFinite(az) || !Number.isFinite(el)) {
+      notify('Enter valid numbers for azimuth and elevation');
+      return;
+    }
+    const clampedAz = Math.max(-360, Math.min(360, Math.round(az)));
+    const clampedEl = Math.max(-85, Math.min(85, Math.round(el)));
+    const polar = 90 - clampedEl;
+    const controls = orbitRef.current;
+    const offset = controls.object.position.clone().sub(controls.target);
+    const spherical = new THREE.Spherical(
+      Math.max(offset.length(), 1),
+      THREE.MathUtils.degToRad(polar),
+      THREE.MathUtils.degToRad(clampedAz),
+    );
+    controls.object.position
+      .copy(controls.target)
+      .add(new THREE.Vector3().setFromSpherical(spherical));
+    controls.update();
+    commit({
+      ...document,
+      scene: {
+        ...document.scene,
+        default_view_azimuth_deg: clampedAz,
+        default_view_polar_deg: polar,
+      },
+    });
+    notify('Opening view updated');
+  }
+
+  function resetCamera() {
+    if (!loaded || !orbitRef.current) return;
+    const box = new THREE.Box3().setFromObject(loaded.scene);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z, 0.5);
+    const dist = maxDim * 2.1;
+    const az = document?.scene.default_view_azimuth_deg ?? 30;
+    const polar = document?.scene.default_view_polar_deg ?? 68;
+    const spherical = new THREE.Spherical(
+      dist,
+      THREE.MathUtils.degToRad(polar),
+      THREE.MathUtils.degToRad(az),
+    );
+    orbitRef.current.target.copy(center);
+    orbitRef.current.object.position.copy(center).add(new THREE.Vector3().setFromSpherical(spherical));
+    orbitRef.current.update();
+    setCameraResetTick((tick) => tick + 1);
+    notify('Camera reset');
   }
 
   function capturePreview() {
@@ -1407,6 +1983,7 @@ export function AnnotationStudioNative({
         rendererRef.current.render(renderSceneRef.current, renderCameraRef.current);
       const thumbnail = rendererRef.current.domElement.toDataURL('image/jpeg', 0.82);
       commit({ ...document, thumbnail });
+      notify('Lesson thumbnail captured');
     } catch {
       setError('Could not capture the preview. Try again after the model finishes rendering.');
     }
@@ -1417,8 +1994,10 @@ export function AnnotationStudioNative({
     const question = document.quizQuestions[quizQuestion];
     if (!question) return;
     const expected = document.annotations.find((item) => item.id === question.annotation_id);
+    const correct = quizSelection === expected?.id;
+    if (correct) setQuizCorrectCount((count) => count + 1);
     setQuizScore({
-      correct: quizSelection === expected?.id,
+      correct,
       answer: expected?.label ?? 'the correct point',
     });
   }
@@ -1534,14 +2113,33 @@ export function AnnotationStudioNative({
         },
       ]
     : [];
+  function formatTimecode(seconds: number) {
+    const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+    const mins = Math.floor(safe / 60);
+    const secs = (safe % 60).toFixed(1).padStart(4, '0');
+    return `${mins}:${secs}`;
+  }
+  function commitTitleRename() {
+    setEditingTitle(false);
+    const trimmed = titleDraft.trim();
+    if (!document || !trimmed || trimmed === document.scene.title) {
+      setTitleDraft(document?.scene.title ?? title);
+      return;
+    }
+    commit({ ...document, scene: { ...document.scene, title: trimmed } });
+  }
   function showGuideStep(step: AnnotationGuideStep) {
-    if (step.tab) setActiveTab(step.tab);
+    if (step.tab === 'details') {
+      setDetailsOpen(true);
+    } else if (step.tab) {
+      setActiveTab(step.tab);
+    }
     if (step.key === 'play') {
       setPreviewed(true);
       setPreviewMode(true);
       setLearnerTab('explore');
+      return;
     }
-    if (step.key === 'download') void downloadLessonFile();
     window.setTimeout(
       () => {
         const target = window.document.querySelector<HTMLElement>(
@@ -1560,9 +2158,6 @@ export function AnnotationStudioNative({
         .map((id) => document?.annotations.find((item) => item.id === id))
         .filter((item): item is Annotation => !!item)
     : [];
-  const selectedAnnotation = selected
-    ? document?.annotations.find((item) => item.id === selected.id)
-    : undefined;
   const learningMode = mode === 'play' || previewMode;
 
   useEffect(() => {
@@ -1669,13 +2264,28 @@ export function AnnotationStudioNative({
   }
 
   useEffect(() => {
-    if (!learningMode) return;
-    const handleKeys = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (previewMode) setPreviewMode(false);
-        else onClose?.();
+    const handleEditorKeys = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (detailsOpen) {
+        setDetailsOpen(false);
         return;
       }
+      if (placing) {
+        cancelPlacement();
+        return;
+      }
+      if (learningMode) {
+        if (previewMode) setPreviewMode(false);
+        else onClose?.();
+      }
+    };
+    window.addEventListener('keydown', handleEditorKeys);
+    return () => window.removeEventListener('keydown', handleEditorKeys);
+  }, [detailsOpen, placing, learningMode, previewMode, onClose]);
+
+  useEffect(() => {
+    if (!learningMode) return;
+    const handleKeys = (event: KeyboardEvent) => {
       if (
         learnerTab !== 'explore' ||
         (event.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(event.target.tagName))
@@ -1686,7 +2296,38 @@ export function AnnotationStudioNative({
     };
     window.addEventListener('keydown', handleKeys);
     return () => window.removeEventListener('keydown', handleKeys);
-  }, [learningMode, previewMode, learnerTab, activeStep, ordered]);
+  }, [learningMode, learnerTab, activeStep, ordered]);
+
+  const activeClip =
+    loaded && loaded.animations.length
+      ? (loaded.animations[Math.max(0, clipIndex >= 0 ? clipIndex : (document?.scene.default_animation_index ?? 0))] ??
+          loaded.animations[0])
+      : undefined;
+  const activeClipIdx =
+    clipIndex >= 0
+      ? clipIndex
+      : Math.max(0, document?.scene.default_animation_index ?? 0);
+  const railItems: readonly {
+    id: 'camera' | 'lighting' | 'labels' | 'animation' | 'quiz' | 'details';
+    label: string;
+    title: string;
+    Icon: typeof Camera;
+    tour: string;
+  }[] = [
+    { id: 'camera', label: 'Camera', title: 'Camera', Icon: Camera, tour: 'set-view' },
+    { id: 'lighting', label: 'Lighting', title: 'Lighting', Icon: Sun, tour: 'save-lighting' },
+    { id: 'labels', label: 'Labels', title: 'Labels', Icon: Tag, tour: 'add-label' },
+    { id: 'animation', label: 'Animation', title: 'Animation', Icon: Repeat, tour: 'animation' },
+    { id: 'quiz', label: 'Quiz', title: 'Quiz', Icon: ClipboardCheck, tour: 'tab-quiz' },
+    { id: 'details', label: 'Details', title: 'Lesson details and credits', Icon: FileText, tour: 'details' },
+  ];
+  const activeRailId = detailsOpen
+    ? 'details'
+    : activeTab === 'practice'
+      ? 'quiz'
+      : activeTab;
+  const saveLabel =
+    saveStatus === 'saving' ? 'Saving changes…' : 'Saved to workspace';
 
   return (
     <div ref={studioRef} className={`annotation-native ${learningMode ? 'is-learning' : ''}`}>
@@ -1700,22 +2341,74 @@ export function AnnotationStudioNative({
           event.currentTarget.value = '';
         }}
       />
+      <input
+        ref={sourceInput}
+        type="file"
+        accept=".glb,.gltf,.obj,.stl,.ply,.fbx,.dae,.3mf,.zip"
+        multiple
+        hidden
+        onChange={(event) => {
+          void importFile(event.target.files);
+          event.currentTarget.value = '';
+        }}
+      />
       {!learningMode ? (
-        <header className="annotation-native-toolbar">
-          <div className="annotation-native-title">
-            <span className="annotation-native-mark">
-              <Move3D size={16} />
+        <header className="studio-topbar">
+          <div className="studio-topbar-left">
+            <span className="studio-brand-mark" aria-hidden="true">
+              <BrandLogo variant="dark" size={28} />
             </span>
-            <div>
-              <strong>{document?.scene.title ?? title}</strong>
-              <span>3D lesson studio · private draft</span>
-            </div>
+            {onClose && (
+              <button
+                type="button"
+                className="studio-back-btn"
+                onClick={closeStudio}
+                title="Back to lessons"
+              >
+                <ArrowLeft size={14} />
+                <span>Done</span>
+              </button>
+            )}
+            <span className="studio-topbar-divider" aria-hidden="true" />
+            {editingTitle && document ? (
+              <input
+                type="text"
+                autoFocus
+                className="studio-title-input"
+                maxLength={500}
+                value={titleDraft}
+                aria-label="Lesson title"
+                onChange={(event) => setTitleDraft(event.target.value)}
+                onBlur={commitTitleRename}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') commitTitleRename();
+                  if (event.key === 'Escape') {
+                    setTitleDraft(document.scene.title);
+                    setEditingTitle(false);
+                  }
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="studio-title-btn"
+                title={document ? 'Click to rename' : undefined}
+                onClick={() => {
+                  if (!document) return;
+                  setTitleDraft(document.scene.title);
+                  setEditingTitle(true);
+                }}
+              >
+                <strong>{document?.scene.title ?? title}</strong>
+              </button>
+            )}
           </div>
-          <div className="annotation-native-actions">
+
+          <div className="studio-topbar-center">
             <button
               type="button"
-              className="annotation-toolbar-button"
-              title="Undo"
+              className="studio-ghost-icon"
+              title={undoState ? 'Undo' : 'Nothing to undo'}
               aria-label="Undo annotation change"
               disabled={!undoState}
               onClick={undo}
@@ -1724,70 +2417,76 @@ export function AnnotationStudioNative({
             </button>
             <button
               type="button"
-              className="annotation-toolbar-button"
-              title="Redo"
+              className="studio-ghost-icon"
+              title={redoState ? 'Redo' : 'Nothing to redo'}
               aria-label="Redo annotation change"
               disabled={!redoState}
               onClick={redoChange}
             >
               <RotateCw size={15} />
             </button>
-            <span className="annotation-native-private">
-              <Check size={13} /> Private draft
-            </span>
+          </div>
+
+          <div className="studio-topbar-right">
+            <span
+              className={`studio-save-dot${saveStatus === 'saving' ? ' is-saving' : ''}`}
+              title={saveLabel}
+              aria-label={saveLabel}
+            />
             <button
               type="button"
-              className="annotation-secondary-button"
+              className={`studio-guide-btn${guideVisible ? ' is-active' : ''}`}
+              title="Step-by-step guide"
+              aria-pressed={guideVisible}
+              onClick={() => setGuideVisible((value) => !value)}
+            >
+              <Sparkles size={13} />
+              <span>Guide</span>
+            </button>
+            <button
+              type="button"
+              className="studio-top-secondary"
+              title="Open a .3dexperience file"
+              aria-label="Open lesson file"
+              onClick={() => packageInput.current?.click()}
+            >
+              <Upload size={13} />
+              <span className="studio-hide-sm">Open</span>
+            </button>
+            <button
+              type="button"
+              className="studio-top-secondary"
+              title="Save a copy of this lesson as a .3dexperience file"
+              aria-label="Download lesson file"
+              data-guide-target="download"
+              disabled={!modelBlob || !document}
+              onClick={() => void downloadLessonFile()}
+            >
+              <Download size={13} />
+              <span>Download lesson</span>
+            </button>
+            <button
+              type="button"
+              className="studio-play-btn"
+              title="Present this lesson to your class"
               data-guide-target="play"
+              disabled={!loaded || !document}
               onClick={() => {
                 setPreviewed(true);
                 setPreviewMode(true);
                 setLearnerTab('explore');
               }}
             >
-              <Eye size={14} /> Preview lesson
+              <Play size={13} fill="currentColor" />
+              <span>Play</span>
             </button>
-            <button
-              type="button"
-              className="annotation-toolbar-button"
-              aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
-              title={isFullscreen ? 'Exit full screen' : 'Full screen'}
-              onClick={() => void toggleFullscreen()}
-            >
-              <Maximize2 size={15} />
-            </button>
-            <button
-              type="button"
-              className="annotation-toolbar-button"
-              title="Download lesson file"
-              aria-label="Download lesson file"
-              data-guide-target="download"
-              disabled={!modelBlob || !document}
-              onClick={() => void downloadLessonFile()}
-            >
-              <Download size={15} />
-            </button>
-            <button
-              type="button"
-              className="annotation-toolbar-button"
-              title="Open lesson file"
-              aria-label="Open lesson file"
-              onClick={() => packageInput.current?.click()}
-            >
-              <Upload size={15} />
-            </button>
-            {onClose && (
-              <button type="button" className="annotation-done-button" onClick={closeStudio}>
-                Done <Check size={14} />
-              </button>
-            )}
           </div>
         </header>
       ) : (
         <header className="annotation-learning-toolbar">
           <div>
-            <span className="annotation-native-mark">
-              <Move3D size={16} />
+            <span className="studio-brand-mark" aria-hidden="true">
+              <BrandLogo variant="light" size={28} />
             </span>
             <div>
               <strong>{document?.scene.title ?? title}</strong>
@@ -1802,7 +2501,7 @@ export function AnnotationStudioNative({
               aria-pressed={learnerTab === 'explore'}
               onClick={() => setLearnerTab('explore')}
             >
-              <Eye size={15} /> Explore
+              <Eye size={14} /> Explore
             </button>
             {!!document?.quizQuestions.length && (
               <button
@@ -1813,7 +2512,7 @@ export function AnnotationStudioNative({
                   setQuizScore(null);
                 }}
               >
-                <CircleHelp size={15} /> Practice
+                <CircleHelp size={14} /> Practice
               </button>
             )}
           </nav>
@@ -1831,42 +2530,67 @@ export function AnnotationStudioNative({
               >
                 {learnerPlaying ? <Pause size={14} /> : <Play size={14} />}
               </button>
-              <select
-                aria-label="Animation speed"
-                value={playbackSpeed}
-                onChange={(event) => setPlaybackSpeed(Number(event.target.value))}
-              >
-                <option value={0.25}>0.25×</option>
-                <option value={0.5}>0.5×</option>
-                <option value={1}>1×</option>
-              </select>
+              <div className="studio-speed-pills" role="group" aria-label="Animation speed">
+                {[0.25, 0.5, 1, 2].map((speed) => (
+                  <button
+                    key={speed}
+                    type="button"
+                    aria-pressed={playbackSpeed === speed}
+                    onClick={() => setPlaybackSpeed(speed)}
+                  >
+                    {speed}×
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           <div className="annotation-learner-tools">
+            <div className="studio-label-mode-pills" role="group" aria-label="Label display style">
+              {([
+                ['callouts', 'Callouts'],
+                ['pins', 'Pins'],
+                ['active', 'Focus'],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={annotationVisibility && labelDisplayMode === value}
+                  onClick={() => {
+                    setAnnotationVisibility(true);
+                    setLabelDisplayMode(value);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               className="annotation-toolbar-button"
+              title={annotationVisibility ? 'Hide annotations' : 'Show annotations'}
               aria-label={annotationVisibility ? 'Hide teaching points' : 'Show teaching points'}
               aria-pressed={annotationVisibility}
               onClick={() => setAnnotationVisibility((value) => !value)}
             >
-              <Eye size={14} />
+              <MapPin size={14} />
             </button>
             {speechAvailable && (
               <button
                 type="button"
                 className="annotation-toolbar-button"
+                title={readAloud ? 'Stop narration' : 'Read aloud'}
                 aria-label={readAloud ? 'Stop narration' : 'Read this point aloud'}
                 aria-pressed={readAloud}
                 onClick={toggleReadAloud}
               >
-                {readAloud ? <Pause size={14} /> : <Play size={14} />}
+                {readAloud ? <Pause size={14} /> : <Volume2 size={14} />}
               </button>
             )}
             {(loaded?.animations.length ?? 0) > 0 && (
               <button
                 type="button"
                 className="annotation-toolbar-button"
+                title="Restart animation"
                 aria-label="Restart model animation"
                 onClick={() => {
                   setClipIndex(-1);
@@ -1884,7 +2608,7 @@ export function AnnotationStudioNative({
               className="annotation-secondary-button"
               onClick={() => setPreviewMode(false)}
             >
-              Back to editing
+              <ArrowLeft size={13} /> Back to editing
             </button>
           )}
           <button
@@ -1894,7 +2618,7 @@ export function AnnotationStudioNative({
             title={isFullscreen ? 'Exit full screen' : 'Full screen'}
             onClick={() => void toggleFullscreen()}
           >
-            <Maximize2 size={15} />
+            <Maximize2 size={14} />
           </button>
           {onClose && (
             <button
@@ -1903,7 +2627,7 @@ export function AnnotationStudioNative({
               aria-label="Close 3D lesson"
               onClick={closeStudio}
             >
-              <X size={16} />
+              <X size={15} />
             </button>
           )}
         </header>
@@ -1932,1114 +2656,1413 @@ export function AnnotationStudioNative({
       )}
 
       {!loaded && !loading && !modelUrl ? (
-        <div className="annotation-import-state">
-          <div className="annotation-import-icon">
-            <Upload size={24} />
-          </div>
-          <h2>Choose a 3D model</h2>
-          <p>
-            Open a model to place labels on its surfaces, write explanations and build hands-on
-            practice.
-          </p>
-          <button
-            type="button"
-            className="annotation-primary-button"
-            onClick={() => fileRef.current?.click()}
-          >
-            <Upload size={16} /> Choose model file
-          </button>
-          <span>
-            GLB, GLTF + files, OBJ + MTL, STL, PLY, FBX, DAE, 3MF or Sketchfab ZIP · up to 50 MB
-          </span>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".glb,.gltf,.obj,.stl,.ply,.fbx,.dae,.3mf,.zip"
-            multiple
-            hidden
-            onChange={(event) => {
-              void importFile(event.target.files);
-              event.currentTarget.value = '';
-            }}
-          />
-          <div className="annotation-practice-models">
-            <div>
-              <strong>Or start with a practice model</strong>
-              <span>Ready-made 3D examples to explore and annotate</span>
-            </div>
-            <div className="annotation-practice-model-grid">
-              {practiceModels.map((model) => (
-                <button key={model.id} type="button" onClick={() => void startPracticeModel(model)}>
-                  <strong>{model.title}</strong>
-                  <span>
-                    {model.subject} · {model.note}
-                  </span>
+        <div className="studio-import-stage">
+          <div className="studio-import-card">
+            <div className="studio-import-head">
+              <h2>New lesson</h2>
+              {onClose && (
+                <button
+                  type="button"
+                  className="studio-ghost-icon"
+                  aria-label="Close"
+                  onClick={closeStudio}
+                >
+                  <X size={16} />
                 </button>
-              ))}
+              )}
+            </div>
+            <div
+              className="studio-dropzone"
+              role="button"
+              tabIndex={0}
+              onClick={() => fileRef.current?.click()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  fileRef.current?.click();
+                }
+              }}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                void importFile(event.dataTransfer.files);
+              }}
+            >
+              <Upload size={26} />
+              <strong>Drop your downloaded model here</strong>
+              <span>
+                or click to choose the file. For a .gltf, select it together with its .bin and
+                texture files.
+              </span>
+              <small>GLB, GLTF + files, OBJ + MTL, STL, PLY, FBX, DAE, 3MF or Sketchfab ZIP · up to 50 MB</small>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".glb,.gltf,.obj,.stl,.ply,.fbx,.dae,.3mf,.zip"
+              multiple
+              hidden
+              onChange={(event) => {
+                void importFile(event.target.files);
+                event.currentTarget.value = '';
+              }}
+            />
+            <div className="studio-practice-section">
+              <p>Or start with a practice model</p>
+              <div className="studio-practice-grid">
+                {practiceModels.map((model) => (
+                  <button
+                    key={model.id}
+                    type="button"
+                    onClick={() => void startPracticeModel(model)}
+                  >
+                    <span className="studio-practice-badge" aria-hidden="true">
+                      <Move3D size={15} />
+                    </span>
+                    <strong>{model.title}</strong>
+                    <span>
+                      {model.subject} · {model.note}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
       ) : loaded && document ? (
         !learningMode ? (
-          <div className="annotation-editor-grid">
-            <aside className="annotation-editor-sidebar" aria-label="Annotation tools">
-              <nav className="annotation-tool-tabs" aria-label="Editor panels">
-                {(
-                  [
-                    ['labels', 'Labels'],
-                    ['guide', 'Guide'],
-                    ['practice', 'Quiz'],
-                    ['camera', 'Camera'],
-                    ['lighting', 'Lighting'],
-                    ['animation', 'Animation'],
-                    ['details', 'Details'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    type="button"
-                    key={id}
-                    aria-pressed={activeTab === id}
-                    onClick={() => setActiveTab(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </nav>
-              {activeTab === 'labels' && (
-                <>
-                  <div className="annotation-list-heading">
-                    <div>
-                      <strong>Teaching points</strong>
-                      <span>{ordered.length} on this model · drag arrows to order</span>
-                    </div>
+          <>
+            <div className="studio-editor-shell">
+              <nav className="studio-icon-rail" aria-label="Editor tools">
+                {railItems.map(({ id, label, title: btnTitle, Icon, tour }) => {
+                  const isActive = activeRailId === id;
+                  return (
                     <button
-                      data-guide-target="add-label"
+                      key={id}
                       type="button"
-                      className="annotation-icon-button"
-                      aria-label="Add teaching point"
-                      onClick={beginAddPoint}
+                      title={btnTitle}
+                      data-tour={`tab-${tour}`}
+                      aria-pressed={isActive}
+                      className={`studio-rail-btn${isActive ? ' is-active' : ''}`}
+                      onClick={() => {
+                        if (id === 'details') setDetailsOpen(true);
+                        else if (id === 'quiz') setActiveTab('practice');
+                        else setActiveTab(id);
+                      }}
                     >
-                      <Plus size={17} />
+                      <Icon size={17} />
+                      <span>{label}</span>
                     </button>
-                  </div>
-                  <label className="annotation-field annotation-default-pin">
-                    <span>New point attachment</span>
-                    <select
-                      value={newPointPinMode}
-                      onChange={(event) =>
-                        setNewPointPinMode(event.target.value as 'mesh' | 'world')
-                      }
-                    >
-                      <option value="mesh">Attach to model part</option>
-                      <option value="world">Free-standing pin</option>
-                    </select>
-                  </label>
-                  <ol className="annotation-point-list">
-                    {ordered.map((item, index) => (
-                      <li key={item.id}>
+                  );
+                })}
+              </nav>
+
+              <aside className="studio-tool-drawer" aria-label="Active tool panel">
+                {activeTab === 'camera' && (
+                  <div className="studio-drawer-inner" data-guide-target="set-view">
+                    <header className="studio-drawer-head">
+                      <Camera size={13} />
+                      <span>CAMERA</span>
+                    </header>
+                    <div className="studio-drawer-body">
+                      <p className="studio-drawer-note">
+                        Drag on the model to orbit, or type exact angles below — then save it as the
+                        view students see first.
+                      </p>
+                      <label className="studio-field">
+                        <span>AZIMUTH — LEFT / RIGHT (°)</span>
+                        <input
+                          type="number"
+                          value={azDraft}
+                          onChange={(event) => setAzDraft(event.target.value)}
+                          onBlur={applyOpeningAngles}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') applyOpeningAngles();
+                          }}
+                        />
+                      </label>
+                      <label className="studio-field">
+                        <span>ELEVATION — UP / DOWN (°)</span>
+                        <input
+                          type="number"
+                          min={-85}
+                          max={85}
+                          value={elDraft}
+                          onChange={(event) => setElDraft(event.target.value)}
+                          onBlur={applyOpeningAngles}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') applyOpeningAngles();
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="studio-btn-primary studio-btn-block"
+                        onClick={saveOpeningView}
+                      >
+                        Save as Opening View
+                      </button>
+                      <div className="studio-drawer-row-actions">
                         <button
                           type="button"
-                          className={selectedId === item.id ? 'is-selected' : ''}
-                          onClick={() => {
-                            setSelectedId(item.id);
-                            focusPoint(item.id);
-                          }}
+                          className="studio-btn-secondary"
+                          title="Reset camera view"
+                          onClick={resetCamera}
                         >
-                          <span
-                            style={{
-                              color:
-                                item.color ?? annotationColors[index % annotationColors.length],
-                            }}
-                          >
-                            {index + 1}
-                          </span>
-                          <span>{item.label || `Point ${index + 1}`}</span>
+                          <RotateCcw size={13} /> Reset
                         </button>
-                        <div>
-                          <button
-                            type="button"
-                            aria-label={`Move ${item.label} up`}
-                            disabled={index === 0}
-                            onClick={() => reorder(item.id, -1)}
-                          >
-                            <ArrowUp size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Move ${item.label} down`}
-                            disabled={index === ordered.length - 1}
-                            onClick={() => reorder(item.id, 1)}
-                          >
-                            <ArrowDown size={13} />
-                          </button>
+                        <button
+                          type="button"
+                          className="studio-btn-secondary"
+                          title="Capture lesson thumbnail"
+                          onClick={capturePreview}
+                        >
+                          <Camera size={13} /> Snapshot
+                        </button>
+                      </div>
+                      {document.thumbnail && (
+                        <img
+                          className="annotation-scene-preview"
+                          src={document.thumbnail}
+                          alt="Captured lesson thumbnail"
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'lighting' && (
+                  <div className="studio-drawer-inner">
+                    <header className="studio-drawer-head">
+                      <Sun size={13} />
+                      <span>LIGHT</span>
+                    </header>
+                    <div className="studio-drawer-body">
+                      <p className="studio-drawer-note">
+                        Adjust the main light and overall brightness. Changes preview live on the
+                        model.
+                      </p>
+                      <div className="studio-field">
+                        <span>LIGHT POSITION</span>
+                        <div className="studio-xyz-grid">
+                          {(['x', 'y', 'z'] as const).map((axis) => (
+                            <label key={axis} className="studio-xyz-cell">
+                              <small>{axis.toUpperCase()}</small>
+                              <input
+                                type="number"
+                                step="0.5"
+                                aria-label={`Light position ${axis.toUpperCase()}`}
+                                value={
+                                  document.scene.light_position?.[axis] ??
+                                  { x: 4, y: 6, z: 5 }[axis]
+                                }
+                                onChange={(event) => {
+                                  const raw = Number(event.target.value);
+                                  if (!Number.isFinite(raw)) return;
+                                  const position = document.scene.light_position ?? {
+                                    x: 4,
+                                    y: 6,
+                                    z: 5,
+                                  };
+                                  commit({
+                                    ...document,
+                                    scene: {
+                                      ...document.scene,
+                                      light_position: {
+                                        ...position,
+                                        [axis]: raw,
+                                      },
+                                    },
+                                  });
+                                  setLightingSaved(false);
+                                }}
+                              />
+                            </label>
+                          ))}
                         </div>
-                      </li>
-                    ))}
-                  </ol>
-                  {!ordered.length && (
-                    <p className="annotation-empty-hint">
-                      Add a point, then click the model surface you want to teach.
-                    </p>
-                  )}
-                </>
-              )}
-              {activeTab === 'guide' &&
-                (guideVisible ? (
-                  <AnnotationStudioGuide
-                    steps={guideSteps}
-                    skippedKeys={guideSkipped}
-                    onShow={showGuideStep}
-                    onSkip={(step) => setGuideSkipped((keys) => [...new Set([...keys, step.key])])}
-                    onHide={() => setGuideVisible(false)}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className="annotation-secondary-button"
-                    onClick={() => setGuideVisible(true)}
-                  >
-                    Show lesson guide
-                  </button>
-                ))}
-              {activeTab === 'practice' && (
-                <section className="annotation-panel-copy" data-guide-target="tab-quiz">
-                  <h3>Quiz and practice</h3>
-                  <p>
-                    Choose what learners should identify or find. Questions follow the teaching
-                    point order; use arrows to set a custom sequence.
-                  </p>
-                  {document.quiz ? (
-                    <label className="annotation-field">
-                      <span>Quiz title</span>
-                      <input
-                        maxLength={500}
-                        value={document.quiz.title}
-                        onChange={(event) => {
-                          if (document.quiz)
+                      </div>
+                      <label className="studio-field">
+                        <span>LIGHT INTENSITY · {(document.scene.light_intensity ?? 3).toFixed(1)}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="10"
+                          step="0.1"
+                          value={document.scene.light_intensity ?? 3}
+                          onChange={(event) => {
+                            const raw = Number(event.target.value);
+                            if (!Number.isFinite(raw)) return;
                             commit({
                               ...document,
-                              quiz: {
-                                ...document.quiz,
-                                title: event.target.value,
-                                updated_at: new Date().toISOString(),
+                              scene: {
+                                ...document.scene,
+                                light_intensity: Math.max(0, Math.min(10, raw)),
                               },
                             });
+                            setLightingSaved(false);
+                          }}
+                        />
+                        <input
+                          type="range"
+                          min="0"
+                          max="8"
+                          step="0.1"
+                          aria-label="Light intensity slider"
+                          className="studio-range"
+                          value={document.scene.light_intensity ?? 3}
+                          onChange={(event) => {
+                            commit({
+                              ...document,
+                              scene: {
+                                ...document.scene,
+                                light_intensity: Number(event.target.value),
+                              },
+                            });
+                            setLightingSaved(false);
+                          }}
+                        />
+                      </label>
+                      <label className="studio-field">
+                        <span>AMBIENT BRIGHTNESS · {(document.scene.ambient_intensity ?? 1.25).toFixed(1)}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="5"
+                          step="0.1"
+                          value={document.scene.ambient_intensity ?? 1.25}
+                          onChange={(event) => {
+                            const raw = Number(event.target.value);
+                            if (!Number.isFinite(raw)) return;
+                            commit({
+                              ...document,
+                              scene: {
+                                ...document.scene,
+                                ambient_intensity: Math.max(0, Math.min(5, raw)),
+                              },
+                            });
+                            setLightingSaved(false);
+                          }}
+                        />
+                        <input
+                          type="range"
+                          min="0"
+                          max="4"
+                          step="0.1"
+                          aria-label="Ambient brightness slider"
+                          className="studio-range"
+                          value={document.scene.ambient_intensity ?? 1.25}
+                          onChange={(event) => {
+                            commit({
+                              ...document,
+                              scene: {
+                                ...document.scene,
+                                ambient_intensity: Number(event.target.value),
+                              },
+                            });
+                            setLightingSaved(false);
+                          }}
+                        />
+                      </label>
+                      <button
+                        data-guide-target="save-lighting"
+                        type="button"
+                        className="studio-btn-primary studio-btn-block"
+                        onClick={() => {
+                          commit(document);
+                          setLightingSaved(true);
+                          notify('Lighting saved');
                         }}
-                      />
-                    </label>
-                  ) : (
-                    <button
-                      type="button"
-                      className="annotation-primary-button"
-                      onClick={createQuiz}
-                      disabled={!ordered.length}
-                    >
-                      Create quiz
-                    </button>
-                  )}
-                  <div className="annotation-quiz-admin-heading">
-                    <strong>{document.quizQuestions.length} questions</strong>
-                    <button
-                      type="button"
-                      onClick={shuffleQuizDistractors}
-                      disabled={!document.quizQuestions.length}
-                    >
-                      Shuffle choices
-                    </button>
+                      >
+                        Save Lighting
+                      </button>
+                      {lightingSaved && (
+                        <p className="studio-saved-note" role="status">
+                          Lighting saved with this lesson.
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <ol className="annotation-quiz-admin-list">
-                    {document.quizQuestions.map((question, index) => {
-                      const point = document.annotations.find(
-                        (item) => item.id === question.annotation_id,
-                      );
-                      return (
-                        <li key={question.id}>
-                          <span>{index + 1}</span>
-                          <strong>{point?.label ?? 'Missing point'}</strong>
-                          <select
-                            aria-label={`Question style for ${point?.label}`}
-                            value={question.question_type}
-                            onChange={(event) =>
-                              updateQuizType(
-                                question.annotation_id,
-                                event.target.value as 'identify' | 'locate',
-                              )
-                            }
-                          >
-                            <option value="identify">Identify</option>
-                            <option value="locate">Locate on model</option>
-                          </select>
-                          <button
-                            type="button"
-                            aria-label={`Move question ${index + 1} up`}
-                            disabled={!index}
-                            onClick={() => reorderQuiz(question.id, -1)}
-                          >
-                            <ArrowUp size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Move question ${index + 1} down`}
-                            disabled={index === document.quizQuestions.length - 1}
-                            onClick={() => reorderQuiz(question.id, 1)}
-                          >
-                            <ArrowDown size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Remove question for ${point?.label}`}
-                            onClick={() => toggleQuestion(question!.annotation_id, false)}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                  <h4>Available teaching points</h4>
-                  <ul className="annotation-practice-points">
-                    {ordered.map((item) => {
-                      const q = document.quizQuestions.find(
-                        (question) => question.annotation_id === item.id,
-                      );
-                      return (
-                        <li key={item.id}>
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={!!q}
-                              onChange={(event) => toggleQuestion(item.id, event.target.checked)}
-                            />
-                            <span>{item.label}</span>
-                          </label>
-                          {!q && (
-                            <button type="button" onClick={() => toggleQuestion(item.id, true)}>
-                              Add
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {ordered.length < 2 && (
-                    <p className="annotation-empty-hint">
-                      Identify questions need at least two teaching points so learners have answer
-                      choices. Locate questions can work with one.
-                    </p>
-                  )}
-                </section>
-              )}
-              {activeTab === 'camera' && (
-                <section className="annotation-panel-copy" data-guide-target="set-view">
-                  <h3>Opening camera</h3>
-                  <p>
-                    Frame the model exactly how learners should first see it. Rotate, pan, and zoom
-                    in the canvas, then save.
-                  </p>
-                  <div className="annotation-setting-card">
-                    <strong>Saved opening view</strong>
-                    <span>
-                      {document.scene.default_view_azimuth_deg == null
-                        ? 'No saved view yet'
-                        : `Azimuth ${Math.round(document.scene.default_view_azimuth_deg)}° · Elevation ${Math.round(90 - (document.scene.default_view_polar_deg ?? 90))}°`}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="annotation-primary-button"
-                    onClick={saveOpeningView}
-                  >
-                    <Focus size={14} /> Set opening view
-                  </button>
-                  <button
-                    type="button"
-                    className="annotation-secondary-button"
-                    onClick={() => {
-                      orbitRef.current?.reset?.();
-                    }}
-                  >
-                    <RotateCcw size={14} /> Reset camera
-                  </button>
-                  <button
-                    type="button"
-                    className="annotation-secondary-button"
-                    onClick={capturePreview}
-                  >
-                    <Camera size={14} /> Capture lesson thumbnail
-                  </button>
-                  {document.thumbnail && (
-                    <img
-                      className="annotation-scene-preview"
-                      src={document.thumbnail}
-                      alt="Captured lesson thumbnail"
-                    />
-                  )}
-                </section>
-              )}
-              {activeTab === 'lighting' && (
-                <section className="annotation-panel-copy">
-                  <h3>Scene lighting</h3>
-                  <p>
-                    Adjust the key light until important details read clearly, then save the
-                    lighting setup.
-                  </p>
-                  {(['x', 'y', 'z'] as const).map((axis) => (
-                    <label className="annotation-field" key={axis}>
-                      <span>
-                        Key light {axis.toUpperCase()} ·{' '}
-                        {document.scene.light_position?.[axis] ?? { x: 4, y: 6, z: 5 }[axis]}
-                      </span>
-                      <input
-                        type="range"
-                        min="-12"
-                        max="12"
-                        step="0.5"
-                        value={document.scene.light_position?.[axis] ?? { x: 4, y: 6, z: 5 }[axis]}
-                        onChange={(event) => {
-                          const position = document.scene.light_position ?? { x: 4, y: 6, z: 5 };
-                          commit({
-                            ...document,
-                            scene: {
-                              ...document.scene,
-                              light_position: { ...position, [axis]: Number(event.target.value) },
-                            },
-                          });
-                          setLightingSaved(false);
-                        }}
-                      />
-                    </label>
-                  ))}
-                  <label className="annotation-field">
-                    <span>Key intensity · {(document.scene.light_intensity ?? 3).toFixed(1)}</span>
-                    <input
-                      type="range"
-                      min="0"
-                      max="8"
-                      step="0.1"
-                      value={document.scene.light_intensity ?? 3}
-                      onChange={(event) => {
-                        commit({
-                          ...document,
-                          scene: { ...document.scene, light_intensity: Number(event.target.value) },
-                        });
-                        setLightingSaved(false);
-                      }}
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>
-                      Ambient fill · {(document.scene.ambient_intensity ?? 1.25).toFixed(1)}
-                    </span>
-                    <input
-                      type="range"
-                      min="0"
-                      max="4"
-                      step="0.1"
-                      value={document.scene.ambient_intensity ?? 1.25}
-                      onChange={(event) => {
-                        commit({
-                          ...document,
-                          scene: {
-                            ...document.scene,
-                            ambient_intensity: Number(event.target.value),
-                          },
-                        });
-                        setLightingSaved(false);
-                      }}
-                    />
-                  </label>
-                  <button
-                    data-guide-target="save-lighting"
-                    type="button"
-                    className="annotation-primary-button"
-                    onClick={() => {
-                      commit(document);
-                      setLightingSaved(true);
-                    }}
-                  >
-                    Save lighting
-                  </button>
-                  {lightingSaved && <p role="status">Lighting saved with this lesson.</p>}
-                </section>
-              )}
-              {activeTab === 'animation' && (
-                <section className="annotation-panel-copy" data-guide-target="animation">
-                  <h3>Model animation</h3>
-                  <p>
-                    Preview each model clip, rename it for learners, and choose how the lesson
-                    opens.
-                  </p>
-                  {loaded.animations.length ? (
-                    loaded.animations.map((clip, index) => {
-                      const name =
-                        animationNames[String(index)] ?? clip.name ?? `Animation ${index + 1}`;
-                      return (
-                        <article
-                          className="annotation-animation-card"
-                          key={`${clip.name}-${index}`}
-                        >
-                          <header>
-                            <strong>
-                              {animationRename === index ? (
-                                <input
-                                  autoFocus
-                                  value={name}
-                                  aria-label="Animation name"
-                                  onChange={(event) =>
-                                    setAnimationNames((values) => ({
-                                      ...values,
-                                      [String(index)]: event.target.value,
-                                    }))
-                                  }
-                                  onBlur={() => {
-                                    commit({
-                                      ...document,
-                                      scene: { ...document.scene, animation_names: animationNames },
-                                    });
-                                    setAnimationRename(null);
+                )}
+
+                {activeTab === 'labels' && (
+                  <div className="studio-drawer-inner">
+                    <header className="studio-drawer-head">
+                      <span>LABELS</span>
+                    </header>
+                    <div className="studio-drawer-body">
+                      {ordered.length ? (
+                        <ol className="studio-label-list">
+                          {ordered.map((item, index) => (
+                            <li key={item.id}>
+                              <button
+                                type="button"
+                                className={selectedId === item.id ? 'is-selected' : ''}
+                                onClick={() => {
+                                  setSelectedId(item.id);
+                                  focusPoint(item.id);
+                                }}
+                              >
+                                <span
+                                  className="studio-label-num"
+                                  style={{
+                                    backgroundColor:
+                                      item.color ??
+                                      annotationColors[index % annotationColors.length],
                                   }}
-                                  onKeyDown={(event) => {
-                                    if (event.key === 'Enter')
-                                      (event.target as HTMLInputElement).blur();
-                                  }}
-                                />
-                              ) : (
+                                >
+                                  {index + 1}
+                                </span>
+                                <span className="studio-label-name">
+                                  {item.label || `Label ${index + 1}`}
+                                </span>
+                              </button>
+                              <div className="studio-label-actions">
                                 <button
                                   type="button"
-                                  onClick={() => setAnimationRename(index)}
-                                  title="Rename animation"
+                                  aria-label={`Move ${item.label} up`}
+                                  disabled={index === 0}
+                                  onClick={() => reorder(item.id, -1)}
                                 >
-                                  {name} <small>Rename</small>
+                                  <ArrowUp size={12} />
                                 </button>
-                              )}
+                                <button
+                                  type="button"
+                                  aria-label={`Move ${item.label} down`}
+                                  disabled={index === ordered.length - 1}
+                                  onClick={() => reorder(item.id, 1)}
+                                >
+                                  <ArrowDown size={12} />
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <div className="studio-drawer-empty">
+                          <p>
+                            No labels yet.
+                            <br />
+                            Click <strong>+ Add Label</strong> below, then click on the model.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                    <footer className="studio-drawer-foot">
+                      <button
+                        data-guide-target="add-label"
+                        type="button"
+                        className="studio-btn-primary studio-btn-block"
+                        onClick={beginAddPoint}
+                      >
+                        <Plus size={14} /> Add Label
+                      </button>
+                    </footer>
+                  </div>
+                )}
+
+                {activeTab === 'animation' && (
+                  <div className="studio-drawer-inner" data-guide-target="animation">
+                    <header className="studio-drawer-head">
+                      <span>
+                        ANIMATIONS · {loaded.animations.length}{' '}
+                        {loaded.animations.length === 1 ? 'CLIP' : 'CLIPS'}
+                      </span>
+                    </header>
+                    <div className="studio-drawer-body studio-anim-list-body">
+                      {loaded.animations.length ? (
+                        <div className="studio-clip-list">
+                          {loaded.animations.map((clip, index) => {
+                            const name =
+                              animationNames[String(index)] ??
+                              clip.name ??
+                              `Animation ${index + 1}`;
+                            const isPlayingClip = clipIndex === index;
+                            const isDefault = document.scene.default_animation_index === index;
+                            return (
+                              <div
+                                key={`${clip.name}-${index}`}
+                                className={`studio-clip-row${isPlayingClip ? ' is-active' : ''}`}
+                              >
+                                <button
+                                  type="button"
+                                  className="studio-clip-play"
+                                  aria-label={
+                                    isPlayingClip ? `Pause ${name}` : `Play ${name}`
+                                  }
+                                  onClick={() => setClipIndex(isPlayingClip ? -1 : index)}
+                                >
+                                  {isPlayingClip ? (
+                                    <Pause size={12} fill="currentColor" />
+                                  ) : (
+                                    <Play size={12} fill="currentColor" />
+                                  )}
+                                </button>
+                                <div className="studio-clip-meta">
+                                  {animationRename === index ? (
+                                    <input
+                                      autoFocus
+                                      className="studio-clip-input"
+                                      value={name}
+                                      aria-label="Animation name"
+                                      onChange={(event) =>
+                                        setAnimationNames((values) => ({
+                                          ...values,
+                                          [String(index)]: event.target.value,
+                                        }))
+                                      }
+                                      onBlur={() => {
+                                        commit({
+                                          ...document,
+                                          scene: {
+                                            ...document.scene,
+                                            animation_names: animationNames,
+                                          },
+                                        });
+                                        setAnimationRename(null);
+                                      }}
+                                      onKeyDown={(event) => {
+                                        if (event.key === 'Enter')
+                                          (event.target as HTMLInputElement).blur();
+                                      }}
+                                    />
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="studio-clip-name"
+                                      title="Click to rename"
+                                      onClick={() => setAnimationRename(index)}
+                                    >
+                                      <span>{name}</span>
+                                      <Pencil size={11} />
+                                    </button>
+                                  )}
+                                  <small>{clip.duration.toFixed(2)}s</small>
+                                </div>
+                                <button
+                                  type="button"
+                                  className={`studio-clip-star${isDefault ? ' is-default' : ''}`}
+                                  title="Set as default animation"
+                                  aria-label="Set as opening animation"
+                                  aria-pressed={isDefault}
+                                  onClick={() =>
+                                    commit({
+                                      ...document,
+                                      scene: {
+                                        ...document.scene,
+                                        default_animation_index: isDefault ? -1 : index,
+                                      },
+                                    })
+                                  }
+                                >
+                                  <Star size={13} fill={isDefault ? 'currentColor' : 'none'} />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="studio-drawer-empty">
+                          <p>
+                            This model has no embedded animation clips. You can still add effects
+                            (Pulse, Isolate, X-ray, Explode) to individual labels.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                    {activeClip && (
+                      <footer className="studio-anim-deck">
+                        <input
+                          aria-label="Animation position"
+                          type="range"
+                          min="0"
+                          max={activeClip.duration || 1}
+                          step="0.01"
+                          value={Math.min(animationTime, activeClip.duration)}
+                          onChange={(event) => requestSeek(Number(event.target.value))}
+                        />
+                        <div className="studio-anim-times">
+                          <span>{formatTimecode(animationTime)}</span>
+                          <span>{formatTimecode(activeClip.duration)}</span>
+                        </div>
+                        <div className="studio-anim-transport">
+                          <button
+                            type="button"
+                            title="Reset to start"
+                            aria-label="Reset animation"
+                            onClick={() => requestSeek(0)}
+                          >
+                            <SkipBack size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            title="-0.1s"
+                            aria-label="Step animation back 0.1 seconds"
+                            onClick={() => requestSeek(Math.max(0, animationTime - 0.1))}
+                          >
+                            <StepBack size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="is-primary"
+                            title={clipIndex >= 0 ? 'Pause' : 'Play'}
+                            aria-label={clipIndex >= 0 ? 'Pause animation' : 'Play animation'}
+                            onClick={() => {
+                              if (clipIndex >= 0) setClipIndex(-1);
+                              else {
+                                if (animationTime >= activeClip.duration - 0.02) requestSeek(0);
+                                setClipIndex(activeClipIdx);
+                              }
+                            }}
+                          >
+                            {clipIndex >= 0 ? (
+                              <Pause size={14} fill="currentColor" />
+                            ) : (
+                              <Play size={14} fill="currentColor" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            title="+0.1s"
+                            aria-label="Step animation forward 0.1 seconds"
+                            onClick={() =>
+                              requestSeek(Math.min(activeClip.duration, animationTime + 0.1))
+                            }
+                          >
+                            <StepForward size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            title="Jump to end"
+                            aria-label="Jump to animation end"
+                            onClick={() => requestSeek(activeClip.duration)}
+                          >
+                            <SkipForward size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            title="Stop"
+                            aria-label="Stop animation"
+                            onClick={() => {
+                              setClipIndex(-1);
+                              requestSeek(0);
+                            }}
+                          >
+                            <RotateCcw size={13} />
+                          </button>
+                        </div>
+                        <div className="studio-anim-bottom-row">
+                          <button
+                            type="button"
+                            className={`studio-loop-btn${animationLoop ? ' is-active' : ''}`}
+                            title="Loop animation"
+                            aria-label="Loop animation"
+                            aria-pressed={animationLoop}
+                            onClick={() => setAnimationLoop((value) => !value)}
+                          >
+                            <Repeat size={13} />
+                          </button>
+                          <div className="studio-speed-pills" role="group" aria-label="Playback speed">
+                            {[0.25, 0.5, 1, 2].map((speed) => (
+                              <button
+                                key={speed}
+                                type="button"
+                                aria-pressed={playbackSpeed === speed}
+                                onClick={() => setPlaybackSpeed(speed)}
+                              >
+                                {speed}×
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </footer>
+                    )}
+                  </div>
+                )}
+
+                {activeTab === 'practice' && (
+                  <div className="studio-drawer-inner" data-guide-target="tab-quiz">
+                    <header className="studio-drawer-head">
+                      <span>QUIZ</span>
+                    </header>
+                    <div className="studio-drawer-body">
+                      {ordered.length < 2 ? (
+                        <div className="studio-drawer-empty">
+                          <ClipboardCheck size={24} className="studio-empty-icon" />
+                          <p>
+                            Add titles to at least <strong>two labels</strong> first — a quiz needs
+                            real parts to ask about.
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          {document.quiz && (
+                            <label className="studio-field">
+                              <span>QUIZ TITLE</span>
+                              <input
+                                maxLength={500}
+                                value={document.quiz.title}
+                                onChange={(event) => {
+                                  if (document.quiz)
+                                    commit({
+                                      ...document,
+                                      quiz: {
+                                        ...document.quiz,
+                                        title: event.target.value,
+                                        updated_at: new Date().toISOString(),
+                                      },
+                                    });
+                                }}
+                              />
+                            </label>
+                          )}
+                          <div className="annotation-quiz-admin-heading">
+                            <strong>
+                              {document.quizQuestions.length}{' '}
+                              {document.quizQuestions.length === 1 ? 'question' : 'questions'}
                             </strong>
                             <button
                               type="button"
-                              aria-label="Set as opening animation"
-                              aria-pressed={document.scene.default_animation_index === index}
-                              onClick={() =>
-                                commit({
-                                  ...document,
-                                  scene: { ...document.scene, default_animation_index: index },
-                                })
-                              }
+                              title="Shuffle wrong-answer choices"
+                              onClick={shuffleQuizDistractors}
+                              disabled={!document.quizQuestions.length}
                             >
-                              ★
-                            </button>
-                          </header>
-                          <span>{clip.duration.toFixed(1)} seconds</span>
-                          <div className="annotation-animation-transport">
-                            <button
-                              type="button"
-                              aria-label="Reset animation"
-                              onClick={() => {
-                                setClipIndex(-1);
-                                setAnimationTime(0);
-                                window.setTimeout(() => setClipIndex(index), 20);
-                              }}
-                            >
-                              <RotateCcw size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Play animation"
-                              onClick={() => setClipIndex(index)}
-                            >
-                              <Play size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Step animation back 0.1 seconds"
-                              onClick={() => setAnimationTime((value) => Math.max(0, value - 0.1))}
-                            >
-                              −0.1s
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Pause animation"
-                              onClick={() => setClipIndex(-1)}
-                            >
-                              <Pause size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Step animation forward 0.1 seconds"
-                              onClick={() =>
-                                setAnimationTime((value) => Math.min(clip.duration, value + 0.1))
-                              }
-                            >
-                              +0.1s
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Jump to animation end"
-                              onClick={() => setAnimationTime(clip.duration)}
-                            >
-                              End
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Loop animation"
-                              aria-pressed={animationLoop}
-                              onClick={() => setAnimationLoop((value) => !value)}
-                            >
-                              Loop {animationLoop ? 'on' : 'off'}
+                              Shuffle choices
                             </button>
                           </div>
-                          <input
-                            aria-label="Animation position"
-                            type="range"
-                            min="0"
-                            max={clip.duration || 1}
-                            step="0.01"
-                            value={Math.min(animationTime, clip.duration)}
-                            onChange={(event) => setAnimationTime(Number(event.target.value))}
-                          />
-                        </article>
-                      );
-                    })
-                  ) : (
-                    <p>
-                      This model has no embedded animation clips. Animated lessons can still use
-                      effects on individual parts.
-                    </p>
-                  )}
-                  <label className="annotation-field">
-                    <span>Playback speed</span>
-                    <select
-                      value={playbackSpeed}
-                      onChange={(event) => setPlaybackSpeed(Number(event.target.value))}
-                    >
-                      <option value={0.25}>0.25×</option>
-                      <option value={0.5}>0.5×</option>
-                      <option value={1}>1×</option>
-                      <option value={2}>2×</option>
-                    </select>
-                  </label>
-                  <label className="annotation-field">
-                    <span>Opening animation</span>
-                    <select
-                      value={document.scene.default_animation_index ?? -1}
-                      disabled={!loaded.animations.length}
-                      onChange={(event) =>
-                        commit({
-                          ...document,
-                          scene: {
-                            ...document.scene,
-                            default_animation_index: Number(event.target.value),
-                          },
-                        })
-                      }
-                    >
-                      <option value={-1}>None</option>
-                      {loaded.animations.map((clip, index) => (
-                        <option key={index} value={index}>
-                          {animationNames[String(index)] ?? (clip.name || `Animation ${index + 1}`)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="annotation-check">
-                    <input
-                      type="checkbox"
-                      checked={document.scene.autoplay_animation ?? false}
-                      onChange={(event) =>
-                        commit({
-                          ...document,
-                          scene: { ...document.scene, autoplay_animation: event.target.checked },
-                        })
-                      }
-                    />{' '}
-                    Play opening animation automatically
-                  </label>
-                </section>
-              )}
-              {activeTab === 'details' && (
-                <section className="annotation-panel-copy" data-guide-target="details">
-                  <h3>Lesson details</h3>
-                  <p>
-                    These details identify the lesson for learners and provide proper credit for the
-                    model.
-                  </p>
-                  <label className="annotation-field">
-                    <span>Lesson title</span>
-                    <input
-                      maxLength={500}
-                      value={document.scene.title}
-                      onChange={(event) =>
-                        commit({
-                          ...document,
-                          scene: { ...document.scene, title: event.target.value },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>Your name on this lesson</span>
-                    <input
-                      maxLength={500}
-                      value={document.author_name ?? ''}
-                      placeholder="Shown to learners"
-                      onChange={(event) =>
-                        commit({ ...document, author_name: event.target.value || null })
-                      }
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>Subject</span>
-                    <input
-                      maxLength={20000}
-                      value={document.scene.category ?? ''}
-                      placeholder="e.g. Biology"
-                      onChange={(event) =>
-                        commit({
-                          ...document,
-                          scene: { ...document.scene, category: event.target.value || null },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>Topic</span>
-                    <input
-                      maxLength={20000}
-                      value={document.scene.subcategory ?? ''}
-                      placeholder="e.g. Circulatory system"
-                      onChange={(event) =>
-                        commit({
-                          ...document,
-                          scene: { ...document.scene, subcategory: event.target.value || null },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>Learning summary</span>
-                    <textarea
-                      rows={4}
-                      maxLength={20000}
-                      value={document.scene.description ?? ''}
-                      placeholder="What should learners understand after this lesson?"
-                      onChange={(event) =>
-                        commit({
-                          ...document,
-                          scene: { ...document.scene, description: event.target.value || null },
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>Viewing style</span>
-                    <select
-                      value={document.scene.viewer_mode ?? 'guided'}
-                      onChange={(event) =>
-                        commit({
-                          ...document,
-                          scene: {
-                            ...document.scene,
-                            viewer_mode: event.target.value as
-                              'cinematic' | 'guided' | 'free' | 'present',
-                          },
-                        })
-                      }
-                    >
-                      <option value="guided">Guided tour</option>
-                      <option value="free">Free exploration</option>
-                      <option value="present">Presentation</option>
-                      <option value="cinematic">Cinematic</option>
-                    </select>
-                  </label>
-                  <h4>3D model credit</h4>
-                  <p>
-                    Sketchfab ZIP credits are filled in automatically when the archive includes
-                    attribution. You can review or add them here.
-                  </p>
-                  <label className="annotation-field">
-                    <span>Model title</span>
-                    <input
-                      value={creditDraft.modelName}
-                      onChange={(event) => updateCredit('modelName', event.target.value)}
-                      placeholder="Name of the 3D model"
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>Creator name</span>
-                    <input
-                      value={creditDraft.authorName}
-                      onChange={(event) => updateCredit('authorName', event.target.value)}
-                      placeholder="Model creator"
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>Creator profile URL</span>
-                    <input
-                      type="url"
-                      value={creditDraft.authorUrl}
-                      onChange={(event) => updateCredit('authorUrl', event.target.value)}
-                      placeholder="https://…"
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>License name</span>
-                    <input
-                      value={creditDraft.licenseLabel}
-                      onChange={(event) => updateCredit('licenseLabel', event.target.value)}
-                      placeholder="e.g. CC Attribution"
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>License URL (optional)</span>
-                    <input
-                      type="url"
-                      value={creditDraft.licenseUrl ?? ''}
-                      onChange={(event) => updateCredit('licenseUrl', event.target.value)}
-                      placeholder="https://…"
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>Model source URL</span>
-                    <input
-                      type="url"
-                      value={creditDraft.sourceUrl}
-                      onChange={(event) => updateCredit('sourceUrl', event.target.value)}
-                      placeholder="https://…"
-                    />
-                  </label>
-                  {document.scene.model_attribution && (
-                    <p className="annotation-credit-status" role="status">
-                      Credit saved to this private lesson.
-                    </p>
-                  )}
-                </section>
-              )}
-            </aside>
-            <section
-              className="annotation-viewport"
-              aria-label="3D model editing canvas"
-              data-guide-target="canvas"
-              onPointerUp={() => setTourViewedModel(true)}
-            >
-              <div className="annotation-viewport-toolbar">
-                <span>
-                  <span className="annotation-live-dot" /> 3D canvas
-                </span>
-                <div>
-                  <label className="annotation-animation-select">
-                    <span>Animation</span>
-                    <select
-                      aria-label="Model animation"
-                      value={clipIndex}
-                      onChange={(event) => setClipIndex(Number(event.target.value))}
-                    >
-                      <option value={-1}>Paused</option>
-                      {loaded.animations.map((clip, index) => (
-                        <option key={index} value={index}>
-                          {clip.name || `Animation ${index + 1}`}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                          <ol className="annotation-quiz-admin-list">
+                            {document.quizQuestions.map((question, index) => {
+                              const point = document.annotations.find(
+                                (item) => item.id === question.annotation_id,
+                              );
+                              return (
+                                <li key={question.id} className="studio-quiz-card">
+                                  <div className="studio-quiz-card-top">
+                                    <span>{index + 1}</span>
+                                    <strong>{point?.label ?? 'Missing point'}</strong>
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove question for ${point?.label}`}
+                                      onClick={() => toggleQuestion(question!.annotation_id, false)}
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  </div>
+                                  <div className="studio-quiz-card-bottom">
+                                    <select
+                                      aria-label={`Question style for ${point?.label}`}
+                                      value={question.question_type}
+                                      onChange={(event) =>
+                                        updateQuizType(
+                                          question.annotation_id,
+                                          event.target.value as 'identify' | 'locate',
+                                        )
+                                      }
+                                    >
+                                      <option value="identify">Identify</option>
+                                      <option value="locate">Locate on model</option>
+                                    </select>
+                                    <div className="studio-quiz-card-move">
+                                      <button
+                                        type="button"
+                                        aria-label={`Move question ${index + 1} up`}
+                                        disabled={!index}
+                                        onClick={() => reorderQuiz(question.id, -1)}
+                                      >
+                                        <ArrowUp size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label={`Move question ${index + 1} down`}
+                                        disabled={index === document.quizQuestions.length - 1}
+                                        onClick={() => reorderQuiz(question.id, 1)}
+                                      >
+                                        <ArrowDown size={12} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ol>
+                          <h4 className="studio-subsection-label">Available labels</h4>
+                          <ul className="annotation-practice-points">
+                            {ordered.map((item) => {
+                              const q = document.quizQuestions.find(
+                                (question) => question.annotation_id === item.id,
+                              );
+                              return (
+                                <li key={item.id}>
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      checked={!!q}
+                                      onChange={(event) =>
+                                        toggleQuestion(item.id, event.target.checked)
+                                      }
+                                    />
+                                    <span>{item.label}</span>
+                                  </label>
+                                  {!q && (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleQuestion(item.id, true)}
+                                    >
+                                      Add
+                                    </button>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </>
+                      )}
+                    </div>
+                    <footer className="studio-drawer-foot">
+                      <button
+                        type="button"
+                        className="studio-btn-secondary studio-btn-block"
+                        disabled={ordered.length < 2}
+                        onClick={() => {
+                          if (!document.quiz) {
+                            createQuiz();
+                          } else {
+                            const unused = ordered.find(
+                              (item) =>
+                                !document.quizQuestions.some((q) => q.annotation_id === item.id),
+                            );
+                            if (unused) toggleQuestion(unused.id, true);
+                          }
+                        }}
+                      >
+                        <Plus size={14} /> Add Question
+                      </button>
+                    </footer>
+                  </div>
+                )}
+              </aside>
+
+              <section
+                className={`studio-canvas-stage${placing ? ' is-placing' : ''}`}
+                aria-label="3D model editing canvas"
+                data-guide-target="canvas"
+                onPointerUp={() => setTourViewedModel(true)}
+              >
+                {toastMsg && (
+                  <div className="studio-toast" role="status">
+                    {toastMsg}
+                  </div>
+                )}
+                <div className="studio-canvas-hud">
+                  <div className="studio-label-mode-pills" role="group" aria-label="Label display style">
+                    {([
+                      ['callouts', 'All'],
+                      ['pins', 'Pins'],
+                      ['active', 'Focus'],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        title={
+                          value === 'callouts'
+                            ? 'Show all labels with leader lines'
+                            : value === 'pins'
+                              ? 'Show compact numbered pins'
+                              : 'Show selected label only'
+                        }
+                        aria-pressed={annotationVisibility && labelDisplayMode === value}
+                        onClick={() => {
+                          setAnnotationVisibility(true);
+                          setLabelDisplayMode(value);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
-                    className="annotation-secondary-button"
+                    className="studio-hud-pill"
+                    title="Use the current angle as the opening view"
+                    onClick={saveOpeningView}
+                  >
+                    <Camera size={13} />
+                    <span>Set Opening View</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`studio-hud-icon${!annotationVisibility ? ' is-muted' : ''}`}
+                    title={annotationVisibility ? 'Hide labels' : 'Show labels'}
+                    aria-label={annotationVisibility ? 'Hide labels' : 'Show labels'}
+                    aria-pressed={annotationVisibility}
+                    onClick={() => setAnnotationVisibility((value) => !value)}
+                  >
+                    <MapPin size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="studio-hud-icon"
+                    title="Replace 3D model"
+                    aria-label="Replace model"
                     onClick={() => sourceInput.current?.click()}
                   >
-                    <Upload size={14} /> Replace model
+                    <Upload size={14} />
                   </button>
-                  <input
-                    ref={sourceInput}
-                    type="file"
-                    accept=".glb,.gltf,.obj,.stl,.ply,.fbx,.dae,.3mf,.zip"
-                    multiple
-                    hidden
-                    onChange={(event) => {
-                      void importFile(event.target.files);
-                      event.currentTarget.value = '';
-                    }}
-                  />
+                  <button
+                    type="button"
+                    className="studio-hud-icon"
+                    title={isFullscreen ? 'Exit full screen' : 'Full screen'}
+                    aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+                    onClick={() => void toggleFullscreen()}
+                  >
+                    <Maximize2 size={14} />
+                  </button>
                 </div>
-              </div>
-              <Canvas
-                camera={{ position: [8, 6, 10], fov: 42 }}
-                dpr={[1, 1.75]}
-                gl={{ antialias: true, alpha: false }}
-                onCreated={({ gl, scene, camera }) => {
-                  rendererRef.current = gl;
-                  renderSceneRef.current = scene;
-                  renderCameraRef.current = camera;
-                }}
-              >
-                <color attach="background" args={['#f5f3ef']} />
-                <SurfaceModel
-                  scene={loaded.scene}
-                  animations={loaded.animations}
-                  annotation={ordered}
-                  showAnnotations
-                  animationIndex={clipIndex}
-                  playbackSpeed={playbackSpeed}
-                  animationLoop={animationLoop}
-                  seekTime={animationTime}
-                  onAnimationTime={setAnimationTime}
-                  onSurface={addPoint}
-                  onMarker={(id) => {
+
+                <Canvas
+                  camera={{ position: [8, 6, 10], fov: 42 }}
+                  dpr={[1, 1.75]}
+                  gl={{ antialias: true, alpha: false }}
+                  onCreated={({ gl, scene, camera }) => {
+                    rendererRef.current = gl;
+                    renderSceneRef.current = scene;
+                    renderCameraRef.current = camera;
+                  }}
+                >
+                  <color attach="background" args={['#f5f3ef']} />
+                  <SurfaceModel
+                    scene={loaded.scene}
+                    animations={loaded.animations}
+                    annotation={ordered}
+                    showAnnotations={annotationVisibility}
+                    animationIndex={clipIndex}
+                    playbackSpeed={playbackSpeed}
+                    animationLoop={animationLoop}
+                    seekRequest={seekRequest}
+                    onAnimationTime={setAnimationTime}
+                    onSurface={addPoint}
+                    selectedId={selectedId}
+                    placing={placing}
+                    readOnly={false}
+                    controlsRef={orbitRef}
+                    ambientIntensity={document.scene.ambient_intensity ?? 1.25}
+                    keyIntensity={document.scene.light_intensity ?? 3}
+                    lightPosition={document.scene.light_position ?? { x: 4, y: 6, z: 5 }}
+                    autoRotate={autoRotate}
+                    cameraTargetKey={`${document.id}-${cameraResetTick}`}
+                    pinRefs={pinRefs}
+                    labelDisplayMode={labelDisplayMode}
+                  />
+                </Canvas>
+                <AnnotationPinsOverlay
+                  annotations={ordered}
+                  selectedId={selectedId}
+                  visible={annotationVisibility}
+                  displayMode={labelDisplayMode}
+                  pinRefs={pinRefs}
+                  onSelect={(id) => {
                     setSelectedId(id);
                     focusPoint(id);
                   }}
-                  selectedId={selectedId}
-                  placing={placing}
-                  readOnly={false}
-                  controlsRef={orbitRef}
-                  ambientIntensity={document.scene.ambient_intensity ?? 1.25}
-                  keyIntensity={document.scene.light_intensity ?? 3}
-                  lightPosition={document.scene.light_position ?? { x: 4, y: 6, z: 5 }}
-                  autoRotate={autoRotate}
                 />
-              </Canvas>
-              <div
-                className={`annotation-canvas-message${placing ? ' is-active' : ''}`}
-                role="status"
-              >
-                {placing ? (
-                  <>
-                    <MousePointer2 size={15} /> Click a surface to{' '}
-                    {placingNew
-                      ? 'place a teaching point'
-                      : selected
-                        ? 'move this point'
-                        : 'place a teaching point'}
-                  </>
-                ) : (
-                  <>
-                    <Move3D size={15} /> Drag to rotate · scroll to zoom · select a numbered point
-                    to edit
-                  </>
-                )}
-              </div>
-              {placing && (
-                <button type="button" className="annotation-cancel-place" onClick={cancelPlacement}>
-                  <X size={14} /> Cancel
-                </button>
-              )}
-            </section>
 
-            <aside
-              className="annotation-inspector"
-              aria-label="Selected point settings"
-              data-guide-target="inspector"
-            >
-              {selected && translation ? (
-                <>
-                  <header>
-                    <div>
-                      <span>POINT {ordered.findIndex((item) => item.id === selected.id) + 1}</span>
-                      <h2>Edit teaching point</h2>
-                    </div>
+                {guideVisible && (
+                  <div className="studio-floating-guide">
+                    <AnnotationStudioGuide
+                      steps={guideSteps}
+                      skippedKeys={guideSkipped}
+                      onShow={showGuideStep}
+                      onSkip={(step) =>
+                        setGuideSkipped((keys) => [...new Set([...keys, step.key])])
+                      }
+                      onHide={() => setGuideVisible(false)}
+                    />
+                  </div>
+                )}
+
+                {placing && (
+                  <div className="studio-placement-bar" role="status">
+                    <MousePointer2 size={14} />
+                    <span>
+                      Click a surface to{' '}
+                      {placingNew
+                        ? 'place a label'
+                        : selected
+                          ? 'move this label'
+                          : 'place a label'}
+                    </span>
+                    <button type="button" onClick={cancelPlacement}>
+                      <X size={13} /> Cancel
+                    </button>
+                  </div>
+                )}
+              </section>
+
+              <aside
+                className="studio-inspector-panel"
+                aria-label="Label inspector"
+                data-guide-target="inspector"
+              >
+                <header className="studio-drawer-head">
+                  <span>LABEL INSPECTOR</span>
+                  {selected && (
                     <button
                       type="button"
-                      className="annotation-icon-button"
+                      className="studio-inspector-delete"
+                      title="Delete label"
                       aria-label="Delete teaching point"
                       onClick={() => removeAnnotation(selected.id)}
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={14} />
                     </button>
-                  </header>
-                  <label className="annotation-field">
-                    <span>Model label</span>
-                    <input
-                      maxLength={1000}
-                      value={selected.label}
-                      onChange={(event) =>
-                        updateAnnotation(selected.id, { label: event.target.value })
-                      }
-                    />
-                  </label>
-                  <fieldset className="annotation-color-field">
-                    <legend>Marker color</legend>
-                    <div>
-                      {annotationColors.map((color) => (
-                        <button
-                          key={color}
-                          type="button"
-                          aria-label={`Set marker color ${color}`}
-                          aria-pressed={
-                            (selected.color ??
-                              annotationColors[
-                                ordered.findIndex((item) => item.id === selected.id) %
-                                  annotationColors.length
-                              ]) === color
-                          }
-                          style={{ backgroundColor: color }}
-                          onClick={() => updateAnnotation(selected.id, { color })}
-                        />
-                      ))}
-                    </div>
-                  </fieldset>
-                  <label className="annotation-field">
-                    <span>Point attachment</span>
-                    <select
-                      value={selected.pin_mode ?? (selected.mesh_path?.length ? 'mesh' : 'world')}
-                      onChange={(event) =>
-                        updateAnnotation(selected.id, {
-                          pin_mode: event.target.value as 'mesh' | 'world',
-                          mesh_path:
-                            event.target.value === 'world' ? null : (selected.mesh_path ?? null),
-                          mesh_local_position:
-                            event.target.value === 'world'
-                              ? null
-                              : (selected.mesh_local_position ?? null),
-                        })
-                      }
-                    >
-                      <option value="mesh">Attach to this model part</option>
-                      <option value="world">Free-standing point</option>
-                    </select>
-                  </label>
-                  <label className="annotation-field">
-                    <span>Lesson language</span>
-                    <select
-                      value={selectedLanguage}
-                      onChange={(event) => setSelectedLanguage(event.target.value)}
-                    >
-                      {document.scene.supported_languages.map((code) => (
-                        <option key={code} value={code}>
-                          {new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="annotation-language-actions">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const code = window.prompt('Language code (for example, es or hi)');
-                        if (code) addLanguage(code.trim());
-                      }}
-                    >
-                      Add a language
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!('speechSynthesis' in window)) return;
-                        window.speechSynthesis.cancel();
-                        window.speechSynthesis.speak(
-                          new SpeechSynthesisUtterance(`${translation.title}. ${translation.body}`),
-                        );
-                      }}
-                    >
-                      Listen
-                    </button>
-                  </div>
-                  <label className="annotation-field">
-                    <span>Heading</span>
-                    <input
-                      maxLength={20000}
-                      value={translation.title}
-                      onChange={(event) => updateAnnotation(selected.id, {}, event.target.value)}
-                    />
-                  </label>
-                  <label className="annotation-field">
-                    <span>Explanation</span>
-                    <textarea
-                      rows={5}
-                      maxLength={100000}
-                      value={translation.body}
-                      onChange={(event) =>
-                        updateAnnotation(selected.id, {}, undefined, event.target.value)
-                      }
-                      placeholder="Explain what learners should notice…"
-                    />
-                  </label>
-                  <label className="annotation-field" data-guide-target="effect">
-                    <span>When selected</span>
-                    <select
-                      value={selected.visual_effect ?? 'none'}
-                      onChange={(event) =>
-                        updateAnnotation(selected.id, {
-                          visual_effect: event.target.value as NonNullable<
-                            Annotation['visual_effect']
-                          >,
-                        })
-                      }
-                    >
-                      <option value="none">No effect</option>
-                      <option value="pulse">Pulse this part</option>
-                      <option value="isolate">Focus this part</option>
-                      <option value="xray">Show through the model</option>
-                      <option value="explode">Exploded view</option>
-                    </select>
-                  </label>
-                  {!!loaded.animations.length && (
-                    <label className="annotation-field">
-                      <span>Play animation on selection</span>
+                  )}
+                </header>
+                {selected && translation ? (
+                  <div className="studio-inspector-body">
+                    <label className="studio-field">
+                      <span>LABEL TITLE</span>
+                      <input
+                        maxLength={1000}
+                        value={selected.label}
+                        onChange={(event) =>
+                          updateAnnotation(selected.id, { label: event.target.value })
+                        }
+                      />
+                    </label>
+                    <fieldset className="annotation-color-field">
+                      <legend>MARKER COLOR</legend>
+                      <div>
+                        {annotationColors.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            aria-label={`Set marker color ${color}`}
+                            aria-pressed={
+                              (selected.color ??
+                                annotationColors[
+                                  ordered.findIndex((item) => item.id === selected.id) %
+                                    annotationColors.length
+                                ]) === color
+                            }
+                            style={{ backgroundColor: color }}
+                            onClick={() => updateAnnotation(selected.id, { color })}
+                          />
+                        ))}
+                      </div>
+                    </fieldset>
+                    <label className="studio-field">
+                      <span>ATTACHMENT</span>
                       <select
-                        value={selected.trigger_animation_index ?? -1}
+                        value={selected.pin_mode ?? (selected.mesh_path?.length ? 'mesh' : 'world')}
                         onChange={(event) =>
                           updateAnnotation(selected.id, {
-                            trigger_animation_index: Number(event.target.value),
+                            pin_mode: event.target.value as 'mesh' | 'world',
+                            mesh_path:
+                              event.target.value === 'world' ? null : (selected.mesh_path ?? null),
+                            mesh_local_position:
+                              event.target.value === 'world'
+                                ? null
+                                : (selected.mesh_local_position ?? null),
                           })
                         }
                       >
-                        <option value={-1}>No animation</option>
-                        {loaded.animations.map((clip, index) => (
-                          <option value={index} key={index}>
-                            {clip.name || `Animation ${index + 1}`}
+                        <option value="mesh">Attach to model part</option>
+                        <option value="world">Free-standing pin</option>
+                      </select>
+                    </label>
+                    <label className="studio-field">
+                      <span>LANGUAGE</span>
+                      <select
+                        value={selectedLanguage}
+                        onChange={(event) => setSelectedLanguage(event.target.value)}
+                      >
+                        {document.scene.supported_languages.map((code) => (
+                          <option key={code} value={code}>
+                            {new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code}
                           </option>
                         ))}
                       </select>
                     </label>
-                  )}
-                  <label className="annotation-check">
-                    <input
-                      type="checkbox"
-                      checked={selected.loop_animation ?? false}
-                      onChange={(event) =>
-                        updateAnnotation(selected.id, { loop_animation: event.target.checked })
-                      }
-                    />{' '}
-                    Loop animation while this point is active
-                  </label>
-                  <div className="annotation-inspector-actions">
-                    <button type="button" onClick={() => duplicateAnnotation(selected.id)}>
-                      <Copy size={14} /> Duplicate
-                    </button>
-                    <button type="button" onClick={beginMovePoint}>
-                      <Focus size={14} /> Move on model
-                    </button>
+                    <div className="annotation-language-actions">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const code = window.prompt('Language code (for example, es or hi)');
+                          if (code) addLanguage(code.trim());
+                        }}
+                      >
+                        Add a language
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!('speechSynthesis' in window)) return;
+                          window.speechSynthesis.cancel();
+                          window.speechSynthesis.speak(
+                            new SpeechSynthesisUtterance(`${translation.title}. ${translation.body}`),
+                          );
+                        }}
+                      >
+                        Listen
+                      </button>
+                    </div>
+                    <label className="studio-field">
+                      <span>HEADING</span>
+                      <input
+                        maxLength={20000}
+                        value={translation.title}
+                        onChange={(event) => updateAnnotation(selected.id, {}, event.target.value)}
+                      />
+                    </label>
+                    <label className="studio-field">
+                      <span>EXPLANATION</span>
+                      <textarea
+                        rows={5}
+                        maxLength={100000}
+                        value={translation.body}
+                        onChange={(event) =>
+                          updateAnnotation(selected.id, {}, undefined, event.target.value)
+                        }
+                        placeholder="Explain what students should learn…"
+                      />
+                    </label>
+                    <label className="studio-field" data-guide-target="effect">
+                      <span>EFFECT WHEN SELECTED</span>
+                      <select
+                        value={selected.visual_effect ?? 'none'}
+                        onChange={(event) =>
+                          updateAnnotation(selected.id, {
+                            visual_effect: event.target.value as NonNullable<
+                              Annotation['visual_effect']
+                            >,
+                          })
+                        }
+                      >
+                        <option value="none">No effect</option>
+                        <option value="pulse">Pulse this part</option>
+                        <option value="isolate">Focus (isolate) this part</option>
+                        <option value="xray">X-ray through the model</option>
+                        <option value="explode">Exploded view</option>
+                      </select>
+                    </label>
+                    {!!loaded.animations.length && (
+                      <label className="studio-field">
+                        <span>ANIMATION ON SELECT</span>
+                        <select
+                          value={selected.trigger_animation_index ?? -1}
+                          onChange={(event) =>
+                            updateAnnotation(selected.id, {
+                              trigger_animation_index: Number(event.target.value),
+                            })
+                          }
+                        >
+                          <option value={-1}>No animation</option>
+                          {loaded.animations.map((clip, index) => (
+                            <option value={index} key={index}>
+                              {animationNames[String(index)] ??
+                                (clip.name || `Animation ${index + 1}`)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <label className="annotation-check">
+                      <input
+                        type="checkbox"
+                        checked={selected.loop_animation ?? false}
+                        onChange={(event) =>
+                          updateAnnotation(selected.id, { loop_animation: event.target.checked })
+                        }
+                      />{' '}
+                      Loop animation while active
+                    </label>
+                    <div className="annotation-inspector-actions">
+                      <button
+                        type="button"
+                        title="Duplicate"
+                        aria-label="Duplicate annotation"
+                        onClick={() => duplicateAnnotation(selected.id)}
+                      >
+                        <Copy size={13} /> Duplicate
+                      </button>
+                      <button type="button" onClick={beginMovePoint}>
+                        <Focus size={13} /> Move on model
+                      </button>
+                    </div>
                   </div>
-                </>
-              ) : (
-                <div className="annotation-inspector-empty">
-                  <div>
-                    <Lightbulb size={18} />
+                ) : (
+                  <div className="studio-inspector-empty">
+                    <span className="studio-pin-badge" aria-hidden="true">
+                      <MapPin size={18} />
+                    </span>
+                    <p>Select a label on the model or from the list to edit its text.</p>
                   </div>
-                  <h2>
-                    {activeTab === 'practice'
-                      ? 'Build quick practice'
-                      : activeTab === 'details'
-                        ? 'Add a teaching point'
-                        : 'Make the model teach'}
-                  </h2>
-                  <p>
-                    {activeTab === 'practice'
-                      ? 'Choose the model parts learners should identify or locate.'
-                      : activeTab === 'details'
-                        ? 'Add or reorder points, then edit each point’s text and visual effect.'
-                        : 'Add a point on the model, then give learners a clear explanation and a visual cue.'}
-                  </p>
-                  {activeTab === 'labels' && (
+                )}
+              </aside>
+            </div>
+
+            <footer className="studio-statusbar">
+              <div className="studio-statusbar-left">
+                <span
+                  className={`studio-status-pill${saveStatus === 'saving' ? ' is-saving' : ''}`}
+                >
+                  <i /> {saveLabel}
+                </span>
+                <span className="studio-statusbar-sep">|</span>
+                <span>Private workspace</span>
+              </div>
+              <div className="studio-statusbar-right">
+                <span>
+                  {ordered.length} {ordered.length === 1 ? 'label' : 'labels'}
+                </span>
+                <span className="studio-statusbar-sep">|</span>
+                <span>LessonCloud 3D Studio</span>
+              </div>
+            </footer>
+
+            {detailsOpen && (
+              <div
+                className="studio-modal-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Lesson details"
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) setDetailsOpen(false);
+                }}
+              >
+                <div className="studio-modal-card" data-guide-target="details">
+                  <header className="studio-modal-head">
+                    <h2>Lesson details</h2>
                     <button
                       type="button"
-                      className="annotation-primary-button"
-                      onClick={beginAddPoint}
+                      className="studio-ghost-icon"
+                      aria-label="Close"
+                      onClick={() => setDetailsOpen(false)}
                     >
-                      <Plus size={15} /> Add a teaching point
+                      <X size={16} />
                     </button>
-                  )}
+                  </header>
+                  <div className="studio-modal-body">
+                    <label className="studio-field">
+                      <span>Lesson title</span>
+                      <input
+                        maxLength={500}
+                        value={document.scene.title}
+                        onChange={(event) =>
+                          commit({
+                            ...document,
+                            scene: { ...document.scene, title: event.target.value },
+                          })
+                        }
+                      />
+                    </label>
+                    <div className="studio-modal-grid-2">
+                      <label className="studio-field">
+                        <span>Subject</span>
+                        <input
+                          maxLength={20000}
+                          value={document.scene.category ?? ''}
+                          placeholder="e.g. Biology"
+                          onChange={(event) =>
+                            commit({
+                              ...document,
+                              scene: { ...document.scene, category: event.target.value || null },
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="studio-field">
+                        <span>Topic</span>
+                        <input
+                          maxLength={20000}
+                          value={document.scene.subcategory ?? ''}
+                          placeholder="e.g. Circulatory system"
+                          onChange={(event) =>
+                            commit({
+                              ...document,
+                              scene: { ...document.scene, subcategory: event.target.value || null },
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                    <label className="studio-field">
+                      <span>What this lesson is about</span>
+                      <textarea
+                        rows={3}
+                        maxLength={20000}
+                        value={document.scene.description ?? ''}
+                        placeholder="One or two sentences for your students."
+                        onChange={(event) =>
+                          commit({
+                            ...document,
+                            scene: { ...document.scene, description: event.target.value || null },
+                          })
+                        }
+                      />
+                    </label>
+                    <div className="studio-modal-grid-2">
+                      <label className="studio-field">
+                        <span>Your name on this lesson</span>
+                        <input
+                          maxLength={500}
+                          value={document.author_name ?? ''}
+                          placeholder="Shown to learners"
+                          onChange={(event) =>
+                            commit({ ...document, author_name: event.target.value || null })
+                          }
+                        />
+                      </label>
+                      <label className="studio-field">
+                        <span>Viewing style</span>
+                        <select
+                          value={document.scene.viewer_mode ?? 'guided'}
+                          onChange={(event) =>
+                            commit({
+                              ...document,
+                              scene: {
+                                ...document.scene,
+                                viewer_mode: event.target.value as
+                                  | 'cinematic'
+                                  | 'guided'
+                                  | 'free'
+                                  | 'present',
+                              },
+                            })
+                          }
+                        >
+                          <option value="guided">Guided tour</option>
+                          <option value="free">Free exploration</option>
+                          <option value="present">Presentation</option>
+                          <option value="cinematic">Cinematic</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="studio-modal-divider">
+                      <strong>Credit for the model</strong>
+                      <span>
+                        Most free models ask you to credit the creator. Models from a Sketchfab .zip
+                        fill this in automatically. Students see it in Play.
+                      </span>
+                    </div>
+                    <div className="studio-modal-grid-2">
+                      <label className="studio-field">
+                        <span>Model name</span>
+                        <input
+                          value={creditDraft.modelName}
+                          onChange={(event) => updateCredit('modelName', event.target.value)}
+                          placeholder="Name of the 3D model"
+                        />
+                      </label>
+                      <label className="studio-field">
+                        <span>Creator</span>
+                        <input
+                          value={creditDraft.authorName}
+                          onChange={(event) => updateCredit('authorName', event.target.value)}
+                          placeholder="Model creator"
+                        />
+                      </label>
+                      <label className="studio-field">
+                        <span>Licence</span>
+                        <input
+                          value={creditDraft.licenseLabel}
+                          onChange={(event) => updateCredit('licenseLabel', event.target.value)}
+                          placeholder="e.g. CC BY 4.0"
+                        />
+                      </label>
+                      <label className="studio-field">
+                        <span>Where you got it (link)</span>
+                        <input
+                          type="url"
+                          value={creditDraft.sourceUrl}
+                          onChange={(event) => updateCredit('sourceUrl', event.target.value)}
+                          placeholder="https://…"
+                        />
+                      </label>
+                      <label className="studio-field">
+                        <span>Creator profile URL</span>
+                        <input
+                          type="url"
+                          value={creditDraft.authorUrl}
+                          onChange={(event) => updateCredit('authorUrl', event.target.value)}
+                          placeholder="https://…"
+                        />
+                      </label>
+                      <label className="studio-field">
+                        <span>Licence URL (optional)</span>
+                        <input
+                          type="url"
+                          value={creditDraft.licenseUrl ?? ''}
+                          onChange={(event) => updateCredit('licenseUrl', event.target.value)}
+                          placeholder="https://…"
+                        />
+                      </label>
+                    </div>
+                    {creditError && (
+                      <p className="studio-error-note" role="alert">
+                        {creditError}
+                      </p>
+                    )}
+                    {!creditError && document.scene.model_attribution && (
+                      <p className="studio-saved-note" role="status">
+                        Credit saved to this private lesson.
+                      </p>
+                    )}
+                  </div>
+                  <footer className="studio-modal-foot">
+                    <button
+                      type="button"
+                      className="studio-btn-secondary"
+                      onClick={() => {
+                        setCreditError('');
+                        setDetailsOpen(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="studio-btn-primary"
+                      onClick={() => {
+                        const anyFilled = Boolean(
+                          creditDraft.modelName.trim() ||
+                            creditDraft.authorName.trim() ||
+                            creditDraft.licenseLabel.trim() ||
+                            creditDraft.sourceUrl.trim(),
+                        );
+                        const validUrl = (url: string) => {
+                          try {
+                            return new URL(url).protocol === 'https:';
+                          } catch {
+                            return false;
+                          }
+                        };
+                        if (anyFilled) {
+                          if (
+                            !creditDraft.modelName.trim() ||
+                            !creditDraft.authorName.trim() ||
+                            !creditDraft.licenseLabel.trim() ||
+                            !validUrl(creditDraft.sourceUrl) ||
+                            !validUrl(creditDraft.authorUrl) ||
+                            (creditDraft.licenseUrl && !validUrl(creditDraft.licenseUrl))
+                          ) {
+                            setCreditError(
+                              'To save model credit, fill model name, creator, licence, and valid https:// links.',
+                            );
+                            return;
+                          }
+                        }
+                        setCreditError('');
+                        setDetailsOpen(false);
+                        notify('Lesson details saved');
+                      }}
+                    >
+                      Save details
+                    </button>
+                  </footer>
                 </div>
-              )}
-            </aside>
-          </div>
+              </div>
+            )}
+          </>
         ) : (
           <div className="annotation-learning-grid">
             <section
@@ -3062,7 +4085,7 @@ export function AnnotationStudioNative({
                   playbackSpeed={playbackSpeed}
                   animationPaused={!learnerPlaying}
                   animationLoop={animationLoop}
-                  seekTime={animationTime}
+                  seekRequest={seekRequest}
                   onAnimationTime={setAnimationTime}
                   onSurface={(hit) => {
                     if (learnerTab === 'practice' && currentQuestion?.question_type === 'locate')
@@ -3074,7 +4097,6 @@ export function AnnotationStudioNative({
                       if (match) selectLearnerPoint(match.id);
                     }
                   }}
-                  onMarker={selectLearnerPoint}
                   selectedId={selectedId}
                   placing={false}
                   readOnly
@@ -3086,8 +4108,19 @@ export function AnnotationStudioNative({
                   keyIntensity={document.scene.light_intensity ?? 3}
                   lightPosition={document.scene.light_position ?? { x: 4, y: 6, z: 5 }}
                   autoRotate={autoRotate}
+                  cameraTargetKey={`${document.id}-${cameraResetTick}`}
+                  pinRefs={pinRefs}
+                  labelDisplayMode={labelDisplayMode}
                 />
               </Canvas>
+              <AnnotationPinsOverlay
+                annotations={ordered}
+                selectedId={selectedId}
+                visible={annotationVisibility}
+                displayMode={labelDisplayMode}
+                pinRefs={pinRefs}
+                onSelect={selectLearnerPoint}
+              />
             </section>
             <aside className="annotation-learning-panel">
               {learnerTab === 'explore' ? (
@@ -3124,30 +4157,32 @@ export function AnnotationStudioNative({
                         </p>
                       </div>
                       <div className="annotation-learning-controls">
+                        <div className="studio-learn-nav-row">
+                          <button
+                            type="button"
+                            className="annotation-secondary-button"
+                            disabled={!activeStep}
+                            onClick={() => goToStep(activeStep - 1)}
+                          >
+                            <ChevronLeft size={15} /> Previous
+                          </button>
+                          <button
+                            type="button"
+                            className="annotation-primary-button"
+                            onClick={() =>
+                              goToStep(activeStep === ordered.length - 1 ? 0 : activeStep + 1)
+                            }
+                          >
+                            {activeStep === ordered.length - 1 ? 'Review again' : 'Next point'}{' '}
+                            <ChevronRight size={15} />
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          className="annotation-secondary-button"
+                          className="studio-start-over-link"
                           onClick={() => goToStep(0)}
                         >
-                          <RotateCcw size={14} /> Start over
-                        </button>
-                        <button
-                          type="button"
-                          className="annotation-secondary-button"
-                          disabled={!activeStep}
-                          onClick={() => goToStep(activeStep - 1)}
-                        >
-                          <ChevronLeft size={15} /> Previous
-                        </button>
-                        <button
-                          type="button"
-                          className="annotation-primary-button"
-                          onClick={() =>
-                            goToStep(activeStep === ordered.length - 1 ? 0 : activeStep + 1)
-                          }
-                        >
-                          {activeStep === ordered.length - 1 ? 'Review again' : 'Next point'}{' '}
-                          <ChevronRight size={15} />
+                          <RotateCcw size={12} /> Start over
                         </button>
                       </div>
                     </>
@@ -3158,8 +4193,8 @@ export function AnnotationStudioNative({
                     </div>
                   )}
                   {!!loaded.animations.length && (
-                    <label className="annotation-field">
-                      <span>Model animation</span>
+                    <label className="studio-field">
+                      <span>MODEL ANIMATION</span>
                       <select
                         value={clipIndex}
                         onChange={(event) => setClipIndex(Number(event.target.value))}
@@ -3167,7 +4202,8 @@ export function AnnotationStudioNative({
                         <option value={-1}>Paused</option>
                         {loaded.animations.map((clip, index) => (
                           <option key={index} value={index}>
-                            {clip.name || `Animation ${index + 1}`}
+                            {animationNames[String(index)] ??
+                              (clip.name || `Animation ${index + 1}`)}
                           </option>
                         ))}
                       </select>

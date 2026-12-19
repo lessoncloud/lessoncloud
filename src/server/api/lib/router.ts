@@ -934,7 +934,7 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
         code: string;
       };
       err.statusCode = 413;
-      err.code = 'FST_ERR_CTP_BODY_TOO_LARGE';
+      err.code = 'PAYLOAD_TOO_LARGE';
       throw err;
     }
     const contentType =

@@ -78,7 +78,7 @@ it('keeps all AI work private and paginates without returning prompts or answer 
   expect(first.nextCursor).toBeTruthy();
   const second = (await call(`/learning/agent/activity?cursor=${first.nextCursor}`)).json();
   expect(second.tasks).toHaveLength(2);
-  expect(new Set([...first.tasks, ...second.tasks].map((t: any) => t.id)).size).toBe(52);
+  expect(new Set([...first.tasks, ...second.tasks].map((t: { id: string }) => t.id)).size).toBe(52);
   const view = await call('/learning/agent/activity');
   expect(view.body).not.toContain('private-source-sentinel');
   expect(view.body).not.toContain('answer-secret-sentinel');
@@ -116,7 +116,7 @@ it('loads older conversations without crossing accounts', async () => {
   expect(first.threads).toHaveLength(50);
   const second = (await call(`/learning/agent/threads?cursor=${first.nextCursor}`)).json();
   expect(second.threads).toHaveLength(2);
-  expect(new Set([...first.threads, ...second.threads].map((t: any) => t.id)).size).toBe(52);
+  expect(new Set([...first.threads, ...second.threads].map((t: { id: string }) => t.id)).size).toBe(52);
   expect((await call('/learning/agent/threads', other)).json().threads).toHaveLength(0);
 });
 it('only retries an owned failed image request and keeps the previous failure', async () => {

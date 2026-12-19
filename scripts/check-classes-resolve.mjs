@@ -28,7 +28,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const SRC = new URL('../src/', import.meta.url).pathname;
-const CSS_DIR = new URL('../.next/static/css/', import.meta.url).pathname;
+const BUILD_DIR = process.env.NEXT_BUILD_DIR || '.next';
+const CSS_DIR = new URL(`../${BUILD_DIR}/static/css/`, import.meta.url).pathname;
 
 function walk(directory, extension) {
   const out = [];
@@ -103,7 +104,10 @@ function stripComments(text) {
  * anywhere inside a class-building call is a class list, whether or not it sits directly on an element.
  */
 function classStrings(source) {
-  const chunks = [...source.matchAll(/className="([^"]*)"/g)].map((match) => match[1]);
+  const literals = [...source.matchAll(/className="([^"]*)"/g)]
+    .map((match) => match[1].trim())
+    .filter((value) => value.length > 0);
+  const chunks = [];
 
   for (const call of source.matchAll(/\b(?:cn|buttonVariants)\s*\(/g)) {
     let depth = 0;
@@ -124,7 +128,6 @@ function classStrings(source) {
     chunks.push(source.slice(start, index));
   }
 
-  const literals = [];
   for (const chunk of chunks) {
     // Single- and double-quoted literals, and backticks. A template literal with an interpolation is
     // dropped: which branch runs is not statically knowable.
@@ -158,8 +161,17 @@ const BARE = new Set([
   'italic',
 ]);
 
+/** Unstyled semantic hooks intentionally kept in JSX (styled via parent selectors or reserved). */
+const SEMANTIC_HOOKS = new Set([
+  'ai-preview-loading',
+  'lesson-format-art',
+  'lesson-studio-content',
+  'source-collections',
+]);
+
 /** Utility-shaped: carries a dash, a variant colon, or is an arbitrary property in brackets. */
 function looksLikeUtility(name) {
+  if (SEMANTIC_HOOKS.has(name)) return false;
   return name.includes('-') || name.includes(':') || name.startsWith('[') || BARE.has(name);
 }
 

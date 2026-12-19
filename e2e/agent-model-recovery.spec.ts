@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { PrismaClient } from '../../../packages/db/generated/client/index.js';
-import { loadRootEnv } from '../../../packages/db/src/env';
-import { buildGlbFixture } from '../../../packages/db/src/glb-fixture';
+import { PrismaClient } from '../src/generated/client/index.js';
+import { loadRootEnv } from '../src/lib/db/env';
+import { buildGlbFixture } from '../src/lib/db/glb-fixture';
 loadRootEnv({ override: false });
 test('selected model survives a conversation reload and provider failure returns to that model', async ({
   page,

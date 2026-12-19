@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page, type Locator } from '@playwright/test';
-import { PrismaClient } from '../../../packages/db/generated/client/index.js';
-import { loadRootEnv } from '../../../packages/db/src/env';
+import { test, expect, type Locator } from '@playwright/test';
+import { PrismaClient } from '../src/generated/client/index.js';
+import { loadRootEnv } from '../src/lib/db/env';
 loadRootEnv({ override: false });
 for (const mobile of [false, true])
   test(`reviewed lesson presentation, code sharing, study and recap (${mobile ? 'touch' : 'keyboard'})`, async ({

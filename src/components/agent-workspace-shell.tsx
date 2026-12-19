@@ -37,6 +37,7 @@ import { useSession } from '../lib/session';
 import { useClientReady } from '../lib/use-client-ready';
 import { useLearningProfile } from '../lib/learning-profile';
 import { Avatar } from './ui/avatar';
+import { BrandLogo } from './brand-logo';
 import type { Permission } from '@/lib/types';
 const AiWorkCenterDialog = dynamic(
   () => import('./ai-work-center').then((module) => module.AiWorkCenterDialog),
@@ -49,16 +50,18 @@ const groups = [
       { href: '/console/learn/create', label: 'Create lesson', icon: Sparkles },
       { href: '/console/learn', label: 'My lessons', icon: BookOpen },
       { href: '/console/learn/library', label: 'Library', icon: FolderOpen },
+      { href: '/console/learn/sources', label: 'My sources', icon: GraduationCap },
       { href: '/console/learn/studio', label: 'Annotation Studio', icon: Boxes },
+      { href: '/console/library', label: 'Asset workspace', icon: LayoutGrid },
     ],
   },
   {
     title: 'Explore & learn',
     items: [
       { href: '/console/learn/discover', label: 'Discover lessons', icon: Compass },
-      { href: '/console/learn/progress', label: 'My progress', icon: LayoutGrid },
-      { href: '/console/learn/sources', label: 'My sources', icon: GraduationCap },
+      { href: '/console/catalog', label: 'Marketplace', icon: ShoppingBag },
       { href: '/console/models', label: 'Find a model', icon: Boxes },
+      { href: '/console/learn/progress', label: 'My progress', icon: Activity },
     ],
   },
   {
@@ -298,7 +301,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
       >
         <Link href="/console/learn" className="agent-brand" aria-label="LessonCloud home">
           <span className="agent-brand-mark">
-            <Sparkles size={20} />
+            <BrandLogo variant="dark" size={32} />
           </span>
           <span>LessonCloud</span>
         </Link>
@@ -349,7 +352,13 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
               <h2>{group.title}</h2>
               {group.items.map((item) => (
                 <Link
-                  onClick={() => setOpen(false)}
+                  onClick={() => {
+                    setOpen(false);
+                    if (item.href === '/console/library') {
+                      localStorage.setItem('void-workspace-mode', 'assets');
+                      window.dispatchEvent(new Event('void-workspace-mode'));
+                    }
+                  }}
                   href={item.href}
                   aria-label={item.label}
                   title={collapsed ? item.label : undefined}
@@ -368,40 +377,31 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         {assetPage && (
-          <Link className="agent-pill" href="/console/learn">
-            <BookOpen size={16} />
-            Learning workspace
-          </Link>
+          <nav className="agent-bottom-nav" aria-label="Quick switch">
+            <section className="agent-market-link">
+              <Link
+                href="/console/learn"
+                aria-label="Learning workspace"
+                title={collapsed ? 'Learning workspace' : undefined}
+                onClick={() => setOpen(false)}
+              >
+                <BookOpen size={18} strokeWidth={1.5} />
+                <span>Learning workspace</span>
+                <ArrowUpRight size={14} />
+              </Link>
+              <Link
+                href="/console/catalog"
+                aria-label="Marketplace"
+                title={collapsed ? 'Marketplace' : undefined}
+                onClick={() => setOpen(false)}
+              >
+                <ShoppingBag size={18} strokeWidth={1.5} />
+                <span>Marketplace</span>
+                <ArrowUpRight size={14} />
+              </Link>
+            </section>
+          </nav>
         )}
-        <nav className="agent-bottom-nav" aria-label="Asset tools">
-          <section className="agent-market-link">
-            <Link
-              href="/console/catalog"
-              aria-label="Marketplace"
-              title={collapsed ? 'Marketplace' : undefined}
-              aria-current={pathname === '/console/catalog' ? 'page' : undefined}
-              onClick={() => setOpen(false)}
-            >
-              <ShoppingBag size={18} strokeWidth={1.5} />
-              <span>Marketplace</span>
-              <ArrowUpRight size={14} />
-            </Link>
-            <Link
-              href="/console/library"
-              aria-label="Asset workspace"
-              title={collapsed ? 'Asset workspace' : undefined}
-              onClick={() => {
-                setOpen(false);
-                localStorage.setItem('void-workspace-mode', 'assets');
-                window.dispatchEvent(new Event('void-workspace-mode'));
-              }}
-            >
-              <FolderOpen size={18} strokeWidth={1.5} />
-              <span>Asset workspace</span>
-              <ArrowUpRight size={14} />
-            </Link>
-          </section>
-        </nav>
         {platform.data?.granted && (
           <Link className="agent-platform-link" href="/console/platform">
             <ShieldCheck size={17} />

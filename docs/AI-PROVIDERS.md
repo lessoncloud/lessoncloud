@@ -1,6 +1,6 @@
 # Shared text AI providers
 
-LessonCloud uses `@void-space/ai/text` for server-side text generation in lesson authoring, quizzes, annotation planning, coaching and asset metadata enrichment. Credentials stay on the server.
+LessonCloud uses `src/lib/ai/text.ts` for server-side text generation in lesson authoring, quizzes, annotation planning, coaching and asset metadata enrichment. Credentials stay on the server.
 
 ## Configuration
 
@@ -20,7 +20,7 @@ Image generation is controlled separately by `AI_IMAGE_ENABLED`. It remains paus
 
 ## Verification
 
-- `pnpm --filter @void-space/ai test`: provider routing, schema repair, deadlines and failure behavior.
+- `pnpm test -- test/ai`: provider routing, schema repair, deadlines and failure behavior.
 - `pnpm ai:check`: synthetic live text-provider probe.
 - `pnpm ai:check:learning`: live seeded lesson/mentor check with cleanup.
 

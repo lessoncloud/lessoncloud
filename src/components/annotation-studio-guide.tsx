@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Sparkles, X } from 'lucide-react';
 
 export type AnnotationGuideStep = {
   key: string;
@@ -32,7 +32,7 @@ export function AnnotationStudioGuide({
   const skipped = useMemo(() => new Set(skippedKeys), [skippedKeys]);
   const done = (step: AnnotationGuideStep) => step.done || skipped.has(step.key);
   const next = steps.find((step) => !done(step));
-  const current = selected ?? next?.key ?? null;
+  const current = selected ?? next?.key ?? steps[0]?.key ?? null;
   const completeCount = steps.filter(done).length;
   const visible = useMemo(
     () => (showAll ? steps : steps.filter((step) => step.key === current)),
@@ -40,56 +40,55 @@ export function AnnotationStudioGuide({
   );
 
   return (
-    <section className="annotation-guide">
+    <section className="annotation-guide" aria-label="Step-by-step lesson guide">
       <header className="annotation-guide-header">
-        <span className="annotation-guide-icon">
-          <CircleHelp size={16} />
-        </span>
-        <div className="annotation-guide-heading">
-          <strong>Build your lesson, step by step</strong>
-          <div
-            className="annotation-guide-progress"
-            role="progressbar"
-            aria-label="Lesson setup progress"
-            aria-valuemin={0}
-            aria-valuemax={steps.length}
-            aria-valuenow={completeCount}
-          >
-            <span
-              style={{ width: `${steps.length ? (completeCount / steps.length) * 100 : 0}%` }}
-            />
-          </div>
-        </div>
-        <div className="annotation-guide-actions">
+        <div className="annotation-guide-top-row">
+          <span className="annotation-guide-icon" aria-hidden="true">
+            <Sparkles size={15} />
+          </span>
+          <strong>Build your lesson</strong>
           <span className="annotation-guide-count">
             {completeCount}/{steps.length}
           </span>
           <button
             type="button"
-            className="annotation-icon-button"
+            className="annotation-guide-tool"
             aria-label={collapsed ? 'Expand guide' : 'Collapse guide'}
             title={collapsed ? 'Expand' : 'Collapse'}
             onClick={() => setCollapsed((value) => !value)}
           >
-            {collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+            {collapsed ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
           <button
             type="button"
-            className="annotation-icon-button"
+            className="annotation-guide-tool"
             aria-label="Hide guide"
-            title="Hide the guide. Open it again from Guide."
+            title="Hide the guide (open it again from the Guide button)"
             onClick={onHide}
           >
             <X size={15} />
           </button>
         </div>
+        <div
+          className="annotation-guide-progress"
+          role="progressbar"
+          aria-label="Lesson setup progress"
+          aria-valuemin={0}
+          aria-valuemax={steps.length}
+          aria-valuenow={completeCount}
+        >
+          <span
+            style={{ width: `${steps.length ? (completeCount / steps.length) * 100 : 0}%` }}
+          />
+        </div>
       </header>
       {!collapsed && (
         <>
-          <ol className="annotation-guide-steps">
+          <ol className={`annotation-guide-steps${showAll ? ' is-all' : ''}`}>
             {visible.map((step) => {
               const isDone = done(step);
-              const expanded = current === step.key;
+              const expanded = !showAll || current === step.key;
+              const stepIndex = steps.findIndex((item) => item.key === step.key) + 1;
               return (
                 <li
                   key={step.key}
@@ -99,28 +98,24 @@ export function AnnotationStudioGuide({
                     type="button"
                     className="annotation-guide-step-trigger"
                     aria-expanded={expanded}
-                    onClick={() => setSelected(expanded ? '__none' : step.key)}
+                    onClick={() => setSelected(showAll && expanded ? '__none' : step.key)}
                   >
                     <span className="annotation-guide-step-number">
-                      {isDone ? (
-                        <Check size={14} />
-                      ) : (
-                        steps.findIndex((item) => item.key === step.key) + 1
-                      )}
+                      {isDone ? <Check size={13} /> : stepIndex}
                     </span>
                     <strong>
                       {step.title}
                       {step.optional && <small> · optional</small>}
                     </strong>
-                    <ChevronRight className="annotation-guide-chevron" size={14} />
+                    {showAll && <ChevronRight className="annotation-guide-chevron" size={14} />}
                   </button>
                   {expanded && (
                     <div className="annotation-guide-step-body">
                       <p>{step.how}</p>
-                      <div>
+                      <div className="annotation-guide-step-cta">
                         <button
                           type="button"
-                          className="annotation-secondary-button"
+                          className="annotation-primary-button annotation-guide-showme"
                           onClick={() => onShow(step)}
                         >
                           Show me
@@ -154,7 +149,10 @@ export function AnnotationStudioGuide({
                   aria-current={current === step.key ? 'step' : undefined}
                   className={`${done(step) ? 'is-done' : ''}${current === step.key ? ' is-current' : ''}`}
                   title={`${index + 1}. ${step.title}`}
-                  onClick={() => setSelected(step.key)}
+                  onClick={() => {
+                    setSelected(step.key);
+                    setShowAll(false);
+                  }}
                 />
               ))}
             </div>
@@ -163,12 +161,12 @@ export function AnnotationStudioGuide({
               className="annotation-guide-all"
               onClick={() => setShowAll((value) => !value)}
             >
-              {showAll ? 'Show one step' : `All ${steps.length} steps`}
+              {showAll ? 'One step' : `All ${steps.length} steps`}
             </button>
           </footer>
           {!next && (
             <p className="annotation-guide-complete" role="status">
-              Lesson ready. Preview it before you teach.
+              Lesson ready. Press Play to preview it before you teach.
             </p>
           )}
         </>

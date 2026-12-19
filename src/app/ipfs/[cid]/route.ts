@@ -4,7 +4,7 @@ import { internalApiResponse } from '../../../server/internal-api';
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request, { params }: { params: Promise<{ cid: string }> }) {
   const { cid } = await params;
-  if (!/^[a-zA-Z0-9]{32,120}$/.test(cid)) return new Response('Not found', { status: 404 });
+  if (!/^[a-zA-Z0-9]{32,128}$/.test(cid)) return new Response('Not found', { status: 404 });
   const headers = new Headers();
   for (const key of ['cookie', 'authorization', 'range']) {
     const value = request.headers.get(key); if (value) headers.set(key, value);

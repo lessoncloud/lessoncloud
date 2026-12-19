@@ -8,12 +8,15 @@
  * changes server-side while the operator is looking at the screen.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 
 import { ToastProvider } from '../components/toast';
 import { SessionProvider } from '../lib/session';
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isConsoleRoute = pathname?.startsWith('/console') ?? false;
   const [client] = useState(
     () =>
       new QueryClient({
@@ -34,8 +37,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={client}>
-      {/* Optional session for public pages (likes/comments); console shell requires auth. */}
-      <SessionProvider requireAuth={false}>
+      {/* Optional session for public pages (likes/comments); console shell mounts its own required provider. */}
+      <SessionProvider requireAuth={false} enabled={!isConsoleRoute}>
         <ToastProvider>{children}</ToastProvider>
       </SessionProvider>
     </QueryClientProvider>

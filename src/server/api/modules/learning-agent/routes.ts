@@ -331,6 +331,18 @@ export async function learningAgentRoutes(
         sourceIds: z.array(uuid).max(20).default([]),
         assetId: uuid.optional(),
         privateModelId: uuid.optional(),
+        allowIllustrationsOnly: z.boolean().optional(),
+        additionalModels: z
+          .array(
+            z
+              .object({
+                reference: z.string().regex(/^(private|asset):[a-f0-9-]{36}$/i),
+                role: z.string().trim().max(120).optional(),
+              })
+              .strict(),
+          )
+          .max(8)
+          .optional(),
         annotationWorkspace: z.boolean().optional(),
         selectedAnnotationId: z
           .string()
@@ -487,6 +499,117 @@ export async function learningAgentRoutes(
         throw new NotFoundError('Your reviewed plan');
       approvedPlan = saved.proposal;
     }
+    // Resolve any additional selected models (for multi-model / layered lessons like outer + inner heart).
+    const availableLessonModels: {
+      reference: string;
+      title: string;
+      role?: string;
+      annotationStudio?: unknown;
+      visual:
+        | { kind: 'private'; sourceId: string; title: string }
+        | {
+            kind: 'asset';
+            assetId: string;
+            media: {
+              versionId: string;
+              cid: string;
+              format: string;
+              name: string;
+              polycount: number | null;
+            };
+          };
+    }[] = [];
+    const seenModelRefs = new Set<string>();
+    const addModelEntry = (entry: (typeof availableLessonModels)[number]) => {
+      if (seenModelRefs.has(entry.reference)) return;
+      seenModelRefs.add(entry.reference);
+      availableLessonModels.push(entry);
+    };
+    if (model) {
+      const primaryRole = input.additionalModels?.find(
+        (m) => m.reference.toLowerCase() === `private:${model.id}`.toLowerCase(),
+      )?.role;
+      const studio = (model.metadata as { annotationStudio?: unknown } | null)?.annotationStudio;
+      addModelEntry({
+        reference: `private:${model.id}`,
+        title: model.title,
+        ...(primaryRole ? { role: primaryRole } : {}),
+        ...(studio ? { annotationStudio: studio } : {}),
+        visual: { kind: 'private', sourceId: model.id, title: model.title.slice(0, 200) },
+      });
+    } else if (asset?.currentVersion?.ipfsCid) {
+      const primaryRole = input.additionalModels?.find(
+        (m) => m.reference.toLowerCase() === `asset:${asset.id}`.toLowerCase(),
+      )?.role;
+      addModelEntry({
+        reference: `asset:${asset.id}`,
+        title: asset.name,
+        ...(primaryRole ? { role: primaryRole } : {}),
+        visual: {
+          kind: 'asset',
+          assetId: asset.id,
+          media: {
+            versionId: asset.currentVersion.id,
+            cid: asset.currentVersion.ipfsCid,
+            format: asset.currentVersion.format,
+            name: asset.name,
+            polycount: asset.currentVersion.polycount,
+          },
+        },
+      });
+    }
+    for (const extra of input.additionalModels ?? []) {
+      const refLower = extra.reference.toLowerCase();
+      if (seenModelRefs.has(refLower)) continue;
+      const [kind, extraId] = refLower.split(':');
+      if (!extraId) continue;
+      if (kind === 'private') {
+        const extraModel = await withTenant(p.tenantId, (db) =>
+          db.learningSource.findFirst({
+            where: {
+              id: extraId,
+              ownerId: p.userId,
+              mime: 'model/gltf-binary',
+              status: 'ready',
+            },
+          }),
+        );
+        if (!extraModel) throw new NotFoundError('Private model');
+        const extraStudio = (extraModel.metadata as { annotationStudio?: unknown } | null)
+          ?.annotationStudio;
+        addModelEntry({
+          reference: `private:${extraModel.id}`,
+          title: extraModel.title,
+          ...(extra.role ? { role: extra.role } : {}),
+          ...(extraStudio ? { annotationStudio: extraStudio } : {}),
+          visual: {
+            kind: 'private',
+            sourceId: extraModel.id,
+            title: extraModel.title.slice(0, 200),
+          },
+        });
+      } else if (kind === 'asset') {
+        const extraAsset = await lessonAsset(p, extraId);
+        if (!extraAsset?.currentVersion?.ipfsCid) throw new NotFoundError('Accessible model');
+        addModelEntry({
+          reference: `asset:${extraAsset.id}`,
+          title: extraAsset.name,
+          ...(extra.role ? { role: extra.role } : {}),
+          visual: {
+            kind: 'asset',
+            assetId: extraAsset.id,
+            media: {
+              versionId: extraAsset.currentVersion.id,
+              cid: extraAsset.currentVersion.ipfsCid,
+              format: extraAsset.currentVersion.format,
+              name: extraAsset.name,
+              polycount: extraAsset.currentVersion.polycount,
+            },
+          },
+        });
+      }
+    }
+
     const task = await enqueueLearningTask(
       env,
       producer,
@@ -500,6 +623,7 @@ export async function learningAgentRoutes(
           ...(approvedPlan ? { approvedPlan } : {}),
           sourceIds: selectedSources,
           ...(model ? { privateModelId: model.id } : {}),
+          ...(availableLessonModels.length ? { availableLessonModels } : {}),
           asset: asset
             ? {
                 id: asset.id,

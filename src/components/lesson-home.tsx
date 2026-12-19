@@ -1,11 +1,11 @@
 'use client';
 import Link from 'next/link';
 import { MaterialFileBrowser } from './material-file-browser';
-import { MaterialFolders, FileFolders, useMaterialFolders } from './material-folders';
+import { useMaterialFolders } from './material-folders';
 import { useListQuery } from '../lib/use-list-query';
 import { lessonFilter, matchesLessonFilter } from '../lib/list-query';
 import { useLearningProfile } from '../lib/learning-profile';
-import { Clock3, ArrowUpRight, Sparkles, Search, BookOpen } from 'lucide-react';
+import { ArrowUpRight, Sparkles, Search, BookOpen } from 'lucide-react';
 import { LessonCover, type LessonVisualKind } from './lesson-cover';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';

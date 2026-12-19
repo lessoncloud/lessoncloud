@@ -13,6 +13,7 @@ export async function internalApiResponse(
   const request = new Request(`http://localhost/api/v1${normalized}`, {
     method: options.method ?? 'GET',
     headers: options.headers,
+    signal: options.signal,
   });
   return handleApiRequest(request);
 }

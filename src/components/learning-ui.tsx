@@ -46,7 +46,7 @@ export function Notice({ children, error = false }: { children: ReactNode; error
 }
 export function Panel({ children }: { children: ReactNode }) {
   return (
-    <section className="space-y-4 rounded-xl border border-hairline bg-surface/40 p-5">
+    <section className="space-y-4 rounded-xl border border-hairline bg-surface p-5">
       {children}
     </section>
   );

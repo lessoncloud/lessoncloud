@@ -6,19 +6,28 @@ export function needsLessonVisualChoice(context: {
   model?: unknown;
   asset?: unknown;
   privateModelId?: string;
+  selectedModels?: readonly unknown[];
+  allowIllustrationsOnly?: boolean;
   plan?: unknown;
 }) {
-  return !context.model && !context.asset && !context.privateModelId;
+  if (context.allowIllustrationsOnly && context.visualPreference === 'illustrations') return false;
+  return (
+    !context.model &&
+    !context.asset &&
+    !context.privateModelId &&
+    !(context.selectedModels && context.selectedModels.length > 0)
+  );
 }
 /** Supplementary illustrations never replace a 3D scene or a scored assessment. */
 export function illustrationSections(plan: LessonPlan) {
   return plan.sections
     .filter(
       (s) =>
-        ['explanation', 'exploration'].includes(s.kind) &&
+        ['introduction', 'explanation', 'exploration'].includes(s.kind) &&
+        (!s.visual || s.visual.kind === 'none') &&
         (!s.activity || ['none', 'diagram'].includes(s.activity.scene.kind)),
     )
-    .slice(0, 2);
+    .slice(0, 4);
 }
 export function attachLessonIllustration(
   plan: LessonPlan,

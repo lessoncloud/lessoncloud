@@ -138,7 +138,7 @@ function ConnectedEquipment() {
           </Button>
         </form>
         {credentials ? (
-          <div className="space-y-2 rounded-control border border-brand/30 bg-brand/5 p-3 text-sm text-ink">
+          <div className="space-y-2 rounded-control border border-heat-40 bg-heat-8 p-3 text-sm text-ink">
             <p>Save these credentials now. The secret is never shown again.</p>
             <p className="break-all">
               Device ID: <code>{credentials.id}</code>

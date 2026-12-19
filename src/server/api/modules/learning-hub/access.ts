@@ -76,7 +76,7 @@ export function publicActivity(a: LearningActivity) {
   return {
     ...a,
     steps: a.steps.map((step) => {
-      const { explanation, ...rest } = step;
+      const { explanation: _explanation, ...rest } = step;
       const safe: Record<string, unknown> = { ...rest };
       if (step.kind === 'order')
         safe.items = [...step.items].sort((a, b) => a.id.localeCompare(b.id));

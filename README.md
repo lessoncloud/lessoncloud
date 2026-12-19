@@ -20,9 +20,9 @@ pnpm dev:up
 Configure private S3-compatible storage before uploading or seeding. For local MinIO:
 
 ```sh
-pnpm --filter @void-space/db exec tsx ../../scripts/configure-local-storage.mts
+pnpm exec tsx scripts/configure-local-storage.mts
 docker compose -f docker-compose.storage.yml up -d
-pnpm --filter @void-space/db exec tsx ../../scripts/setup-private-storage.mts
+pnpm exec tsx scripts/setup-private-storage.mts
 pnpm db:seed
 pnpm dev
 ```

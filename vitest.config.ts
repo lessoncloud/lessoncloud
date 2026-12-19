@@ -45,6 +45,7 @@ export default defineConfig({
       'test/jobs/webhook.test.ts',
       'test/jobs/learning-images.test.ts',
       'test/jobs/learning-network.test.ts',
+      'test/jobs/visual-director.test.ts',
     ],
   },
 });

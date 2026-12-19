@@ -82,6 +82,7 @@ export async function generateLessonPlanTask(
     request?: unknown;
     asset?: Record<string, unknown> | null;
     model?: { id: string; title: string; metadata: unknown } | null;
+    selectedModels?: { reference: string; title: string; role?: string }[];
     definition?: unknown;
     planId?: string;
     baseRevision?: number;
@@ -170,6 +171,9 @@ export async function generateLessonPlanTask(
         role: 'system',
         content:
           compactLessonPrompt +
+          (data.selectedModels && data.selectedModels.length > 1
+            ? `\nMULTI-MODEL LESSON: The author selected ${data.selectedModels.length} distinct 3D models (${data.selectedModels.map((m, i) => `${i + 1}. "${m.title}"${m.role ? ` [${m.role}]` : ''}`).join(', ')}). Create dedicated exploration or explanation sections for each model and its role so every selected model has a clear teaching slide.`
+            : '') +
           (data.sectionId
             ? '\nFOCUSED EDIT: Return ONLY {section:{id,kind,title,minutes,body,notes,sourceRefs,annotations?,quiz?}} for the selected section, using the section format above. Preserve its ID, kind and minutes. Do not return lesson headers or other sections. For a quiz preserve valid explicit answers. For an explanation or recap do not add quiz or annotations.'
             : ''),

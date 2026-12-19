@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { PrismaClient } from '../../../packages/db/generated/client/index.js';
-import { loadRootEnv } from '../../../packages/db/src/env';
-import { totp } from '../../api/src/modules/platform/totp';
+import { PrismaClient } from '../src/generated/client/index.js';
+import { loadRootEnv } from '../src/lib/db/env';
+import { totp } from '../src/server/api/modules/platform/totp';
 loadRootEnv({ override: false });
 for (const mobile of [false, true])
   test(`central administrator enrolls MFA and locks the console (${mobile ? 'touch' : 'desktop'})`, async ({

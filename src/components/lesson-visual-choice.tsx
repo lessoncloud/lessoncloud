@@ -14,7 +14,6 @@ interface Item {
 export function LessonVisualChoice({
   model,
   onModel,
-  onPreference,
   disabled,
   required = false,
 }: {

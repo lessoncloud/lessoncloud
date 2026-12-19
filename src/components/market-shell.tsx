@@ -1,22 +1,13 @@
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
+import { BrandLogo } from './brand-logo';
 
 export type PublicSurface = 'product' | 'catalog' | 'model';
-export function Wordmark() {
+export function Wordmark({ variant = 'light' }: { variant?: 'light' | 'dark' }) {
   return (
     <span className="learning-site-brand">
-      <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true">
-        {Array.from({ length: 8 }, (_, i) => (
-          <path
-            key={i}
-            d="M18 0h4l-1 14h-2z"
-            fill="currentColor"
-            transform={`rotate(${i * 45} 20 20)`}
-          />
-        ))}
-        <circle cx="20" cy="20" r="3" fill="currentColor" />
-      </svg>
-      <span>/</span>lessoncloud
+      <BrandLogo variant={variant} size={30} />
+      <span>lessoncloud</span>
     </span>
   );
 }
@@ -25,7 +16,7 @@ export function MarketHeader({ current }: { current?: PublicSurface; announcemen
     <header className="public-site-header">
       <nav className="learning-site-nav" aria-label="Main navigation">
         <Link href="/" aria-label="LessonCloud home">
-          <Wordmark />
+          <Wordmark variant="light" />
         </Link>
         <div className="learning-site-links">
           <Link href="/#platform">Platform</Link>
@@ -46,7 +37,7 @@ export function MarketFooter() {
   return (
     <footer className="learning-site-footer public-site-footer">
       <Link href="/">
-        <Wordmark />
+        <Wordmark variant="dark" />
       </Link>
       <nav aria-label="Footer">
         <Link href="/learn/discover">Public lessons</Link>

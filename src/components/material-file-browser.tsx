@@ -8,7 +8,6 @@ import {
   FolderPlus,
   Search,
   FileText,
-  Image as ImageIcon,
   ChevronRight,
   MoreHorizontal,
   ArrowLeft,

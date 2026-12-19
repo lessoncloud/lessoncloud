@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { learningActivitySchema, type LearningActivity } from '@/lib/types';
+import { learningActivitySchema } from '@/lib/types';
 import { advanceLearning, publicLearningStep } from '../../src/server/api/modules/learning-hub/runtime';
 import { initialLessonActivityState as initialExperienceState } from '@/lib/types';
 const definition = () =>
@@ -63,7 +63,7 @@ describe('version two learning activities', () => {
   });
   it('rejects invalid generated keys instead of choosing the first answer', () => {
     const d = definition();
-    (d.steps[0] as any).correctIds = ['missing'];
+    (d.steps[0] as { correctIds?: string[] }).correctIds = ['missing'];
     expect(learningActivitySchema.safeParse(d).success).toBe(false);
   });
   it('validates ordering and matching and ignores browser score claims', () => {

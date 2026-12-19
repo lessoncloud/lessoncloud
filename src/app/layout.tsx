@@ -28,11 +28,28 @@ export const metadata: Metadata = {
   title: 'LessonCloud — your personal learning agent',
   description:
     'Create interactive lessons with your personal learning agent. Explore models, practise, and study at your own pace.',
+  icons: {
+    icon: [
+      {
+        url: '/logo/lessonic-icon-light-square-1024%20(1).png',
+        media: '(prefers-color-scheme: light)',
+        type: 'image/png',
+      },
+      {
+        url: '/logo/lessonic-icon-dark-square-1024.png',
+        media: '(prefers-color-scheme: dark)',
+        type: 'image/png',
+      },
+    ],
+    shortcut: '/logo/lessonic-icon-light-square-1024%20(1).png',
+    apple: '/logo/lessonic-icon-dark-square-1024.png',
+  },
   openGraph: {
     title: 'LessonCloud — your personal learning agent',
     description:
       'Personal learning agents, interactive lessons and private model libraries for teachers and learners.',
     type: 'website',
+    images: [{ url: '/logo/lessonic-icon-dark-square-1024.png', width: 1024, height: 1024 }],
   },
 };
 

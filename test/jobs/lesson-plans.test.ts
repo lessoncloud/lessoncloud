@@ -9,7 +9,6 @@ import {
   validateGeneratedPlan,
 } from '../../src/server/jobs/learning/lesson-plans';
 import { extractLearningPdf } from '../../src/server/jobs/processors/learning';
-import { starterActivity } from '../../src/server/api/modules/learning-hub/starters';
 import { unzipSync, strFromU8 } from 'fflate';
 const tenantId = demoId('tenant:aurora');
 let ownerId = '',

@@ -51,7 +51,7 @@ async function authorizeAssetContent(
   address: string,
   authenticate: (request: ApiRequest) => Promise<void>,
 ) {
-  if (!/^[a-zA-Z0-9]{32,120}$/.test(address)) throw new NotFoundError('Content');
+  if (!/^[a-zA-Z0-9]{32,128}$/.test(address)) throw new NotFoundError('Content');
   const publicEntry = await prisma.publicCatalogEntry.findFirst({
     where: { OR: [{ ipfsCid: address }, { licenseMetadataCid: address }] },
     select: { assetId: true },

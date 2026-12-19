@@ -103,7 +103,7 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
     await queue.current;
   }
   return (
-    <div className="studio-workspace">
+    <div className={`studio-workspace${modelId || creating ? ' is-editing' : ''}`}>
       <header className="studio-workspace-header">
         <Link href={modelId ? '/console/learn/studio' : '/console/learn/library'}>
           <ArrowLeft size={16} />

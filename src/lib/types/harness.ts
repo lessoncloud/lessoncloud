@@ -1,8 +1,8 @@
 import { z } from 'zod';
 export const HARNESS_LIMITS = Object.freeze({
-  steps: 6,
-  attempts: 16,
-  tokens: 64000,
+  steps: 10,
+  attempts: 24,
+  tokens: 96000,
   activeMs: 600000,
   approvalMs: 86400000,
   textConcurrency: 4,

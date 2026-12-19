@@ -7,7 +7,7 @@ import type {
 } from '@/lib/types';
 import { ValidationError } from '../../lib/errors';
 export function publicLearningStep(step: LearningStep, mode: 'practice' | 'assessment') {
-  const { explanation, sourceRefs, ...common } = step;
+  const { explanation: _explanation, sourceRefs, ...common } = step;
   const copy: Record<string, unknown> = { ...common };
   for (const key of ['correctIds', 'correctOrder', 'pairs', 'targetId']) delete copy[key];
   if (mode === 'practice') {

@@ -1,5 +1,5 @@
 'use client';
-import { Check, ChevronDown, CircleAlert, LoaderCircle, Square } from 'lucide-react';
+import { Check, ChevronDown, CircleAlert, LoaderCircle, Sparkles, Square } from 'lucide-react';
 import { useEffect, useState } from 'react';
 export interface AgentActivityStep {
   id: string;
@@ -8,6 +8,14 @@ export interface AgentActivityStep {
   detail?: string;
   updatedAt?: string;
 }
+
+function formatElapsed(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${min}:${String(sec).padStart(2, '0')}`;
+}
+
 export function AgentActivity({
   steps,
   status,
@@ -26,20 +34,40 @@ export function AgentActivity({
       ) &&
       !(step.id === 'tool-generate_image' && steps.some((s) => s.id === 'image')),
   );
-  const [expanded, setExpanded] = useState(false),
-    working = [...steps].reverse().find((s) => s.status === 'working'),
+  const working = [...steps].reverse().find((s) => s.status === 'working'),
     complete = status === 'completed',
     failed = status === 'failed';
-  const [now, setNow] = useState(() => Date.now());
   const active = !['completed', 'failed', 'cancelled', 'awaiting_approval', 'expired'].includes(
     status,
   );
+  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
+  const expanded =
+    userExpanded !== null ? userExpanded : active && displaySteps.length > 0;
+
+  const [now, setNow] = useState(() => Date.now());
+  const [startedAt] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [active]);
-  const waitingLong = active && !!working?.updatedAt && now - Date.parse(working.updatedAt) > 20000;
+
+  const firstStepTime = steps.find((s) => s.updatedAt)?.updatedAt;
+  const originMs = firstStepTime ? Date.parse(firstStepTime) : startedAt;
+  const elapsedMs = Math.max(0, now - originMs);
+  const doneCount = displaySteps.filter((s) => s.status === 'complete').length;
+  const totalCount = Math.max(displaySteps.length, 1);
+  const progressPct = complete
+    ? 100
+    : Math.min(94, Math.max(12, Math.round((doneCount / totalCount) * 100)));
+  const activeModels = [
+    ...new Set(
+      steps
+        .filter((s) => s.id.startsWith('usage-') && s.detail)
+        .map((s) => s.detail!.split('·')[1]?.trim())
+        .filter(Boolean),
+    ),
+  ];
 
   const title =
     status === 'awaiting_approval'
@@ -57,13 +85,17 @@ export function AgentActivity({
                 : working.label;
   return (
     <section
-      className={'agent-activity ai-run-progress ' + (compact ? 'is-compact' : '')}
+      className={
+        'agent-activity ai-run-progress ' +
+        (compact ? 'is-compact ' : '') +
+        (active && displaySteps.length > 0 ? 'is-live ' : '')
+      }
       aria-label="Agent activity"
     >
       <button
         className="agent-activity-summary"
         aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => setUserExpanded(!expanded)}
       >
         <span className={'agent-activity-symbol ' + (failed ? 'has-error' : '')}>
           {failed ? (
@@ -92,64 +124,82 @@ export function AgentActivity({
             </small>
           )}
         </span>
+        {active && displaySteps.length > 0 && (
+          <span className="lc-activity-live-meta" aria-hidden="true">
+            <span>{doneCount}/{displaySteps.length}</span>
+            <time>{formatElapsed(elapsedMs)}</time>
+          </span>
+        )}
         <ChevronDown className={expanded ? 'is-expanded' : ''} size={16} />
       </button>
-      {waitingLong && (
-        <p className="agent-activity-wait" role="status">
-          This step is taking longer. You can leave this page and return to History; your request is
-          saved.
-        </p>
+      {active && displaySteps.length > 0 && (
+        <div className="lc-activity-bar" aria-hidden="true">
+          <div style={{ width: `${progressPct}%` }} />
+        </div>
       )}
       {expanded && (
-        <ol className="agent-activity-steps" aria-live="polite">
-          {(displaySteps.length
-            ? displaySteps
-            : [
-                {
-                  id: 'queued',
-                  label: failed
-                    ? 'Your request could not finish'
-                    : complete
-                      ? 'Your work is ready'
-                      : 'Request received',
-                  status: failed
-                    ? ('failed' as const)
-                    : complete
-                      ? ('complete' as const)
-                      : ('working' as const),
-                },
-              ]
-          ).map((raw) => {
-            const step = {
-              ...raw,
-              status:
-                status === 'cancelled' && raw.status === 'working'
-                  ? 'cancelled'
-                  : failed && raw.status === 'working'
-                    ? 'failed'
-                    : raw.status,
-            };
-            return (
-              <li className={step.status} key={step.id}>
-                <span>
-                  {step.status === 'complete' ? (
-                    <Check size={13} />
-                  ) : step.status === 'failed' ? (
-                    <CircleAlert size={13} />
-                  ) : step.status === 'cancelled' ? (
-                    <Square size={13} />
-                  ) : (
-                    <LoaderCircle className="animate-spin" size={13} />
-                  )}
-                </span>
-                <div>
-                  <p>{step.label}</p>
-                  {step.detail && <small>{step.detail}</small>}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          {active && activeModels.length > 0 && (
+            <div className="lc-activity-badges">
+              <span className="lc-activity-badge">
+                <Sparkles size={11} />
+                {activeModels[activeModels.length - 1]}
+              </span>
+              <span className="lc-activity-badge is-muted">
+                Saved automatically · safe to browse
+              </span>
+            </div>
+          )}
+          <ol className="agent-activity-steps" aria-live="polite">
+            {(displaySteps.length
+              ? displaySteps
+              : [
+                  {
+                    id: 'queued',
+                    label: failed
+                      ? 'Your request could not finish'
+                      : complete
+                        ? 'Your work is ready'
+                        : 'Request received',
+                    status: failed
+                      ? ('failed' as const)
+                      : complete
+                        ? ('complete' as const)
+                        : ('working' as const),
+                  },
+                ]
+            ).map((raw) => {
+              const step = {
+                ...raw,
+                status:
+                  status === 'cancelled' && raw.status === 'working'
+                    ? 'cancelled'
+                    : failed && raw.status === 'working'
+                      ? 'failed'
+                      : raw.status,
+              };
+              return (
+                <li className={step.status} key={step.id}>
+                  <span>
+                    {step.status === 'complete' ? (
+                      <Check size={13} />
+                    ) : step.status === 'failed' ? (
+                      <CircleAlert size={13} />
+                    ) : step.status === 'cancelled' ? (
+                      <Square size={13} />
+                    ) : (
+                      <LoaderCircle className="animate-spin" size={13} />
+                    )}
+                  </span>
+                  <div>
+                    <p>{step.label}</p>
+                    {step.detail && <small>{step.detail}</small>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
       {expanded && steps.some((s) => s.id.startsWith('usage-')) && (
         <details className="ai-execution-details">

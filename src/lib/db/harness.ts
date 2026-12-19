@@ -9,6 +9,7 @@ import {
   type ProviderPolicy,
   type HarnessManifest,
 } from '@/lib/types';
+import { liveAiEnv } from '@/lib/ai/dev-env';
 import type { Prisma } from '../../generated/client';
 import { prisma } from './client';
 import { withTenant, type TenantClient } from './tenant';
@@ -34,8 +35,8 @@ export class HarnessConflict extends Error {
 export function environmentProviderPolicy(): ProviderPolicy {
   return providerPolicySchema.parse({
     textBaseUrl:
-      process.env.AI_TEXT_BASE_URL || process.env.AI_BASE_URL || 'http://127.0.0.1:11434/v1',
-    textModel: process.env.AI_TEXT_MODEL || 'unconfigured',
+      liveAiEnv('AI_TEXT_BASE_URL') || liveAiEnv('AI_BASE_URL') || 'http://127.0.0.1:11434/v1',
+    textModel: liveAiEnv('AI_TEXT_MODEL') || 'unconfigured',
     textSecretRef: 'AI_TEXT_API_KEY',
     textSecondaryBaseUrl: process.env.AI_TEXT_SECONDARY_BASE_URL || undefined,
     textSecondaryModel: process.env.AI_TEXT_SECONDARY_MODEL || undefined,
@@ -43,15 +44,15 @@ export function environmentProviderPolicy(): ProviderPolicy {
       ? 'AI_TEXT_SECONDARY_API_KEY'
       : undefined,
     routing: process.env.AI_TEXT_ROUTING === 'ordered' ? 'ordered' : 'smart',
-    visionBaseUrl: process.env.AI_VISION_BASE_URL || undefined,
-    visionModel: process.env.AI_VISION_MODEL || undefined,
+    visionBaseUrl: liveAiEnv('AI_VISION_BASE_URL') || undefined,
+    visionModel: liveAiEnv('AI_VISION_MODEL') || undefined,
     visionSecretRef: 'AI_VISION_API_KEY',
-    imageUrl: process.env.AI_IMAGE_BASE_URL || undefined,
-    imageModel: process.env.AI_IMAGE_MODEL || undefined,
+    imageUrl: liveAiEnv('AI_IMAGE_BASE_URL') || undefined,
+    imageModel: liveAiEnv('AI_IMAGE_MODEL') || undefined,
     imageSecretRef: 'AI_IMAGE_API_KEY',
     reasoningAllowance: Number(process.env.AI_TEXT_REASONING_TOKEN_ALLOWANCE || 0),
     cloudFallback: Boolean(process.env.OPENROUTER_API_KEY && process.env.OPENROUTER_MODEL),
-    imageSize: process.env.AI_IMAGE_SIZE || '1024x1024',
+    imageSize: liveAiEnv('AI_IMAGE_SIZE') || '1024x1024',
   });
 }
 export async function harnessConfiguration(ownerId: string, stable = false) {
@@ -371,8 +372,8 @@ export async function harnessManifest(
     providers,
     cloudFallback: !image && policy.cloudFallback,
     budget: {
-      maxAttempts: image ? 1 : 4,
-      maxTokens: image ? 0 : ['create_lesson', 'revise_lesson'].includes(kind) ? 32000 : 16000,
+      maxAttempts: image ? 1 : ['create_lesson', 'revise_lesson'].includes(kind) ? 8 : 4,
+      maxTokens: image ? 0 : ['create_lesson', 'revise_lesson'].includes(kind) ? 40000 : 16000,
       maxActiveMs:
         image || ['create_lesson', 'revise_lesson'].includes(kind)
           ? 180000

@@ -76,31 +76,81 @@ async function parse<T>(response: Response, path: string): Promise<T> {
  * detection (§3.7) and revoke the whole session family.
  */
 let refreshInFlight: Promise<boolean> | null = null;
+let lastRemoteRefreshAt = 0;
+let refreshChannel: BroadcastChannel | null = null;
 
-export function refreshSession(): Promise<boolean> {
-  if (typeof window === 'undefined') return Promise.resolve(false);
-  if (refreshInFlight) return refreshInFlight;
+function getRefreshChannel(): BroadcastChannel | null {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
+  if (!refreshChannel) {
+    refreshChannel = new BroadcastChannel('lessoncloud-auth-refresh');
+    refreshChannel.onmessage = (event: MessageEvent<{ type?: string; at?: number }>) => {
+      if (event.data?.type === 'refreshed' && typeof event.data.at === 'number') {
+        lastRemoteRefreshAt = Math.max(lastRemoteRefreshAt, event.data.at);
+      }
+    };
+  }
+  return refreshChannel;
+}
 
-  refreshInFlight = (async () => {
+async function performSingleRefresh(): Promise<boolean> {
+  // If another tab just rotated the refresh cookie, check whether the new access
+  // cookie already works instead of replaying the old refresh token and tripping
+  // server-side reuse detection (§3.7).
+  if (Date.now() - lastRemoteRefreshAt < 10_000) {
     try {
-      const response = await fetch(`${API_PUBLIC_BASE}/auth/refresh`, {
-        method: 'POST',
+      const probe = await fetch(`${API_PUBLIC_BASE}/auth/me`, {
+        method: 'GET',
         credentials: 'include',
         headers: { accept: 'application/json' },
         cache: 'no-store',
       });
-      return response.ok;
+      if (probe.ok) return true;
     } catch {
-      return false;
-    } finally {
-      // Cleared in a microtask so concurrent callers awaiting this promise all observe the result.
-      void Promise.resolve().then(() => {
-        refreshInFlight = null;
-      });
+      // Fall through to normal refresh.
     }
-  })();
+  }
 
-  return refreshInFlight;
+  try {
+    const response = await fetch(`${API_PUBLIC_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (response.ok) {
+      getRefreshChannel()?.postMessage({ type: 'refreshed', at: Date.now() });
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function refreshSession(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  getRefreshChannel();
+  if (refreshInFlight) return refreshInFlight;
+
+  const run = async (): Promise<boolean> => {
+    if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+      return (await navigator.locks.request(
+        'lessoncloud-auth-refresh',
+        performSingleRefresh,
+      )) as boolean;
+    }
+    return performSingleRefresh();
+  };
+
+  const pending = run().finally(() => {
+    // Cleared in a microtask so concurrent callers awaiting this promise all observe the result.
+    void Promise.resolve().then(() => {
+      refreshInFlight = null;
+    });
+  });
+  refreshInFlight = pending;
+
+  return pending;
 }
 
 /** Paths where a 401 is the answer rather than a cue to refresh. */

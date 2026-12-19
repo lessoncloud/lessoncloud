@@ -9,7 +9,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+function findRepoRoot(): string {
+  // In Next.js server bundles, import.meta.url points into .next/server/chunks/.
+  const candidates = [resolve(dirname(fileURLToPath(import.meta.url)), '../../..'), process.cwd()];
+  for (const candidate of candidates) {
+    if (existsSync(resolve(candidate, 'prisma', 'schema.prisma'))) return candidate;
+  }
+  return process.cwd();
+}
+
+export const REPO_ROOT = findRepoRoot();
 
 function parseEnvFile(contents: string): Record<string, string> {
   const parsed: Record<string, string> = {};

@@ -1,4 +1,4 @@
-import { buildGlbFixture } from '../../../packages/db/src/glb-fixture';
+import { buildGlbFixture } from '../src/lib/db/glb-fixture';
 /** A closed, pickable cube. The generic DB fixture consists of disconnected small triangles. */
 export function solidCubeFixture() {
   const buffer = buildGlbFixture(12);

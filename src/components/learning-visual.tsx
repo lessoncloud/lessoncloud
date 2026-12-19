@@ -1,12 +1,16 @@
 'use client';
 import type { CaptureLearningViews } from '../lib/model-learning-views';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Html } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
+import { Vector3 } from 'three';
 import type { LearningActivity, LearningTarget } from '@/lib/types';
 import { ModelStage } from './model-stage';
+import { SceneLabel } from './scene-label';
 import { API_PUBLIC_BASE } from '../lib/api';
 import { useScrollSafeZoom } from '../lib/use-scroll-safe-zoom';
+
+const BUILTIN_LABEL_OFFSET = new Vector3(0, 0.75, 0);
 export default function LearningVisual({
   activity,
   selected,
@@ -36,11 +40,6 @@ export default function LearningVisual({
   onCaptureReady?: (capture: CaptureLearningViews | null) => void;
   onSurfacePick?: (position: [number, number, number], meshKey: string) => void;
 }) {
-  const [labelElement, setLabelElement] = useState<HTMLDivElement | null>(null);
-  const labelPortal = useMemo(
-    () => (labelElement ? { current: labelElement } : undefined),
-    [labelElement],
-  );
   const [zoomRoot, setZoomRoot] = useState<HTMLDivElement | null>(null);
   const zoom = useScrollSafeZoom(zoomRoot);
   const scene = activity.scene;
@@ -92,30 +91,27 @@ export default function LearningVisual({
                     color={selected === target.id ? '#e8be7d' : '#84a6b0'}
                     roughness={0.55}
                   />
-                  {labelPortal && (
-                    <Html portal={labelPortal} position={[0, 0.75, 0]} center zIndexRange={[15, 0]}>
-                      <button
-                        type="button"
-                        className="learning-scene-label"
-                        aria-label={`Scene target ${showLabels ? target.label : i + 1}`}
-                        aria-pressed={selected === target.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelect(target.id);
-                        }}
-                      >
-                        <span>{i + 1}</span>
-                        {showLabels && target.label}
-                      </button>
-                    </Html>
-                  )}
+                  <SceneLabel position={BUILTIN_LABEL_OFFSET}>
+                    <button
+                      type="button"
+                      className="learning-scene-label"
+                      aria-label={`Scene target ${showLabels ? target.label : i + 1}`}
+                      aria-pressed={selected === target.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelect(target.id);
+                      }}
+                    >
+                      <span>{i + 1}</span>
+                      {showLabels && target.label}
+                    </button>
+                  </SceneLabel>
                 </mesh>
               ),
           )}
           <gridHelper args={[10, 10, '#50616e', '#2c3944']} />
           <OrbitControls makeDefault enableDamping enableZoom={zoom} />
         </Canvas>
-        <div ref={setLabelElement} className="learning-label-portal" />
       </div>
     );
   if (scene.kind === 'model' && scene.privateModelId)

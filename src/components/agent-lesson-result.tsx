@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, ArrowUpRight, ChevronRight, X, Box } from 'lucide-react';
+import { BookOpen, ArrowUpRight, ChevronRight, X, Box, Layers, Sparkles } from 'lucide-react';
 import { AgentResponse } from './agent-response';
 import { LibraryModelPreview } from './library-model-preview';
 import { useQuery } from '@tanstack/react-query';
@@ -14,6 +14,8 @@ export function AgentLessonResult({
   proposalTaskId,
   proposalDefinition,
   illustrations = [],
+  visualAssignments = [],
+  visualSummary,
   onPreview,
   onClose,
 }: {
@@ -23,6 +25,15 @@ export function AgentLessonResult({
   onPreview?: () => void;
   onClose?: () => void;
   illustrations?: { sourceId: string; sectionId: string; title: string }[];
+  visualAssignments?: {
+    sectionId: string;
+    sectionTitle: string;
+    visualKind: 'model' | 'image' | 'none';
+    modelTitle?: string;
+    layerRole?: string;
+    rationale: string;
+  }[];
+  visualSummary?: string;
 }) {
   const query = useQuery({
     queryKey: ['agent-lesson-preview', id],
@@ -53,11 +64,23 @@ export function AgentLessonResult({
     if (!expandedImage && imageDialog.current?.open) imageDialog.current.close();
   }, [expandedImage]);
   const section = lesson?.sections[sectionIndex] ?? lesson?.sections[0];
-  const reference = lesson?.privateModelId
-    ? `private:${lesson.privateModelId}`
-    : lesson?.assetId
-      ? `asset:${lesson.assetId}`
-      : '';
+  // Prefer the slide's OWN assigned 3D model (multi-model lessons like outer + inner heart),
+  // falling back to the lesson-level primary model if no slide-specific visual is set.
+  const sectionVisual = section?.visual;
+  const sectionReference =
+    sectionVisual?.kind === 'private'
+      ? `private:${sectionVisual.sourceId}`
+      : sectionVisual?.kind === 'asset'
+        ? `asset:${sectionVisual.assetId}`
+        : '';
+  const reference =
+    sectionReference ||
+    (lesson?.privateModelId
+      ? `private:${lesson.privateModelId}`
+      : lesson?.assetId
+        ? `asset:${lesson.assetId}`
+        : '');
+  const activeAssignment = visualAssignments.find((a) => a.sectionId === section?.id);
   const selectedModel = useQuery({
     queryKey: ['model-picker-selected', reference],
     enabled: !!reference && !onPreview,
@@ -66,6 +89,21 @@ export function AgentLessonResult({
         `/learning/model-picker/selected?reference=${encodeURIComponent(reference)}`,
       ),
   });
+  const distinctModelCount = lesson
+    ? new Set(
+        lesson.sections
+          .map((s) =>
+            s.visual?.kind === 'private'
+              ? `private:${s.visual.sourceId}`
+              : s.visual?.kind === 'asset'
+                ? `asset:${s.visual.assetId}`
+                : s.visual?.kind === 'sketchfab'
+                  ? `sketchfab:${s.visual.uid}`
+                  : '',
+          )
+          .filter(Boolean),
+      ).size
+    : 0;
   const href = `/console/learn/drafts/${id}${proposalTaskId ? `?proposal=${proposalTaskId}` : ''}`;
   if (onPreview)
     return (
@@ -87,7 +125,7 @@ export function AgentLessonResult({
           </strong>
           <span>
             {lesson
-              ? `${lesson.durationMinutes} min · ${lesson.sections.length} sections`
+              ? `${lesson.durationMinutes} min · ${lesson.sections.length} slides${distinctModelCount > 1 ? ` · ${distinctModelCount} 3D models` : ''}${images.length > 0 ? ` · ${images.length} image${images.length === 1 ? '' : 's'}` : ''}`
               : 'Saved privately'}
           </span>
         </span>
@@ -167,6 +205,27 @@ export function AgentLessonResult({
               ›
             </button>
           </nav>
+          <div className="lc-visual-map" aria-label="Slide visuals overview">
+            {lesson.sections.map((s, idx) => {
+              const hasModel =
+                s.visual?.kind === 'private' ||
+                s.visual?.kind === 'asset' ||
+                s.activity?.scene.kind === 'model';
+              const hasImage = images.some((img) => img.sectionId === s.id);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`lc-visual-map-chip${sectionIndex === idx ? ' is-current' : ''}${hasModel ? ' has-model' : hasImage ? ' has-image' : ''}`}
+                  onClick={() => setSectionIndex(idx)}
+                  title={`${idx + 1}. ${s.title}${hasModel ? ' · 3D model' : hasImage ? ' · Slide image' : ''}`}
+                >
+                  <span>{idx + 1}</span>
+                  <em>{hasModel ? '3D' : hasImage ? 'Img' : s.kind === 'quiz' ? 'Quiz' : 'Text'}</em>
+                </button>
+              );
+            })}
+          </div>
           {section && (
             <article className="ai-preview-section">
               <div className="ai-preview-section-heading">
@@ -174,6 +233,12 @@ export function AgentLessonResult({
                 <span>{section.minutes} min</span>
               </div>
               <h3>{section.title}</h3>
+              {visualSummary && (
+                <div className="lc-director-inline">
+                  <Sparkles size={13} />
+                  <span>{visualSummary}</span>
+                </div>
+              )}
               {images
                 .filter((image) => image.sectionId === section.id)
                 .map((image) => (
@@ -191,10 +256,19 @@ export function AgentLessonResult({
                     <figcaption>AI-generated illustration · review for accuracy</figcaption>
                   </figure>
                 ))}
-              {section.activity?.scene.kind === 'model' && (
+              {(sectionVisual?.kind === 'private' ||
+                sectionVisual?.kind === 'asset' ||
+                section.activity?.scene.kind === 'model') && (
                 <div className="ai-preview-model">
                   <LibraryModelPreview
-                    title={selectedModel.data?.item.title ?? 'Selected 3D model'}
+                    key={reference}
+                    title={
+                      sectionVisual?.kind === 'private'
+                        ? sectionVisual.title
+                        : sectionVisual?.kind === 'asset'
+                          ? sectionVisual.media.name
+                          : (selectedModel.data?.item.title ?? 'Selected 3D model')
+                    }
                     src={selectedModel.data?.item.thumbnailUrl?.replace('/api/v1', API_PUBLIC_BASE)}
                     modelUrl={selectedModel.data?.item.modelUrl?.replace(
                       '/api/v1',
@@ -202,7 +276,15 @@ export function AgentLessonResult({
                     )}
                   />
                   <span>
-                    <Box size={15} /> Interactive 3D · open the lesson to explore
+                    {activeAssignment?.layerRole ? <Layers size={14} /> : <Box size={15} />}
+                    {activeAssignment?.layerRole
+                      ? `${activeAssignment.layerRole} · `
+                      : ''}
+                    {sectionVisual?.kind === 'private'
+                      ? sectionVisual.title
+                      : sectionVisual?.kind === 'asset'
+                        ? sectionVisual.media.name
+                        : 'Interactive 3D · open the lesson to explore'}
                   </span>
                 </div>
               )}

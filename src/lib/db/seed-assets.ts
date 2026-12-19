@@ -15,7 +15,7 @@ import {
   Prisma,
   ReviewDecisionKind,
 } from '../../generated/client';
-import { demoCid, demoId } from './demo-ids';
+import { demoId } from './demo-ids';
 import type { MeshMetadata } from '@/lib/types';
 
 import { REPO_ROOT } from './env';

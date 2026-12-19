@@ -1,5 +1,6 @@
 'use client';
 import { LessonVisualChoice } from './lesson-visual-choice';
+import { LessonVisualModal, type SelectedLessonModel } from './lesson-visual-modal';
 import { AgentPlanCard } from './agent-plan-card';
 import { HarnessApprovals } from './harness-approvals';
 import { AgentLessonResult } from './agent-lesson-result';
@@ -20,6 +21,7 @@ import {
   Search,
   History,
   ImagePlus,
+  Layers,
   X,
 } from 'lucide-react';
 import { useSession } from '../lib/session';
@@ -46,10 +48,20 @@ interface Result {
   needsDetails?: boolean;
   planning?: boolean;
   modelSelectionRequired?: boolean;
+  suggestedModelReference?: string;
   selectedModel?: { reference: string; title: string };
   questions?: string[];
   proposedSteps?: { id: string; action: string; instruction?: string }[];
   illustrations?: { sourceId: string; sectionId: string; title: string }[];
+  visualAssignments?: {
+    sectionId: string;
+    sectionTitle: string;
+    visualKind: 'model' | 'image' | 'none';
+    modelTitle?: string;
+    layerRole?: string;
+    rationale: string;
+  }[];
+  visualPlanSummary?: string;
   sources?: { title: string; page: number; text: string; sourceId: string; passageId: string }[];
   planId?: string;
   proposal?: boolean;
@@ -123,6 +135,11 @@ export function PersonalLearningAgent() {
     [message, setMessage] = useState(''),
     [sourceIds, setSourceIds] = useState<string[]>([]),
     [model, setModel] = useState(''),
+    [selectedModels, setSelectedModels] = useState<SelectedLessonModel[]>([]),
+    [allowIllustrationsOnly, setAllowIllustrationsOnly] = useState(false),
+    [visualModalOpen, setVisualModalOpen] = useState(false),
+    [visualModalTaskId, setVisualModalTaskId] = useState<string | null>(null),
+    [dismissedModalForTask, setDismissedModalForTask] = useState<string>(''),
     [mode, setMode] = useState<AgentInteractionMode>('act'),
     [visualPreference, setVisualPreference] = useState<LessonVisualPreference>('ask'),
     [illustrations, setIllustrations] = useState(true),
@@ -145,6 +162,8 @@ export function PersonalLearningAgent() {
     proposalTaskId?: string;
     proposalDefinition?: LessonPlan;
     illustrations?: Result['illustrations'];
+    visualAssignments?: Result['visualAssignments'];
+    visualSummary?: string;
   } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(true);
   const [mobilePreview, setMobilePreview] = useState(false);
@@ -223,6 +242,8 @@ export function PersonalLearningAgent() {
       proposalTaskId: r.proposal ? latestArtifact.taskId : undefined,
       proposalDefinition: r.proposal ? r.definition : undefined,
       illustrations: r.illustrations,
+      visualAssignments: r.visualAssignments,
+      visualSummary: r.visualPlanSummary,
     });
     setPreviewOpen(true);
     setMobilePreview(false);
@@ -351,13 +372,43 @@ export function PersonalLearningAgent() {
       setVisualPreference('model');
     }
   }, [task.data?.task.id, task.data?.task.result?.selectedModel?.reference]);
-  const modelRequired = !!task.data?.task.result?.modelSelectionRequired && !model;
-  useEffect(() => {
-    if (modelRequired && !latestAssistant?.result?.planning) setPanel('settings');
-  }, [modelRequired, latestAssistant?.taskId]);
+  const modelRequired =
+    !!task.data?.task.result?.modelSelectionRequired &&
+    !model &&
+    !selectedModels.length &&
+    !allowIllustrationsOnly;
   const running =
     !!taskId &&
     !['completed', 'failed', 'cancelled', 'expired'].includes(task.data?.task.status ?? '');
+  // Auto-open the dynamic visual & lesson setup popup whenever the agent needs a model or visual choice.
+  useEffect(() => {
+    const waitingTaskId = latestAssistant?.result?.modelSelectionRequired
+      ? latestAssistant.taskId
+      : modelRequired
+        ? taskId
+        : undefined;
+    if (
+      waitingTaskId &&
+      !running &&
+      !model &&
+      !selectedModels.length &&
+      !allowIllustrationsOnly &&
+      dismissedModalForTask !== waitingTaskId
+    ) {
+      setVisualModalTaskId(waitingTaskId);
+      setVisualModalOpen(true);
+    }
+  }, [
+    latestAssistant?.taskId,
+    latestAssistant?.result?.modelSelectionRequired,
+    modelRequired,
+    taskId,
+    running,
+    model,
+    selectedModels.length,
+    allowIllustrationsOnly,
+    dismissedModalForTask,
+  ]);
   useEffect(() => {
     if (!running || task.data?.task.kind !== 'agent_turn' || typeof EventSource === 'undefined')
       return;
@@ -412,7 +463,15 @@ export function PersonalLearningAgent() {
   async function send(
     e?: FormEvent,
     approval?: { taskId: string },
-    reply?: { message: string; mode: AgentInteractionMode },
+    reply?: {
+      message: string;
+      mode: AgentInteractionMode;
+      models?: SelectedLessonModel[];
+      allowIllustrationsOnly?: boolean;
+      illustrations?: boolean;
+      audience?: string;
+      duration?: number;
+    },
   ) {
     e?.preventDefault();
     const outgoing = approval
@@ -442,6 +501,12 @@ export function PersonalLearningAgent() {
           ? pending.current
           : { eventKey: crypto.randomUUID(), message: outgoing };
       pending.current = event;
+      const activeModels = reply?.models ?? selectedModels;
+      const primaryRef = activeModels[0]?.reference ?? model;
+      const activeAllowIllus = reply?.allowIllustrationsOnly ?? allowIllustrationsOnly;
+      const activeIllus = reply?.illustrations ?? illustrations;
+      const activeDuration = reply?.duration ?? duration;
+      const activeAudience = reply?.audience ?? audience;
       const r = await apiFetch<{ taskId: string; mode: AgentInteractionMode }>(
         `/learning/agent/threads/${current.id}/messages`,
         {
@@ -449,16 +514,25 @@ export function PersonalLearningAgent() {
           body: {
             ...event,
             mode: approval ? 'act' : (reply?.mode ?? mode),
-            visualPreference,
-            illustrations: illustrations && visualPreference !== 'none' ? 'auto' : 'off',
+            visualPreference: activeAllowIllus ? 'illustrations' : visualPreference,
+            illustrations: activeIllus && visualPreference !== 'none' ? 'auto' : 'off',
+            ...(activeAllowIllus ? { allowIllustrationsOnly: true } : {}),
+            ...(activeModels.length > 0
+              ? {
+                  additionalModels: activeModels.map((m) => ({
+                    reference: m.reference,
+                    ...(m.role?.trim() ? { role: m.role.trim() } : {}),
+                  })),
+                }
+              : {}),
             ...(approval ? { approvedPlanTaskId: approval.taskId } : {}),
             revision: current.revision,
             sourceIds,
-            durationMinutes: duration,
+            durationMinutes: activeDuration,
             folderIds: folders.selected,
-            audience,
-            ...(model.startsWith('private:') ? { privateModelId: model.slice(8) } : {}),
-            ...(model.startsWith('asset:') ? { assetId: model.slice(6) } : {}),
+            audience: activeAudience,
+            ...(primaryRef.startsWith('private:') ? { privateModelId: primaryRef.slice(8) } : {}),
+            ...(primaryRef.startsWith('asset:') ? { assetId: primaryRef.slice(6) } : {}),
             ...(planId ? { planId } : {}),
           },
         },
@@ -895,20 +969,36 @@ export function PersonalLearningAgent() {
                       questions={m.result.questions}
                       steps={m.result.proposedSteps}
                       illustrations={m.result.plannedIllustrations}
-                      visualRequired={!!m.result.modelSelectionRequired && !model}
-                      ready={!m.result.needsDetails && !(m.result.modelSelectionRequired && !model)}
+                      visualRequired={
+                        !!m.result.modelSelectionRequired &&
+                        !model &&
+                        !selectedModels.length &&
+                        !allowIllustrationsOnly
+                      }
+                      ready={
+                        !m.result.needsDetails &&
+                        !(
+                          m.result.modelSelectionRequired &&
+                          !model &&
+                          !selectedModels.length &&
+                          !allowIllustrationsOnly
+                        )
+                      }
                       visuals={
-                        <LessonVisualChoice
-                          required
-                          model={model}
-                          preference={visualPreference}
-                          onModel={chooseModel}
-                          onPreference={(value) => {
-                            chooseModel('');
-                            setVisualPreference(value);
-                          }}
-                          disabled={busy || running}
-                        />
+                        <div className="lc-inline-visual-cta">
+                          <button
+                            type="button"
+                            className="lc-visual-open-btn"
+                            onClick={() => {
+                              setVisualModalTaskId(m.taskId ?? null);
+                              setVisualModalOpen(true);
+                            }}
+                          >
+                            <Layers size={15} />
+                            <span>Choose 3D models &amp; lesson visuals</span>
+                          </button>
+                          <p>Pick one or more models (e.g. outer &amp; inner layers), or use AI slide illustrations.</p>
+                        </div>
                       }
                       onAnswer={async (answer) => {
                         setMode('plan');
@@ -929,6 +1019,8 @@ export function PersonalLearningAgent() {
                       proposalTaskId={m.result.proposal ? m.taskId : undefined}
                       proposalDefinition={m.result.proposal ? m.result.definition : undefined}
                       illustrations={m.result.illustrations}
+                      visualAssignments={m.result.visualAssignments}
+                      visualSummary={m.result.visualPlanSummary}
                       onPreview={() => {
                         previewReturnFocus.current = document.activeElement as HTMLElement;
                         setPreview({
@@ -936,6 +1028,8 @@ export function PersonalLearningAgent() {
                           proposalTaskId: m.result?.proposal ? m.taskId : undefined,
                           proposalDefinition: m.result?.proposal ? m.result.definition : undefined,
                           illustrations: m.result?.illustrations,
+                          visualAssignments: m.result?.visualAssignments,
+                          visualSummary: m.result?.visualPlanSummary,
                         });
                         setPreviewOpen(true);
                         setMobilePreview(true);
@@ -1097,7 +1191,12 @@ export function PersonalLearningAgent() {
             </button>
           )}
           <div className="agent-composer-wrap">
-            {(model || sourceIds.length > 0 || planId || folders.selected.length > 0) && (
+            {(selectedModels.length > 0 ||
+              model ||
+              allowIllustrationsOnly ||
+              sourceIds.length > 0 ||
+              planId ||
+              folders.selected.length > 0) && (
               <div className="agent-attachments" aria-label="Selected material">
                 {folders.selected.length > 0 && (
                   <button type="button" className="agent-pill" onClick={() => setPanel('settings')}>
@@ -1107,7 +1206,26 @@ export function PersonalLearningAgent() {
                       : `${folders.selected.length} folders`}
                   </button>
                 )}
-                {model && (
+                {selectedModels.map((item, idx) => (
+                  <button
+                    key={item.reference}
+                    type="button"
+                    className="agent-pill lc-model-chip"
+                    onClick={() => {
+                      const next = selectedModels.filter((m) => m.reference !== item.reference);
+                      setSelectedModels(next);
+                      chooseModel(next[0]?.reference ?? '');
+                    }}
+                  >
+                    <span className="lc-model-chip-num">{idx + 1}</span>
+                    <span>
+                      {item.title}
+                      {item.role ? ` · ${item.role}` : ''}
+                    </span>
+                    <X size={13} aria-label={`Remove ${item.title}`} />
+                  </button>
+                ))}
+                {!selectedModels.length && model && (
                   <button type="button" className="agent-pill" onClick={() => chooseModel('')}>
                     <span className="model-picker-selected-preview">
                       <LibraryModelPreview
@@ -1125,6 +1243,17 @@ export function PersonalLearningAgent() {
                     </span>
                     {selectedModel.data?.item.title ?? 'Selected model'}
                     <X size={14} aria-label="Remove model" />
+                  </button>
+                )}
+                {allowIllustrationsOnly && !selectedModels.length && !model && (
+                  <button
+                    type="button"
+                    className="agent-pill"
+                    onClick={() => setAllowIllustrationsOnly(false)}
+                  >
+                    <ImagePlus size={14} />
+                    AI slide illustrations
+                    <X size={13} aria-label="Remove AI illustrations mode" />
                   </button>
                 )}
                 {!!sourceIds.length && (
@@ -1304,6 +1433,18 @@ export function PersonalLearningAgent() {
                   <button
                     type="button"
                     className="agent-compose-tool"
+                    onClick={() => {
+                      setVisualModalTaskId(null);
+                      setVisualModalOpen(true);
+                    }}
+                  >
+                    <Layers size={13} />
+                    Models{selectedModels.length > 0 ? ` (${selectedModels.length})` : model ? ' (1)' : ''}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="agent-compose-tool"
                     aria-expanded={panel === 'settings'}
                     aria-haspopup="dialog"
                     aria-controls={panel === 'settings' ? 'agent-settings-panel' : undefined}
@@ -1409,6 +1550,61 @@ export function PersonalLearningAgent() {
           </aside>
         )}
       </div>
+      <LessonVisualModal
+        open={visualModalOpen}
+        topicHint={
+          latestAssistant?.result?.planning
+            ? thread.data?.thread.messages.filter((m) => m.role === 'user').at(-1)?.content
+            : message.trim() || undefined
+        }
+        suggestedModelReference={latestAssistant?.result?.suggestedModelReference}
+        selectedModels={selectedModels}
+        allowIllustrationsOnly={allowIllustrationsOnly}
+        illustrations={illustrations}
+        audience={audience}
+        duration={duration}
+        busy={busy || running}
+        confirmLabel={visualModalTaskId ? 'Build lesson' : 'Apply visuals'}
+        onClose={() => {
+          setVisualModalOpen(false);
+          if (visualModalTaskId) setDismissedModalForTask(visualModalTaskId);
+        }}
+        onConfirm={(choice) => {
+          setSelectedModels(choice.models);
+          chooseModel(choice.models[0]?.reference ?? '');
+          setAllowIllustrationsOnly(choice.allowIllustrationsOnly);
+          setVisualPreference(
+            choice.allowIllustrationsOnly
+              ? 'illustrations'
+              : choice.models.length > 0
+                ? 'model'
+                : 'ask',
+          );
+          setIllustrations(choice.illustrations);
+          setAudience(choice.audience);
+          setDuration(choice.duration);
+          setVisualModalOpen(false);
+          // If this popup opened because the agent asked for a model, continue building immediately!
+          if (visualModalTaskId) {
+            const targetTask = visualModalTaskId;
+            setVisualModalTaskId(null);
+            setMode('act');
+            void send(
+              undefined,
+              { taskId: targetTask },
+              {
+                message: '',
+                mode: 'act',
+                models: choice.models,
+                allowIllustrationsOnly: choice.allowIllustrationsOnly,
+                illustrations: choice.illustrations,
+                audience: choice.audience,
+                duration: choice.duration,
+              },
+            );
+          }
+        }}
+      />
     </div>
   );
 }

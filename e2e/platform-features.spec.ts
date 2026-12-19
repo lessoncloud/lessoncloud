@@ -1,8 +1,8 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { PrismaClient } from '../../../packages/db/generated/client/index.js';
-import { demoId } from '../../../packages/db/src/demo-ids';
-import { loadRootEnv } from '../../../packages/db/src/env';
-import { buildGlbFixture } from '../../../packages/db/src/glb-fixture';
+import { PrismaClient } from '../src/generated/client/index.js';
+import { demoId } from '../src/lib/db/demo-ids';
+import { loadRootEnv } from '../src/lib/db/env';
+import { buildGlbFixture } from '../src/lib/db/glb-fixture';
 loadRootEnv({ override: false });
 const tenantId = demoId('tenant:aurora');
 

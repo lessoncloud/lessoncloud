@@ -175,7 +175,7 @@ function TeamAdministration() {
         </div>
       ) : null}
       {createdKey ? (
-        <div className="rounded-card border border-brand/40 bg-heat-8 px-5 py-4">
+        <div className="rounded-card border border-heat-40 bg-heat-8 px-5 py-4">
           <div className="text-[12px] font-semibold uppercase tracking-[0.12em] text-brand-warm">
             New API key — copy once
           </div>
@@ -469,7 +469,7 @@ function TeamAdministration() {
                               {!key.revokedAt ? (
                                 <button
                                   type="button"
-                                  className="text-[12px] font-semibold text-state-failed"
+                                  className="text-[12px] font-semibold text-state-rejected"
                                   disabled={busy !== null}
                                   onClick={() =>
                                     void mutate(

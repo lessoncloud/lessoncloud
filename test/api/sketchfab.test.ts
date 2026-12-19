@@ -41,12 +41,21 @@ const glb = sketchfabArchiveToGlb(
 );
 async function setup(fetchImpl: typeof fetch, configured = true) {
   const app = createApiApp();
-  app.decorate('authenticate', async (request: any) => {
-    if (!request.headers['x-user']) throw new UnauthenticatedError();
+  app.decorate('authenticate', async (request: Parameters<typeof app.authenticate>[0]) => {
+    const userId = request.headers['x-user'];
+    if (typeof userId !== 'string' || !userId) throw new UnauthenticatedError();
     request.principal = {
       tenantId: 'tenant',
-      userId: request.headers['x-user'],
+      userId,
+      roles: ['Creator'],
       permissions: ['asset:upload-own'],
+      authMethod: 'jwt',
+      isSuperAdmin: false,
+      readOnly: false,
+      email: 'test@example.com',
+      fullName: 'Test User',
+      tenantName: 'Test Tenant',
+      tenantSlug: 'test-tenant',
     };
   });
   app.decorate('requirePermission', () => app.authenticate);
@@ -259,9 +268,11 @@ describe('Sketchfab routes', () => {
     }
   });
   it('downloads via end-user OAuth and sends no credentials to the media host', async () => {
-    const fetcher = vi.fn(async (url: any, init: any) => {
+    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url).endsWith('/download')) {
-        expect(init.headers.Authorization).toBe('Bearer user-oauth-secret');
+        expect((init?.headers as Record<string, string> | undefined)?.Authorization).toBe(
+          'Bearer user-oauth-secret',
+        );
         return new Response(
           JSON.stringify({
             glb: { url: 'https://sketchfab-prod-media.s3.amazonaws.com/file.glb' },
@@ -269,8 +280,8 @@ describe('Sketchfab routes', () => {
         );
       }
       if (String(url).includes('s3.amazonaws.com')) {
-        expect(init.headers).toBeUndefined();
-        expect(init.redirect).toBe('error');
+        expect(init?.headers).toBeUndefined();
+        expect(init?.redirect).toBe('error');
         return new Response(new Uint8Array(glb));
       }
       return new Response(JSON.stringify(model));
@@ -291,7 +302,7 @@ describe('Sketchfab routes', () => {
   });
   it('blocks provider download URLs to arbitrary hosts without fetching them', async () => {
     const fetcher = vi.fn(
-      async (url: any) =>
+      async (url: string | URL | Request) =>
         new Response(
           JSON.stringify(
             String(url).endsWith('/download')

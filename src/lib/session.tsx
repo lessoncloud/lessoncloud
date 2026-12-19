@@ -14,7 +14,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { createContext, useContext, useEffect } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 import type { Permission, Role } from '@/lib/types';
 
@@ -57,6 +57,7 @@ export function SessionProvider({
   children,
   initialSession,
   requireAuth = false,
+  enabled = true,
 }: {
   children: React.ReactNode;
   initialSession?: SessionView | null;
@@ -65,37 +66,60 @@ export function SessionProvider({
    * When false (public pages / root), anonymous visitors keep browsing with `session` undefined.
    */
   requireAuth?: boolean;
+  /** Allows the outer root provider to pause while `/console` mounts its own required provider. */
+  enabled?: boolean;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const [initialTimestamp] = useState(() => Date.now());
 
   const query = useQuery<SessionView | null>({
     queryKey: ['session'],
-    queryFn: () => apiFetch<SessionView | null>('/auth/me?optional=true'),
+    queryFn: async () => {
+      if (requireAuth) {
+        // Never use ?optional=true for authenticated shells: a missing access
+        // cookie would return 200 null instead of 401 and bypass silent refresh.
+        return apiFetch<SessionView>('/auth/me');
+      }
+      return apiFetch<SessionView | null>('/auth/me?optional=true');
+    },
+    enabled,
     retry: false,
     // Public surfaces tolerate a missing cookie without treating it as a hard failure.
     throwOnError: false,
-    ...(initialSession ? { initialData: initialSession } : {}),
+    // Always verify immediately on mount if an authenticated shell had no valid SSR session
+    // or may have inherited a cached null from a public page.
+    refetchOnMount: requireAuth && !initialSession ? 'always' : true,
+    ...(initialSession
+      ? { initialData: initialSession, initialDataUpdatedAt: initialTimestamp }
+      : {}),
   });
+
+  useEffect(() => {
+    // When the console receives a fresh SSR session after a public page cached null,
+    // seed the shared cache so the required shell never flashes or redirects.
+    if (requireAuth && initialSession && queryClient.getQueryData(['session']) === null) {
+      queryClient.setQueryData(['session'], initialSession);
+    }
+  }, [requireAuth, initialSession, queryClient]);
 
   /**
    * An unauthenticated visitor is sent to the sign-in screen rather than shown a broken shell.
    *
    * This is the *expired token* path only, and only when `requireAuth` is set (console). Public
    * pages mount the same provider so likes/comments can see an optional session without crashing.
-   * Retrying once through the refresh cookie first keeps a fifteen-minute access token from ending
-   * the session (FR-2.3); if the refresh also fails, the session really is over.
+   * `apiFetch` already attempted the single-flight refresh cookie exchange (FR-2.3); if `/auth/me`
+   * still returns 401, the session really is over.
    */
   useEffect(() => {
+    if (!requireAuth || !enabled || query.isFetching) return;
     const status = (query.error as { status?: number } | null)?.status;
-    // apiFetch already performs the single-flight refresh. Repeating it here
-    // can rotate the same cookie twice and revoke a valid session family.
-    if (requireAuth && (status === 401 || query.data === null)) {
+    if (status === 401) {
       router.replace(
         `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
       );
     }
-  }, [query.error, query.data, router, requireAuth]);
+  }, [query.error, query.isFetching, router, requireAuth, enabled]);
 
   const memberships = optimisticMemberships ?? query.data?.user.tenants ?? [];
 

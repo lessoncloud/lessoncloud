@@ -18,7 +18,7 @@ The digest is SHA-256 of UTF-8 canonical JSON with recursively sorted object key
 { schema: "void.lesson-release.v1", releaseId, revision, definition: learnerLessonPlan(definition) }
 ```
 
-`canonicalLessonLicenseJson` in `packages/types/src/lesson-license.ts` defines the encoding. The terms hash is SHA-256 of the exact stored term text. The shared contract needs no ABI or deployment changes.
+`canonicalLessonLicenseJson` in `src/lib/types/lesson-license.ts` defines the encoding. The terms hash is SHA-256 of the exact stored term text. The shared contract needs no ABI or deployment changes.
 
 `GET /api/v1/learning/lesson-licenses/:id?identity=<generation identity>` serves metadata only for the currently public, confirmed licence and matching generation. Older revoked token URIs cannot silently resolve to a replacement licence. The document contains the author’s public display name captured at issuance, identity references, fingerprints, terms, token and chain verification details; it does not contain lesson content. Responses disable caching. The public lesson view shows its confirmed digital licence.
 
@@ -30,7 +30,7 @@ If a mint succeeded before the database write, retry searches the registry for t
 
 ## Deployment and migration
 
-Apply `pnpm --filter @void-space/db migrate:deploy`, regenerate Prisma, and restart API, web and worker. Configure the same Avalanche Fuji settings already used by asset licences: `CHAIN_ID=43113`, `CHAIN_RPC_URL`, `CONTRACT_ADDRESS`, worker-only `PLATFORM_SIGNER_SEED`, and the correct HTTPS `PUBLIC_WEB_ORIGIN`. The publisher must have the contract's publishing permission and sufficient testnet gas. API public requests reject missing/unsupported registry configuration; a stopped worker leaves accepted requests pending.
+Apply `pnpm db:migrate && pnpm db:rls`, regenerate Prisma (`pnpm db:generate`), and restart the Next.js server. Configure the same Avalanche Fuji settings already used by asset licences: `CHAIN_ID=43113`, `CHAIN_RPC_URL`, `CONTRACT_ADDRESS`, worker-only `PLATFORM_SIGNER_SEED`, and the correct HTTPS `PUBLIC_WEB_ORIGIN`. The publisher must have the contract's publishing permission and sufficient testnet gas. API public requests reject missing/unsupported registry configuration; a stopped worker leaves accepted requests pending.
 
 Migration `20261130170000_lesson_licensing` adds JSON licence state and returns existing unlicensed public releases to private, removing their public listings. Content, drafts, source material and study records remain stored. Authors must choose terms and request licensing to make those releases public again. The migration has been applied to the local development database only.
 

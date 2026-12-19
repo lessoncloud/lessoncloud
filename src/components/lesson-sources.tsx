@@ -7,7 +7,6 @@ import { useListQuery } from '../lib/use-list-query';
 import { MaterialFileBrowser } from './material-file-browser';
 import { Notice, action, control } from './learning-ui';
 import {
-  MaterialFolders,
   FileFolders,
   useMaterialFolders,
   fileInFolders,

@@ -118,10 +118,18 @@ export function composeLessonDraft(value: unknown, context: CompositionContext):
   // A selected model is a visual reference, not a paginated text passage.
   // Adapt only that exact known reference; unknown/null textual citations still fail validation.
   const raw = structuredClone(value) as {
-    sections?: { kind?: unknown; body?: unknown; sourceRefs?: unknown }[];
+    sections?: {
+      kind?: unknown;
+      body?: unknown;
+      sourceRefs?: unknown;
+      quiz?: unknown;
+      annotations?: unknown;
+    }[];
   };
   if (raw && Array.isArray(raw.sections))
     for (const s of raw.sections) {
+      if (s.quiz === null) delete s.quiz;
+      if (s.annotations === null) delete s.annotations;
       if (Array.isArray(s.sourceRefs) && context.privateModelId)
         s.sourceRefs = s.sourceRefs.filter(
           (r) =>
@@ -184,7 +192,7 @@ export function composeLessonDraft(value: unknown, context: CompositionContext):
         ? { assetId: old.assetId, assetVersionId: old.assetVersionId }
         : {}),
     ...(context.sketchfabUrl ? { sketchfabUrl: context.sketchfabUrl } : {}),
-    sections: content.sections.map(({ quiz, annotations, ...s }) => {
+    sections: content.sections.map(({ quiz, annotations: _annotations, ...s }) => {
       const previous = old?.sections.find((x) => x.id === s.id);
       let activity: LearningActivity | undefined;
       if (s.kind === 'quiz') {

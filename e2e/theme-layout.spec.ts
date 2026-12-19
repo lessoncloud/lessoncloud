@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { PrismaClient } from '../../../packages/db/generated/client/index.js';
-import { loadRootEnv } from '../../../packages/db/src/env';
+import { PrismaClient } from '../src/generated/client/index.js';
+import { loadRootEnv } from '../src/lib/db/env';
 loadRootEnv({ override: false });
 for (const mobile of [false, true])
   test(`login and settings follow the shared theme without clipping (${mobile ? 'mobile' : 'desktop'})`, async ({

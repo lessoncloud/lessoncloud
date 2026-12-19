@@ -100,8 +100,8 @@ export type Checkpoint = <T>(
 export function orderHarnessGraph<T extends { id: string; action: string; dependsOn: string[] }>(
   steps: T[],
 ): T[] {
-  if (steps.length > 6 || new Set(steps.map((s) => s.id)).size !== steps.length)
-    throw new Error('The learning graph requires at most six unique steps.');
+  if (steps.length > 10 || new Set(steps.map((s) => s.id)).size !== steps.length)
+    throw new Error('The learning graph requires at most ten unique steps.');
   const remaining = new Map(steps.map((s) => [s.id, s])),
     done = new Set<string>(),
     sorted: T[] = [];

@@ -24,9 +24,16 @@ import {
   resolveAgentMode,
 } from '@/lib/types';
 import { generateText, isTextAiConfigured, type TextAiConfig } from '@/lib/ai/text';
+import { liveAiEnv } from '@/lib/ai/dev-env';
 import { UnrecoverableError } from '../lib/job-tracking';
 import { z } from 'zod/v3';
 import { generateLessonPlanTask } from './lesson-plans';
+import {
+  applyVisualPlanToLesson,
+  runVisualDirector,
+  type AvailableLessonModel,
+  type VisualSlideAssignment,
+} from './visual-director';
 const decisionSchema = z
   .object({
     scope: z.enum(['learning', 'platform', 'out_of_scope']),
@@ -146,6 +153,8 @@ export async function processLearningAgent(
       folderIds?: string[];
       visualPreference?: 'ask' | 'model' | 'illustrations' | 'none';
       illustrations?: 'auto' | 'off';
+      allowIllustrationsOnly?: boolean;
+      availableLessonModels?: AvailableLessonModel[];
       approvedPlan?: unknown;
       durationMinutes: number;
       audience: string;
@@ -462,48 +471,70 @@ export async function processLearningAgent(
       v2 &&
       data.context.mode &&
       data.context.illustrations !== 'off' &&
-      process.env.AI_IMAGE_ENABLED !== 'false' &&
-      process.env.AI_IMAGE_BASE_URL &&
+      liveAiEnv('AI_IMAGE_ENABLED') !== 'false' &&
+      liveAiEnv('AI_IMAGE_BASE_URL') &&
       result.definition &&
       !base.some((step) => step.action === 'generate_image') &&
       !result.proposal
     ) {
       const creation = base.find((s) => s.action === 'create_lesson');
       const definition = lessonPlanSchema.parse(result.definition);
+      const directorImages = (
+        Array.isArray(result.visualAssignments)
+          ? (result.visualAssignments as VisualSlideAssignment[])
+          : []
+      ).filter((a) => a.visualKind === 'image' && a.imagePrompt);
       const candidates = illustrationSections(definition);
       const briefs = planDecision.illustrationBriefs;
-      // Briefs from the planner win. Otherwise, with illustrations on "auto", add a supporting
-      // image where it helps: candidates are text sections with no 3D scene, so an image never
-      // replaces the model. Two when the person asked for illustrations, none when they opted out.
-      const selected = briefs.length
-        ? candidates.filter((section) => briefs.some((brief) => brief.sectionKind === section.kind))
-        : data.context.visualPreference === 'illustrations'
-          ? candidates.slice(0, 2)
-          : data.context.visualPreference === 'none'
-            ? []
-            : candidates.slice(0, 1);
-      if (creation)
-        for (const section of selected.slice(0, Math.max(0, 20 - definition.sourceIds.length))) {
-          const id = `illustration-${section.id}`;
-          if (!automaticImages.has(id) && base.length + automaticImages.size < 6)
+      const maxAutoImages = data.context.visualPreference === 'illustrations' ? 3 : 2;
+      // Visual Director slide-level image plan wins; falls back to planner briefs or top text slides.
+      if (creation && directorImages.length > 0) {
+        for (const item of directorImages.slice(
+          0,
+          Math.min(maxAutoImages, Math.max(0, 20 - definition.sourceIds.length)),
+        )) {
+          const id = `illustration-${item.sectionId}`;
+          if (!automaticImages.has(id) && base.length + automaticImages.size < 9)
             automaticImages.set(id, {
               id,
               action: 'generate_image',
               dependsOn: [creation.id],
-              sectionId: section.id,
-              topic: section.title,
-              instruction:
-                `Illustration only. No text, letters, labels, captions, titles, tables or page layout. Readable teaching text is supplied outside this image. ${briefs.find((brief) => brief.sectionKind === section.kind)?.prompt ?? `Create a clear educational illustration for ${section.title}.`} Teaching context: ${section.body.slice(0, 1400)}. Use a simple legible composition. No invented labels, diagnostic claims or answer keys. This is an unverified teaching draft.`.slice(
-                  0,
-                  2000,
-                ),
+              sectionId: item.sectionId,
+              topic: item.sectionTitle,
+              instruction: item.imagePrompt!.slice(0, 2000),
             });
         }
+      } else {
+        const selected = briefs.length
+          ? candidates.filter((section) => briefs.some((brief) => brief.sectionKind === section.kind))
+          : data.context.visualPreference === 'illustrations'
+            ? candidates.slice(0, 3)
+            : data.context.visualPreference === 'none'
+              ? []
+              : candidates.slice(0, 2);
+        if (creation)
+          for (const section of selected.slice(0, Math.max(0, 20 - definition.sourceIds.length))) {
+            const id = `illustration-${section.id}`;
+            if (!automaticImages.has(id) && base.length + automaticImages.size < 9)
+              automaticImages.set(id, {
+                id,
+                action: 'generate_image',
+                dependsOn: [creation.id],
+                sectionId: section.id,
+                topic: section.title,
+                instruction:
+                  `Illustration only. No text, letters, labels, captions, titles, tables or page layout. Readable teaching text is supplied outside this image. ${briefs.find((brief) => brief.sectionKind === section.kind)?.prompt ?? `Create a clear educational illustration for ${section.title}.`} Teaching context: ${section.body.slice(0, 1400)}. Use a simple legible composition. No invented labels, diagnostic claims or answer keys. This is an unverified teaching draft.`.slice(
+                    0,
+                    2000,
+                  ),
+              });
+          }
+      }
     }
     return [...base, ...automaticImages.values()];
   };
   await runLearningNetwork({
-    maxActions: v2 ? 6 : 2,
+    maxActions: v2 ? 9 : 2,
     ...(v2
       ? {
           plan: () => plannedGraph(),
@@ -555,43 +586,26 @@ export async function processLearningAgent(
         decision.action === 'create_lesson' ||
         decision.additionalActions.includes('create_lesson') ||
         decision.steps?.some((s) => s.action === 'create_lesson');
-      let selectedModel: { reference: string; title: string } | undefined;
-      if (createsLesson && !data.context.model && !data.context.asset && decision.modelReference) {
+      let suggestedModelReference: string | undefined;
+      if (
+        createsLesson &&
+        !data.context.model &&
+        !data.context.asset &&
+        !data.context.availableLessonModels?.length &&
+        decision.modelReference
+      ) {
         const candidate = modelCandidates.find(
           (m) => `private:${m.id}` === decision.modelReference,
         );
-        if (candidate) {
-          const model = await withTenant(tenantId, (db) =>
-            db.learningSource.findFirst({
-              where: { id: candidate.id, ownerId, mime: 'model/gltf-binary', status: 'ready' },
-            }),
-          );
-          if (model && modelAllowsAi(model.metadata)) {
-            data.context.privateModelId = model.id;
-            data.context.model = {
-              id: model.id,
-              title: model.title,
-              metadata: z
-                .object({
-                  parts: z.array(z.object({ key: z.string(), name: z.string() })).default([]),
-                  labels: z.array(z.unknown()).optional(),
-                })
-                .passthrough()
-                .parse(model.metadata ?? {}),
-            };
-            data.context.visualPreference = 'model';
-            selectedModel = { reference: `private:${model.id}`, title: model.title };
-            await withTenant(tenantId, (db) =>
-              db.learningTask.updateMany({
-                where: { id: taskId, ownerId, status: { not: 'cancelled' } },
-                data: { input: data as unknown as Prisma.InputJsonValue },
-              }),
-            );
-          }
-        }
+        if (candidate) suggestedModelReference = `private:${candidate.id}`;
       }
       const modelSelectionRequired =
-        !!createsLesson && !!data.context.mode && needsLessonVisualChoice(data.context);
+        !!createsLesson &&
+        !!data.context.mode &&
+        needsLessonVisualChoice({
+          ...data.context,
+          selectedModels: data.context.availableLessonModels,
+        });
       const missingTopic =
         !!createsLesson &&
         !decision.topic?.trim() &&
@@ -602,9 +616,9 @@ export async function processLearningAgent(
           modelSelectionRequired ||
           missingTopic);
       result = {
-        ...(selectedModel ? { selectedModel } : {}),
+        ...(suggestedModelReference ? { suggestedModelReference } : {}),
         message: modelSelectionRequired
-          ? 'Your lesson needs a relevant 3D model. Choose one from your library, upload your own, or find one on Sketchfab; I’ll build the interactive lesson and supporting visuals around it.'
+          ? 'Choose up to 6 3D models for your lesson (or use AI slide illustrations), set your audience and length, and I’ll build your interactive lesson.'
           : missingTopic
             ? 'Tell me the lesson topic so I can prepare the right material.'
             : decision.message,
@@ -829,11 +843,70 @@ export async function processLearningAgent(
                 },
                 asset: data.context.asset,
                 model: data.context.model,
+                selectedModels: (data.context.availableLessonModels ?? []).map((m) => ({
+                  reference: m.reference,
+                  title: m.title,
+                  ...(m.role ? { role: m.role } : {}),
+                })),
               },
               textAi,
               true,
             );
             let definition = lessonPlanSchema.parse(generated.definition);
+
+            // Background Visual Director agent: assigns every selected 3D model (e.g. outer + inner
+            // heart layers) to the best matching slide, and plans tailored slide illustrations.
+            const lessonModels: AvailableLessonModel[] = data.context.availableLessonModels?.length
+              ? data.context.availableLessonModels
+              : data.context.model
+                ? [
+                    {
+                      reference: `private:${data.context.model.id}`,
+                      title: data.context.model.title,
+                      visual: {
+                        kind: 'private',
+                        sourceId: data.context.model.id,
+                        title: data.context.model.title.slice(0, 200),
+                      },
+                    },
+                  ]
+                : [];
+            let visualPlanSummary = '';
+            let visualAssignments: VisualSlideAssignment[] = [];
+            if (lessonModels.length > 0 || data.context.illustrations !== 'off') {
+              await learningToolProgress(
+                tenantId,
+                taskId,
+                'visual-director',
+                'Visual Director assigning models & slide images',
+                'working',
+              );
+              const visualPlan = await runVisualDirector({
+                plan: definition,
+                models: lessonModels,
+                illustrationsEnabled:
+                  data.context.illustrations !== 'off' &&
+                  data.context.visualPreference !== 'none' &&
+                  liveAiEnv('AI_IMAGE_ENABLED') !== 'false' &&
+                  Boolean(liveAiEnv('AI_IMAGE_BASE_URL')),
+                maxImages: data.context.visualPreference === 'illustrations' ? 3 : 2,
+                textAi,
+                topic: decision.topic,
+                audience: decision.audience ?? data.context.audience,
+              });
+              definition = applyVisualPlanToLesson(definition, visualPlan, lessonModels);
+              visualAssignments = visualPlan.assignments;
+              visualPlanSummary = visualPlan.summary;
+              await learningToolProgress(
+                tenantId,
+                taskId,
+                'visual-director',
+                'Visual Director assigning models & slide images',
+                'complete',
+                visualPlan.summary,
+              );
+            }
+
             const previousImage =
               result.image && typeof result.sourceId === 'string' ? result.sourceId : undefined;
             const previousSection = illustrationSections(definition)[0];
@@ -850,8 +923,10 @@ export async function processLearningAgent(
             result = {
               ...result,
               definition,
+              ...(visualAssignments.length ? { visualAssignments } : {}),
+              ...(visualPlanSummary ? { visualPlanSummary } : {}),
               message:
-                'Your lesson draft is ready. Open it to review the explanations and quiz keys, then choose who can study it.',
+                'Your lesson draft is ready. Open it to review the explanations, per-slide visuals, and quiz keys, then choose who can study it.',
             };
           } else if (decision.action === 'revise_lesson') {
             if (!data.context.plan)
@@ -918,10 +993,32 @@ export async function processLearningAgent(
               };
               return result;
             }
-            const image = await generateLearningImage(tenantId, taskId, ownerId, {
-              prompt: decision.instruction ?? data.context.message,
-              title: decision.topic,
-            });
+            let image: { sourceId: string; image: boolean; reviewed: boolean };
+            try {
+              image = await generateLearningImage(tenantId, taskId, ownerId, {
+                prompt: decision.instruction ?? data.context.message,
+                title: decision.topic,
+              });
+            } catch (imageError) {
+              // If this was an automatic supporting slide illustration, degrade gracefully so the
+              // drafted lesson and 3D models are still saved and delivered to the user.
+              if (illustration && result.definition) {
+                const detail =
+                  imageError instanceof Error
+                    ? imageError.message
+                    : 'Supporting illustration could not be generated.';
+                await learningToolProgress(
+                  tenantId,
+                  taskId,
+                  'image',
+                  'Creating an illustration',
+                  'failed',
+                  detail,
+                );
+                return result;
+              }
+              throw imageError;
+            }
             const draft = result.definition ? lessonPlanSchema.parse(result.definition) : undefined;
             const target =
               illustration ??

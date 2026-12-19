@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { PrismaClient } from '../../../packages/db/generated/client/index.js';
-import { demoId } from '../../../packages/db/src/demo-ids';
-import { loadRootEnv } from '../../../packages/db/src/env';
+import { PrismaClient } from '../src/generated/client/index.js';
+import { demoId } from '../src/lib/db/demo-ids';
+import { loadRootEnv } from '../src/lib/db/env';
 loadRootEnv({ override: false });
 
 test('public model, sign-in return, labelled demo checkout and entitled download', async ({

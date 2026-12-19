@@ -1,3 +1,4 @@
+import { liveAiEnv } from '@/lib/ai/dev-env';
 import { downloadPublicSource } from './sources/download';
 import { generationScope } from '@/lib/ai/governance';
 import { writeLearningFile, deleteLearningFile } from '@/lib/db';
@@ -71,7 +72,13 @@ async function imageRequest(
   }
   let bytes: Buffer = Buffer.concat(chunks);
   if (!response.headers.get('content-type')?.startsWith('image/')) {
-    let body: any;
+    let body: {
+      error?: unknown;
+      data?: { b64_json?: string; url?: string }[];
+      images?: unknown[];
+      image?: unknown;
+      image_base64?: unknown;
+    };
     try {
       body = JSON.parse(bytes.toString());
     } catch {
@@ -159,9 +166,12 @@ export async function generateLearningImage(
   input: { prompt: string; title?: string },
   stagingDir = process.env.STAGING_DIR ?? '.staging',
 ) {
-  if (process.env.AI_IMAGE_ENABLED === 'false')
+  if (liveAiEnv('AI_IMAGE_ENABLED') === 'false')
     throw Error('Image generation is unavailable for now. Upload an approved image instead.');
-  if (!process.env.AI_IMAGE_BASE_URL)
+  const envImageUrl = liveAiEnv('AI_IMAGE_BASE_URL');
+  const envImageModel = liveAiEnv('AI_IMAGE_MODEL') ?? 'flux';
+  const envImageSize = liveAiEnv('AI_IMAGE_SIZE') ?? '1024x1024';
+  if (!envImageUrl && !generationScope()?.imageConfig?.url)
     throw Error('Image generation is not configured. Upload an approved image instead.');
   const operationId = generationScope()?.operationId;
   if (operationId) {
@@ -174,10 +184,10 @@ export async function generateLearningImage(
   }
   await learningToolProgress(tenantId, taskId, 'image', 'Creating an illustration', 'working');
   const bytes = await fluxImage(input.prompt, {
-    url: process.env.AI_IMAGE_BASE_URL,
-    model: process.env.AI_IMAGE_MODEL ?? 'flux',
+    url: envImageUrl!,
+    model: envImageModel,
     key: process.env.AI_IMAGE_API_KEY,
-    size: process.env.AI_IMAGE_SIZE ?? '1024x1024',
+    size: envImageSize,
   });
   const id = operationId ?? randomUUID(),
     directory = join(learningStorageRoot(stagingDir), tenantId);

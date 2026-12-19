@@ -27,6 +27,7 @@ import { ApiRequestError, apiFetch, refreshSession } from '../../lib/api';
 import { rememberMemberships, type Membership } from '../../lib/session';
 import { signInWithEthereum } from '../../lib/siwe';
 import { Wordmark } from '../../components/market-shell';
+import { BrandLogo } from '../../components/brand-logo';
 import { Avatar } from '../../components/ui/avatar';
 
 import { ErrorNote } from '../../components/ui/feedback';
@@ -166,8 +167,9 @@ export function LoginForm({
   return (
     <main id="main" className="agent-workspace agent-onboarding learning-signin">
       <section className="learning-signin-story" aria-label="Welcome to LessonCloud">
-        <Link href="/" className="text-xl font-semibold">
-          lessoncloud /
+        <Link href="/" className="inline-flex items-center gap-2.5 text-xl font-semibold">
+          <BrandLogo variant="dark" size={30} />
+          <span>lessoncloud</span>
         </Link>
         <div>
           <p>Your next moment of understanding.</p>
