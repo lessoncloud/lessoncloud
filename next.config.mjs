@@ -18,7 +18,10 @@ const nextConfig = {
   ],
   outputFileTracingIncludes: {
     // pdf.js reads its standard fonts by path at runtime, so tracing cannot discover them.
-    '/api/**': ['./src/generated/client/**/*', './node_modules/pdfjs-dist/standard_fonts/**/*'],
+    '/api/**': [
+      './src/generated/client/**/*',
+      './node_modules/.pnpm/pdfjs-dist@*/node_modules/pdfjs-dist/standard_fonts/**/*',
+    ],
     '/*': ['./src/generated/client/**/*'],
   },
   experimental: {
