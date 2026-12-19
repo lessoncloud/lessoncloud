@@ -54,6 +54,23 @@ export function AgentLessonResult({
             ]
           : [],
       ) ?? []);
+  // The director's own summary is written for the pipeline, not for teachers; describe the result.
+  const modelSlides =
+    lesson?.sections.filter(
+      (s) =>
+        s.visual?.kind === 'private' ||
+        s.visual?.kind === 'asset' ||
+        s.activity?.scene.kind === 'model',
+    ).length ?? 0;
+  const imageSlides = new Set(images.map((image) => image.sectionId)).size;
+  const visualOverview = [
+    modelSlides ? `3D model on ${modelSlides} ${modelSlides === 1 ? 'slide' : 'slides'}` : '',
+    imageSlides
+      ? `${imageSlides} slide ${imageSlides === 1 ? 'illustration' : 'illustrations'}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const [sectionIndex, setSectionIndex] = useState(0);
   const [expandedImage, setExpandedImage] = useState<{ sourceId: string; title: string } | null>(
     null,
@@ -221,7 +238,9 @@ export function AgentLessonResult({
                   title={`${idx + 1}. ${s.title}${hasModel ? ' · 3D model' : hasImage ? ' · Slide image' : ''}`}
                 >
                   <span>{idx + 1}</span>
-                  <em>{hasModel ? '3D' : hasImage ? 'Img' : s.kind === 'quiz' ? 'Quiz' : 'Text'}</em>
+                  <em>
+                    {hasModel ? '3D' : hasImage ? 'Img' : s.kind === 'quiz' ? 'Quiz' : 'Text'}
+                  </em>
                 </button>
               );
             })}
@@ -233,10 +252,10 @@ export function AgentLessonResult({
                 <span>{section.minutes} min</span>
               </div>
               <h3>{section.title}</h3>
-              {visualSummary && (
+              {visualSummary && visualOverview && (
                 <div className="lc-director-inline">
                   <Sparkles size={13} />
-                  <span>{visualSummary}</span>
+                  <span>Visuals: {visualOverview}</span>
                 </div>
               )}
               {images
@@ -277,9 +296,7 @@ export function AgentLessonResult({
                   />
                   <span>
                     {activeAssignment?.layerRole ? <Layers size={14} /> : <Box size={15} />}
-                    {activeAssignment?.layerRole
-                      ? `${activeAssignment.layerRole} · `
-                      : ''}
+                    {activeAssignment?.layerRole ? `${activeAssignment.layerRole} · ` : ''}
                     {sectionVisual?.kind === 'private'
                       ? sectionVisual.title
                       : sectionVisual?.kind === 'asset'

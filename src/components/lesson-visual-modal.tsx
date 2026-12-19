@@ -16,6 +16,15 @@ import {
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { LibraryModelPreview } from './library-model-preview';
 
+/** Trim a prompt to a readable heading at a word boundary. */
+function shortTopic(text: string, max = 60): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, '')}…`;
+}
+
 export const MAX_LESSON_MODELS = 6;
 
 export interface SelectedLessonModel {
@@ -36,12 +45,7 @@ interface PickerItem {
   modelUrl?: string;
 }
 
-const AUDIENCE_PRESETS = [
-  'Ages 13–15',
-  'High school',
-  'University',
-  'General learners',
-] as const;
+const AUDIENCE_PRESETS = ['Ages 13–15', 'High school', 'University', 'General learners'] as const;
 
 const DURATION_PRESETS = [15, 30, 45, 60] as const;
 
@@ -147,11 +151,12 @@ export function LessonVisualModal({
   };
 
   const canConfirm = draftModels.length > 0 || (draftIllusOnly && draftIllus);
-  const directorSummary = draftModels.length > 0
-    ? `Visual Director will place ${draftModels.length} 3D model${draftModels.length === 1 ? '' : 's'} on the best matching slide${draftModels.length === 1 ? '' : 's'}${draftIllus ? ' and generate up to 2 tailored slide illustrations.' : '.'}`
-    : draftIllusOnly && draftIllus
-      ? 'Visual Director will generate up to 3 tailored slide illustrations across your lesson.'
-      : 'Select at least one 3D model, or switch on AI slide illustrations to continue.';
+  const directorSummary =
+    draftModels.length > 0
+      ? `Visual Director will place ${draftModels.length} 3D model${draftModels.length === 1 ? '' : 's'} on the best matching slide${draftModels.length === 1 ? '' : 's'}${draftIllus ? ' and generate up to 2 tailored slide illustrations.' : '.'}`
+      : draftIllusOnly && draftIllus
+        ? 'Visual Director will generate up to 3 tailored slide illustrations across your lesson.'
+        : 'Select at least one 3D model, or switch on AI slide illustrations to continue.';
 
   return (
     <dialog
@@ -172,7 +177,7 @@ export function LessonVisualModal({
             </p>
             <h2 id="lc-visual-modal-title">
               {topicHint
-                ? `Choose visuals for “${topicHint.slice(0, 60)}”`
+                ? `Choose visuals for “${shortTopic(topicHint)}”`
                 : 'Choose models & shape your lesson'}
             </h2>
             <p className="lc-visual-modal-sub">
@@ -357,10 +362,15 @@ export function LessonVisualModal({
                 }
               }}
             >
-              <span className="lc-visual-check">{draftIllusOnly ? <Check size={13} /> : <ImageIcon size={13} />}</span>
+              <span className="lc-visual-check">
+                {draftIllusOnly ? <Check size={13} /> : <ImageIcon size={13} />}
+              </span>
               <div>
                 <strong>No 3D model ready? Use AI slide illustrations instead</strong>
-                <span>Generates clean, text-free illustrations for key slides. You can attach 3D models later.</span>
+                <span>
+                  Generates clean, text-free illustrations for key slides. You can attach 3D models
+                  later.
+                </span>
               </div>
             </button>
           </section>

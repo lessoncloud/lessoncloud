@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { z } from 'zod/v3';
 import { processLearningAgent } from '../learning/agent';
+import { ensureDomMatrix } from '../lib/dom-matrix';
 import { generateLearningImage } from '../learning/images';
 import { exportLessonPlanTask, generateLessonPlanTask } from '../learning/lesson-plans';
 import type { Checkpoint } from '../learning/network';
@@ -33,6 +34,7 @@ import {
 } from '../lib/job-tracking';
 
 export async function extractLearningPdf(bytes: Uint8Array) {
+  ensureDomMatrix();
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const task = getDocument({
     data: new Uint8Array(bytes),
