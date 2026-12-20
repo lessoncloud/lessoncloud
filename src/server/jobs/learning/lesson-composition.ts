@@ -79,6 +79,41 @@ export interface CompositionContext {
   original?: LessonPlan;
   sectionOnly?: string;
 }
+const COUNT_WORDS = [
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+];
+const countValue = (word: string) => Number(word) || COUNT_WORDS.indexOf(word.toLowerCase()) + 1;
+/** "3 sections", "five slides", "4-part": the length the author asked for, within what a plan allows. */
+export function requestedSectionCount(instruction: string): number | undefined {
+  const match = instruction.match(
+    /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})[\s-]+(?:(?:short|main|lesson|content|teaching)\s+)?(?:sections?|slides?|parts?)\b/i,
+  );
+  if (!match) return undefined;
+  const count = countValue(match[1]!);
+  return count >= 3 && count <= 12 ? count : undefined;
+}
+/** Prompt addendum that makes a requested length override the default lesson shape. */
+export function sectionCountGuidance(count: number) {
+  return `\nREQUESTED LENGTH: The author asked for exactly ${count} sections. Return exactly ${count} sections, no more and no fewer. Fold the usual roles into them instead of adding sections: combine the introduction with the first explanation, keep one exploration if a model is selected, and finish with a quiz or recap.`;
+}
+export function validateRequestedSections(plan: LessonPlan, instruction: string) {
+  const requested = requestedSectionCount(instruction);
+  if (!requested || plan.sections.length === requested) return;
+  throw new Error(
+    `The author asked for exactly ${requested} sections; the draft has ${plan.sections.length}. Return exactly ${requested} sections.`,
+  );
+}
 /** A stated question count is a content requirement, not a model suggestion. */
 export function validateRequestedQuestions(plan: LessonPlan, instruction: string) {
   const match = instruction.match(
@@ -426,17 +461,15 @@ export function studioPromptReplacer(key: string, value: unknown) {
   const parsed = annotationStudioDocumentSchema.safeParse(value);
   if (!parsed.success) return undefined;
   return {
-    labels: parsed.data.annotations
-      .slice(0, 20)
-      .map((a) => ({
-        label: a.label,
-        explanation:
-          parsed.data.translations
-            .find(
-              (t) =>
-                t.annotation_id === a.id && t.language_code === parsed.data.scene.default_language,
-            )
-            ?.body.slice(0, 500) ?? '',
-      })),
+    labels: parsed.data.annotations.slice(0, 20).map((a) => ({
+      label: a.label,
+      explanation:
+        parsed.data.translations
+          .find(
+            (t) =>
+              t.annotation_id === a.id && t.language_code === parsed.data.scene.default_language,
+          )
+          ?.body.slice(0, 500) ?? '',
+    })),
   };
 }

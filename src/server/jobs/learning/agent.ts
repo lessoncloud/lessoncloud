@@ -156,6 +156,7 @@ export async function processLearningAgent(
       allowIllustrationsOnly?: boolean;
       availableLessonModels?: AvailableLessonModel[];
       approvedPlan?: unknown;
+      approvedPlanMessage?: string;
       durationMinutes: number;
       audience: string;
       sourceIds: string[];
@@ -506,7 +507,9 @@ export async function processLearningAgent(
         }
       } else {
         const selected = briefs.length
-          ? candidates.filter((section) => briefs.some((brief) => brief.sectionKind === section.kind))
+          ? candidates.filter((section) =>
+              briefs.some((brief) => brief.sectionKind === section.kind),
+            )
           : data.context.visualPreference === 'illustrations'
             ? candidates.slice(0, 3)
             : data.context.visualPreference === 'none'
@@ -653,7 +656,10 @@ export async function processLearningAgent(
       const spec = plannedGraph().find((s) => s.id === stepId);
       const illustration = stepId ? automaticImages.get(stepId) : undefined;
       decision = { ...planDecision, ...spec, action: action as typeof decision.action };
-      const executionInstruction = [decision.instruction, data.context.message]
+      const executionInstruction = [
+        decision.instruction,
+        data.context.approvedPlanMessage ?? data.context.message,
+      ]
         .filter(Boolean)
         .join('\n');
       await learningToolProgress(

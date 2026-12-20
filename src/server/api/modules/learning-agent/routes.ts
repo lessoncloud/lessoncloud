@@ -467,6 +467,7 @@ export async function learningAgentRoutes(
       );
 
     let approvedPlan: unknown;
+    let approvedPlanMessage: string | undefined;
     const folderIds = input.folderIds?.length
       ? input.folderIds
       : thread.folderId
@@ -498,6 +499,9 @@ export async function learningAgentRoutes(
       )
         throw new NotFoundError('Your reviewed plan');
       approvedPlan = saved.proposal;
+      // The approval click says nothing about the lesson; keep the author's original wording.
+      const original = (proposal!.input as { context?: { message?: unknown } }).context?.message;
+      if (typeof original === 'string' && original.trim()) approvedPlanMessage = original;
     }
     // Resolve any additional selected models (for multi-model / layered lessons like outer + inner heart).
     const availableLessonModels: {
@@ -621,6 +625,7 @@ export async function learningAgentRoutes(
           ...input,
           folderIds,
           ...(approvedPlan ? { approvedPlan } : {}),
+          ...(approvedPlanMessage ? { approvedPlanMessage } : {}),
           sourceIds: selectedSources,
           ...(model ? { privateModelId: model.id } : {}),
           ...(availableLessonModels.length ? { availableLessonModels } : {}),

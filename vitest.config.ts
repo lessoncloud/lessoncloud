@@ -47,6 +47,7 @@ export default defineConfig({
       'test/jobs/learning-network.test.ts',
       'test/jobs/visual-director.test.ts',
       'test/jobs/dom-matrix.test.ts',
+      'test/jobs/lesson-section-count.test.ts',
     ],
   },
 });

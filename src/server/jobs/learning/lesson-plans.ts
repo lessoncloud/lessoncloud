@@ -9,15 +9,13 @@ import {
   composeLessonSectionDraft,
   compactLessonPrompt,
   validateRequestedQuestions,
+  validateRequestedSections,
+  requestedSectionCount,
+  sectionCountGuidance,
   type CompositionContext,
 } from './lesson-composition';
 import { join } from 'node:path';
-import {
-  withTenant,
-  learningStorageRoot,
-  isLearningStoragePath,
-  type Prisma,
-} from '@/lib/db';
+import { withTenant, learningStorageRoot, isLearningStoragePath, type Prisma } from '@/lib/db';
 import { lessonPlanSchema, lessonPlanRequestSchema, type LessonPlan } from '@/lib/types';
 import {
   generateText,
@@ -141,6 +139,10 @@ export async function generateLessonPlanTask(
     asset: data.asset as CompositionContext['asset'],
     original,
   };
+  // A brand-new lesson follows a stated length; revisions keep the author's existing sections.
+  const lengthText = `${request?.topic ?? ''} ${request?.instructions ?? ''}`;
+  const lengthRequest =
+    !original && !data.sectionId && requestedSectionCount(lengthText) ? lengthText : undefined;
   const parseOutput = (text: string) => {
     const value = JSON.parse(text);
     const definition =
@@ -148,8 +150,10 @@ export async function generateLessonPlanTask(
         ? composeLessonSectionDraft(value, composition, data.sectionId)
         : composeLessonDraft(value, composition);
     const validated = validateGeneratedPlan(JSON.stringify(definition), bounded, original);
-    if (!data.sectionId)
+    if (!data.sectionId) {
       validateRequestedQuestions(validated, request?.instructions ?? data.instruction ?? '');
+      if (lengthRequest) validateRequestedSections(validated, lengthRequest);
+    }
     return validated;
   };
   let proposal: LessonPlan | undefined;
@@ -174,6 +178,7 @@ export async function generateLessonPlanTask(
           (data.selectedModels && data.selectedModels.length > 1
             ? `\nMULTI-MODEL LESSON: The author selected ${data.selectedModels.length} distinct 3D models (${data.selectedModels.map((m, i) => `${i + 1}. "${m.title}"${m.role ? ` [${m.role}]` : ''}`).join(', ')}). Create dedicated exploration or explanation sections for each model and its role so every selected model has a clear teaching slide.`
             : '') +
+          (lengthRequest ? sectionCountGuidance(requestedSectionCount(lengthRequest)!) : '') +
           (data.sectionId
             ? '\nFOCUSED EDIT: Return ONLY {section:{id,kind,title,minutes,body,notes,sourceRefs,annotations?,quiz?}} for the selected section, using the section format above. Preserve its ID, kind and minutes. Do not return lesson headers or other sections. For a quiz preserve valid explicit answers. For an explanation or recap do not add quiz or annotations.'
             : ''),
