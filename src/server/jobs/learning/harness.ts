@@ -50,6 +50,7 @@ export async function harnessScope(
     AI_VISION_MODEL: p.visionModel,
     AI_VISION_API_KEY: p.visionSecretRef ? process.env[p.visionSecretRef] : undefined,
     AI_TEXT_REASONING_TOKEN_ALLOWANCE: p.reasoningAllowance,
+    AI_TEXT_REASONING_EFFORT: process.env.AI_TEXT_REASONING_EFFORT,
     OPENROUTER_API_KEY: p.cloudFallback ? process.env.OPENROUTER_API_KEY : undefined,
     OPENROUTER_MODEL: p.cloudFallback ? process.env.OPENROUTER_MODEL : undefined,
     OPENROUTER_VISION_MODEL: p.cloudFallback ? process.env.OPENROUTER_VISION_MODEL : undefined,

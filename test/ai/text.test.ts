@@ -489,6 +489,32 @@ describe('Self-hosted reasoning headroom', () => {
       if (protocol === 'ollama') expect(payload.options.num_predict).toBe(2560);
     }
   });
+  it('turns thinking off on self-hosted models only when asked', async () => {
+    const body = async (effort?: 'default' | 'none' | 'low') => {
+      const f = vi.fn<typeof fetch>().mockResolvedValue(chat('Answer'));
+      await generateText(
+        {
+          AI_TEXT_BASE_URL: 'https://local.example/v1',
+          AI_TEXT_MODEL: 'hybrid',
+          AI_TEXT_REASONING_EFFORT: effort,
+        },
+        request,
+        f,
+      );
+      return JSON.parse(String(f.mock.calls[0]![1]!.body));
+    };
+    const unset = await body();
+    expect(unset).not.toHaveProperty('reasoning_effort');
+    expect(unset).not.toHaveProperty('chat_template_kwargs');
+    expect(await body('default')).not.toHaveProperty('reasoning_effort');
+    expect(await body('none')).toMatchObject({
+      reasoning_effort: 'none',
+      chat_template_kwargs: { enable_thinking: false },
+    });
+    const low = await body('low');
+    expect(low.reasoning_effort).toBe('low');
+    expect(low).not.toHaveProperty('chat_template_kwargs');
+  });
   it('keeps the explicit cloud fallback at its requested token budget', async () => {
     const f = vi
       .fn<typeof fetch>()

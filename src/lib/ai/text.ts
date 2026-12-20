@@ -45,6 +45,14 @@ export const textAiEnvSchema = z.object({
     unset,
     z.coerce.number().int().min(0).max(16384).default(0),
   ),
+  /**
+   * Thinking budget for self-hosted reasoning models. `default` sends nothing; `none` turns
+   * thinking off, which makes hybrid models such as Qwen answer several times sooner.
+   */
+  AI_TEXT_REASONING_EFFORT: z.preprocess(
+    unset,
+    z.enum(['default', 'none', 'low', 'medium', 'high']).default('default'),
+  ),
   OPENROUTER_PREFERRED: optionalBoolean,
   OPENROUTER_FREE_ONLY: optionalBoolean,
   OPENROUTER_DISABLE_REASONING: optionalBoolean,
@@ -69,6 +77,7 @@ export interface TextAiConfig {
   AI_TEXT_ROUTING?: RoutingStrategy | undefined;
   AI_TEXT_TIMEOUT_MS?: number | undefined;
   AI_TEXT_REASONING_TOKEN_ALLOWANCE?: number | undefined;
+  AI_TEXT_REASONING_EFFORT?: 'default' | 'none' | 'low' | 'medium' | 'high' | undefined;
   OPENROUTER_PREFERRED?: boolean | undefined;
   OPENROUTER_FREE_ONLY?: boolean | undefined;
   OPENROUTER_DISABLE_REASONING?: boolean | undefined;
@@ -453,6 +462,7 @@ async function generateTextAttempt(
                 temperature: request.temperature ?? 0.2,
               },
               ...(request.json ? { format: 'json' } : {}),
+              ...(config.AI_TEXT_REASONING_EFFORT === 'none' ? { think: false } : {}),
             }
           : {
               model: provider.model,
@@ -463,6 +473,17 @@ async function generateTextAttempt(
               temperature: request.temperature ?? 0.2,
               ...(provider.name === 'openrouter' && config.OPENROUTER_DISABLE_REASONING
                 ? { reasoning: { enabled: false } }
+                : {}),
+              ...(provider.name !== 'openrouter' &&
+              config.AI_TEXT_REASONING_EFFORT &&
+              config.AI_TEXT_REASONING_EFFORT !== 'default'
+                ? {
+                    reasoning_effort: config.AI_TEXT_REASONING_EFFORT,
+                    // llama.cpp and vLLM read this; others ignore unknown chat-template keys.
+                    ...(config.AI_TEXT_REASONING_EFFORT === 'none'
+                      ? { chat_template_kwargs: { enable_thinking: false } }
+                      : {}),
+                  }
                 : {}),
               ...(provider.name === 'openrouter' && config.OPENROUTER_FREE_ONLY
                 ? { provider: { max_price: { prompt: 0, completion: 0, request: 0 } } }

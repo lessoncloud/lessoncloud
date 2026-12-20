@@ -79,6 +79,7 @@ export async function harnessConfiguration(ownerId: string, stable = false) {
       vision: process.env.OPENROUTER_VISION_MODEL,
       freeOnly: process.env.OPENROUTER_FREE_ONLY,
       disableReasoning: process.env.OPENROUTER_DISABLE_REASONING,
+      reasoningEffort: process.env.AI_TEXT_REASONING_EFFORT,
     },
   });
   return {
