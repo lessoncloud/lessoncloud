@@ -12,6 +12,7 @@ import {
   validateRequestedSections,
   requestedSectionCount,
   sectionCountGuidance,
+  lessonSectionTarget,
   type CompositionContext,
 } from './lesson-composition';
 import { join } from 'node:path';
@@ -141,8 +142,14 @@ export async function generateLessonPlanTask(
   };
   // A brand-new lesson follows a stated length; revisions keep the author's existing sections.
   const lengthText = `${request?.topic ?? ''} ${request?.instructions ?? ''}`;
-  const lengthRequest =
-    !original && !data.sectionId && requestedSectionCount(lengthText) ? lengthText : undefined;
+  const requestedSections =
+    !original && !data.sectionId ? requestedSectionCount(lengthText) : undefined;
+  const lessonHasModel = Boolean(
+    request?.privateModelId || request?.assetId || data.model || data.asset,
+  );
+  const sectionTarget = requestedSections
+    ? lessonSectionTarget(requestedSections, lessonHasModel)
+    : undefined;
   const parseOutput = (text: string) => {
     const value = JSON.parse(text);
     const definition =
@@ -152,7 +159,7 @@ export async function generateLessonPlanTask(
     const validated = validateGeneratedPlan(JSON.stringify(definition), bounded, original);
     if (!data.sectionId) {
       validateRequestedQuestions(validated, request?.instructions ?? data.instruction ?? '');
-      if (lengthRequest) validateRequestedSections(validated, lengthRequest);
+      if (sectionTarget) validateRequestedSections(validated, sectionTarget);
     }
     return validated;
   };
@@ -178,7 +185,7 @@ export async function generateLessonPlanTask(
           (data.selectedModels && data.selectedModels.length > 1
             ? `\nMULTI-MODEL LESSON: The author selected ${data.selectedModels.length} distinct 3D models (${data.selectedModels.map((m, i) => `${i + 1}. "${m.title}"${m.role ? ` [${m.role}]` : ''}`).join(', ')}). Create dedicated exploration or explanation sections for each model and its role so every selected model has a clear teaching slide.`
             : '') +
-          (lengthRequest ? sectionCountGuidance(requestedSectionCount(lengthRequest)!) : '') +
+          (sectionTarget ? sectionCountGuidance(sectionTarget, lessonHasModel) : '') +
           (data.sectionId
             ? '\nFOCUSED EDIT: Return ONLY {section:{id,kind,title,minutes,body,notes,sourceRefs,annotations?,quiz?}} for the selected section, using the section format above. Preserve its ID, kind and minutes. Do not return lesson headers or other sections. For a quiz preserve valid explicit answers. For an explanation or recap do not add quiz or annotations.'
             : ''),

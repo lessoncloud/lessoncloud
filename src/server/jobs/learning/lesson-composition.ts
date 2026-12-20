@@ -103,15 +103,18 @@ export function requestedSectionCount(instruction: string): number | undefined {
   const count = countValue(match[1]!);
   return count >= 3 && count <= 12 ? count : undefined;
 }
-/** Prompt addendum that makes a requested length override the default lesson shape. */
-export function sectionCountGuidance(count: number) {
-  return `\nREQUESTED LENGTH: The author asked for exactly ${count} sections. Return exactly ${count} sections, no more and no fewer. Fold the usual roles into them instead of adding sections: combine the introduction with the first explanation, keep one exploration if a model is selected, and finish with a quiz or recap.`;
+/** The smallest lesson the plan schema accepts: introduction, quiz, recap, plus a model exploration. */
+export function lessonSectionTarget(requested: number, hasModel: boolean) {
+  return Math.max(requested, hasModel ? 4 : 3);
 }
-export function validateRequestedSections(plan: LessonPlan, instruction: string) {
-  const requested = requestedSectionCount(instruction);
-  if (!requested || plan.sections.length === requested) return;
+/** Prompt addendum that makes a requested length override the default lesson shape. */
+export function sectionCountGuidance(count: number, hasModel = false) {
+  return `\nREQUESTED LENGTH: Return exactly ${count} sections, no more and no fewer; this overrides the 5-7 default. In order: an "introduction" that also explains the core idea, ${hasModel ? 'one "exploration" of the selected model, ' : ''}${count > (hasModel ? 4 : 3) ? 'then "explanation" sections, ' : ''}at least one "quiz" section with its quiz object, and a final "recap" as the last section. Fold roles together instead of adding sections.`;
+}
+export function validateRequestedSections(plan: LessonPlan, count: number) {
+  if (plan.sections.length === count) return;
   throw new Error(
-    `The author asked for exactly ${requested} sections; the draft has ${plan.sections.length}. Return exactly ${requested} sections.`,
+    `Return exactly ${count} sections (introduction first, recap last); the draft has ${plan.sections.length}.`,
   );
 }
 /** A stated question count is a content requirement, not a model suggestion. */
