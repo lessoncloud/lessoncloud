@@ -109,7 +109,7 @@ export function lessonSectionTarget(requested: number, hasModel: boolean) {
 }
 /** Prompt addendum that makes a requested length override the default lesson shape. */
 export function sectionCountGuidance(count: number, hasModel = false) {
-  return `\nREQUESTED LENGTH: Return exactly ${count} sections, no more and no fewer; this overrides the 5-7 default. In order: an "introduction" that also explains the core idea, ${hasModel ? 'one "exploration" of the selected model, ' : ''}${count > (hasModel ? 4 : 3) ? 'then "explanation" sections, ' : ''}at least one "quiz" section with its quiz object, and a final "recap" as the last section. Fold roles together instead of adding sections.`;
+  return `\nREQUESTED LENGTH: Return exactly ${count} sections, no more and no fewer; this overrides the 5-7 default. In order: an "introduction" that also explains the core idea, ${hasModel ? 'one "exploration" of the selected model, ' : ''}${count > (hasModel ? 4 : 3) ? 'then "explanation" sections, ' : ''}at least one "quiz" section with its quiz object, and a final "recap" as the last section. Fold roles together instead of adding sections. Give every section a specific title about the topic, never a bare role name such as "Introduction".`;
 }
 export function validateRequestedSections(plan: LessonPlan, count: number) {
   if (plan.sections.length === count) return;
