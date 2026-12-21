@@ -17,7 +17,14 @@ import {
 } from './lesson-composition';
 import { join } from 'node:path';
 import { withTenant, learningStorageRoot, isLearningStoragePath, type Prisma } from '@/lib/db';
-import { lessonPlanSchema, lessonPlanRequestSchema, type LessonPlan } from '@/lib/types';
+import {
+  confirmedOutlineSchema,
+  lessonPlanSchema,
+  lessonPlanRequestSchema,
+  lessonRoleKind,
+  type ConfirmedOutline,
+  type LessonPlan,
+} from '@/lib/types';
 import {
   generateText,
   isTextAiConfigured,
@@ -65,6 +72,22 @@ export function validateGeneratedPlan(
     throw new Error('The proposal changed the selected asset or reference');
   return def;
 }
+const OUTLINE_LANGUAGE = { en: 'English', hi: 'Hindi', or: 'Odia' } as const;
+const OUTLINE_ROLE_BRIEF = {
+  hook: 'short-video style opener: one big fact and one question everyone answers',
+  explore: 'the teacher opens the 3D model hotspots in order; explain what each part is and does',
+  flipped:
+    'students teach back in pairs and ask questions; give a practice activity with reflection prompts',
+  check: 'a quick exit-ticket quiz with explicit answer keys',
+} as const;
+/** The teacher confirmed this outline; the draft follows it section for section. */
+export function confirmedOutlineGuidance(outline: ConfirmedOutline) {
+  const lines = outline.sections.map(
+    (section, i) =>
+      `${i + 1}. kind="${lessonRoleKind[section.role]}" (${section.role}: ${OUTLINE_ROLE_BRIEF[section.role]}), title "${section.title}", ${section.minutes} min — ${section.summary}`,
+  );
+  return `\nCONFIRMED OUTLINE (the teacher approved it; follow it exactly): return exactly ${outline.sections.length} sections in this order, using these kinds and titles:\n${lines.join('\n')}\nThis outline overrides the default lesson shape, including the final recap: the last section is the check. Every "practice" section needs observation or reflection steps; every "quiz" section needs its quiz object. Put teacher delivery cues and timing tips in notes. Write every learner-facing field in ${OUTLINE_LANGUAGE[outline.language]}${outline.language === 'en' ? '' : ' (use natural, classroom-level language; keep technical terms in English in brackets the first time they appear)'}.`;
+}
 export async function generateLessonPlanTask(
   tenantId: string,
   taskId: string,
@@ -87,7 +110,9 @@ export async function generateLessonPlanTask(
     baseRevision?: number;
     instruction?: string;
     sectionId?: string;
+    outline?: unknown;
   };
+  const outline = data.outline ? confirmedOutlineSchema.parse(data.outline) : undefined;
   const original = data.definition ? lessonPlanSchema.parse(data.definition) : undefined;
   const request = data.request ? lessonPlanRequestSchema.parse(data.request) : undefined;
   const selectedPrivate = original?.privateModelId ?? request?.privateModelId;
@@ -139,11 +164,12 @@ export async function generateLessonPlanTask(
     model: data.model,
     asset: data.asset as CompositionContext['asset'],
     original,
+    ...(outline ? { outline } : {}),
   };
   // A brand-new lesson follows a stated length; revisions keep the author's existing sections.
   const lengthText = `${request?.topic ?? ''} ${request?.instructions ?? ''}`;
   const requestedSections =
-    !original && !data.sectionId ? requestedSectionCount(lengthText) : undefined;
+    !original && !data.sectionId && !outline ? requestedSectionCount(lengthText) : undefined;
   const lessonHasModel = Boolean(
     request?.privateModelId || request?.assetId || data.model || data.asset,
   );
@@ -174,7 +200,7 @@ export async function generateLessonPlanTask(
     .parse(process.env.LEARNING_GENERATION_TIMEOUT_MS ?? 120000);
   const generationRequest: TextRequest = {
     purpose: 'draft',
-    maxTokens: data.sectionId ? 1600 : 2800,
+    maxTokens: data.sectionId ? 1600 : outline ? 4000 : 2800,
     json: true,
     temperature: 0.2,
     messages: [
@@ -186,6 +212,7 @@ export async function generateLessonPlanTask(
             ? `\nMULTI-MODEL LESSON: The author selected ${data.selectedModels.length} distinct 3D models (${data.selectedModels.map((m, i) => `${i + 1}. "${m.title}"${m.role ? ` [${m.role}]` : ''}`).join(', ')}). Create dedicated exploration or explanation sections for each model and its role so every selected model has a clear teaching slide.`
             : '') +
           (sectionTarget ? sectionCountGuidance(sectionTarget, lessonHasModel) : '') +
+          (outline ? confirmedOutlineGuidance(outline) : '') +
           (data.sectionId
             ? '\nFOCUSED EDIT: Return ONLY {section:{id,kind,title,minutes,body,notes,sourceRefs,annotations?,quiz?}} for the selected section, using the section format above. Preserve its ID, kind and minutes. Do not return lesson headers or other sections. For a quiz preserve valid explicit answers. For an explanation or recap do not add quiz or annotations.'
             : ''),

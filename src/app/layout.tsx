@@ -23,6 +23,7 @@ import './institution.css';
 import './learning-experience.css';
 import './ai-studio.css';
 import './lesson-experience.css';
+import './lesson-wizard.css';
 
 export const metadata: Metadata = {
   title: 'LessonCloud — your personal learning agent',

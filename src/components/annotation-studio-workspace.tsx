@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Boxes, Check, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Box, Boxes, Check, ExternalLink } from 'lucide-react';
 import type { AnnotationStudioDocument } from '@/lib/types';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
@@ -209,7 +209,7 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
                         e.currentTarget.hidden = true;
                       }}
                     />
-                    <span>3D</span>
+                    <Box size={30} strokeWidth={1.25} aria-hidden="true" />
                   </span>
                   <strong>{m.title}</strong>
                   <span>

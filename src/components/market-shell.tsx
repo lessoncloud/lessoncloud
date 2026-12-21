@@ -7,7 +7,7 @@ export function Wordmark({ variant = 'light' }: { variant?: 'light' | 'dark' }) 
   return (
     <span className="learning-site-brand">
       <BrandLogo variant={variant} size={30} />
-      <span>lessoncloud</span>
+      <span>LessonCloud</span>
     </span>
   );
 }

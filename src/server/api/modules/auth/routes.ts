@@ -153,8 +153,22 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
   // -------------------------------------------------------------------- refresh
   app.post('/refresh', { config: { rateLimit: limits.refresh } }, async (request, reply) => {
     const token = request.cookies[REFRESH_COOKIE];
-    const result = await auth.refresh(token, requestContext(request));
-    return completeAuth(reply, result);
+    try {
+      const result = await auth.refresh(token, requestContext(request));
+      return completeAuth(reply, result);
+    } catch (error) {
+      // A dead refresh cookie would otherwise be replayed on every page load. The router drops
+      // cookies set before a throw, so the 401 is answered here to make the clear stick.
+      const failure = error as { statusCode?: number; code?: string; message?: string };
+      if (failure.statusCode !== 401) throw error;
+      clearAuthCookies(reply, secure);
+      return reply
+        .status(401)
+        .send({
+          code: failure.code ?? 'REFRESH_INVALID',
+          message: failure.message ?? 'Session ended',
+        });
+    }
   });
 
   // --------------------------------------------------------------------- logout
@@ -233,7 +247,18 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
   app.get('/me', async (request, reply) => {
     if ((request.query as { optional?: string }).optional === 'true') {
       await app.optionalAuth(request);
-      if (!request.principal) return reply.status(200).send(null);
+      if (!request.principal) {
+        // The browser drops vs_access when it expires, but the refresh cookie (scoped to
+        // /api/v1/auth, so it reaches this route) may still be good. Answering null here made
+        // every public page look signed out fifteen minutes after sign-in; a 401 lets the
+        // client rotate the refresh cookie and retry.
+        if (request.cookies[REFRESH_COOKIE]) {
+          return reply
+            .status(401)
+            .send({ code: 'ACCESS_EXPIRED', message: 'Access token expired; refresh to continue' });
+        }
+        return reply.status(200).send(null);
+      }
     } else {
       await app.authenticate(request);
     }

@@ -82,7 +82,14 @@ export interface HarnessManifest {
   configurationVersion: string;
   providers: { purpose: string; model: string; origin: string }[];
   cloudFallback: boolean;
-  budget: { maxAttempts: number; maxTokens: number; maxActiveMs: number; images: number };
+  budget: {
+    maxAttempts: number;
+    maxTokens: number;
+    maxActiveMs: number;
+    images: number;
+    /** False while execution budgets are switched off (HARNESS_EXECUTION_BUDGET). */
+    enforced?: boolean;
+  };
 }
 export interface HarnessStepView {
   id: string;

@@ -78,8 +78,8 @@ export function LearningSettings() {
             <p>
               {profile.data
                 ? profile.data.persona === 'teacher'
-                  ? 'Teacher · Personal teaching space'
-                  : 'Learner · Personal learning space'
+                  ? `Teacher · ${session?.tenant.name ?? 'Personal teaching space'}`
+                  : `Learner · ${session?.tenant.name ?? 'Personal learning space'}`
                 : 'Loading your role…'}
             </p>
           </div>

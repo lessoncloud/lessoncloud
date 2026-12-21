@@ -7,6 +7,19 @@ const key = z
   .min(1)
   .max(80)
   .regex(/^[a-zA-Z0-9_-]+$/);
+/**
+ * Classroom roles from the lesson-creation design. A role says how a section is taught; `kind`
+ * still says how the platform renders it, so existing players keep working:
+ *   hook → introduction · explore → exploration (with a 3D model) · flipped → practice · check → quiz
+ */
+export const lessonSectionRoles = ['hook', 'explore', 'flipped', 'check'] as const;
+export type LessonSectionRole = (typeof lessonSectionRoles)[number];
+export const lessonRoleKind = {
+  hook: 'introduction',
+  explore: 'exploration',
+  flipped: 'practice',
+  check: 'quiz',
+} as const;
 export const lessonPlanSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -27,6 +40,13 @@ export const lessonPlanSchema = z
       .regex(/^https:\/\/(www\.)?sketchfab\.com\/3d-models\/[a-zA-Z0-9_-]+\/?$/)
       .optional(),
     attribution: z.string().max(1500).default(''),
+    /** How the teacher uses it: projected slides, or a document for reading and flipped class. */
+    format: z.enum(['presentation', 'document']).optional(),
+    /** Teaching language, e.g. "en", "hi", "or". */
+    language: z
+      .string()
+      .regex(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/)
+      .optional(),
     sections: z
       .array(
         z
@@ -40,6 +60,7 @@ export const lessonPlanSchema = z
               'quiz',
               'recap',
             ]),
+            role: z.enum(lessonSectionRoles).optional(),
             title: z.string().trim().min(3).max(160),
             minutes: z.number().int().min(1).max(180),
             body: z.string().trim().min(10).max(8000),
@@ -88,8 +109,16 @@ export const lessonPlanSchema = z
       issue('Section IDs must be unique');
     if (p.sections.reduce((n, s) => n + s.minutes, 0) !== p.durationMinutes)
       issue('Section timings must add up to the lesson duration');
-    if (!p.sections.some((s) => s.kind === 'introduction') || p.sections.at(-1)?.kind !== 'recap')
-      issue('Include an introduction and finish with a recap');
+    // A classroom lesson may end on its Check (exit ticket) instead of a recap.
+    const last = p.sections.at(-1);
+    if (
+      !p.sections.some((s) => s.kind === 'introduction') ||
+      !(last?.kind === 'recap' || (last?.role === 'check' && last.kind === 'quiz'))
+    )
+      issue('Include an introduction and finish with a recap or a check');
+    for (const s of p.sections)
+      if (s.role && lessonRoleKind[s.role] !== s.kind)
+        issue(`A ${s.role} section must be a ${lessonRoleKind[s.role]} section`);
     if (!p.sections.some((s) => s.kind === 'quiz' && s.activity))
       issue('Include at least one inline quiz');
     for (const s of p.sections) {

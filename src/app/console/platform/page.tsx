@@ -195,7 +195,7 @@ export default function PlatformPage() {
               );
               const a = document.createElement('a');
               a.href = url;
-              a.download = 'void-space-platform-recovery.txt';
+              a.download = 'lessoncloud-platform-recovery.txt';
               a.click();
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             }}

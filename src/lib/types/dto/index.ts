@@ -17,3 +17,5 @@ export * from './lesson-template';
 export * from './learning-evaluation';
 
 export * from './annotation-studio';
+export * from './studio-assistant';
+export * from './lesson-wizard';

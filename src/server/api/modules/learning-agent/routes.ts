@@ -13,6 +13,9 @@ import {
 } from '@/lib/db';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
+import { confirmedOutlineSchema, outlineProblems } from '@/lib/types';
+import { studioAssistantRoutes } from './studio-assistant';
+import { lessonWizardRoutes } from './lesson-wizard';
 import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
@@ -30,6 +33,8 @@ export async function learningAgentRoutes(
   await learningRunRoutes(app);
   await modelPickerRoutes(app);
   await learningFolderRoutes(app);
+  studioAssistantRoutes(app, env);
+  lessonWizardRoutes(app, env);
   app.get('/learning/progress', auth, async (request) => {
     const p = request.principal!,
       grants = await withTenant(p.tenantId, (db) =>
@@ -277,8 +282,10 @@ export async function learningAgentRoutes(
         },
       }),
     );
+    // The saved lesson-creation state is served by its own endpoint; it is not chat history.
+    const { lessonSession: _lessonSession, ...chat } = thread;
     return {
-      thread,
+      thread: chat,
       tasks: tasks.map((task) => ({ ...task, progress: safeLearningProgress(task.progress) })),
     };
   });
@@ -301,7 +308,11 @@ export async function learningAgentRoutes(
         !(await db.learningFolder.findFirst({ where: { id: input.folderId, ownerId: p.userId } }))
       )
         throw new NotFoundError('Folder');
-      return { thread: await db.learningThread.update({ where: { id }, data: input }) };
+      const { lessonSession: _lessonSession, ...thread } = await db.learningThread.update({
+        where: { id },
+        data: input,
+      });
+      return { thread };
     });
   });
   app.delete('/learning/agent/threads/:id', auth, async (request) => {
@@ -349,16 +360,43 @@ export async function learningAgentRoutes(
           .regex(/^[a-zA-Z0-9_-]{1,80}$/)
           .optional(),
         durationMinutes: z.number().int().min(5).max(180).default(30),
-        audience: z.string().min(3).max(200).default('Learners aged 13+'),
+        audience: z.string().min(2).max(200).default('Learners aged 13+'),
         planId: uuid.optional(),
+        outline: confirmedOutlineSchema.optional(),
       })
       .strict()
       .parse(request.body);
+    if (input.outline) {
+      // The confirmed outline is checked here too, so a hand-crafted request cannot skip the rules
+      // the wizard enforces before its Confirm button turns on.
+      const problems = outlineProblems(
+        input.outline,
+        input.durationMinutes,
+        input.outline.models.map((m) => m.reference),
+      );
+      if (problems.length) throw new ValidationError(problems.join(' '));
+      const chosen = new Set(
+        [
+          ...(input.privateModelId ? [`private:${input.privateModelId}`] : []),
+          ...(input.assetId ? [`asset:${input.assetId}`] : []),
+          ...(input.additionalModels ?? []).map((m) => m.reference),
+        ].map((r) => r.toLowerCase()),
+      );
+      if (
+        input.outline.models.some(
+          (m) => !m.reference.startsWith('sketchfab:') && !chosen.has(m.reference.toLowerCase()),
+        )
+      )
+        throw new ValidationError(
+          'Every library model in the outline must be one of your selected models.',
+        );
+      input.mode = 'act';
+    }
     const thread = await withTenant(p.tenantId, (db) =>
       db.learningThread.findFirst({ where: { id, ownerId: p.userId } }),
     );
     if (!thread) throw new NotFoundError('Conversation');
-    input.mode = resolveAgentMode(input.message, input.mode).mode;
+    if (!input.outline) input.mode = resolveAgentMode(input.message, input.mode).mode;
     const messages = thread.messages as {
       role: string;
       content: string;

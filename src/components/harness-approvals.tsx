@@ -109,11 +109,15 @@ export function HarnessApprovals({
               <p>Sources: {step.manifest.sources.map((s) => s.title).join(', ')}</p>
             )}
             <p>
-              Up to {step.manifest.budget.maxAttempts} attempts ·{' '}
-              {step.manifest.budget.maxTokens.toLocaleString()} completion tokens ·{' '}
-              {Math.round(step.manifest.budget.maxActiveMs / 1000)} active seconds
-              {step.manifest.budget.images ? ' · 1 image' : ''}. Expires{' '}
-              {new Date(step.expiresAt).toLocaleString()}.
+              {step.manifest.budget.enforced !== false && (
+                <>
+                  Up to {step.manifest.budget.maxAttempts} attempts ·{' '}
+                  {step.manifest.budget.maxTokens.toLocaleString()} completion tokens ·{' '}
+                  {Math.round(step.manifest.budget.maxActiveMs / 1000)} active seconds
+                  {step.manifest.budget.images ? ' · 1 image' : ''}.{' '}
+                </>
+              )}
+              Expires {new Date(step.expiresAt).toLocaleString()}.
             </p>
           </details>
           <footer>

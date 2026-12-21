@@ -1,6 +1,6 @@
 /* One authored lesson, three working contexts. Keep the learning material in charge. */
 .lesson-playground {
-  --lesson-accent: #b94b1e;
+  --lesson-accent: #3730a3;
   --lesson-ink: #252527;
   --lesson-muted: #65656d;
 }
@@ -16,13 +16,13 @@
   opacity: 0.5;
 }
 .lesson-playground .lesson-primary {
-  background: #ff5d16;
+  background: #4338ca;
   color: #21160e;
-  border: 1px solid #ff5d16;
+  border: 1px solid #4338ca;
   font-weight: 600;
 }
 .lesson-playground .lesson-primary:hover:not(:disabled) {
-  background: #ec510e;
+  background: #3730a3;
 }
 .lesson-playground .playground-header {
   padding: 12px 20px;
@@ -143,8 +143,8 @@
   background: #f0eeeb;
 }
 .lesson-journey [aria-current='step'] {
-  background: #ffede3;
-  color: #983c15;
+  background: #eef0fd;
+  color: #3730a3;
 }
 .journey-number {
   min-width: 24px;
@@ -156,8 +156,8 @@
   font-size: 12px;
 }
 [aria-current='step'] > .journey-number {
-  background: #b94b1e;
-  border-color: #b94b1e;
+  background: #3730a3;
+  border-color: #3730a3;
   color: white;
 }
 .journey-label {
@@ -423,11 +423,11 @@
     background-color 0.15s;
 }
 .activity-choice.is-selected {
-  border-color: #b94b1e;
-  background: #fff0e6;
+  border-color: #3730a3;
+  background: #eef0fd;
 }
 .activity-choice input {
-  accent-color: #b94b1e;
+  accent-color: #3730a3;
 }
 .activity-challenge > button:last-child {
   background: #28272b;
@@ -461,7 +461,7 @@
   color: #d8dce0;
 }
 .lesson-experience.is-presenting .playground-modes [aria-current] {
-  background: #f4efe7;
+  background: #eef0f6;
   color: #282528;
 }
 .lesson-experience.is-presenting .playground-header > button,
@@ -479,7 +479,7 @@
   gap: 20px;
 }
 .presentation-draft-note {
-  color: #e1c79f;
+  color: #c7d2fe;
   font-size: 12px;
   max-width: 1600px;
   width: 100%;
@@ -519,7 +519,7 @@
   overflow: hidden;
 }
 .is-presenting .lesson-explanation > button {
-  color: #f7b080;
+  color: #a5b4fc;
   margin-top: 12px;
 }
 .is-presenting .lesson-interaction {
@@ -563,20 +563,20 @@
 }
 .lesson-experience.is-presenting .learning-component {
   background: transparent;
-  color: #f4efe7;
+  color: #eef0f6;
   border-color: #697279;
 }
 .lesson-experience.is-presenting .learning-component[aria-pressed='true'] {
-  border-color: #faaa7b;
+  border-color: #a5b4fc;
   background: #3b332c;
 }
 .is-presenting .learning-component > span {
   background: #34434b;
-  color: #f4efe7;
+  color: #eef0f6;
 }
 .lesson-experience.is-presenting .learning-component-detail {
   background: #26363f;
-  color: #f4efe7;
+  color: #eef0f6;
 }
 .is-presenting .lesson-content[data-kind='quiz'] {
   grid-template-columns: minmax(0, 1fr);
@@ -638,7 +638,7 @@
 }
 .audience-choices [aria-pressed='true'] {
   background: #4e392a;
-  border-color: #faaa7b;
+  border-color: #a5b4fc;
 }
 .audience-choices .is-correct {
   background: #24483c;
@@ -698,7 +698,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
-  color: #e8c596;
+  color: #c7d2fe;
   font-size: 12px;
   margin-bottom: 12px;
 }
@@ -741,7 +741,7 @@
 .presentation-pause-screen button {
   min-height: 48px;
   padding: 12px 24px;
-  background: #ff5d16;
+  background: #4338ca;
   color: #21160e;
   border-radius: 8px;
 }
@@ -749,13 +749,13 @@
   padding: 0 24px 12px;
   gap: 8px;
   background: #17232b;
-  color: #f4efe7;
+  color: #eef0f6;
   border-color: #4c5961;
 }
 .lesson-presentation-controls > progress {
   width: 100%;
   height: 3px;
-  accent-color: #f19257;
+  accent-color: #818cf8;
 }
 .presentation-navigation {
   display: flex;
@@ -1136,14 +1136,14 @@
   border-radius: 4px;
 }
 .lesson-journey progress::-webkit-progress-value {
-  background: #b94b1e;
+  background: #3730a3;
   border-radius: 4px;
 }
 .lesson-presentation-controls > progress::-webkit-progress-bar {
   background: #53616a;
 }
 .lesson-presentation-controls > progress::-webkit-progress-value {
-  background: #f19257;
+  background: #818cf8;
 }
 /* The general dashboard's wide-screen frame must not offset a full-height lesson. */
 .agent-workspace.agent-playground-shell {
@@ -1195,7 +1195,7 @@
   object-fit: contain;
 }
 .lesson-explanation > .audience-discuss {
-  color: #f7b080;
+  color: #a5b4fc;
   text-decoration: none;
   border: 1px solid #a1836c;
   border-radius: 8px;
@@ -1273,8 +1273,8 @@
   color: #655f59;
 }
 .lesson-experience.presentation-visual-first .playground-modes [aria-current] {
-  color: #a5421c;
-  background: #fff0e7;
+  color: #3730a3;
+  background: #eef0fd;
   box-shadow: none;
 }
 .lesson-experience.presentation-visual-first .playground-title > a,
@@ -1287,7 +1287,7 @@
   padding: 20px 28px;
 }
 .presentation-visual-first .presentation-draft-note {
-  color: #765638;
+  color: #5b5e6b;
 }
 .lesson-experience.presentation-visual-first .lesson-content {
   max-width: 1800px;
@@ -1318,7 +1318,7 @@
   -webkit-line-clamp: 8;
 }
 .presentation-visual-first .lesson-explanation > button {
-  color: #a5421c;
+  color: #3730a3;
 }
 .presentation-visual-first .lesson-interaction {
   grid-column: 1;
@@ -1359,9 +1359,9 @@
   border-color: #d7d1c9;
 }
 .lesson-experience.presentation-visual-first .learning-component[aria-pressed='true'] {
-  background: #fff0e7;
-  color: #963b17;
-  border-color: #bc673d;
+  background: #eef0fd;
+  color: #3730a3;
+  border-color: #4338ca;
 }
 .lesson-experience.presentation-visual-first .learning-component-detail {
   background: #fff;
@@ -1396,7 +1396,7 @@
   border-color: #ddd;
 }
 .presentation-visual-first .presenter-notes header {
-  color: #875123;
+  color: #3730a3;
 }
 .lesson-experience.presentation-visual-first .lesson-content[data-kind='quiz'] {
   grid-template-columns: minmax(0, 1fr);
@@ -1424,8 +1424,8 @@
   border-color: #b8afa2;
 }
 .presentation-visual-first .audience-choices [aria-pressed='true'] {
-  background: #fff0e7;
-  border-color: #b9572a;
+  background: #eef0fd;
+  border-color: #4338ca;
 }
 .presentation-visual-first .audience-choices .is-correct {
   background: #e4f2e9;

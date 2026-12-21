@@ -105,6 +105,8 @@ export const annotationStudioDocumentSchema = z
           language_code: language,
           title: z.string().max(20000),
           body: z.string().max(100000),
+          /** "Ask the class": a question the teacher poses at this hotspot to get students talking. */
+          ask: z.string().max(1000).optional(),
           created_at: date,
           updated_at: date,
         }),

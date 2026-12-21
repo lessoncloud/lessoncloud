@@ -1,0 +1,68 @@
+/*
+ * Lesson creation is styled with the console's Tailwind tokens in the component itself.
+ * This file holds only what a utility cannot reach: the section-role colours on marks drawn by the
+ * existing lesson player, and the shared 3D embed when it sits inside a wizard slide.
+ *
+ * Roles keep one colour each wherever they appear: Hook orange, 3D explore brand indigo,
+ * Flipped teal, Check purple.
+ */
+.lesson-section-mark.mark-role-hook {
+  color: #c2410c;
+  background: #fff1e6;
+}
+.lesson-section-mark.mark-role-explore {
+  color: var(--fc-heat);
+  background: var(--fc-heat-8);
+}
+.lesson-section-mark.mark-role-flipped {
+  color: #0f766e;
+  background: #e3f5f2;
+}
+.lesson-section-mark.mark-role-check {
+  color: #7e22ce;
+  background: #f4ebff;
+}
+
+.wizard-stage .section-model-view iframe {
+  height: clamp(320px, 50dvh, 560px);
+  border: 0;
+  border-radius: 0;
+  background: #161b2e;
+}
+.wizard-stage .section-model-view figcaption {
+  padding: 10px 0 0;
+  font-size: 13px;
+  color: var(--vs-fg-dim);
+}
+
+/* "Working" text in the conversation: a soft sweep, still for reduced motion. */
+.lc-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--vs-fg-dim) 0%,
+    var(--vs-fg-dim) 40%,
+    #a5a8c0 50%,
+    var(--vs-fg-dim) 60%,
+    var(--vs-fg-dim) 100%
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lc-shimmer 2.2s linear infinite;
+}
+@keyframes lc-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-shimmer {
+    animation: none;
+    color: var(--vs-fg-dim);
+    background: none;
+  }
+}

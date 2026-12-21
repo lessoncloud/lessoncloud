@@ -1,5 +1,6 @@
 import { studioPromptReplacer } from './lesson-composition';
 import { LEARNING_SCOPE_POLICY, LEARNING_SCOPE_REDIRECT } from '@/lib/ai/learning-scope';
+import { humanizeReply } from '@/lib/ai/voice';
 import { socialReply, explicitLessonRequest, CONVERSATION_INSTRUCTIONS } from './conversation';
 import { learningReplyStream } from './reply-stream';
 import { rankPassages } from '@/lib/ai/retrieval';
@@ -20,6 +21,7 @@ import {
   learnerLessonPlan,
   lessonPlanSchema,
   modelAllowsAi,
+  type ConfirmedOutline,
   type LessonPlan,
   resolveAgentMode,
 } from '@/lib/types';
@@ -170,6 +172,8 @@ export async function processLearningAgent(
       privateModelId?: string;
       annotationWorkspace?: boolean;
       selectedAnnotationId?: string;
+      /** Guided creation: the teacher-confirmed timed outline this lesson must follow. */
+      outline?: ConfirmedOutline;
     };
   };
   const current = await withTenant(tenantId, (db) =>
@@ -259,6 +263,7 @@ export async function processLearningAgent(
     !data.context.asset &&
     !data.context.plan &&
     !data.context.annotationWorkspace &&
+    !data.context.outline &&
     !requestsWorkspaceAction(data.context.message)
   ) {
     await learningToolProgress(tenantId, taskId, 'respond', 'Preparing an explanation', 'working');
@@ -303,7 +308,7 @@ export async function processLearningAgent(
     await stream.finish();
     await learningToolUsage(tenantId, taskId, 'respond', answer);
     await learningToolProgress(tenantId, taskId, 'respond', 'Preparing an explanation', 'complete');
-    return persistResult({ action: 'respond', message: answer.text, sources: [] });
+    return persistResult({ action: 'respond', message: humanizeReply(answer.text), sources: [] });
   }
   // Only owned, ready assets with compatible AI rights are candidates. The model may
   // select one for a new lesson, but cannot invent IDs or cross an ownership boundary.
@@ -325,6 +330,21 @@ export async function processLearningAgent(
   async function coordinate() {
     if (data.context.approvedPlan) {
       decision = decisionSchema.parse(data.context.approvedPlan);
+      return;
+    }
+    // The teacher already chose everything the coordinator would ask about and confirmed the
+    // outline; a second planning round trip could only disagree with them.
+    if (data.context.outline) {
+      const topic = data.context.outline.title.slice(0, 200);
+      decision = decisionSchema.parse({
+        scope: 'learning',
+        message: 'Building your lesson from the confirmed outline.',
+        action: 'create_lesson',
+        topic,
+        audience: data.context.audience,
+        durationMinutes: data.context.durationMinutes,
+        steps: [{ id: 'create-lesson', action: 'create_lesson', dependsOn: [], topic }],
+      });
       return;
     }
 
@@ -605,6 +625,7 @@ export async function processLearningAgent(
       const modelSelectionRequired =
         !!createsLesson &&
         !!data.context.mode &&
+        !data.context.outline &&
         needsLessonVisualChoice({
           ...data.context,
           selectedModels: data.context.availableLessonModels,
@@ -827,7 +848,7 @@ export async function processLearningAgent(
             );
             await stream.finish();
             await learningToolUsage(tenantId, taskId, 'respond', answer);
-            result = { ...result, message: answer.text };
+            result = { ...result, message: humanizeReply(answer.text) };
           } else if (decision.action === 'create_lesson') {
             if (!decision.topic?.trim())
               throw new UnrecoverableError('Tell the agent what topic the lesson should cover.');
@@ -854,6 +875,7 @@ export async function processLearningAgent(
                   title: m.title,
                   ...(m.role ? { role: m.role } : {}),
                 })),
+                ...(data.context.outline ? { outline: data.context.outline } : {}),
               },
               textAi,
               true,
@@ -889,7 +911,8 @@ export async function processLearningAgent(
               );
               const visualPlan = await runVisualDirector({
                 plan: definition,
-                models: lessonModels,
+                // With a confirmed outline the teacher already placed every model.
+                models: data.context.outline ? [] : lessonModels,
                 illustrationsEnabled:
                   data.context.illustrations !== 'off' &&
                   data.context.visualPreference !== 'none' &&
@@ -913,6 +936,8 @@ export async function processLearningAgent(
               );
             }
 
+            if (data.context.outline)
+              definition = applyOutlineModels(definition, data.context.outline, lessonModels);
             const previousImage =
               result.image && typeof result.sourceId === 'string' ? result.sourceId : undefined;
             const previousSection = illustrationSections(definition)[0];
@@ -1213,5 +1238,43 @@ function requestsWorkspaceAction(message: string) {
     /\b(?:need|want|would like)\b.{0,60}\b(?:lesson|class|folder|model|image|illustration|source|annotation)\b/i.test(
       text,
     )
+  );
+}
+
+/** Puts each confirmed outline model on its section, including Sketchfab embeds. */
+export function applyOutlineModels(
+  plan: LessonPlan,
+  outline: ConfirmedOutline,
+  models: readonly AvailableLessonModel[],
+): LessonPlan {
+  const assignments: VisualSlideAssignment[] = [];
+  const sections = plan.sections.map((section, index) => {
+    const reference = outline.sections[index]?.modelReference;
+    if (!reference) return section;
+    const [kind, id] = reference.split(':');
+    if (kind === 'sketchfab' && id && !['quiz', 'practice', 'recap'].includes(section.kind)) {
+      const title =
+        outline.models.find((m) => m.reference.toLowerCase() === reference.toLowerCase())?.title ??
+        'Sketchfab model';
+      return {
+        ...section,
+        visual: { kind: 'sketchfab' as const, uid: id, title: title.slice(0, 200) },
+      };
+    }
+    const match = models.find((m) => m.reference.toLowerCase() === reference.toLowerCase());
+    if (match)
+      assignments.push({
+        sectionId: section.id,
+        sectionTitle: section.title,
+        visualKind: 'model',
+        modelReference: match.reference,
+        rationale: 'Chosen by the teacher in the timed outline',
+      });
+    return section;
+  });
+  return applyVisualPlanToLesson(
+    { ...plan, sections },
+    { method: 'deterministic', summary: 'Models placed as confirmed in the outline', assignments },
+    models,
   );
 }

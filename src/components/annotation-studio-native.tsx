@@ -56,6 +56,11 @@ import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { unzipSync, zipSync, strToU8 } from 'fflate';
 import { practiceModels } from '../lib/annotation-studio-practice-models';
 import { AnnotationStudioGuide, type AnnotationGuideStep } from './annotation-studio-guide';
+import {
+  StudioAssistantPanel,
+  type StudioAssistantApplyResult,
+} from './annotation-studio-assistant';
+import type { StudioAssistantAction, StudioAssistantRequest } from '@/lib/types';
 
 type StudioDocument = AnnotationStudioDocument;
 type Annotation = StudioDocument['annotations'][number];
@@ -159,6 +164,93 @@ function findByPath(root: THREE.Object3D, path?: string[] | null): THREE.Object3
     if (meshPath(node).join('/') === target) match = node;
   });
   return match;
+}
+
+/**
+ * The assistant cannot see the scene, so it gets a catalogue of named parts: each mesh's path,
+ * its share of the model's volume, and a coarse position. Tiny fragments are dropped.
+ */
+function partCatalogue(root: THREE.Object3D): StudioAssistantRequest['studio']['parts'] {
+  root.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(root);
+  const size = bounds.getSize(new THREE.Vector3());
+  const total = Math.max(size.x * size.y * size.z, 1e-9);
+  const center = bounds.getCenter(new THREE.Vector3());
+  const seen = new Set<string>();
+  const parts: StudioAssistantRequest['studio']['parts'] = [];
+  root.traverse((node) => {
+    if (!(node as THREE.Mesh).isMesh) return;
+    const path = meshPath(node);
+    const key = path.join('/');
+    if (!path.length || seen.has(key)) return;
+    seen.add(key);
+    const box = new THREE.Box3().setFromObject(node);
+    if (box.isEmpty()) return;
+    const s = box.getSize(new THREE.Vector3());
+    const c = box.getCenter(new THREE.Vector3());
+    const share = Math.min(
+      1,
+      (Math.max(s.x, 1e-6) * Math.max(s.y, 1e-6) * Math.max(s.z, 1e-6)) / total,
+    );
+    const axis = (value: number, span: number, low: string, high: string) =>
+      span <= 0 ? '' : value < -span / 6 ? low : value > span / 6 ? high : '';
+    const where =
+      [
+        axis(c.y - center.y, size.y, 'bottom', 'top'),
+        axis(c.z - center.z, size.z, 'back', 'front'),
+        axis(c.x - center.x, size.x, 'left', 'right'),
+      ]
+        .filter(Boolean)
+        .join(' ') || 'centre';
+    parts.push({
+      path: key.slice(0, 1000),
+      name: (node.name || node.parent?.name || 'Unnamed part').slice(0, 300),
+      size: Number(share.toFixed(4)),
+      where,
+    });
+  });
+  return parts.sort((a, b) => b.size - a.size).slice(0, 400);
+}
+
+/** Finds a visible point on a named part's surface, casting from outside the model toward it. */
+function surfacePointForPart(root: THREE.Object3D, path: string): SurfaceHit | null {
+  const node = findByPath(root, path.split('/'));
+  if (!node) return null;
+  root.updateMatrixWorld(true);
+  const modelBox = new THREE.Box3().setFromObject(root);
+  const modelCenter = modelBox.getCenter(new THREE.Vector3());
+  const radius = Math.max(modelBox.getSize(new THREE.Vector3()).length(), 1e-3);
+  const partCenter = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+  const outward = partCenter.clone().sub(modelCenter);
+  const directions = [
+    outward.lengthSq() > 1e-8 ? outward.normalize() : new THREE.Vector3(0, 0.3, 1).normalize(),
+    new THREE.Vector3(0, 0.3, 1).normalize(),
+    new THREE.Vector3(0, 1, 0),
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(0, 0, -1),
+    new THREE.Vector3(0, -1, 0),
+  ];
+  const raycaster = new THREE.Raycaster();
+  for (const direction of directions) {
+    const origin = partCenter.clone().addScaledVector(direction, radius * 2);
+    raycaster.set(origin, direction.clone().negate());
+    const hit = raycaster.intersectObject(node, true)[0];
+    if (!hit) continue;
+    const normal = hit.face?.normal
+      ? hit.face.normal
+          .clone()
+          .applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
+          .normalize()
+      : direction.clone();
+    return {
+      position: hit.point.clone(),
+      localPosition: hit.object.worldToLocal(hit.point.clone()),
+      normal,
+      path: meshPath(hit.object),
+    };
+  }
+  return null;
 }
 
 async function exportGlb(scene: THREE.Object3D, animations: THREE.AnimationClip[]) {
@@ -1030,7 +1122,7 @@ export function AnnotationStudioNative({
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(initial?.annotations[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<
-    'labels' | 'practice' | 'camera' | 'lighting' | 'animation'
+    'labels' | 'practice' | 'camera' | 'lighting' | 'animation' | 'assistant'
   >('labels');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -1682,11 +1774,12 @@ export function AnnotationStudioNative({
     change: Partial<Annotation>,
     titleText?: string,
     bodyText?: string,
+    askText?: string,
   ) {
     if (!document) return;
     const now = new Date().toISOString();
     const translations = [...document.translations];
-    if (titleText !== undefined || bodyText !== undefined) {
+    if (titleText !== undefined || bodyText !== undefined || askText !== undefined) {
       const index = translations.findIndex(
         (item) => item.annotation_id === id && item.language_code === selectedLanguage,
       );
@@ -1697,6 +1790,7 @@ export function AnnotationStudioNative({
           language_code: selectedLanguage,
           title: titleText ?? '',
           body: bodyText ?? '',
+          ...(askText ? { ask: askText } : {}),
           created_at: now,
           updated_at: now,
         });
@@ -1705,6 +1799,7 @@ export function AnnotationStudioNative({
           ...translations[index]!,
           ...(titleText !== undefined ? { title: titleText } : {}),
           ...(bodyText !== undefined ? { body: bodyText } : {}),
+          ...(askText !== undefined ? { ask: askText } : {}),
           updated_at: now,
         };
     }
@@ -1839,6 +1934,242 @@ export function AnnotationStudioNative({
     });
     setSelectedId(copyId);
     notify('Label duplicated');
+  }
+
+  const assistantParts = useMemo(() => (loaded ? partCatalogue(loaded.scene) : []), [loaded]);
+
+  function translationFor(id: string, language: string) {
+    return document?.translations.find(
+      (item) => item.annotation_id === id && item.language_code === language,
+    );
+  }
+
+  function assistantContext(): StudioAssistantRequest['studio'] {
+    const doc = document!;
+    const language = doc.scene.default_language;
+    return {
+      title: doc.scene.title,
+      description: doc.scene.description ?? null,
+      language,
+      languages: doc.scene.supported_languages,
+      selectedId: selectedId || null,
+      annotations: ordered.map((item, index) => {
+        const text = translationFor(item.id, language);
+        return {
+          id: item.id,
+          order: index,
+          title: (text?.title || item.label || `Label ${index + 1}`).slice(0, 500),
+          body: (text?.body ?? '').slice(0, 4000),
+          part: item.mesh_path?.length ? item.mesh_path.join('/').slice(0, 1000) : null,
+        };
+      }),
+      parts: assistantParts,
+      animations: (doc.scene.animations ?? []).map((clip) => ({
+        index: clip.index,
+        name: (doc.scene.animation_names?.[String(clip.index)] || clip.name).slice(0, 300),
+      })),
+      quizQuestions: doc.quizQuestions.length,
+    };
+  }
+
+  /** Applies a batch of accepted proposals as one history entry, so one Undo reverts it. */
+  function applyAssistantActions(
+    actions: readonly StudioAssistantAction[],
+  ): StudioAssistantApplyResult {
+    if (!document || !loaded) return { applied: 0, skipped: ['the model is not loaded'] };
+    const now = new Date().toISOString();
+    const language = document.scene.default_language;
+    let next: StudioDocument = {
+      ...document,
+      annotations: [...ordered],
+      translations: [...document.translations],
+      quizQuestions: [...document.quizQuestions],
+    };
+    const skipped: string[] = [];
+    let applied = 0;
+    let firstNew = '';
+
+    const setText = (id: string, lang: string, title?: string, body?: string, ask?: string) => {
+      const index = next.translations.findIndex(
+        (item) => item.annotation_id === id && item.language_code === lang,
+      );
+      if (index < 0)
+        next.translations.push({
+          id: newId(),
+          annotation_id: id,
+          language_code: lang,
+          title: title ?? '',
+          body: body ?? '',
+          ...(ask ? { ask } : {}),
+          created_at: now,
+          updated_at: now,
+        });
+      else
+        next.translations[index] = {
+          ...next.translations[index]!,
+          ...(title !== undefined ? { title } : {}),
+          ...(body !== undefined ? { body } : {}),
+          ...(ask !== undefined ? { ask } : {}),
+          updated_at: now,
+        };
+    };
+
+    for (const action of actions) {
+      switch (action.type) {
+        case 'add_label': {
+          if (next.annotations.length >= 100) {
+            skipped.push(`“${action.title}” (100-label limit)`);
+            break;
+          }
+          const hit = surfacePointForPart(loaded.scene, action.part);
+          if (!hit) {
+            skipped.push(`“${action.title}” (part not found on the model)`);
+            break;
+          }
+          const id = newId();
+          const index = next.annotations.length;
+          next.annotations.push({
+            id,
+            scene_id: next.id,
+            label: action.title,
+            position: { x: hit.position.x, y: hit.position.y, z: hit.position.z },
+            mesh_local_position: {
+              x: hit.localPosition.x,
+              y: hit.localPosition.y,
+              z: hit.localPosition.z,
+            },
+            normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
+            order_index: index,
+            created_at: now,
+            mesh_uuid: null,
+            mesh_path: hit.path,
+            pin_mode: 'mesh',
+            color: annotationColors[index % annotationColors.length],
+            trigger_animation_index: -1,
+            loop_animation: false,
+            visual_effect: 'none',
+          });
+          setText(id, language, action.title, action.body, action.ask);
+          firstNew ||= id;
+          applied += 1;
+          break;
+        }
+        case 'edit_label': {
+          const index = next.annotations.findIndex((item) => item.id === action.id);
+          if (index < 0) {
+            skipped.push('an edit to a label that no longer exists');
+            break;
+          }
+          if (action.title)
+            next.annotations[index] = { ...next.annotations[index]!, label: action.title };
+          setText(action.id, language, action.title, action.body, action.ask);
+          applied += 1;
+          break;
+        }
+        case 'remove_label': {
+          if (!next.annotations.some((item) => item.id === action.id)) break;
+          next.annotations = next.annotations.filter((item) => item.id !== action.id);
+          next.translations = next.translations.filter((item) => item.annotation_id !== action.id);
+          next.quizQuestions = next.quizQuestions
+            .filter((question) => question.annotation_id !== action.id)
+            .map((question) => ({
+              ...question,
+              distractor_ids: question.distractor_ids.filter((value) => value !== action.id),
+            }));
+          applied += 1;
+          break;
+        }
+        case 'reorder_labels': {
+          const rank = new Map(action.ids.map((id, index) => [id, index]));
+          next.annotations = [...next.annotations].sort(
+            (a, b) =>
+              (rank.get(a.id) ?? 1000 + a.order_index) - (rank.get(b.id) ?? 1000 + b.order_index),
+          );
+          applied += 1;
+          break;
+        }
+        case 'set_details': {
+          next = {
+            ...next,
+            scene: {
+              ...next.scene,
+              ...(action.title ? { title: action.title } : {}),
+              ...(action.description !== undefined
+                ? { description: action.description || null }
+                : {}),
+            },
+          };
+          if (action.title) setTitleDraft(action.title);
+          applied += 1;
+          break;
+        }
+        case 'translate': {
+          const known = new Set(next.annotations.map((item) => item.id));
+          if (!next.scene.supported_languages.includes(action.language))
+            next = {
+              ...next,
+              scene: {
+                ...next.scene,
+                supported_languages: [...next.scene.supported_languages, action.language],
+              },
+            };
+          for (const item of action.items)
+            if (known.has(item.id))
+              setText(item.id, action.language, item.title, item.body, item.ask);
+          applied += 1;
+          break;
+        }
+        case 'build_quiz': {
+          const ids = action.ids.filter((id) => next.annotations.some((item) => item.id === id));
+          if (ids.length < 2) {
+            skipped.push('the quiz (needs at least two labels)');
+            break;
+          }
+          const quiz = next.quiz ?? {
+            id: newId(),
+            scene_id: next.id,
+            title: 'Check your understanding',
+            created_at: now,
+            updated_at: now,
+          };
+          const existing = new Set(next.quizQuestions.map((question) => question.annotation_id));
+          const pool = next.annotations.map((item) => item.id);
+          for (const id of ids) {
+            if (existing.has(id)) continue;
+            next.quizQuestions.push({
+              id: newId(),
+              quiz_id: quiz.id,
+              annotation_id: id,
+              question_type: 'identify',
+              distractor_ids: pool
+                .filter((other) => other !== id)
+                .sort(() => Math.random() - 0.5)
+                .slice(0, 3),
+              order_index: next.quizQuestions.length,
+              source: 'ai',
+              created_at: now,
+            });
+          }
+          next = { ...next, quiz };
+          applied += 1;
+          break;
+        }
+      }
+    }
+    next = {
+      ...next,
+      annotations: next.annotations.map((item, order_index) => ({ ...item, order_index })),
+      quizQuestions: next.quizQuestions.map((item, order_index) => ({ ...item, order_index })),
+      quiz: next.quizQuestions.length || next.quiz ? next.quiz : null,
+    };
+    const parsed = annotationStudioDocumentSchema.safeParse(next);
+    if (!parsed.success) return { applied: 0, skipped: ['the batch (it did not pass validation)'] };
+    if (applied) {
+      commit(next);
+      if (firstNew) setSelectedId(firstNew);
+      notify(`Applied ${applied} AI change${applied === 1 ? '' : 's'}`);
+    }
+    return { applied, skipped };
   }
 
   function toggleQuestion(id: string, checked: boolean) {
@@ -2391,12 +2722,19 @@ export function AnnotationStudioNative({
   const activeClipIdx =
     clipIndex >= 0 ? clipIndex : Math.max(0, document?.scene.default_animation_index ?? 0);
   const railItems: readonly {
-    id: 'camera' | 'lighting' | 'labels' | 'animation' | 'quiz' | 'details';
+    id: 'assistant' | 'camera' | 'lighting' | 'labels' | 'animation' | 'quiz' | 'details';
     label: string;
     title: string;
     Icon: typeof Camera;
     tour: string;
   }[] = [
+    {
+      id: 'assistant',
+      label: 'AI',
+      title: 'AI assistant — label, rewrite, translate, quiz',
+      Icon: Sparkles,
+      tour: 'assistant',
+    },
     { id: 'camera', label: 'Camera', title: 'Camera', Icon: Camera, tour: 'set-view' },
     { id: 'lighting', label: 'Lighting', title: 'Lighting', Icon: Sun, tour: 'save-lighting' },
     { id: 'labels', label: 'Labels', title: 'Labels', Icon: Tag, tour: 'add-label' },
@@ -2846,6 +3184,26 @@ export function AnnotationStudioNative({
               </nav>
 
               <aside className="studio-tool-drawer" aria-label="Active tool panel">
+                {activeTab === 'assistant' && (
+                  <StudioAssistantPanel
+                    buildContext={assistantContext}
+                    onApply={applyAssistantActions}
+                    disabled={mode !== 'edit'}
+                    labelName={(id) => {
+                      const item = document.annotations.find((entry) => entry.id === id);
+                      return (
+                        item?.label ||
+                        translationFor(id, document.scene.default_language)?.title ||
+                        'label'
+                      );
+                    }}
+                    partName={(path) =>
+                      assistantParts.find((part) => part.path === path)?.name ??
+                      path.split('/').at(-1) ??
+                      path
+                    }
+                  />
+                )}
                 {activeTab === 'camera' && (
                   <div className="studio-drawer-inner" data-guide-target="set-view">
                     <header className="studio-drawer-head">
@@ -3849,6 +4207,24 @@ export function AnnotationStudioNative({
                         placeholder="Explain what students should learn…"
                       />
                     </label>
+                    <label className="studio-field">
+                      <span>ASK THE CLASS</span>
+                      <textarea
+                        rows={2}
+                        maxLength={1000}
+                        value={translation.ask ?? ''}
+                        onChange={(event) =>
+                          updateAnnotation(
+                            selected.id,
+                            {},
+                            undefined,
+                            undefined,
+                            event.target.value,
+                          )
+                        }
+                        placeholder="A question that gets students talking, e.g. “Why is this wall thicker?”"
+                      />
+                    </label>
                     <label className="studio-field" data-guide-target="effect">
                       <span>EFFECT WHEN SELECTED</span>
                       <select
@@ -4284,6 +4660,18 @@ export function AnnotationStudioNative({
                               item.language_code === document.scene.default_language,
                           )?.body || 'Select this point on the model to explore it.'}
                         </p>
+                        {(() => {
+                          const ask = document.translations.find(
+                            (item) =>
+                              item.annotation_id === ordered[activeStep]?.id &&
+                              item.language_code === document.scene.default_language,
+                          )?.ask;
+                          return ask ? (
+                            <p className="studio-ask-class">
+                              <strong>Ask the class</strong> {ask}
+                            </p>
+                          ) : null;
+                        })()}
                       </div>
                       <div className="annotation-learning-controls">
                         <div className="studio-learn-nav-row">

@@ -46,6 +46,9 @@ import {
 } from './sessions';
 import { parseDurationSeconds } from '../../lib/duration';
 
+/** How long a just-rotated refresh token may be replayed without counting as theft (§3.7). */
+const REFRESH_REUSE_GRACE_MS = 60_000;
+
 export interface AccessTokenPayloadShape {
   readonly sub: string;
   readonly tid: string;
@@ -668,7 +671,16 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       const session = await findSessionByHash(db, parsed.tokenHash);
       if (!session) return { kind: 'missing' as const };
 
-      if (session.revokedAt) {
+      // A token rotated a moment ago is presented again when the browser never stored the
+      // rotated cookie: the response was lost to a navigation, a closed tab, a flaky network or
+      // two serverless instances racing. Treating that as theft revoked every session and
+      // logged people out at random, so a short reuse interval rotates again from it instead.
+      const benignReplay =
+        session.revokedAt !== null &&
+        session.revokedReason === 'rotated' &&
+        Date.now() - session.revokedAt.getTime() <= REFRESH_REUSE_GRACE_MS;
+
+      if (session.revokedAt && !benignReplay) {
         // The cookie was already rotated away — treat it as a leaked token and
         // revoke the whole family for that user/tenant (§3.7).
         const revoked = await revokeSessionsForUser(db, {
@@ -710,12 +722,16 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         context,
       });
 
-      await revokeSession(db, {
-        sessionId: session.id,
-        reason: 'rotated',
-        replacedById: created.id,
-      });
-      await db.session.update({ where: { id: session.id }, data: { lastUsedAt: new Date() } });
+      if (benignReplay) {
+        await db.session.update({ where: { id: session.id }, data: { lastUsedAt: new Date() } });
+      } else {
+        await revokeSession(db, {
+          sessionId: session.id,
+          reason: 'rotated',
+          replacedById: created.id,
+        });
+        await db.session.update({ where: { id: session.id }, data: { lastUsedAt: new Date() } });
+      }
 
       return {
         kind: 'rotated' as const,

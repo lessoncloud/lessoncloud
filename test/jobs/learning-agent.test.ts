@@ -882,11 +882,12 @@ it('suspends v2 before content generation, persists the plan and resumes once af
       manifestHash: step.manifestHash,
       requestKey: randomUUID(),
     });
-    responses.push('A cube has six faces.', { issues: [] });
+    // A plain reply ('respond') is not sent for a second-model review (66157c7, latency): one call.
+    responses.push('A cube has six faces.');
     await processor(job);
-    expect(requests.length - before).toBe(3);
+    expect(requests.length - before).toBe(2);
     await processor(job);
-    expect(requests.length - before).toBe(3);
+    expect(requests.length - before).toBe(2);
     expect(
       await withTenant(tenant, (db) => db.harnessArtifact.count({ where: { runId: f.taskId } })),
     ).toBe(1);
@@ -1035,6 +1036,7 @@ it('Act mode generates the requested private lesson without per-step confirmatio
     responses.push(
       { message: 'Creating an electricity lesson.', action: 'create_lesson', topic: 'Electricity' },
       qaModelPlan(),
+      { summary: 'Keep the planner’s visuals.', assignments: [] },
       { issues: [] },
     );
     const result = (await f.processor(f.job)) as { planId: string };
@@ -1079,6 +1081,8 @@ it('adds a generated illustration to its lesson section and reuses it on replay'
         ],
       },
       qaModelPlan(),
+      // The Visual Director assigns nothing, so the planner's illustration brief is used.
+      { summary: 'Keep the planner’s visuals.', assignments: [] },
       { issues: [] },
       { imageData: bytes.toString('base64') },
     );
@@ -1192,7 +1196,9 @@ it('Act mode executes a clear lesson request instead of asking routine permissio
   expect(result.planning).not.toBe(true);
 });
 
-it('autonomously selects only an offered owned 3D model for a lesson plan', async () => {
+it('suggests only an offered owned 3D model and lets the teacher confirm the set', async () => {
+  // Since the visual modal (8ab5fbc) the agent no longer picks the model on its own: it suggests an
+  // owned one and the teacher confirms up to six before anything is built.
   const f = await fixture();
   responses.push({
     message: 'Plan an interactive circuit lesson',
@@ -1207,17 +1213,11 @@ it('autonomously selects only an offered owned 3D model for a lesson plan', asyn
     { ...f.input, context: { ...f.input.context, mode: 'plan', visualPreference: 'ask' } },
     config(),
   );
-  expect(result.selectedModel).toEqual({
-    reference: `private:${modelId}`,
-    title: 'Electric circuit 3D QA',
-  });
-  expect(result.modelSelectionRequired).toBe(false);
+  expect(result.suggestedModelReference).toBe(`private:${modelId}`);
+  expect(result.selectedModel).toBeUndefined();
+  expect(result.modelSelectionRequired).toBe(true);
   expect(result.planning).toBe(true);
   expect(result.planId).toBeUndefined();
-  const saved = await withTenant(tenant, (db) =>
-    db.learningTask.findUniqueOrThrow({ where: { id: f.taskId } }),
-  );
-  expect(saved.input).toMatchObject({ context: { privateModelId: modelId } });
 });
 it('rejects an invented model reference and keeps the 3D requirement closed', async () => {
   const f = await fixture();
@@ -1236,6 +1236,7 @@ it('rejects an invented model reference and keeps the 3D requirement closed', as
   );
   expect(result.modelSelectionRequired).toBe(true);
   expect(result.selectedModel).toBeUndefined();
+  expect(result.suggestedModelReference).toBeUndefined();
   expect(result.planId).toBeUndefined();
 });
 
