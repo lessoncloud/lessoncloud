@@ -13,7 +13,7 @@ import { cn } from '../../lib/cn';
  *
  * The palette deliberately avoids the lifecycle states: a person is not a status.
  */
-const AVATAR_TONES = ['#fa5d19', '#2a6dfb', '#42c366', '#9061ff', '#ecb730', '#eb3424'] as const;
+const AVATAR_TONES = ['#4338ca', '#c2410c', '#15803d', '#7c3aed', '#0e7490', '#be185d'] as const;
 
 export function initialsOf(name: string): string {
   const parts = name.split(/\s+/).filter(Boolean);
@@ -41,7 +41,7 @@ export function Avatar({
     <span
       aria-hidden
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full font-semibold tracking-[0.02em] text-white',
+        'inline-flex shrink-0 items-center justify-center rounded-full font-semibold tracking-[0.02em] !text-white',
         size === 'sm' ? 'h-6 w-6 text-[10px]' : 'h-8 w-8 text-[11.5px]',
         className,
       )}

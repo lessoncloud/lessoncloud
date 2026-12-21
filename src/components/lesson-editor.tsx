@@ -852,7 +852,7 @@ export function LessonEditor({ id }: { id?: string }) {
           </Notice>
           <div className="flex flex-wrap gap-3">
             <button
-              className={action + ' bg-brand text-[#262626]'}
+              className={action + ' bg-brand text-white'}
               disabled={
                 busy ||
                 (!!assetId && !asset) ||

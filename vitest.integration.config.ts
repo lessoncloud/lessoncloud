@@ -15,6 +15,14 @@ if (existsSync(envPath)) {
     const separator = line.indexOf('=');
     if (separator === -1) continue;
     const key = line.slice(0, separator).trim();
+    // The suite configures its own AI providers (local mock servers). A developer's real model
+    // settings — timeouts, routing, a secondary or cloud model — must not leak in, or the tests
+    // call a real endpoint and fail only on that machine. Blank them (rather than skip them) so
+    // the app's own .env loader (loadRootEnv) does not fill them in later either.
+    if (/^(AI_|OPENROUTER_)/.test(key)) {
+      if (process.env[key] === undefined) process.env[key] = '';
+      continue;
+    }
     let value = line.slice(separator + 1).trim();
     if (
       (value.startsWith('"') && value.endsWith('"')) ||

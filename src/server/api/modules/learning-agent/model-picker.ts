@@ -18,6 +18,14 @@ function assetPreview(version: { ipfsCid: string | null } | null) {
     modelUrl: version?.ipfsCid ? `/api/v1/content/${version.ipfsCid}` : undefined,
   };
 }
+/** Hotspots already authored in the annotation studio (or legacy labels) for a private model. */
+function hotspotCount(metadata: unknown): number {
+  const meta = metadata as {
+    annotationStudio?: { annotations?: unknown[] };
+    labels?: unknown[];
+  } | null;
+  return meta?.annotationStudio?.annotations?.length ?? meta?.labels?.length ?? 0;
+}
 export async function modelPickerRoutes(app: ApiApp) {
   const auth = { preHandler: app.authenticate };
   app.get('/learning/model-picker/selected', auth, async (request, reply) => {
@@ -93,6 +101,7 @@ export async function modelPickerRoutes(app: ApiApp) {
             origin: 'private',
             ownerLabel: 'Only you',
             license: null,
+            hotspots: hotspotCount(r.metadata),
             ...privatePreview(r.id, r.metadata),
           })),
           nextCursor: rows.length > 24 ? rows[23]!.id : null,

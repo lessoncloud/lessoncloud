@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Compass, ArrowUpRight } from 'lucide-react';
+import { Compass, ArrowUpRight, Search } from 'lucide-react';
 import { LessonCover } from './lesson-cover';
 import { apiFetch } from '../lib/api';
-import { LearningLayout, Notice, action, control, ListLoading } from './learning-ui';
+import { LearningLayout, Notice, action, control, ListLoading, primaryAction } from './learning-ui';
 export function LessonDiscovery() {
   const { params, update } = useListQuery();
   const search = params.get('q') ?? '';
@@ -42,9 +42,21 @@ export function LessonDiscovery() {
       title="Discover lessons"
       description="Public lessons from teachers and independent authors. Authors review their own material before sharing."
     >
-      <label className="grid max-w-lg gap-2">
+      <label className="grid max-w-lg gap-2 text-sm font-semibold text-ink">
         Find a subject
-        <input className={control} value={search} onChange={(e) => update({ q: e.target.value })} />
+        <span className="relative">
+          <Search
+            size={16}
+            aria-hidden
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint"
+          />
+          <input
+            className={control + ' w-full pl-9 font-normal placeholder:text-ink-faint'}
+            value={search}
+            placeholder="e.g. photosynthesis, fractions, gear trains"
+            onChange={(e) => update({ q: e.target.value })}
+          />
+        </span>
       </label>
       {error && <Notice error>{error}</Notice>}
       {q.isPending && <ListLoading label="Finding public lessons…" />}
@@ -100,21 +112,25 @@ export function LessonDiscovery() {
         ) && (
           <div className="learning-empty">
             <Compass size={38} />
-            <h2>{search ? 'No lessons match this subject' : 'Your next discovery is ahead.'}</h2>
+            <h2>{search ? 'No lessons match this subject' : 'No public lessons yet'}</h2>
             <p>
               {search.trim()
                 ? 'Try a broader subject or clear your search to see all public lessons.'
-                : 'No public lessons have been shared yet. You can explore a complete example or open a lesson code.'}
+                : 'When teachers share a lesson publicly, it appears here. Meanwhile, try a complete example or open a lesson with a code.'}
             </p>
             {search.trim() && (
               <button type="button" className={action} onClick={() => update({ q: null })}>
                 Clear search
               </button>
             )}
-            <Link href="/console/learn">
-              Try an interactive lesson <ArrowUpRight size={16} />
-            </Link>
-            <Link href="/console/learn/join">Open a lesson code</Link>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link href="/console/learn" className={primaryAction}>
+                Try an interactive lesson <ArrowUpRight size={16} />
+              </Link>
+              <Link href="/console/learn/join" className={action}>
+                Open a lesson code
+              </Link>
+            </div>
           </div>
         )}
     </LearningLayout>

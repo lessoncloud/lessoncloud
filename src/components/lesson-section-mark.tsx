@@ -1,5 +1,6 @@
 import { BookOpen, Box, CircleHelp, Flag, Hand, Play } from 'lucide-react';
-export function LessonSectionMark({ kind }: { kind: string }) {
+/** A section's role (Hook, 3D explore, Flipped, Check) wins over its kind when it has one. */
+export function LessonSectionMark({ kind, role }: { kind: string; role?: string }) {
   const Icon =
     kind === 'exploration'
       ? Box
@@ -13,7 +14,10 @@ export function LessonSectionMark({ kind }: { kind: string }) {
               ? Play
               : BookOpen;
   return (
-    <span className={`lesson-section-mark mark-${kind}`} aria-hidden="true">
+    <span
+      className={`lesson-section-mark mark-${kind}${role ? ` mark-role-${role}` : ''}`}
+      aria-hidden="true"
+    >
       <Icon size={16} strokeWidth={1.6} />
     </span>
   );

@@ -9,7 +9,7 @@
  *   TC-AUTH-005  API key exchange scoped to the Developer role        (FR-2.5)
  *   TC-AUTH-007  refresh rotation and reuse detection                 (§3.7)
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DEMO, cookieHeader, createTestApp, login, type TestApp } from './helpers';
 
@@ -245,12 +245,23 @@ describe('FR-2.7 session invalidation', () => {
     expect(newRefresh).toBeDefined();
     expect(newRefresh).not.toContain(start.refreshToken);
 
-    // Replaying the superseded token implies the cookie leaked: every session goes.
+    // Replaying it straight away is a lost response or a racing tab, not theft: it rotates again.
+    const quickReplay = await context.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/refresh',
+      headers: { cookie: cookieHeader(start.cookies, 'vs_refresh') },
+    });
+    expect(quickReplay.statusCode).toBe(200);
+
+    // Replaying the superseded token later implies the cookie leaked: every session goes.
+    const realNow = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(realNow + 5 * 60_000);
     const replay = await context.app.inject({
       method: 'POST',
       url: '/api/v1/auth/refresh',
       headers: { cookie: cookieHeader(start.cookies, 'vs_refresh') },
     });
+    clock.mockRestore();
     expect(replay.statusCode).toBe(401);
     expect((replay.json() as { code: string }).code).toBe('REFRESH_REUSE_DETECTED');
 
@@ -261,6 +272,40 @@ describe('FR-2.7 session invalidation', () => {
       headers: { cookie: cookieHeader(rotated, 'vs_refresh') },
     });
     expect(afterReuse.statusCode).toBe(401);
+  });
+
+  it('asks a public page to refresh instead of reporting signed-out when only the refresh cookie is left', async () => {
+    const start = await login(context.app, DEMO.users.auroraDeveloper);
+    const me = await context.app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me?optional=true',
+      headers: { cookie: cookieHeader(start.cookies, 'vs_refresh') },
+    });
+    expect(me.statusCode).toBe(401);
+    const anonymous = await context.app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me?optional=true',
+    });
+    expect(anonymous.statusCode).toBe(200);
+  });
+
+  it('clears a dead refresh cookie so it is not replayed on every page', async () => {
+    const response = await context.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/refresh',
+      headers: {
+        cookie: 'vs_refresh=deadbeefdeadbeefdeadbeefdeadbeef.not-a-real-secret-at-all-000',
+      },
+    });
+    expect(response.statusCode).toBe(401);
+    const cleared = ([] as string[]).concat(response.headers['set-cookie'] ?? []);
+    expect(
+      cleared.some(
+        (cookie) =>
+          cookie.startsWith('vs_refresh=;') ||
+          /vs_refresh=[^;]*;.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/i.test(cookie),
+      ),
+    ).toBe(true);
   });
 
   it('rejects a forged refresh cookie', async () => {

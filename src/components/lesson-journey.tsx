@@ -2,6 +2,7 @@
 import type { LessonPlan } from '@/lib/types';
 import { Check, ChevronRight } from 'lucide-react';
 import { LessonSectionMark } from './lesson-section-mark';
+import { ROLE_LABELS } from '@/lib/types';
 
 export function LessonJourney({
   sections,
@@ -59,8 +60,8 @@ export function LessonJourney({
               <span className="journey-label">
                 <strong>{section.title}</strong>
                 <span>
-                  <LessonSectionMark kind={section.kind} />
-                  {section.kind} · {section.minutes} min
+                  <LessonSectionMark kind={section.kind} role={section.role} />
+                  {section.role ? ROLE_LABELS[section.role] : section.kind} · {section.minutes} min
                 </span>
               </span>
               {currentId === section.id && <ChevronRight size={15} aria-hidden="true" />}

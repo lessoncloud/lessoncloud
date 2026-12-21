@@ -263,10 +263,23 @@ export function createLearningProcessor({
           throw new UnrecoverableError(
             'This source has too little readable text. Upload a text document or paste at least 20 characters of notes.',
           );
+        // A link starts out named by its address; once the page is read, use the page's own title,
+        // unless the teacher has renamed it in the meantime.
+        const linkTitle =
+          typeof metadata.url === 'string' && mime === 'text/html' ? htmlTitle(bytes) : null;
+        const urlTitle = (() => {
+          try {
+            const url = new URL(String(metadata.url));
+            return url.hostname + url.pathname.slice(0, 120);
+          } catch {
+            return null;
+          }
+        })();
         await withTenant(tenantId, (db) =>
           db.learningSource.update({
             where: { id: sourceId },
             data: {
+              ...(linkTitle && source.title === urlTitle ? { title: linkTitle } : {}),
               passages: passages as unknown as Prisma.InputJsonValue,
               status: 'ready',
               error: null,
@@ -416,4 +429,24 @@ export function createLearningProcessor({
       );
     return processJob(job);
   };
+}
+
+/** The title a web page gives itself (og:title, else <title>), as plain text, or null. */
+export function htmlTitle(bytes: Buffer): string | null {
+  const head = bytes.subarray(0, 200_000).toString('utf8');
+  const raw =
+    head.match(/<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']+)["']/i)?.[1] ??
+    head.match(/<meta[^>]+content=["']([^"']+)["'][^>]*property=["']og:title["']/i)?.[1] ??
+    head.match(/<title[^>]*>([^<]{1,400})<\/title>/i)?.[1];
+  if (!raw) return null;
+  const text = raw
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text ? text.slice(0, 200) : null;
 }

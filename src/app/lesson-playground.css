@@ -195,7 +195,7 @@
   color: #777;
 }
 .playground-timeline > button[aria-current='step'] {
-  border-color: #df744d;
+  border-color: #4338ca;
   background: #fff7f2;
 }
 .playground-assistant {
@@ -217,8 +217,8 @@
   align-items: center;
 }
 .playground-assistant-heading > span {
-  background: #fff1e7;
-  color: #ba511e;
+  background: #eef0fd;
+  color: #3730a3;
   border-radius: 10px;
   padding: 0.65rem;
 }
@@ -272,7 +272,7 @@
   background: #444;
 }
 .playground-request input[type='checkbox'] {
-  accent-color: #c15a31;
+  accent-color: #4338ca;
 }
 .playground-run {
   min-height: 100px;
@@ -322,7 +322,7 @@
 }
 .lesson-playground button:focus-visible,
 .lesson-playground a:focus-visible {
-  outline: 2px solid #c15a31;
+  outline: 2px solid #4338ca;
   outline-offset: 3px;
 }
 @media (min-width: 1550px) {
@@ -448,8 +448,8 @@
     border-radius: 8px;
   }
   .playground-mobile-tabs [aria-pressed='true'] {
-    background: #fff1e7;
-    color: #9a431c;
+    background: #eef0fd;
+    color: #3730a3;
   }
   .playground-body {
     display: block;

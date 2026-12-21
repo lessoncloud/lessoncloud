@@ -18,7 +18,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 
 import type { Permission, Role } from '@/lib/types';
 
-import { apiFetch } from './api';
+import { apiFetch, refreshSession } from './api';
 import type { Membership, SessionTenant, SessionView } from './session-types';
 
 export type { Membership, SessionTenant, SessionView };
@@ -43,6 +43,9 @@ interface SessionContextValue {
   signOut(): Promise<void>;
   switchTenant(tenantId: string): Promise<void>;
 }
+
+/** Rotate well inside the 15-minute access-token lifetime. */
+const KEEP_ALIVE_MS = 10 * 60_000;
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
@@ -120,6 +123,35 @@ export function SessionProvider({
       );
     }
   }, [query.error, query.isFetching, router, requireAuth, enabled]);
+
+  /**
+   * Keep-alive. The access cookie dies with its fifteen-minute token, and a server-rendered
+   * navigation into /console that arrives without it bounces through the sign-in screen — which
+   * reads to the user as "it logged me out". Rotating ahead of expiry while a signed-in tab is
+   * open (and as soon as a backgrounded tab comes back) means that bounce never happens.
+   */
+  const signedIn = Boolean(query.data) && query.data?.authMethod === 'jwt';
+  useEffect(() => {
+    if (!enabled || !signedIn) return;
+    // Page loads do not know when the token was minted, so the first rotation comes early.
+    let lastRefresh = Date.now() - KEEP_ALIVE_MS / 2;
+    const keepAlive = async () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastRefresh < KEEP_ALIVE_MS) return;
+      lastRefresh = Date.now();
+      const ok = await refreshSession();
+      if (!ok && requireAuth) void query.refetch();
+    };
+    const timer = window.setInterval(() => void keepAlive(), 60_000);
+    const onVisible = () => void keepAlive();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [enabled, signedIn, requireAuth]);
 
   const memberships = optimisticMemberships ?? query.data?.user.tenants ?? [];
 

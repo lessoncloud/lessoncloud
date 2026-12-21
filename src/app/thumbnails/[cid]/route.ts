@@ -95,7 +95,7 @@ export async function GET(
     // A valid asset can await rendering. Keep the preview explicit and briefly
     // cached so a newly generated image replaces it without a server restart.
     return new Response(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#111216"/><path d="m200 65 62 36v72l-62 36-62-36v-72zM138 101l62 36 62-36M200 137v72" fill="none" stroke="#535963" stroke-width="2"/><text x="200" y="253" text-anchor="middle" fill="#9d9daa" font-family="system-ui,sans-serif" font-size="14">Preview pending</text></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#f4f5f8"/><path d="m200 92 46 27v54l-46 27-46-27v-54zM154 119l46 27 46-27M200 146v54" fill="none" stroke="#b4b8cc" stroke-width="2" stroke-linejoin="round"/><text x="200" y="240" text-anchor="middle" fill="#8a8d9b" font-family="system-ui,sans-serif" font-size="13">Preview on its way</text></svg>',
       {
         headers: { 'content-type': 'image/svg+xml', 'cache-control': 'private, no-store' },
       },

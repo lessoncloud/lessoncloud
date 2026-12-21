@@ -1,0 +1,483 @@
+/**
+ * Lesson creation as a conversation with LessonCloud ("From one prompt to a lesson ready to teach").
+ *
+ * The teacher describes the lesson once. LessonCloud keeps a brief (topic, class, length, language,
+ * format) and asks only for what the teacher hasn't said, then proposes 3D models and a timed
+ * outline the teacher can change by tapping or by just saying so. Nothing is generated until the
+ * outline is confirmed, and the lesson must follow it exactly — same sections, order, roles,
+ * minutes and models. The AI reads what the teacher means; trusted code here decides what happens
+ * next, so the flow can't skip a rule or invent a class the teacher never named.
+ */
+import { z } from 'zod';
+
+import { lessonSectionRoles, type LessonSectionRole } from './lesson-plan';
+
+export const LESSON_LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'hi', label: 'Hindi' },
+  { code: 'or', label: 'Odia' },
+] as const;
+export type LessonLanguage = (typeof LESSON_LANGUAGES)[number]['code'];
+
+export const CLASS_CHOICES = [
+  'Class 6–8',
+  'Class 8',
+  'Class 9–10',
+  'Class 11–12',
+  '1st year UG',
+  '2nd year engineering',
+] as const;
+export const LENGTH_CHOICES = [30, 40, 45, 60] as const;
+
+export const ROLE_LABELS: Record<LessonSectionRole, string> = {
+  hook: 'Hook',
+  explore: '3D explore',
+  flipped: 'Flipped',
+  check: 'Check',
+};
+
+export interface ParsedLessonPrompt {
+  readonly audience?: string;
+  readonly minutes?: number;
+  readonly language?: LessonLanguage;
+}
+
+const ORDINAL = '(1st|2nd|3rd|4th|first|second|third|fourth|final)';
+
+/** Reads class/year, class length and teaching language from the prompt, when it names them. */
+export function parseLessonPrompt(prompt: string): ParsedLessonPrompt {
+  const text = prompt.replace(/\s+/g, ' ').trim();
+  let audience: string | undefined;
+  const cls = text.match(
+    /\b(?:class|std\.?|standard)\s*(\d{1,2})(?:\s*(?:-|–|to)\s*(\d{1,2}))?\b/i,
+  );
+  const grade = text.match(/\bgrade\s*(\d{1,2})(?:\s*(?:-|–|to)\s*(\d{1,2}))?\b/i);
+  const year = text.match(new RegExp(`\\b${ORDINAL}[- ]year\\b((?:\\s+[a-z&]+){0,3})`, 'i'));
+  const level = text.match(
+    /\b(undergraduates?|postgraduates?|high school|middle school|primary school|ug|pg|b\.?tech|diploma)\b/i,
+  );
+  if (cls) audience = `Class ${cls[1]}${cls[2] ? `–${cls[2]}` : ''}`;
+  else if (grade) audience = `Grade ${grade[1]}${grade[2] ? `–${grade[2]}` : ''}`;
+  else if (year) {
+    const rest = (year[2] ?? '')
+      .trim()
+      .split(' ')
+      .filter((word) => !/^(students?|learners?|class|in|for|with|and|the|a)$/i.test(word))
+      .join(' ');
+    audience = `${year[1]!
+      .replace(/^first$/i, '1st')
+      .replace(/^second$/i, '2nd')
+      .replace(/^third$/i, '3rd')} year${rest ? ` ${rest}` : ''}`;
+  } else if (level)
+    audience = level[1]!.replace(/^ug$/i, 'Undergraduate').replace(/^pg$/i, 'Postgraduate');
+
+  const minutesMatch = text.match(/\b(\d{2,3})\s*-?\s*(?:min|mins|minutes?)\b/i);
+  const hourMatch = text.match(/\b(?:an?|one|1)\s*(?:-|\s)?hour\b/i);
+  const minutes = minutesMatch
+    ? Math.min(180, Math.max(10, Number(minutesMatch[1])))
+    : hourMatch
+      ? 60
+      : undefined;
+
+  const lang = text.match(/\b(?:in|using)\s+(hindi|odia|oriya|english)\b/i)?.[1]?.toLowerCase();
+  const language: LessonLanguage | undefined =
+    lang === 'hindi'
+      ? 'hi'
+      : lang === 'odia' || lang === 'oriya'
+        ? 'or'
+        : lang === 'english'
+          ? 'en'
+          : undefined;
+
+  return {
+    ...(audience ? { audience } : {}),
+    ...(minutes ? { minutes } : {}),
+    ...(language ? { language } : {}),
+  };
+}
+
+/** `private:<uuid>` (your library), `asset:<uuid>` (workspace) or `sketchfab:<uid>`. */
+export const wizardModelReference = z
+  .string()
+  .regex(/^(?:(?:private|asset):[a-f0-9-]{36}|sketchfab:[a-f0-9]{32})$/i);
+
+export interface WizardModel {
+  readonly reference: string;
+  readonly title: string;
+  readonly source: 'library' | 'workspace' | 'sketchfab';
+  /** Hotspots already authored for it; Sketchfab models have none until annotated here. */
+  readonly hotspots: number;
+  readonly thumbnailUrl?: string | null;
+  readonly author?: string;
+  readonly license?: string;
+  /** CC "ND": may be shown, not annotated or adapted. */
+  readonly noDerivatives?: boolean;
+  /** CC "NC": fine for class, not for sale on the marketplace. */
+  readonly nonCommercial?: boolean;
+  readonly suggested?: boolean;
+}
+
+export const outlineRequestSchema = z
+  .object({
+    prompt: z.string().trim().min(3).max(600),
+    format: z.enum(['presentation', 'document']),
+    audience: z.string().trim().min(2).max(200),
+    minutes: z.number().int().min(10).max(180),
+    language: z.enum(['en', 'hi', 'or']),
+    models: z
+      .array(z.object({ reference: wizardModelReference, title: z.string().max(200) }).strict())
+      .min(1)
+      .max(4),
+    /** The teacher's reference material (My sources); the plan draws on it. */
+    sourceIds: z.array(z.string().uuid()).max(20).optional(),
+    /** A change the teacher asked for in their own words, applied to `previous`. */
+    feedback: z.string().trim().min(1).max(1000).optional(),
+    previous: z.lazy(() => lessonOutlineSchema).optional(),
+  })
+  .strict();
+export type OutlineRequest = z.infer<typeof outlineRequestSchema>;
+
+export const outlineSectionSchema = z
+  .object({
+    role: z.enum(lessonSectionRoles),
+    title: z.string().trim().min(3).max(160),
+    summary: z.string().trim().min(3).max(400),
+    minutes: z.number().int().min(1).max(180),
+    modelReference: wizardModelReference.nullable().default(null),
+  })
+  .strict();
+export type OutlineSection = z.infer<typeof outlineSectionSchema>;
+
+export const lessonOutlineSchema = z
+  .object({
+    title: z.string().trim().min(3).max(200),
+    sections: z.array(outlineSectionSchema).min(3).max(10),
+  })
+  .strict();
+export type LessonOutline = z.infer<typeof lessonOutlineSchema>;
+
+/** The confirmed outline as sent with "Confirm and create lesson". */
+export const confirmedOutlineSchema = lessonOutlineSchema
+  .extend({
+    format: z.enum(['presentation', 'document']),
+    language: z.enum(['en', 'hi', 'or']),
+    models: outlineRequestSchema.shape.models,
+  })
+  .strict();
+export type ConfirmedOutline = z.infer<typeof confirmedOutlineSchema>;
+
+/**
+ * Outline rules: sections add up to the class length, the lesson opens with a hook and ends on a
+ * check, every 3D-explore section names one of the chosen models, and there is at least one 3D
+ * section plus one flipped or check section. Returns the problems, empty when the outline is valid.
+ */
+export function outlineProblems(
+  outline: Pick<LessonOutline, 'sections'>,
+  minutes: number,
+  references: readonly string[],
+): string[] {
+  const problems: string[] = [];
+  const total = outline.sections.reduce((sum, section) => sum + section.minutes, 0);
+  if (total !== minutes)
+    problems.push(
+      total > minutes
+        ? `The plan runs ${total - minutes} min over the ${minutes}-minute class.`
+        : `The plan is ${minutes - total} min short of the ${minutes}-minute class.`,
+    );
+  if (outline.sections[0]?.role !== 'hook') problems.push('Start with a hook.');
+  if (outline.sections.at(-1)?.role !== 'check') problems.push('End with a check.');
+  if (!outline.sections.some((section) => section.role === 'explore'))
+    problems.push('Include at least one 3D explore section.');
+  if (!outline.sections.some((section) => section.role === 'flipped' || section.role === 'check'))
+    problems.push('Include a flipped or check section.');
+  const known = new Set(references.map((reference) => reference.toLowerCase()));
+  for (const section of outline.sections) {
+    if (section.role === 'explore' && !section.modelReference)
+      problems.push(`“${section.title}” needs a 3D model.`);
+    if (section.modelReference && !known.has(section.modelReference.toLowerCase()))
+      problems.push(`“${section.title}” uses a model that was not chosen.`);
+  }
+  return problems;
+}
+
+/** Start/end minute labels for the timeline ("0–5", "5–15", …). */
+export function outlineTimes(sections: readonly { minutes: number }[]): [number, number][] {
+  let start = 0;
+  return sections.map((section) => {
+    const range: [number, number] = [start, start + section.minutes];
+    start += section.minutes;
+    return range;
+  });
+}
+
+/**
+ * A sound outline without AI: hook, one 3D explore per model, flipped, check. Used when the AI
+ * service is unavailable and as the "Reset times" baseline proportions.
+ */
+export function fallbackOutline(input: OutlineRequest): LessonOutline {
+  const topic = input.prompt
+    .replace(/^(?:teach|explain|create a lesson on|lesson on)\s+/i, '')
+    .trim();
+  const title = topic.charAt(0).toUpperCase() + topic.slice(1, 200);
+  const models = input.models.slice(0, 2);
+  // Proportions from the design: 0–5 hook, 5–15 and 15–25 explore, 25–35 flipped, 35–40 check.
+  const weights = [5, ...models.map(() => 20 / models.length), 10, 5];
+  const minutes = splitMinutes(input.minutes, weights);
+  const sections: OutlineSection[] = [
+    {
+      role: 'hook',
+      title: `Why ${topic.slice(0, 120)} matters`,
+      summary: 'A short opener: one surprising fact and one question everyone answers.',
+      minutes: minutes[0]!,
+      modelReference: null,
+    },
+    ...models.map((model, index) => ({
+      role: 'explore' as const,
+      title: `Explore: ${model.title}`.slice(0, 160),
+      summary: 'Open each numbered hotspot in order and ask the class about it.',
+      minutes: minutes[index + 1]!,
+      modelReference: model.reference,
+    })),
+    {
+      role: 'flipped',
+      title: 'Teach it back',
+      summary: 'Pairs explain the idea using the 3D model, then take one question from the class.',
+      minutes: minutes[models.length + 1]!,
+      modelReference: null,
+    },
+    {
+      role: 'check',
+      title: 'Exit ticket: quick check',
+      summary: 'A few quick questions to see what stuck.',
+      minutes: minutes[models.length + 2]!,
+      modelReference: null,
+    },
+  ];
+  return { title, sections };
+}
+
+/** Splits a class length by weight into whole minutes (each ≥ 1) that add up exactly. */
+export function splitMinutes(total: number, weights: readonly number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const parts = weights.map((w) => Math.max(1, Math.floor((total * w) / sum)));
+  let diff = total - parts.reduce((a, b) => a + b, 0);
+  // Hand leftover minutes to the biggest sections first; take overflow from them too.
+  const order = parts.map((_, i) => i).sort((a, b) => weights[b]! - weights[a]!);
+  for (let i = 0; diff !== 0 && i < 1000; i += 1) {
+    const at = order[i % order.length]!;
+    if (diff > 0) {
+      parts[at]! += 1;
+      diff -= 1;
+    } else if (parts[at]! > 1) {
+      parts[at]! -= 1;
+      diff += 1;
+    }
+  }
+  return parts;
+}
+
+/* ——— The conversation ————————————————————————————————————————————————————————————— */
+
+export type LessonFormat = 'presentation' | 'document';
+
+/** What LessonCloud knows about the lesson so far. `null` means the teacher hasn't said. */
+export const lessonBriefSchema = z
+  .object({
+    topic: z.string().trim().min(2).max(300),
+    audience: z.string().trim().min(2).max(200).nullable(),
+    minutes: z.number().int().min(10).max(180).nullable(),
+    language: z.enum(['en', 'hi', 'or']).nullable(),
+    format: z.enum(['presentation', 'document']).nullable(),
+  })
+  .strict();
+export type LessonBrief = z.infer<typeof lessonBriefSchema>;
+export type BriefField = 'audience' | 'minutes' | 'language' | 'format';
+
+export const lessonTurnStages = ['start', 'details', 'models', 'outline'] as const;
+export type LessonTurnStage = (typeof lessonTurnStages)[number];
+
+export const lessonTurnRequestSchema = z
+  .object({
+    message: z.string().trim().min(1).max(1000),
+    stage: z.enum(lessonTurnStages),
+    brief: lessonBriefSchema.optional(),
+  })
+  .strict();
+export type LessonTurnRequest = z.infer<typeof lessonTurnRequestSchema>;
+
+export const lessonIntents = ['details', 'search', 'revise', 'build', 'question'] as const;
+export type LessonIntent = (typeof lessonIntents)[number];
+
+/**
+ * What happens after a turn:
+ * - ask: show the details card for the fields in `ask`
+ * - find_models: search the libraries (with `searchTerms`) and offer models
+ * - draft_outline: plan the class with the chosen models
+ * - revise_outline: re-plan, applying the teacher's words as feedback
+ * - build: create the lesson from the outline on screen
+ * - reply: just answer; nothing changes
+ */
+export type LessonTurnAction =
+  'ask' | 'find_models' | 'draft_outline' | 'revise_outline' | 'build' | 'reply';
+
+export interface LessonTurn {
+  readonly reply: string;
+  readonly brief: LessonBrief;
+  readonly action: LessonTurnAction;
+  readonly ask: readonly BriefField[];
+  readonly searchTerms: string;
+  readonly mode: 'ai' | 'rules';
+}
+
+/** "slides", "deck" → presentation; "handout", "worksheet", "notes" → document. */
+export function detectFormat(text: string): LessonFormat | undefined {
+  if (/\b(slides?|slide ?deck|deck|presentation|ppt|powerpoint|project(?:or)?)\b/i.test(text))
+    return 'presentation';
+  if (/\b(document|handout|worksheet|notes|reading|doc|pdf|flipped at home)\b/i.test(text))
+    return 'document';
+  return undefined;
+}
+
+/** The topic in the teacher's words, without the verb, class, length or language. */
+export function topicFromPrompt(prompt: string): string {
+  const topic = prompt
+    .replace(/\s+/g, ' ')
+    .replace(
+      /^(?:please\s+)?(?:(?:can you|could you|i want to|i need to|help me)\s+)?(?:teach(?:ing)?|explain|create|make|build|plan|prepare|design)\s+(?:(?:a|an|my)\s+)?(?:(?:\d+[- ]?min(?:ute)?s?|short|quick|full)\s+)?(?:(?:lesson|class|presentation|slides?|deck|session)\s+)?(?:(?:on|about|for|covering)\s+)?/i,
+      '',
+    )
+    .replace(
+      /\b(?:for|to)\s+(?:class|grade|std\.?|standard)\s*\d{1,2}(?:\s*(?:-|–|to)\s*\d{1,2})?\b/gi,
+      '',
+    )
+    .replace(/\b(?:class|grade)\s*\d{1,2}\b/gi, '')
+    .replace(
+      /\b(?:in|for|of)?\s*(?:a|an)?\s*\d{2,3}\s*-?\s*(?:min|mins|minutes?)(?:\s+(?:class|lesson|period))?\b/gi,
+      '',
+    )
+    .replace(/\b(?:in|using)\s+(?:hindi|odia|oriya|english)\b/gi, '')
+    .replace(/\b(?:as|in)\s+(?:a\s+)?(?:slides?|presentation|deck|document|handout)\b/gi, '')
+    .replace(/\s+([,.;:])/g, '$1')
+    .replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, '')
+    .trim();
+  const text = topic || prompt.trim();
+  return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, 300);
+}
+
+/** Reads an intent from plain words when no AI is available. */
+export function ruleIntent(message: string, stage: LessonTurnStage): LessonIntent {
+  const text = message.trim().toLowerCase();
+  if (
+    /^(yes|yep|ok(ay)?|sure|go( ahead)?|do it|looks good|perfect|great|fine|build( it)?|create( it)?|make it so|confirm(ed)?)\b[.!]*$/.test(
+      text,
+    ) ||
+    /\b(build|create) (it|the lesson)\b/.test(text)
+  )
+    return stage === 'outline' ? 'build' : 'details';
+  if (
+    /\b(find|search|show|another|different|other|swap|replace)\b.*\bmodels?\b|\bmodels? (of|for|with)\b/.test(
+      text,
+    )
+  )
+    return 'search';
+  if (/\?\s*$/.test(text) && !/^(can|could) you (make|add|change|remove|swap)/.test(text))
+    return 'question';
+  return stage === 'outline' ? 'revise' : 'details';
+}
+
+const BRIEF_FIELDS: readonly BriefField[] = ['audience', 'minutes', 'language', 'format'];
+
+/**
+ * Trusted next step. The class and its length must come from the teacher, so they are asked when
+ * missing; language and format have sensible defaults and are only shown alongside them. Once
+ * there is an outline, a changed class, length, language or format re-plans it.
+ */
+export function nextLessonStep(
+  stage: LessonTurnStage,
+  before: LessonBrief | undefined,
+  after: LessonBrief,
+  intent: LessonIntent,
+): { action: LessonTurnAction; ask: BriefField[] } {
+  const missing = !after.audience || !after.minutes;
+  const ask = missing ? BRIEF_FIELDS.filter((field) => after[field] === null) : [];
+  const changed = !!before && BRIEF_FIELDS.some((field) => before[field] !== after[field]);
+  if (missing) return { action: 'ask', ask };
+  if (stage === 'start' || stage === 'details')
+    return { action: intent === 'question' ? 'reply' : 'find_models', ask };
+  if (stage === 'models') {
+    if (intent === 'search') return { action: 'find_models', ask };
+    if (intent === 'build') return { action: 'draft_outline', ask };
+    return { action: 'reply', ask };
+  }
+  if (intent === 'search') return { action: 'find_models', ask };
+  if (intent === 'build' && !changed) return { action: 'build', ask };
+  if (intent === 'question' && !changed) return { action: 'reply', ask };
+  return { action: 'revise_outline', ask };
+}
+
+/** Merges what the teacher just said into the brief; anything they didn't mention is kept. */
+export function mergeBrief(
+  brief: LessonBrief | undefined,
+  message: string,
+  topic?: string,
+): LessonBrief {
+  const parsed = parseLessonPrompt(message);
+  return {
+    topic: brief?.topic ?? topic ?? topicFromPrompt(message),
+    audience: parsed.audience ?? brief?.audience ?? null,
+    minutes: parsed.minutes ?? brief?.minutes ?? null,
+    language: parsed.language ?? brief?.language ?? null,
+    format: detectFormat(message) ?? brief?.format ?? null,
+  };
+}
+
+/* ——— Saved conversations ————————————————————————————————————————————————————————— */
+
+/**
+ * A lesson conversation as saved on its thread, so it shows in history and can be continued.
+ * It is the client's own record: nothing in it is trusted for generation — the confirmed outline
+ * is checked again when the lesson is built.
+ */
+export const lessonSessionSchema = z
+  .object({
+    entries: z.array(z.record(z.string(), z.unknown())).max(300),
+    brief: lessonBriefSchema.nullable(),
+    chosen: z
+      .array(
+        z.object({ reference: wizardModelReference, title: z.string().max(300) }).passthrough(),
+      )
+      .max(4),
+    sources: z
+      .array(z.object({ id: z.string().uuid(), title: z.string().max(300) }).strict())
+      .max(20)
+      .default([]),
+    outline: z.lazy(() => lessonOutlineSchema).nullable(),
+    baseline: z.array(outlineSectionSchema).max(10).nullable(),
+    outlineMode: z.enum(['ai', 'template']).nullable(),
+    planId: z.string().max(64).default(''),
+  })
+  .strict();
+export type LessonSessionState = z.infer<typeof lessonSessionSchema>;
+
+export type LessonSessionStatus = 'started' | 'outline' | 'building' | 'ready';
+
+export interface LessonSessionSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly updatedAt: string;
+  /** `lesson` conversations continue here; `chat` threads open in the lesson agent. */
+  readonly kind: 'lesson' | 'chat';
+  readonly status?: LessonSessionStatus;
+  readonly planId?: string;
+  readonly detail?: string;
+}
+
+/** Where a saved conversation got to, for the history list. */
+export function lessonSessionStatus(
+  session: Pick<LessonSessionState, 'entries' | 'outline' | 'planId'>,
+): LessonSessionStatus {
+  if (session.planId) return 'ready';
+  if (session.entries.some((entry) => entry.kind === 'build')) return 'building';
+  if (session.outline) return 'outline';
+  return 'started';
+}

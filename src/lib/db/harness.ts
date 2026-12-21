@@ -382,9 +382,19 @@ export async function harnessManifest(
             ? 120000
             : 90000,
       images: image ? 1 : 0,
+      enforced: harnessBudgetEnforced(),
     },
   };
 }
+/**
+ * Per-step and per-run execution budgets (attempts, completion tokens, active time). Off for now:
+ * a slow self-hosted model ran a whole lesson build past its three minutes and stopped it. Daily
+ * allowances, one call at a time per person, shared capacity and per-call timeouts still apply.
+ * Set HARNESS_EXECUTION_BUDGET=enforce to bring the budgets back. Evaluation runs, which carry an
+ * explicit budget of their own, are always enforced.
+ */
+export const harnessBudgetEnforced = () => process.env.HARNESS_EXECUTION_BUDGET === 'enforce';
+
 export async function prepareHarnessStep(
   tenantId: string,
   ownerId: string,
@@ -753,6 +763,7 @@ export async function reserveHarnessAttempt(
     const state = run.state as {
       evaluationBudget?: { attempts: number; tokens: number; activeMs: number };
     };
+    const enforce = harnessBudgetEnforced() || Boolean(state.evaluationBudget);
     const limits = state.evaluationBudget ?? {
       attempts: HARNESS_LIMITS.attempts,
       tokens: HARNESS_LIMITS.tokens,
@@ -772,16 +783,19 @@ export async function reserveHarnessAttempt(
         0,
       );
     // A repair receives the remaining approved time, never a new full budget.
-    let approvedTimeoutMs = Math.min(timeoutMs, limits.activeMs - elapsed(usage));
+    let approvedTimeoutMs = enforce
+      ? Math.min(timeoutMs, limits.activeMs - elapsed(usage))
+      : timeoutMs;
     if (
-      usage.length >= limits.attempts ||
-      usage.reduce(
-        (n, u) => n + (u.status === 'succeeded' ? u.outputTokens : u.reservedTokens),
-        0,
-      ) +
-        tokens >
-        limits.tokens ||
-      approvedTimeoutMs < 1000
+      enforce &&
+      (usage.length >= limits.attempts ||
+        usage.reduce(
+          (n, u) => n + (u.status === 'succeeded' ? u.outputTokens : u.reservedTokens),
+          0,
+        ) +
+          tokens >
+          limits.tokens ||
+        approvedTimeoutMs < 1000)
     )
       throw new HarnessConflict('This run reached its approved execution budget.');
     if (stepId) {
@@ -793,16 +807,18 @@ export async function reserveHarnessAttempt(
       const used = usage.filter(
         (u) => u.stepId === stepId && (!step.approvedAt || u.createdAt >= step.approvedAt),
       );
-      approvedTimeoutMs = Math.min(approvedTimeoutMs, budget.maxActiveMs - elapsed(used));
+      if (enforce)
+        approvedTimeoutMs = Math.min(approvedTimeoutMs, budget.maxActiveMs - elapsed(used));
       if (
-        used.length >= budget.maxAttempts ||
-        used.reduce(
-          (n, u) => n + (u.status === 'succeeded' ? u.outputTokens : u.reservedTokens),
-          0,
-        ) +
-          tokens >
-          budget.maxTokens ||
-        approvedTimeoutMs < 1000
+        enforce &&
+        (used.length >= budget.maxAttempts ||
+          used.reduce(
+            (n, u) => n + (u.status === 'succeeded' ? u.outputTokens : u.reservedTokens),
+            0,
+          ) +
+            tokens >
+            budget.maxTokens ||
+          approvedTimeoutMs < 1000)
       )
         throw new HarnessConflict('This step reached its approved execution budget.');
     }

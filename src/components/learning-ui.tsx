@@ -5,7 +5,9 @@ export const control =
   'min-h-11 rounded-lg border border-hairline bg-surface px-3 py-2 text-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50';
 export const action =
   control +
-  ' inline-flex items-center justify-center gap-2 whitespace-nowrap hover:bg-surface-raised font-medium transition-colors disabled:cursor-not-allowed';
+  ' inline-flex items-center justify-center gap-2 whitespace-nowrap hover:bg-surface-raised font-semibold transition-colors disabled:cursor-not-allowed';
+/** The one main action of a page section: the same control, filled with the brand colour. */
+export const primaryAction = action + ' !border-brand !bg-brand !text-white hover:!bg-[#3730a3]';
 export function LearningLayout({
   title,
   description,

@@ -135,7 +135,7 @@ export default function ConsoleCatalogPage() {
             <ShoppingBag size={16} />
             Marketplace
           </p>
-          <h1>Find your next learning model.</h1>
+          <h1>Models for your lessons</h1>
           <p>
             Explore published workspace assets. Preview a model, check its licence, or use it in a
             lesson.
@@ -208,11 +208,11 @@ export default function ConsoleCatalogPage() {
       {visible.length === 0 ? (
         <div className="marketplace-empty">
           <Box size={42} strokeWidth={1} />
-          <h2>{filtering ? 'No models match your search' : 'Your model collection starts here'}</h2>
+          <h2>{filtering ? 'No models match your search' : 'No workspace models published yet'}</h2>
           <p>
             {filtering
               ? 'Try another name or clear the filters.'
-              : 'Published workspace models appear here. You can also browse the public marketplace or add a private model to your library.'}
+              : 'When someone in your workspace publishes a model, it is listed here. Until then, browse the public marketplace or add a private model to your library.'}
           </p>
           {filtering ? (
             <button

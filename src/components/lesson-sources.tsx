@@ -5,7 +5,7 @@ import { UploadCloud, Link2, NotebookPen } from 'lucide-react';
 import { apiFetch, apiUploadLearningFile, API_PUBLIC_BASE } from '../lib/api';
 import { useListQuery } from '../lib/use-list-query';
 import { MaterialFileBrowser } from './material-file-browser';
-import { Notice, action, control } from './learning-ui';
+import { Notice, action, control, primaryAction } from './learning-ui';
 import {
   FileFolders,
   useMaterialFolders,
@@ -98,7 +98,7 @@ export function LessonSources({
           </div>
           <button
             type="button"
-            className={action}
+            className={adding ? action : primaryAction}
             disabled={busy}
             aria-controls={addPanelId}
             aria-expanded={adding}

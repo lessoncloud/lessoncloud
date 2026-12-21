@@ -1657,6 +1657,8 @@ model LearningThread {
  title String @db.VarChar(200)
  messages Json @default("[]")
  revision Int @default(0)
+ /// Lesson creation in conversation: brief, models, sources, outline and turns. Null for chat threads.
+ lessonSession Json? @map("lesson_session")
  updatedAt DateTime @updatedAt @map("updated_at")
  createdAt DateTime @default(now()) @map("created_at")
  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)

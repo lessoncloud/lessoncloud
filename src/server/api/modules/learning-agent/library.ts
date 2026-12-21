@@ -148,7 +148,7 @@ async function persistPrivateLibraryModel(
           id,
           tenantId: p.tenantId,
           ownerId: p.userId,
-          title: filename.replace(/\.glb$/i, '').slice(0, 200),
+          title: modelTitle(filename),
           mime: 'model/gltf-binary',
           status: 'ready',
           storagePath,
@@ -478,4 +478,15 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
       message: 'The previous annotation editor has been removed. Saved annotations are preserved.',
     });
   });
+}
+
+/** "layers_of-the-earth (2).glb" → "Layers of the earth (2)": a readable name for an uploaded model. */
+export function modelTitle(filename: string): string {
+  const base = filename
+    .replace(/\.glb$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const named = base || '3D model';
+  return (named.charAt(0).toUpperCase() + named.slice(1)).slice(0, 200);
 }

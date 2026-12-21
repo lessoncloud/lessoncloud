@@ -1,6 +1,12 @@
 import { annotationStudioDocumentSchema } from '@/lib/types';
 import { z } from 'zod/v3';
-import { lessonPlanSchema, type LessonPlan, type LearningActivity } from '@/lib/types';
+import {
+  lessonPlanSchema,
+  lessonRoleKind,
+  type ConfirmedOutline,
+  type LessonPlan,
+  type LearningActivity,
+} from '@/lib/types';
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const ref = z.object({ sourceId: z.string().uuid(), passageId: key }).strict();
 /** AI writes subject content; trusted code builds viewer bindings and grading contracts. */
@@ -78,6 +84,8 @@ export interface CompositionContext {
   model?: { id: string; title: string; metadata: unknown } | null;
   original?: LessonPlan;
   sectionOnly?: string;
+  /** A teacher-confirmed timed outline (guided creation). The draft must follow it exactly. */
+  outline?: ConfirmedOutline;
 }
 const COUNT_WORDS = [
   'one',
@@ -208,6 +216,23 @@ export function composeLessonDraft(value: unknown, context: CompositionContext):
     }
     content.durationMinutes = total;
     content.sections = content.sections.map((s, i) => ({ ...s, minutes: minutes[i]! }));
+  }
+  // A confirmed outline is the teacher's decision, not a suggestion: same sections, order, kinds,
+  // titles and minutes. A draft that drifts fails here and goes back to the model for repair.
+  const outline = !context.sectionOnly ? context.outline : undefined;
+  if (outline) {
+    const expected = outline.sections.map((section) => lessonRoleKind[section.role]);
+    const actual = content.sections.map((section) => section.kind);
+    if (actual.length !== expected.length || actual.some((kind, i) => kind !== expected[i]))
+      throw new Error(
+        `Follow the confirmed outline exactly: ${expected.length} sections with kinds [${expected.join(', ')}] in that order; the draft has [${actual.join(', ')}].`,
+      );
+    content.durationMinutes = outline.sections.reduce((n, section) => n + section.minutes, 0);
+    content.sections = content.sections.map((section, i) => ({
+      ...section,
+      title: outline.sections[i]!.title,
+      minutes: outline.sections[i]!.minutes,
+    }));
   }
 
   const model = context.model,
@@ -421,6 +446,14 @@ export function composeLessonDraft(value: unknown, context: CompositionContext):
           : s,
       ),
     });
+  }
+  if (outline) {
+    definition.format = outline.format;
+    definition.language = outline.language;
+    definition.sections = definition.sections.map((section, i) => ({
+      ...section,
+      role: outline.sections[i]!.role,
+    }));
   }
   return lessonPlanSchema.parse(definition);
 }

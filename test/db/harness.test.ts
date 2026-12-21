@@ -17,6 +17,8 @@ let tenantId: string, ownerId: string, otherOwner: string, foreignTenant: string
 const runs: string[] = [],
   sources: string[] = [];
 beforeAll(async () => {
+  // These tests cover the execution budgets themselves, so they run with the budgets on.
+  process.env.HARNESS_EXECUTION_BUDGET = 'enforce';
   const tenants = await withPlatform((db) =>
     db.tenant.findMany({ where: { slug: { in: ['aurora-industrial', 'northwind-safety'] } } }),
   );
@@ -27,6 +29,7 @@ beforeAll(async () => {
   otherOwner = users[1]!.id;
 });
 afterAll(async () => {
+  delete process.env.HARNESS_EXECUTION_BUDGET;
   await withTenant(tenantId, async (db) => {
     await db.learningAgentRun.deleteMany({ where: { id: { in: runs } } });
     await db.learningTask.deleteMany({ where: { id: { in: runs } } });
@@ -231,6 +234,56 @@ it('enforces one active call per owner and charges failed calls against the atte
   await expect(
     reserveHarnessAttempt(tenantId, ownerId, runId, step.id, 'compatible', 'local', 100, 1000),
   ).rejects.toThrow('budget');
+});
+it('lets a step run past its budget while execution budgets are switched off', async () => {
+  process.env.HARNESS_EXECUTION_BUDGET = '';
+  try {
+    const { runId, step } = await fixture();
+    await recordHarnessDecision(tenantId, ownerId, runId, step.id, approval(step));
+    await claimHarnessStep(tenantId, ownerId, step.id);
+    // Past this step's four approved attempts: a slow model must not have its build cut off.
+    for (let i = 0; i < 6; i++) {
+      const usage = await reserveHarnessAttempt(
+        tenantId,
+        ownerId,
+        runId,
+        step.id,
+        'compatible',
+        'local',
+        100,
+        1000,
+      );
+      expect(usage.timeoutMs).toBe(1000);
+      await finishHarnessAttempt(tenantId, ownerId, usage.id, {
+        status: 'failed',
+        inputTokens: 0,
+        outputTokens: 0,
+        elapsedMs: 20,
+      });
+    }
+    // One call at a time per person still holds.
+    const live = await reserveHarnessAttempt(
+      tenantId,
+      ownerId,
+      runId,
+      step.id,
+      'compatible',
+      'local',
+      100,
+      1000,
+    );
+    await expect(
+      reserveHarnessAttempt(tenantId, ownerId, runId, step.id, 'compatible', 'local', 100, 1000),
+    ).rejects.toThrow();
+    await finishHarnessAttempt(tenantId, ownerId, live.id, {
+      status: 'succeeded',
+      inputTokens: 0,
+      outputTokens: 10,
+      elapsedMs: 20,
+    });
+  } finally {
+    process.env.HARNESS_EXECUTION_BUDGET = 'enforce';
+  }
 });
 it('denies global governance access to the application role and private steps to platform', async () => {
   await expect(prisma.harnessGovernance.findMany()).rejects.toThrow();

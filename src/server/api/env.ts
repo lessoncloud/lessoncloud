@@ -127,6 +127,9 @@ export const envSchema = z.object({
   STAGING_DIR: z.string().default('.staging'),
   LEARNING_TEACHER_DAILY_JOBS: z.coerce.number().int().min(1).max(1000).default(30),
   LEARNING_LEARNER_DAILY_JOBS: z.coerce.number().int().min(1).max(100).default(10),
+  /** Conversation turns, outline drafts and annotation suggestions: a pool of their own. */
+  LEARNING_TEACHER_DAILY_ASSISTS: z.coerce.number().int().min(1).max(5000).default(300),
+  LEARNING_LEARNER_DAILY_ASSISTS: z.coerce.number().int().min(1).max(1000).default(100),
   /** Hard ceiling on total bytes the staging area may hold (NFR-SCAL.3). */
   STAGING_MAX_BYTES: z.coerce
     .number()

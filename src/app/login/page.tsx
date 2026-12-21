@@ -15,7 +15,19 @@ import { redirect } from 'next/navigation';
 
 import { internalApiJson } from '../../server/internal-api';
 import { getServerSession, safeNextPath } from '../../lib/server-session';
-import { LoginForm } from './login-form';
+import { LoginForm, type DemoAccounts } from './login-form';
+
+/** Seeded local accounts (prisma seed). Kept on the server: a production bundle never holds them. */
+const LOCAL_DEMO: DemoAccounts = {
+  password: 'VoidSpace!2026',
+  accounts: [
+    { email: 'creator@aurora.dev', role: 'Creator — uploads and submits' },
+    { email: 'assessor@aurora.dev', role: 'Assessor — reviews and publishes' },
+    { email: 'admin@aurora.dev', role: 'Tenant admin — team and settings' },
+    { email: 'viewer@aurora.dev', role: 'Viewer — read-only marketplace' },
+    { email: 'priya@void-space.dev', role: 'Member of two workspaces' },
+  ],
+};
 
 export const metadata = {
   title: 'Sign in — LessonCloud',
@@ -51,7 +63,7 @@ export default async function LoginPage({
       wallet={wallet}
       error={error}
       resume={searchParams.resume === '1' || hasSessionCookie}
-      showDemo={process.env.NODE_ENV !== 'production'}
+      demo={process.env.NODE_ENV !== 'production' ? LOCAL_DEMO : undefined}
     />
   );
 }

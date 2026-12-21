@@ -38,15 +38,11 @@ interface LoginResponse {
   readonly tenants?: readonly Membership[];
 }
 
-const DEMO_ACCOUNTS = [
-  { email: 'creator@aurora.dev', role: 'Creator — uploads and submits' },
-  { email: 'assessor@aurora.dev', role: 'Assessor — reviews and publishes' },
-  { email: 'admin@aurora.dev', role: 'Tenant admin — team and settings' },
-  { email: 'viewer@aurora.dev', role: 'Viewer — read-only marketplace' },
-  { email: 'priya@void-space.dev', role: 'Member of two workspaces' },
-] as const;
-
-const DEMO_PASSWORD = 'VoidSpace!2026';
+/** Seeded local accounts. The server passes them only outside production, so they never ship. */
+export interface DemoAccounts {
+  readonly password: string;
+  readonly accounts: readonly { readonly email: string; readonly role: string }[];
+}
 
 const GOOGLE_ERRORS: Readonly<Record<string, string>> = {
   GOOGLE_CANCELLED: 'Google sign-in was cancelled.',
@@ -65,14 +61,14 @@ export function LoginForm({
   google,
   wallet,
   error: errorCode,
-  showDemo = false,
+  demo,
   resume = false,
 }: {
   next: string;
   google: boolean;
   wallet: boolean;
   error?: string;
-  showDemo?: boolean;
+  demo?: DemoAccounts;
   resume?: boolean;
 }) {
   const router = useRouter();
@@ -169,10 +165,10 @@ export function LoginForm({
       <section className="learning-signin-story" aria-label="Welcome to LessonCloud">
         <Link href="/" className="inline-flex items-center gap-2.5 text-xl font-semibold">
           <BrandLogo variant="dark" size={30} />
-          <span>lessoncloud</span>
+          <span>LessonCloud</span>
         </Link>
         <div>
-          <p>Your next moment of understanding.</p>
+          <p>Lessons with 3D models, made with your agent</p>
           <h2>
             Bring a question.
             <br />
@@ -320,7 +316,7 @@ export function LoginForm({
                   <ErrorNote
                     message={error.message}
                     code={error.code}
-                    hint={showDemo ? `Seed passwords are ${DEMO_PASSWORD}.` : undefined}
+                    hint={demo ? `Seed passwords are ${demo.password}.` : undefined}
                   />
                 ) : null}
 
@@ -344,19 +340,19 @@ export function LoginForm({
             )}
           </div>
 
-          {showDemo && (
+          {demo && (
             <details className="lesson-options mt-5">
               <summary>Local demo accounts</summary>
               <div className="text-[12px] tracking-[0.01em] text-ink-faint">Demo accounts</div>
               <ul className="mt-3 flex flex-col gap-1">
-                {DEMO_ACCOUNTS.map((account) => (
+                {demo.accounts.map((account) => (
                   <li key={account.email}>
                     <button
                       type="button"
                       className="flex w-full items-center gap-3 rounded-control border border-transparent bg-transparent p-2 text-left transition-all duration-150 ease-standard hover:border-heat-40 hover:bg-heat-4 aria-pressed:border-heat-40 aria-pressed:bg-heat-8"
                       onClick={() => {
                         setEmail(account.email);
-                        setPassword(DEMO_PASSWORD);
+                        setPassword(demo.password);
                       }}
                     >
                       <span className="min-w-0">
@@ -372,7 +368,7 @@ export function LoginForm({
                 ))}
               </ul>
               <p className="text-[12px] tracking-[0.01em] text-ink-faint mt-3 leading-relaxed">
-                Selecting an account fills the form. The password is {DEMO_PASSWORD}.
+                Selecting an account fills the form. The password is {demo.password}.
               </p>
             </details>
           )}

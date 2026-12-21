@@ -47,7 +47,7 @@
   text-decoration: none;
 }
 .learning-text-link:hover {
-  color: #b94619;
+  color: #3730a3;
 }
 .lesson-home-intro {
   display: grid;
@@ -482,11 +482,11 @@
   cursor: pointer;
 }
 .source-upload-target:hover {
-  border-color: #b85b34;
+  border-color: #4338ca;
   background: #fffbf8;
 }
 .source-upload-target:focus-within {
-  outline: 2px solid #b85b34;
+  outline: 2px solid #4338ca;
   outline-offset: 3px;
 }
 .source-upload-target > svg {
@@ -637,7 +637,7 @@
 .source-library-item input[type='checkbox'] {
   width: 18px;
   height: 18px;
-  accent-color: #fa5d19;
+  accent-color: #4338ca;
   flex-shrink: 0;
 }
 .source-item-title {
@@ -944,8 +944,8 @@
   margin-block: 20px;
 }
 .model-picker-tabs [aria-pressed='true'] {
-  background: #fff0e9;
-  border-color: #e6baa4;
+  background: #eef2ff;
+  border-color: #c7cbf3;
 }
 .model-picker-results {
   display: grid;
@@ -1505,7 +1505,7 @@
   scroll-margin-block: 80px;
 }
 .agent-workspace :where(button, a):focus-visible {
-  outline-color: #a93c0c;
+  outline-color: #4338ca;
 }
 @media (max-width: 700px) {
   .agent-mobile-close {
@@ -1577,11 +1577,11 @@
   border-radius: 14px;
 }
 .source-add-material button[aria-pressed='true'] {
-  border-color: #a93c0c;
-  background: #fff2ea;
-  color: #843409;
+  border-color: #4338ca;
+  background: #eef0fd;
+  color: #312e81;
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 #a93c0c;
+  box-shadow: inset 0 -2px 0 #4338ca;
 }
 
 /* A file workspace: locations on the left, folder contents on the right. */
@@ -1623,8 +1623,8 @@
   background: var(--vs-surface-3, #ededf0);
 }
 .file-navigation button.is-current {
-  background: #fa5d1910;
-  color: #9e401a;
+  background: #4338ca10;
+  color: #4338ca;
   font-weight: 550;
 }
 .file-navigation-label {
@@ -1743,10 +1743,36 @@
   font-size: 12px;
   cursor: pointer;
 }
+/* The page's main action (Add model, Upload) is the one filled button. */
+.file-browser-heading .file-upload {
+  background: var(--fc-heat);
+  border-color: var(--fc-heat);
+  color: #fff;
+  font-weight: 600;
+}
+.file-browser-heading .file-upload:hover {
+  background: #3730a3;
+}
+.file-browser-heading .file-upload:focus-within {
+  outline: 2px solid var(--fc-heat);
+  outline-offset: 2px;
+}
+.library-upload-hint a {
+  color: var(--fc-heat);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.library-upload-hint a:hover {
+  text-decoration: underline;
+}
 .file-browser-heading .file-new-folder {
-  background: var(--vs-fg, #17181d);
-  color: var(--vs-surface, #fff);
-  border-color: transparent;
+  background: var(--vs-surface, #fff);
+  color: var(--vs-fg, #161b2e);
+  border-color: var(--vs-line-strong, #d4d4da);
+  font-weight: 600;
+}
+.file-browser-heading .file-new-folder:hover {
+  border-color: var(--vs-fg-faint, #9a9ca6);
 }
 .file-browser-tools {
   display: flex;
@@ -1827,7 +1853,7 @@
   align-items: center;
   padding: 9px 10px;
   margin-bottom: 8px;
-  background: #fa5d1910;
+  background: #4338ca10;
   border-radius: 6px;
   font-size: 12px;
   flex-wrap: wrap;
@@ -1881,12 +1907,12 @@
   background: var(--vs-surface-2, #f7f7f8);
 }
 .file-table tr.is-selected td {
-  background: #fa5d190b;
+  background: #4338ca0b;
 }
 .file-table input[type='checkbox'] {
   width: 15px;
   height: 15px;
-  accent-color: var(--vs-accent, #fa5d19);
+  accent-color: var(--vs-accent, #4338ca);
   cursor: pointer;
 }
 .file-name {
@@ -1925,7 +1951,7 @@
 .file-empty h3 {
   font-size: 15px;
   font-weight: 500;
-  color: var(--vs-fg, #17181d);
+  color: var(--vs-fg, #161b2e);
 }
 .file-empty p {
   font-size: 13px;
@@ -1938,7 +1964,7 @@
   align-items: center;
   min-height: 32px;
   font-size: 13px;
-  color: var(--vs-fg, #17181d);
+  color: var(--vs-fg, #161b2e);
   text-decoration: underline;
 }
 .file-pagination {
@@ -1969,7 +1995,7 @@
   padding: 24px;
   border: 1px solid var(--vs-line, #e5e5e9);
   border-radius: 12px;
-  color: var(--vs-fg, #17181d);
+  color: var(--vs-fg, #161b2e);
   background: var(--vs-surface, #fff);
 }
 .file-action-dialog::backdrop {
@@ -2041,8 +2067,10 @@
   border-radius: 6px;
 }
 .file-action-dialog .file-confirm {
-  background: var(--vs-fg, #17181d);
-  color: var(--vs-surface, #fff);
+  background: var(--fc-heat);
+  border-color: var(--fc-heat);
+  color: #fff;
+  font-weight: 600;
 }
 .file-action-dialog button:disabled {
   opacity: 0.5;
