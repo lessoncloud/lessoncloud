@@ -1,5 +1,5 @@
 /** Web API client using same-origin `/api/v1` calls with httpOnly session cookies. */
-import type { ApiError } from '@/lib/types';
+import type { ApiError } from '@lessoncloud/types';
 
 export const API_PUBLIC_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? '/api/v1';
 

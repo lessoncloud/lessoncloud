@@ -1,4 +1,4 @@
-import { withTenant } from '@/lib/db';
+import { withTenant } from '@lessoncloud/db';
 import { z } from 'zod';
 import { ownedPlan } from './service';
 import type { ApiApp } from '@/server/api/lib/router';

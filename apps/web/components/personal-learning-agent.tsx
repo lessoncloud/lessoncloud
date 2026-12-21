@@ -1,30 +1,13 @@
-"use client";
-import { LessonVisualChoice } from "./lesson-visual-choice";
-import {
-  LessonVisualModal,
-  type SelectedLessonModel,
-} from "./lesson-visual-modal";
-import { AgentPlanCard } from "./agent-plan-card";
-import { AgentLessonResult } from "./agent-lesson-result";
-import type {
-  AgentInteractionMode,
-  LessonVisualPreference,
-  LessonPlan,
-} from "@/lib/types";
-import { LibraryModelPreview } from "./library-model-preview";
-import Link from "next/link";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import {
-  useQuery,
-  useInfiniteQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+'use client';
+import { LessonVisualChoice } from './lesson-visual-choice';
+import { LessonVisualModal, type SelectedLessonModel } from './lesson-visual-modal';
+import { AgentPlanCard } from './agent-plan-card';
+import { AgentLessonResult } from './agent-lesson-result';
+import type { AgentInteractionMode, LessonVisualPreference, LessonPlan } from '@lessoncloud/types';
+import { LibraryModelPreview } from './library-model-preview';
+import Link from 'next/link';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUp,
   Square,
@@ -38,28 +21,24 @@ import {
   ImagePlus,
   Layers,
   X,
-} from "lucide-react";
-import { LoadingState, OrbitMark } from "./orbit-loader";
-import { useSession } from "../lib/session";
-import { apiFetch, API_PUBLIC_BASE } from "../lib/api";
-import { AgentActivity, type AgentActivityStep } from "./agent-activity";
-import { LessonSources } from "./lesson-sources";
-import { LearningHistoryDialog } from "./learning-history-dialog";
-import { AgentResponse } from "./agent-response";
+} from 'lucide-react';
+import { LoadingState, OrbitMark } from './orbit-loader';
+import { useSession } from '../lib/session';
+import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
+import { AgentActivity, type AgentActivityStep } from './agent-activity';
+import { LessonSources } from './lesson-sources';
+import { LearningHistoryDialog } from './learning-history-dialog';
+import { AgentResponse } from './agent-response';
 import {
   applyAgentReplyEvent,
   visibleAgentReply,
   type AgentReplyStream,
-} from "../lib/agent-stream";
-import {
-  AgentFolderPicker,
-  MaterialFolders,
-  useMaterialFolders,
-} from "./material-folders";
-import { folderLabel, orderFolders } from "../lib/material-folders";
+} from '../lib/agent-stream';
+import { AgentFolderPicker, MaterialFolders, useMaterialFolders } from './material-folders';
+import { folderLabel, orderFolders } from '../lib/material-folders';
 interface Result {
   message?: string;
-  scope?: "learning" | "platform" | "out_of_scope";
+  scope?: 'learning' | 'platform' | 'out_of_scope';
   streamAttemptId?: string;
   action?: string;
   partialResponse?: string;
@@ -80,7 +59,7 @@ interface Result {
   visualAssignments?: {
     sectionId: string;
     sectionTitle: string;
-    visualKind: "model" | "image" | "none";
+    visualKind: 'model' | 'image' | 'none';
     modelTitle?: string;
     layerRole?: string;
     rationale: string;
@@ -103,7 +82,7 @@ interface Result {
   image?: boolean;
 }
 interface Message {
-  role: "user" | "assistant";
+  role: 'user' | 'assistant';
   content: string;
   taskId?: string;
   result?: Result;
@@ -122,7 +101,7 @@ interface Task {
     context?: {
       mode?: AgentInteractionMode;
       visualPreference?: LessonVisualPreference;
-      illustrations?: "auto" | "off";
+      illustrations?: 'auto' | 'off';
       privateModelId?: string;
       assetId?: string;
       asset?: { id: string };
@@ -152,7 +131,7 @@ type ActivityPage = {
     createdAt: string;
   })[];
 };
-type ComposerPanel = "attach" | "settings" | null;
+type ComposerPanel = 'attach' | 'settings' | null;
 /**
  * Create lesson: the one place to talk, plan and build. Requests are queued as jobs for Leo,
  * which does the AI work outside this app.
@@ -161,32 +140,29 @@ export function PersonalLearningAgent() {
   const folders = useMaterialFolders();
   const { session } = useSession();
   const client = useQueryClient();
-  const [threadId, setThreadId] = useState(""),
-    [message, setMessage] = useState(""),
+  const [threadId, setThreadId] = useState(''),
+    [message, setMessage] = useState(''),
     [sourceIds, setSourceIds] = useState<string[]>([]),
-    [model, setModel] = useState(""),
+    [model, setModel] = useState(''),
     [selectedModels, setSelectedModels] = useState<SelectedLessonModel[]>([]),
     [allowIllustrationsOnly, setAllowIllustrationsOnly] = useState(false),
     [visualModalOpen, setVisualModalOpen] = useState(false),
     [visualModalTaskId, setVisualModalTaskId] = useState<string | null>(null),
-    [dismissedModalForTask, setDismissedModalForTask] = useState<string>(""),
-    [mode, setMode] = useState<AgentInteractionMode>("act"),
-    [visualPreference, setVisualPreference] =
-      useState<LessonVisualPreference>("ask"),
+    [dismissedModalForTask, setDismissedModalForTask] = useState<string>(''),
+    [mode, setMode] = useState<AgentInteractionMode>('act'),
+    [visualPreference, setVisualPreference] = useState<LessonVisualPreference>('ask'),
     [illustrations, setIllustrations] = useState(true),
-    [planId, setPlanId] = useState(""),
+    [planId, setPlanId] = useState(''),
     [duration, setDuration] = useState(30),
-    [audience, setAudience] = useState("Learners aged 13+"),
-    [taskId, setTaskId] = useState(""),
+    [audience, setAudience] = useState('Learners aged 13+'),
+    [taskId, setTaskId] = useState(''),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+    [error, setError] = useState(''),
     [history, setHistory] = useState(false),
-    [search, setSearch] = useState(""),
-    [historyTab, setHistoryTab] = useState<"conversations" | "activity">(
-      "conversations",
-    ),
+    [search, setSearch] = useState(''),
+    [historyTab, setHistoryTab] = useState<'conversations' | 'activity'>('conversations'),
     [folderForm, setFolderForm] = useState(false),
-    [folderTitle, setFolderTitle] = useState(""),
+    [folderTitle, setFolderTitle] = useState(''),
     [panel, setPanel] = useState<ComposerPanel>(null);
   const togglePanel = (next: Exclude<ComposerPanel, null>) =>
     setPanel((current) => (current === next ? null : next));
@@ -194,15 +170,15 @@ export function PersonalLearningAgent() {
     id: string;
     proposalTaskId?: string;
     proposalDefinition?: LessonPlan;
-    illustrations?: Result["illustrations"];
-    visualAssignments?: Result["visualAssignments"];
+    illustrations?: Result['illustrations'];
+    visualAssignments?: Result['visualAssignments'];
     visualSummary?: string;
   } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(true);
   const [mobilePreview, setMobilePreview] = useState(false);
   const [answerInChat, setAnswerInChat] = useState(false);
   const [replyStream, setReplyStream] = useState<AgentReplyStream | null>(null);
-  const streamCursor = useRef({ taskId: "", after: 0, refreshedAt: 0 });
+  const streamCursor = useRef({ taskId: '', after: 0, refreshedAt: 0 });
   const conversationRef = useRef<HTMLElement>(null);
   const previewReturnFocus = useRef<HTMLElement | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -210,38 +186,35 @@ export function PersonalLearningAgent() {
     const node = input.current;
     if (!node) return;
     const resize = () => {
-      node.style.height = "0px";
+      node.style.height = '0px';
       node.style.height = `${node.value ? Math.min(node.scrollHeight, 120) : 40}px`;
     };
     resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
   }, [message]);
-  const restoredContext = useRef("");
+  const restoredContext = useRef('');
   const pending = useRef<{ eventKey: string; message: string } | null>(null),
     bottom = useRef<HTMLDivElement>(null);
   const activity = useInfiniteQuery({
-    initialPageParam: "",
+    initialPageParam: '',
     getNextPageParam: (last: ActivityPage) => last.nextCursor ?? undefined,
-    queryKey: ["agent-activity-history", session?.tenant.id, session?.user.id],
+    queryKey: ['agent-activity-history', session?.tenant.id, session?.user.id],
     queryFn: ({ pageParam }) =>
-      apiFetch<ActivityPage>(
-        `/learning/agent/activity${pageParam ? `?cursor=${pageParam}` : ""}`,
-      ),
+      apiFetch<ActivityPage>(`/learning/agent/activity${pageParam ? `?cursor=${pageParam}` : ''}`),
     refetchInterval: history ? 5000 : false,
   });
   const activities = activity.data?.pages.flatMap((p) => p.tasks) ?? [];
   const conversationHistory = useInfiniteQuery({
-    initialPageParam: "",
-    getNextPageParam: (last: { nextCursor: string | null }) =>
-      last.nextCursor ?? undefined,
-    queryKey: ["agent-threads", session?.tenant.id, session?.user.id],
+    initialPageParam: '',
+    getNextPageParam: (last: { nextCursor: string | null }) => last.nextCursor ?? undefined,
+    queryKey: ['agent-threads', session?.tenant.id, session?.user.id],
     queryFn: ({ pageParam }) =>
       apiFetch<{
         nextCursor: string | null;
         threads: { id: string; title: string; folderId: string | null }[];
         folders: { id: string; title: string }[];
-      }>(`/learning/agent/threads${pageParam ? `?cursor=${pageParam}` : ""}`),
+      }>(`/learning/agent/threads${pageParam ? `?cursor=${pageParam}` : ''}`),
   });
   const list = {
     ...conversationHistory,
@@ -253,23 +226,19 @@ export function PersonalLearningAgent() {
       : undefined,
   };
   const thread = useQuery({
-    queryKey: ["agent-thread", threadId],
+    queryKey: ['agent-thread', threadId],
     queryFn: () =>
-      apiFetch<{ thread: Thread; tasks: Task[] }>(
-        `/learning/agent/threads/${threadId}`,
-      ),
+      apiFetch<{ thread: Thread; tasks: Task[] }>(`/learning/agent/threads/${threadId}`),
     enabled: !!threadId,
   });
-  const latestAssistant = thread.data?.thread.messages
-    .filter((m) => m.role === "assistant")
-    .at(-1);
+  const latestAssistant = thread.data?.thread.messages.filter((m) => m.role === 'assistant').at(-1);
   const answering =
     !!latestAssistant?.result?.planning &&
     !!latestAssistant.result.questions?.length &&
     !answerInChat;
   useEffect(() => setAnswerInChat(false), [latestAssistant?.taskId]);
   const latestArtifact = thread.data?.thread.messages
-    .filter((m) => m.role === "assistant" && m.result?.planId)
+    .filter((m) => m.role === 'assistant' && m.result?.planId)
     .at(-1);
   useEffect(() => {
     if (!latestArtifact?.result?.planId) {
@@ -289,7 +258,7 @@ export function PersonalLearningAgent() {
     setMobilePreview(false);
   }, [thread.data?.thread.id, latestArtifact?.taskId]);
   const selectedModel = useQuery({
-    queryKey: ["model-picker-selected", model],
+    queryKey: ['model-picker-selected', model],
     enabled: !!model,
     retry: false,
     queryFn: ({ signal }) =>
@@ -299,108 +268,85 @@ export function PersonalLearningAgent() {
           thumbnailUrl?: string | null;
           modelUrl?: string;
         };
-      }>(
-        `/learning/model-picker/selected?reference=${encodeURIComponent(model)}`,
-        { signal },
-      ),
+      }>(`/learning/model-picker/selected?reference=${encodeURIComponent(model)}`, { signal }),
   });
   const lessons = useQuery({
-    queryKey: ["lesson-plans"],
-    queryFn: () =>
-      apiFetch<{ plans: { id: string; title: string }[] }>(
-        "/learning/lesson-plans",
-      ),
+    queryKey: ['lesson-plans'],
+    queryFn: () => apiFetch<{ plans: { id: string; title: string }[] }>('/learning/lesson-plans'),
   });
   const task = useQuery({
-    queryKey: ["agent-task", taskId],
+    queryKey: ['agent-task', taskId],
     queryFn: () => apiFetch<{ task: Task }>(`/learning/tasks/${taskId}`),
     enabled: !!taskId,
     refetchInterval: (q) =>
-      ["completed", "failed", "cancelled", "expired"].includes(
-        q.state.data?.task.status ?? "",
-      )
+      ['completed', 'failed', 'cancelled', 'expired'].includes(q.state.data?.task.status ?? '')
         ? false
         : 2500,
   });
   useEffect(() => {
     const q = new URLSearchParams(location.search);
-    const startingPrompt = sessionStorage.getItem("void-start-prompt");
+    const startingPrompt = sessionStorage.getItem('void-start-prompt');
     if (startingPrompt) {
       setMessage(startingPrompt);
-      sessionStorage.removeItem("void-start-prompt");
+      sessionStorage.removeItem('void-start-prompt');
     }
-    if (
-      q.get("attach") === "true" ||
-      sessionStorage.getItem("void-start-attachments") === "true"
-    ) {
-      setPanel("attach");
-      sessionStorage.removeItem("void-start-attachments");
+    if (q.get('attach') === 'true' || sessionStorage.getItem('void-start-attachments') === 'true') {
+      setPanel('attach');
+      sessionStorage.removeItem('void-start-attachments');
     }
-    const incomingSources = (q.get("sources") ?? "")
-      .split(",")
+    const incomingSources = (q.get('sources') ?? '')
+      .split(',')
       .filter((id) => /^[a-f0-9-]{36}$/i.test(id));
-    if (incomingSources.length)
-      setSourceIds([...new Set(incomingSources)].slice(0, 20));
-    setThreadId(q.get("thread") ?? "");
-    if (q.get("task")) {
-      setTaskId(q.get("task")!);
-      setHistoryTab("activity");
+    if (incomingSources.length) setSourceIds([...new Set(incomingSources)].slice(0, 20));
+    setThreadId(q.get('thread') ?? '');
+    if (q.get('task')) {
+      setTaskId(q.get('task')!);
+      setHistoryTab('activity');
     }
-    setPlanId(q.get("plan") ?? "");
-    const visual = q.get("visualPreference");
-    if (visual === "none" || visual === "illustrations")
-      setVisualPreference(visual);
-    if (q.get("asset")) setModel(`asset:${q.get("asset")}`);
-    if (q.get("model")) setModel(`private:${q.get("model")}`);
+    setPlanId(q.get('plan') ?? '');
+    const visual = q.get('visualPreference');
+    if (visual === 'none' || visual === 'illustrations') setVisualPreference(visual);
+    if (q.get('asset')) setModel(`asset:${q.get('asset')}`);
+    if (q.get('model')) setModel(`private:${q.get('model')}`);
   }, []);
   useEffect(() => {
-    if (
-      task.data &&
-      ["queued", "active", "completed"].includes(task.data.task.status)
-    )
-      setError("");
-    if (task.data?.task.status === "completed") {
+    if (task.data && ['queued', 'active', 'completed'].includes(task.data.task.status))
+      setError('');
+    if (task.data?.task.status === 'completed') {
       if (task.data.task.result?.sourceId)
-        void client.invalidateQueries({ queryKey: ["learning-sources"] });
-      if (task.data.task.result?.planId)
-        setPlanId(task.data.task.result.planId);
+        void client.invalidateQueries({ queryKey: ['learning-sources'] });
+      if (task.data.task.result?.planId) setPlanId(task.data.task.result.planId);
       void thread.refetch();
       void list.refetch();
       void lessons.refetch();
       void activity.refetch();
-      void client.invalidateQueries({ queryKey: ["material-folders"] });
+      void client.invalidateQueries({ queryKey: ['material-folders'] });
     }
     // A failed image request explains itself (with a retry) in its own activity card; the
     // page-level alert and its "continue without AI" lesson fallback are for lesson turns.
-    if (
-      task.data?.task.status === "failed" &&
-      task.data.task.kind !== "image_generate"
-    )
+    if (task.data?.task.status === 'failed' && task.data.task.kind !== 'image_generate')
       setError(
-        task.data.task.error ===
-          "No configured text provider returned a valid response"
-          ? "The AI service could not finish this request. Your conversation and selected model are saved. Try again or continue with an editable lesson."
-          : (task.data.task.error ?? "The agent could not finish this turn."),
+        task.data.task.error === 'No configured text provider returned a valid response'
+          ? 'The AI service could not finish this request. Your conversation and selected model are saved. Try again or continue with an editable lesson.'
+          : (task.data.task.error ?? 'The agent could not finish this turn.'),
       );
   }, [task.data?.task.id, task.data?.task.status]);
   useEffect(() => {
     if (latestAssistant?.result?.planning)
       conversationRef.current
-        ?.querySelectorAll<HTMLElement>(".agent-message")
+        ?.querySelectorAll<HTMLElement>('.agent-message')
         .item((thread.data?.thread.messages.length ?? 1) - 1)
-        ?.scrollIntoView({ block: "start", behavior: "auto" });
-    else bottom.current?.scrollIntoView({ block: "nearest", behavior: "auto" });
+        ?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    else bottom.current?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }, [thread.data?.thread.messages.length]);
   useEffect(() => {
-    const last = [...(thread.data?.thread.messages ?? [])]
-      .reverse()
-      .find((m) => m.taskId);
+    const last = [...(thread.data?.thread.messages ?? [])].reverse().find((m) => m.taskId);
     if (last?.taskId && !taskId) setTaskId(last.taskId);
   }, [thread.data, taskId]);
   useEffect(() => {
     const result = [...(thread.data?.thread.messages ?? [])]
       .reverse()
-      .find((m) => m.role === "assistant" && m.result?.planId)?.result;
+      .find((m) => m.role === 'assistant' && m.result?.planId)?.result;
     if (result?.planId) setPlanId(result.planId);
   }, [thread.data?.thread.id]);
   useEffect(() => {
@@ -409,8 +355,7 @@ export function PersonalLearningAgent() {
       !context ||
       task.data?.task.id !== taskId ||
       !threadId ||
-      (task.data.task.input?.threadId &&
-        task.data.task.input.threadId !== threadId)
+      (task.data.task.input?.threadId && task.data.task.input.threadId !== threadId)
     )
       return;
     if (restoredContext.current === threadId) return;
@@ -419,33 +364,24 @@ export function PersonalLearningAgent() {
       if (context.durationMinutes) setDuration(context.durationMinutes);
       if (context.audience) setAudience(context.audience);
       if (context.mode) setMode(context.mode);
-      if (context.visualPreference)
-        setVisualPreference(context.visualPreference);
-      if (context.illustrations)
-        setIllustrations(context.illustrations === "auto");
+      if (context.visualPreference) setVisualPreference(context.visualPreference);
+      if (context.illustrations) setIllustrations(context.illustrations === 'auto');
       restoredContext.current = threadId;
     }
-    if (
-      model ||
-      new URLSearchParams(location.search).get("modelSelection") === "none"
-    )
-      return;
+    if (model || new URLSearchParams(location.search).get('modelSelection') === 'none') return;
     const privateId = context.privateModelId;
     const assetId = context.assetId ?? context.asset?.id;
     if (!privateId && !assetId) return;
     setModel(privateId ? `private:${privateId}` : `asset:${assetId}`);
     const url = new URL(location.href);
-    url.searchParams.set(
-      privateId ? "model" : "asset",
-      (privateId ?? assetId)!,
-    );
-    window.history.replaceState(null, "", url.pathname + url.search);
+    url.searchParams.set(privateId ? 'model' : 'asset', (privateId ?? assetId)!);
+    window.history.replaceState(null, '', url.pathname + url.search);
   }, [task.data?.task.id, threadId]);
   useEffect(() => {
     const selected = task.data?.task.result?.selectedModel;
     if (selected && !model) {
       setModel(selected.reference);
-      setVisualPreference("model");
+      setVisualPreference('model');
     }
   }, [task.data?.task.id, task.data?.task.result?.selectedModel?.reference]);
   const modelRequired =
@@ -455,9 +391,7 @@ export function PersonalLearningAgent() {
     !allowIllustrationsOnly;
   const running =
     !!taskId &&
-    !["completed", "failed", "cancelled", "expired"].includes(
-      task.data?.task.status ?? "",
-    );
+    !['completed', 'failed', 'cancelled', 'expired'].includes(task.data?.task.status ?? '');
   // Auto-open the dynamic visual & lesson setup popup whenever the agent needs a model or visual choice.
   useEffect(() => {
     const waitingTaskId = latestAssistant?.result?.modelSelectionRequired
@@ -488,11 +422,7 @@ export function PersonalLearningAgent() {
     dismissedModalForTask,
   ]);
   useEffect(() => {
-    if (
-      !running ||
-      task.data?.task.kind !== "agent_turn" ||
-      typeof EventSource === "undefined"
-    )
+    if (!running || task.data?.task.kind !== 'agent_turn' || typeof EventSource === 'undefined')
       return;
     if (streamCursor.current.taskId !== taskId) {
       streamCursor.current = { taskId, after: 0, refreshedAt: 0 };
@@ -506,22 +436,16 @@ export function PersonalLearningAgent() {
     );
     events.onmessage = (event) => {
       const sequence = Number(event.lastEventId);
-      if (
-        !Number.isSafeInteger(sequence) ||
-        sequence <= streamCursor.current.after
-      )
-        return;
+      if (!Number.isSafeInteger(sequence) || sequence <= streamCursor.current.after) return;
       streamCursor.current.after = sequence;
       try {
         const payload: unknown = JSON.parse(event.data);
-        setReplyStream((current) =>
-          applyAgentReplyEvent(current, taskId, sequence, payload),
-        );
+        setReplyStream((current) => applyAgentReplyEvent(current, taskId, sequence, payload));
       } catch {
         return;
       }
     };
-    events.addEventListener("terminal", () => {
+    events.addEventListener('terminal', () => {
       events.close();
       void task.refetch();
       void thread.refetch();
@@ -529,34 +453,24 @@ export function PersonalLearningAgent() {
     // EventSource reconnects with Last-Event-ID; polling is an independent recovery path.
     return () => events.close();
   }, [taskId, running, task.data?.task.kind]);
-  const partialReply = visibleAgentReply(
-    replyStream,
-    taskId,
-    task.data?.task.result,
-  );
+  const partialReply = visibleAgentReply(replyStream, taskId, task.data?.task.result);
   useEffect(() => {
     const anchor = bottom.current;
-    if (
-      partialReply &&
-      anchor &&
-      anchor.getBoundingClientRect().top < window.innerHeight + 180
-    )
-      anchor.scrollIntoView({ block: "nearest", behavior: "auto" });
+    if (partialReply && anchor && anchor.getBoundingClientRect().top < window.innerHeight + 180)
+      anchor.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }, [partialReply]);
   function chooseModel(next: string) {
     restoredContext.current = threadId;
     setModel(next);
-    setVisualPreference(next ? "model" : "ask");
+    setVisualPreference(next ? 'model' : 'ask');
     pending.current = null;
     const url = new URL(location.href);
-    for (const key of ["model", "asset", "modelSelection", "visualPreference"])
+    for (const key of ['model', 'asset', 'modelSelection', 'visualPreference'])
       url.searchParams.delete(key);
-    if (next.startsWith("private:"))
-      url.searchParams.set("model", next.slice(8));
-    else if (next.startsWith("asset:"))
-      url.searchParams.set("asset", next.slice(6));
-    else url.searchParams.set("modelSelection", "none");
-    window.history.replaceState(null, "", url.pathname + url.search);
+    if (next.startsWith('private:')) url.searchParams.set('model', next.slice(8));
+    else if (next.startsWith('asset:')) url.searchParams.set('asset', next.slice(6));
+    else url.searchParams.set('modelSelection', 'none');
+    window.history.replaceState(null, '', url.pathname + url.search);
   }
   async function send(
     e?: FormEvent,
@@ -573,31 +487,26 @@ export function PersonalLearningAgent() {
   ) {
     e?.preventDefault();
     const outgoing = approval
-      ? "Create the reviewed plan using my selected visual approach."
+      ? 'Create the reviewed plan using my selected visual approach.'
       : (reply?.message ?? message).trim();
     if (!outgoing || busy || running || (threadId && !thread.data)) return;
     setBusy(true);
-    setError("");
+    setError('');
     try {
       let current = thread.data?.thread;
       if (!current) {
-        const r = await apiFetch<{ thread: Thread }>(
-          "/learning/agent/threads",
-          {
-            method: "POST",
-            body: {
-              title: message.slice(0, 90),
-              ...(folders.selected.length === 1
-                ? { folderId: folders.selected[0] }
-                : {}),
-            },
+        const r = await apiFetch<{ thread: Thread }>('/learning/agent/threads', {
+          method: 'POST',
+          body: {
+            title: message.slice(0, 90),
+            ...(folders.selected.length === 1 ? { folderId: folders.selected[0] } : {}),
           },
-        );
+        });
         current = r.thread;
         setThreadId(current.id);
         const url = new URL(location.href);
-        url.searchParams.set("thread", current.id);
-        window.history.replaceState(null, "", url.pathname + url.search);
+        url.searchParams.set('thread', current.id);
+        window.history.replaceState(null, '', url.pathname + url.search);
       }
       const event =
         !approval && pending.current?.message === outgoing
@@ -606,23 +515,19 @@ export function PersonalLearningAgent() {
       pending.current = event;
       const activeModels = reply?.models ?? selectedModels;
       const primaryRef = activeModels[0]?.reference ?? model;
-      const activeAllowIllus =
-        reply?.allowIllustrationsOnly ?? allowIllustrationsOnly;
+      const activeAllowIllus = reply?.allowIllustrationsOnly ?? allowIllustrationsOnly;
       const activeIllus = reply?.illustrations ?? illustrations;
       const activeDuration = reply?.duration ?? duration;
       const activeAudience = reply?.audience ?? audience;
       const r = await apiFetch<{ taskId: string; mode: AgentInteractionMode }>(
         `/learning/agent/threads/${current.id}/messages`,
         {
-          method: "POST",
+          method: 'POST',
           body: {
             ...event,
-            mode: approval ? "act" : (reply?.mode ?? mode),
-            visualPreference: activeAllowIllus
-              ? "illustrations"
-              : visualPreference,
-            illustrations:
-              activeIllus && visualPreference !== "none" ? "auto" : "off",
+            mode: approval ? 'act' : (reply?.mode ?? mode),
+            visualPreference: activeAllowIllus ? 'illustrations' : visualPreference,
+            illustrations: activeIllus && visualPreference !== 'none' ? 'auto' : 'off',
             ...(activeAllowIllus ? { allowIllustrationsOnly: true } : {}),
             ...(activeModels.length > 0
               ? {
@@ -638,12 +543,8 @@ export function PersonalLearningAgent() {
             durationMinutes: activeDuration,
             folderIds: folders.selected,
             audience: activeAudience,
-            ...(primaryRef.startsWith("private:")
-              ? { privateModelId: primaryRef.slice(8) }
-              : {}),
-            ...(primaryRef.startsWith("asset:")
-              ? { assetId: primaryRef.slice(6) }
-              : {}),
+            ...(primaryRef.startsWith('private:') ? { privateModelId: primaryRef.slice(8) } : {}),
+            ...(primaryRef.startsWith('asset:') ? { assetId: primaryRef.slice(6) } : {}),
             ...(planId ? { planId } : {}),
           },
         },
@@ -651,9 +552,9 @@ export function PersonalLearningAgent() {
       pending.current = null;
       if (r.mode) setMode(r.mode);
       setTaskId(r.taskId);
-      setMessage("");
+      setMessage('');
       await client.invalidateQueries({
-        queryKey: ["agent-thread", current.id],
+        queryKey: ['agent-thread', current.id],
       });
       await list.refetch();
       setPanel(null);
@@ -668,74 +569,64 @@ export function PersonalLearningAgent() {
     }
   }
   function openThread(id: string) {
-    restoredContext.current = "";
+    restoredContext.current = '';
     setThreadId(id);
-    setModel("");
+    setModel('');
     setSourceIds([]);
-    setPlanId("");
-    setTaskId("");
-    setError("");
+    setPlanId('');
+    setTaskId('');
+    setError('');
     pending.current = null;
     setHistory(false);
-    setHistoryTab("conversations");
-    window.history.replaceState(null, "", `/console/learn/create?thread=${id}`);
+    setHistoryTab('conversations');
+    window.history.replaceState(null, '', `/console/learn/create?thread=${id}`);
   }
   return (
     <div
       className={
-        "agent-room ai-studio" +
-        " is-lesson-intent" +
-        (!threadId && !taskId ? " is-start" : "") +
-        (preview && previewOpen ? " has-preview" : "") +
-        (answering && !running ? " is-answering" : "")
+        'agent-room ai-studio' +
+        ' is-lesson-intent' +
+        (!threadId && !taskId ? ' is-start' : '') +
+        (preview && previewOpen ? ' has-preview' : '') +
+        (answering && !running ? ' is-answering' : '')
       }
       data-mobile-preview={mobilePreview || undefined}
     >
       <div className="agent-room-heading">
         <div>
-          <h1>{planId ? "Continue this lesson" : "Create lesson"}</h1>
+          <h1>{planId ? 'Continue this lesson' : 'Create lesson'}</h1>
           <p className="agent-room-description">
             {planId
-              ? "Ask for a change, add a section, or keep building your lesson. You review every update before it is saved."
+              ? 'Ask for a change, add a section, or keep building your lesson. You review every update before it is saved.'
               : model
-                ? "Your 3D model is ready. Ask a question, plan together, or describe the lesson you want to build."
-                : "Ask a question, plan together, or describe what to build. LessonCloud works out the next step and checks with you before saving."}
+                ? 'Your 3D model is ready. Ask a question, plan together, or describe the lesson you want to build.'
+                : 'Ask a question, plan together, or describe what to build. LessonCloud works out the next step and checks with you before saving.'}
           </p>
         </div>
         <div className="agent-room-actions">
           <button
             className="agent-pill"
             disabled={
-              busy ||
-              running ||
-              !message.trim() ||
-              !activity.data?.pages[0]?.imageAvailable
+              busy || running || !message.trim() || !activity.data?.pages[0]?.imageAvailable
             }
             title={
               activity.data?.pages[0]?.imageAvailable
-                ? "Describe an illustration in the message box, then create a private image."
-                : "Image generation is unavailable for now. You can upload images in My sources."
+                ? 'Describe an illustration in the message box, then create a private image.'
+                : 'Image generation is unavailable for now. You can upload images in My sources.'
             }
             onClick={async () => {
               setBusy(true);
-              setError("");
+              setError('');
               try {
-                const r = await apiFetch<{ task: { id: string } }>(
-                  "/learning/agent/images",
-                  {
-                    method: "POST",
-                    body: { prompt: message.trim() },
-                  },
-                );
+                const r = await apiFetch<{ task: { id: string } }>('/learning/agent/images', {
+                  method: 'POST',
+                  body: { prompt: message.trim() },
+                });
                 setTaskId(r.task.id);
-                setMessage("");
+                setMessage('');
                 const url = new URL(location.href);
-                url.searchParams.set("task", r.task.id);
-                window.history.replaceState(
-                  null,
-                  "",
-                  url.pathname + url.search,
-                );
+                url.searchParams.set('task', r.task.id);
+                window.history.replaceState(null, '', url.pathname + url.search);
                 void activity.refetch();
               } catch (e) {
                 setError((e as Error).message);
@@ -745,9 +636,7 @@ export function PersonalLearningAgent() {
             }}
           >
             <ImagePlus size={15} />
-            {activity.data?.pages[0]?.imageAvailable
-              ? "Create image"
-              : "Images unavailable"}
+            {activity.data?.pages[0]?.imageAvailable ? 'Create image' : 'Images unavailable'}
           </button>
           <button
             className="agent-pill"
@@ -761,16 +650,16 @@ export function PersonalLearningAgent() {
             className="agent-pill primary"
             aria-label="Start something new"
             onClick={() => {
-              setThreadId("");
-              setModel("");
+              setThreadId('');
+              setModel('');
               setSourceIds([]);
-              setPlanId("");
-              setTaskId("");
-              setMessage("");
-              setError("");
+              setPlanId('');
+              setTaskId('');
+              setMessage('');
+              setError('');
               setPanel(null);
               pending.current = null;
-              window.history.replaceState(null, "", "/console/learn/create");
+              window.history.replaceState(null, '', '/console/learn/create');
             }}
           >
             <Plus size={16} />
@@ -783,21 +672,18 @@ export function PersonalLearningAgent() {
           <header className="agent-history-header">
             <h2>History</h2>
             <div>
-              <button
-                aria-expanded={folderForm}
-                onClick={() => setFolderForm(!folderForm)}
-              >
+              <button aria-expanded={folderForm} onClick={() => setFolderForm(!folderForm)}>
                 <FolderPlus size={14} aria-hidden="true" /> New folder
               </button>
               <button
-                aria-pressed={historyTab === "conversations"}
-                onClick={() => setHistoryTab("conversations")}
+                aria-pressed={historyTab === 'conversations'}
+                onClick={() => setHistoryTab('conversations')}
               >
                 Conversations
               </button>
               <button
-                aria-pressed={historyTab === "activity"}
-                onClick={() => setHistoryTab("activity")}
+                aria-pressed={historyTab === 'activity'}
+                onClick={() => setHistoryTab('activity')}
               >
                 All AI work
               </button>
@@ -809,16 +695,16 @@ export function PersonalLearningAgent() {
               onSubmit={(e) => {
                 e.preventDefault();
                 setBusy(true);
-                void apiFetch("/learning/agent/folders", {
-                  method: "POST",
+                void apiFetch('/learning/agent/folders', {
+                  method: 'POST',
                   body: { title: folderTitle },
                 })
                   .then(() => {
                     setFolderForm(false);
-                    setFolderTitle("");
+                    setFolderTitle('');
                     void list.refetch();
                     void client.invalidateQueries({
-                      queryKey: ["material-folders"],
+                      queryKey: ['material-folders'],
                     });
                   })
                   .catch((e) => setError(e.message))
@@ -835,17 +721,10 @@ export function PersonalLearningAgent() {
                   onChange={(e) => setFolderTitle(e.target.value)}
                 />
               </label>
-              <button
-                className="agent-pill primary"
-                disabled={busy || !folderTitle.trim()}
-              >
+              <button className="agent-pill primary" disabled={busy || !folderTitle.trim()}>
                 Create folder
               </button>
-              <button
-                type="button"
-                className="agent-pill"
-                onClick={() => setFolderForm(false)}
-              >
+              <button type="button" className="agent-pill" onClick={() => setFolderForm(false)}>
                 Cancel
               </button>
             </form>
@@ -860,11 +739,9 @@ export function PersonalLearningAgent() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          {historyTab === "conversations" &&
+          {historyTab === 'conversations' &&
             list.data?.threads
-              .filter((t) =>
-                t.title.toLowerCase().includes(search.toLowerCase()),
-              )
+              .filter((t) => t.title.toLowerCase().includes(search.toLowerCase()))
               .map((t) => (
                 <button
                   className="block w-full rounded-lg p-3 text-left text-xs hover:bg-surface-raised"
@@ -874,89 +751,63 @@ export function PersonalLearningAgent() {
                   {t.title}
                   {t.folderId && (
                     <span className="ml-2 text-ink-dim">
-                      /{" "}
-                      {
-                        list.data?.folders.find((f) => f.id === t.folderId)
-                          ?.title
-                      }
+                      / {list.data?.folders.find((f) => f.id === t.folderId)?.title}
                     </span>
                   )}
                 </button>
               ))}
-          {historyTab === "conversations" &&
+          {historyTab === 'conversations' &&
             list.data &&
-            !list.data.threads.filter((t) =>
-              t.title.toLowerCase().includes(search.toLowerCase()),
-            ).length && (
+            !list.data.threads.filter((t) => t.title.toLowerCase().includes(search.toLowerCase()))
+              .length && (
               <p className="p-3 text-xs text-ink-dim">
                 No saved conversations match. Start a new chat to create one.
               </p>
             )}
-          {historyTab === "activity" &&
+          {historyTab === 'activity' &&
             activities
-              .filter((t) =>
-                (t.title + " " + t.kind)
-                  .toLowerCase()
-                  .includes(search.toLowerCase()),
-              )
+              .filter((t) => (t.title + ' ' + t.kind).toLowerCase().includes(search.toLowerCase()))
               .map((t) => (
                 <article className="agent-history-task" key={t.id}>
                   <div>
-                    <strong>{t.title || t.kind.replaceAll("_", " ")}</strong>
+                    <strong>{t.title || t.kind.replaceAll('_', ' ')}</strong>
                     <time>{new Date(t.createdAt).toLocaleString()}</time>
                   </div>
-                  <AgentActivity
-                    steps={t.progress ?? []}
-                    status={t.status}
-                    compact
-                  />
+                  <AgentActivity steps={t.progress ?? []} status={t.status} compact />
                   {t.threadId ? (
-                    <button
-                      className="underline"
-                      onClick={() => openThread(t.threadId!)}
-                    >
+                    <button className="underline" onClick={() => openThread(t.threadId!)}>
                       Open conversation
                     </button>
                   ) : t.planId ? (
-                    <Link href={`/console/learn/drafts/${t.planId}`}>
-                      Open lesson
-                    </Link>
+                    <Link href={`/console/learn/drafts/${t.planId}`}>Open lesson</Link>
                   ) : t.sourceId ? (
                     <Link href="/console/learn/sources">Open source</Link>
                   ) : null}
-                  {t.format && t.status === "completed" && (
-                    <a
-                      href={`/api/v1/learning/lesson-plans/exports/${t.id}/file`}
-                    >
+                  {t.format && t.status === 'completed' && (
+                    <a href={`/api/v1/learning/lesson-plans/exports/${t.id}/file`}>
                       Download {t.format.toUpperCase()}
                     </a>
                   )}
-                  {t.kind === "image_generate" && t.status === "failed" && (
+                  {t.kind === 'image_generate' && t.status === 'failed' && (
                     <button
                       className="agent-pill"
-                      disabled={
-                        busy || !activity.data?.pages[0]?.imageAvailable
-                      }
+                      disabled={busy || !activity.data?.pages[0]?.imageAvailable}
                       title={
                         activity.data?.pages[0]?.imageAvailable
-                          ? "Retry image generation"
-                          : "Image generation is unavailable. You can upload an image in My sources."
+                          ? 'Retry image generation'
+                          : 'Image generation is unavailable. You can upload an image in My sources.'
                       }
                       onClick={async () => {
                         setBusy(true);
                         try {
                           const r = await apiFetch<{ task: { id: string } }>(
                             `/learning/agent/activity/${t.id}/retry`,
-                            { method: "POST" },
+                            { method: 'POST' },
                           );
                           setTaskId(r.task.id);
                           const url = new URL(location.href);
-                          url.searchParams.set("task", r.task.id);
-                          window.history.replaceState(
-                            null,
-                            "",
-                            url.pathname + url.search,
-                          );
+                          url.searchParams.set('task', r.task.id);
+                          window.history.replaceState(null, '', url.pathname + url.search);
                           void activity.refetch();
                         } catch (e) {
                           setError((e as Error).message);
@@ -968,31 +819,29 @@ export function PersonalLearningAgent() {
                       Retry image
                     </button>
                   )}
-                  {t.status === "failed" && (
+                  {t.status === 'failed' && (
                     <p role="status">
                       {t.error ??
-                        "This request could not finish. Your saved material is unchanged."}
+                        'This request could not finish. Your saved material is unchanged.'}
                     </p>
                   )}
                 </article>
               ))}
-          {historyTab === "activity" && activities?.length === 0 && (
+          {historyTab === 'activity' && activities?.length === 0 && (
             <p className="p-3 text-xs text-ink-dim">
-              Your AI work will appear here as you create, revise and export
-              lessons.
+              Your AI work will appear here as you create, revise and export lessons.
             </p>
           )}
-          {historyTab === "conversations" &&
-            conversationHistory.hasNextPage && (
-              <button
-                className="agent-pill"
-                disabled={conversationHistory.isFetchingNextPage}
-                onClick={() => void conversationHistory.fetchNextPage()}
-              >
-                Load older conversations
-              </button>
-            )}
-          {historyTab === "activity" && activity.hasNextPage && (
+          {historyTab === 'conversations' && conversationHistory.hasNextPage && (
+            <button
+              className="agent-pill"
+              disabled={conversationHistory.isFetchingNextPage}
+              onClick={() => void conversationHistory.fetchNextPage()}
+            >
+              Load older conversations
+            </button>
+          )}
+          {historyTab === 'activity' && activity.hasNextPage && (
             <button
               className="agent-pill"
               disabled={activity.isFetchingNextPage}
@@ -1001,13 +850,12 @@ export function PersonalLearningAgent() {
               Load older work
             </button>
           )}
-          {(list.isPending ||
-            (historyTab === "activity" && activity.isPending)) && (
+          {(list.isPending || (historyTab === 'activity' && activity.isPending)) && (
             <LoadingState label="Loading saved history…" />
           )}
           {(list.error || activity.error) && (
             <div role="alert">
-              History could not load.{" "}
+              History could not load.{' '}
               <button
                 onClick={() => {
                   void list.refetch();
@@ -1026,13 +874,13 @@ export function PersonalLearningAgent() {
             <div className="ai-conversation-context">
               <span>{thread.data.thread.title}</span>
               <label className="ml-auto">
-                Folder{" "}
+                Folder{' '}
                 <select
                   className="rounded-lg border border-hairline p-2"
-                  value={thread.data.thread.folderId ?? ""}
+                  value={thread.data.thread.folderId ?? ''}
                   onChange={(e) =>
                     void apiFetch(`/learning/agent/threads/${threadId}`, {
-                      method: "PATCH",
+                      method: 'PATCH',
                       body: { folderId: e.target.value || null },
                     })
                       .then(() => {
@@ -1043,15 +891,9 @@ export function PersonalLearningAgent() {
                   }
                 >
                   <option value="">No folder</option>
-                  {orderFolders(
-                    folders.data?.folders ?? list.data?.folders ?? [],
-                  ).map((f) => (
+                  {orderFolders(folders.data?.folders ?? list.data?.folders ?? []).map((f) => (
                     <option key={f.id} value={f.id}>
-                      {folderLabel(
-                        folders.data?.folders ?? list.data?.folders ?? [],
-                        f.id,
-                        true,
-                      )}
+                      {folderLabel(folders.data?.folders ?? list.data?.folders ?? [], f.id, true)}
                     </option>
                   ))}
                 </select>
@@ -1064,36 +906,22 @@ export function PersonalLearningAgent() {
               <p>Start with a topic, your notes or a 3D model.</p>
             </section>
           ) : (
-            <section
-              ref={conversationRef}
-              className="agent-message-list"
-              aria-label="Conversation"
-            >
+            <section ref={conversationRef} className="agent-message-list" aria-label="Conversation">
               {thread.data.thread.messages.map((m, i) => (
-                <article
-                  key={`${m.taskId ?? i}-${m.role}`}
-                  className={`agent-message ${m.role}`}
-                >
+                <article key={`${m.taskId ?? i}-${m.role}`} className={`agent-message ${m.role}`}>
                   <span className="mb-1 block text-xs text-ink-dim">
-                    {m.role === "user" ? "You" : "LessonCloud"}
+                    {m.role === 'user' ? 'You' : 'LessonCloud'}
                   </span>
-                  {m.role === "assistant" ? (
+                  {m.role === 'assistant' ? (
                     !m.result?.planning && !m.result?.planId ? (
-                      <AgentResponse
-                        content={m.content}
-                        sources={m.result?.sources}
-                      />
+                      <AgentResponse content={m.content} sources={m.result?.sources} />
                     ) : null
-                  ) : m.content.includes(
-                      "These answers complete my planning brief.",
-                    ) ? (
+                  ) : m.content.includes('These answers complete my planning brief.') ? (
                     <details className="ai-answer-receipt">
                       <summary>Planning preferences updated</summary>
                       <AgentResponse
                         content={
-                          m.content.split(
-                            "\n\nThese answers complete my planning brief.",
-                          )[0]!
+                          m.content.split('\n\nThese answers complete my planning brief.')[0]!
                         }
                       />
                     </details>
@@ -1118,27 +946,21 @@ export function PersonalLearningAgent() {
                   )}
                   {m.taskId &&
                     !m.result?.planning &&
-                    m.role === "assistant" &&
+                    m.role === 'assistant' &&
                     (() => {
-                      const saved = thread.data.tasks?.find(
-                        (t) => t.id === m.taskId,
-                      );
+                      const saved = thread.data.tasks?.find((t) => t.id === m.taskId);
                       return saved &&
                         !(
-                          saved.status === "completed" &&
+                          saved.status === 'completed' &&
                           [
-                            "respond",
-                            "create_folder",
-                            "organize_folder",
-                            "rename_folder",
-                            "move_folder",
-                          ].includes(m.result?.action ?? "")
+                            'respond',
+                            'create_folder',
+                            'organize_folder',
+                            'rename_folder',
+                            'move_folder',
+                          ].includes(m.result?.action ?? '')
                         ) ? (
-                        <AgentActivity
-                          steps={saved.progress ?? []}
-                          status={saved.status}
-                          compact
-                        />
+                        <AgentActivity steps={saved.progress ?? []} status={saved.status} compact />
                       ) : null;
                     })()}
                   {m.result?.sourceId && m.result.image && !m.result.planId && (
@@ -1148,9 +970,7 @@ export function PersonalLearningAgent() {
                         alt="AI-generated educational illustration requiring review"
                       />
                       <p>Generated illustration · review before teaching</p>
-                      <Link href="/console/learn/sources">
-                        Open in my sources
-                      </Link>
+                      <Link href="/console/learn/sources">Open in my sources</Link>
                     </div>
                   )}
                   {m.result?.planning && (
@@ -1190,20 +1010,20 @@ export function PersonalLearningAgent() {
                             <span>Choose 3D models &amp; lesson visuals</span>
                           </button>
                           <p>
-                            Pick one or more models (e.g. outer &amp; inner
-                            layers), or use AI slide illustrations.
+                            Pick one or more models (e.g. outer &amp; inner layers), or use AI slide
+                            illustrations.
                           </p>
                         </div>
                       }
                       onAnswer={async (answer) => {
-                        setMode("plan");
+                        setMode('plan');
                         await send(undefined, undefined, {
                           message: `${answer}\n\nThese answers complete my planning brief. Use reasonable defaults for unspecified details and return a final reviewable plan without further clarification. Keep it in Plan mode; do not create content until I approve.`,
-                          mode: "plan",
+                          mode: 'plan',
                         });
                       }}
                       onCreate={() => {
-                        setMode("act");
+                        setMode('act');
                         void send(undefined, { taskId: m.taskId! });
                       }}
                     />
@@ -1212,23 +1032,16 @@ export function PersonalLearningAgent() {
                     <AgentLessonResult
                       id={m.result.planId}
                       proposalTaskId={m.result.proposal ? m.taskId : undefined}
-                      proposalDefinition={
-                        m.result.proposal ? m.result.definition : undefined
-                      }
+                      proposalDefinition={m.result.proposal ? m.result.definition : undefined}
                       illustrations={m.result.illustrations}
                       visualAssignments={m.result.visualAssignments}
                       visualSummary={m.result.visualPlanSummary}
                       onPreview={() => {
-                        previewReturnFocus.current =
-                          document.activeElement as HTMLElement;
+                        previewReturnFocus.current = document.activeElement as HTMLElement;
                         setPreview({
                           id: m.result!.planId!,
-                          proposalTaskId: m.result?.proposal
-                            ? m.taskId
-                            : undefined,
-                          proposalDefinition: m.result?.proposal
-                            ? m.result.definition
-                            : undefined,
+                          proposalTaskId: m.result?.proposal ? m.taskId : undefined,
+                          proposalDefinition: m.result?.proposal ? m.result.definition : undefined,
                           illustrations: m.result?.illustrations,
                           visualAssignments: m.result?.visualAssignments,
                           visualSummary: m.result?.visualPlanSummary,
@@ -1240,24 +1053,17 @@ export function PersonalLearningAgent() {
                   )}
                   {m.result?.lessons?.map((l) => (
                     <div className="agent-result" key={l.id}>
-                      <Link href={`/console/learn/drafts/${l.id}`}>
-                        {l.title}
-                      </Link>
+                      <Link href={`/console/learn/drafts/${l.id}`}>{l.title}</Link>
                     </div>
                   ))}
                   {!m.result?.planId &&
                     m.result?.illustrations?.map((image) => (
-                      <figure
-                        key={image.sourceId}
-                        className="agent-result-image"
-                      >
+                      <figure key={image.sourceId} className="agent-result-image">
                         <img
                           src={`${API_PUBLIC_BASE}/learning/sources/${image.sourceId}/file`}
                           alt={`Draft illustration for ${image.title}`}
                         />
-                        <figcaption>
-                          {image.title} · review before sharing
-                        </figcaption>
+                        <figcaption>{image.title} · review before sharing</figcaption>
                       </figure>
                     ))}
                   {m.result?.models?.map((l) => (
@@ -1279,7 +1085,7 @@ export function PersonalLearningAgent() {
               ))}
               {(partialReply || running) &&
                 !thread.data.thread.messages.some(
-                  (m) => m.role === "assistant" && m.taskId === taskId,
+                  (m) => m.role === 'assistant' && m.taskId === taskId,
                 ) && (
                   <article
                     className="agent-message assistant"
@@ -1288,17 +1094,17 @@ export function PersonalLearningAgent() {
                   >
                     <span className="mb-1 block text-xs text-ink-dim">
                       LessonCloud
-                      {task.data?.task.status === "failed"
-                        ? " · Response interrupted"
-                        : task.data?.task.status === "cancelled"
-                          ? " · Stopped"
-                          : ""}
+                      {task.data?.task.status === 'failed'
+                        ? ' · Response interrupted'
+                        : task.data?.task.status === 'cancelled'
+                          ? ' · Stopped'
+                          : ''}
                     </span>
                     {running && !partialReply && (
                       <AgentActivity
                         compact
                         steps={task.data?.task.progress ?? []}
-                        status={task.data?.task.status ?? "queued"}
+                        status={task.data?.task.status ?? 'queued'}
                       />
                     )}
                     <div role="status" aria-live="polite" aria-atomic="false">
@@ -1309,25 +1115,23 @@ export function PersonalLearningAgent() {
               <div ref={bottom} />
             </section>
           )}
-          {taskId &&
-            !threadId &&
-            !thread.data?.tasks?.some((t) => t.id === taskId) && (
-              <div className="agent-status">
-                <AgentActivity
-                  steps={task.data?.task.progress ?? []}
-                  status={task.data?.task.status ?? "queued"}
-                />
-              </div>
-            )}
-          {task.data?.task.result?.scope === "out_of_scope" &&
+          {taskId && !threadId && !thread.data?.tasks?.some((t) => t.id === taskId) && (
+            <div className="agent-status">
+              <AgentActivity
+                steps={task.data?.task.progress ?? []}
+                status={task.data?.task.status ?? 'queued'}
+              />
+            </div>
+          )}
+          {task.data?.task.result?.scope === 'out_of_scope' &&
             !thread.data?.thread.messages.some(
-              (m) => m.role === "assistant" && m.taskId === taskId,
+              (m) => m.role === 'assistant' && m.taskId === taskId,
             ) && (
               <div className="agent-status" role="status">
                 <AgentResponse
                   content={
                     task.data.task.result.message ??
-                    "Ask about learning, 3D models or your materials."
+                    'Ask about learning, 3D models or your materials.'
                   }
                 />
               </div>
@@ -1335,7 +1139,7 @@ export function PersonalLearningAgent() {
           {task.data?.task.result?.image &&
             task.data.task.result.sourceId &&
             !thread.data?.thread.messages.some(
-              (m) => m.role === "assistant" && m.taskId === taskId,
+              (m) => m.role === 'assistant' && m.taskId === taskId,
             ) && (
               <div className="agent-result-image">
                 <img
@@ -1358,24 +1162,24 @@ export function PersonalLearningAgent() {
                 <Link
                   className="underline"
                   href={
-                    model.startsWith("private:")
+                    model.startsWith('private:')
                       ? `/console/learn/library?model=${model.slice(8)}`
-                      : model.startsWith("asset:")
+                      : model.startsWith('asset:')
                         ? `/console/learn/create?manual=1&asset=${model.slice(6)}`
-                        : "/console/learn/create?manual=1"
+                        : '/console/learn/create?manual=1'
                   }
                 >
-                  {model.startsWith("private:")
-                    ? "Continue with this model without AI"
-                    : "Use editable lesson structure"}
+                  {model.startsWith('private:')
+                    ? 'Continue with this model without AI'
+                    : 'Use editable lesson structure'}
                 </Link>
-                {thread.data?.thread.messages.at(-1)?.role === "user" && (
+                {thread.data?.thread.messages.at(-1)?.role === 'user' && (
                   <button
                     className="underline"
                     onClick={() => {
                       setMessage(thread.data!.thread.messages.at(-1)!.content);
-                      setTaskId("");
-                      setError("");
+                      setTaskId('');
+                      setError('');
                       input.current?.focus();
                     }}
                   >
@@ -1406,18 +1210,10 @@ export function PersonalLearningAgent() {
               folders.selected.length > 0) && (
               <div className="agent-attachments" aria-label="Selected material">
                 {folders.selected.length > 0 && (
-                  <button
-                    type="button"
-                    className="agent-pill"
-                    onClick={() => setPanel("settings")}
-                  >
-                    Working in{" "}
+                  <button type="button" className="agent-pill" onClick={() => setPanel('settings')}>
+                    Working in{' '}
                     {folders.selected.length === 1
-                      ? folderLabel(
-                          folders.data?.folders ?? [],
-                          folders.selected[0]!,
-                          true,
-                        )
+                      ? folderLabel(folders.data?.folders ?? [], folders.selected[0]!, true)
                       : `${folders.selected.length} folders`}
                   </button>
                 )}
@@ -1427,44 +1223,36 @@ export function PersonalLearningAgent() {
                     type="button"
                     className="agent-pill lc-model-chip"
                     onClick={() => {
-                      const next = selectedModels.filter(
-                        (m) => m.reference !== item.reference,
-                      );
+                      const next = selectedModels.filter((m) => m.reference !== item.reference);
                       setSelectedModels(next);
-                      chooseModel(next[0]?.reference ?? "");
+                      chooseModel(next[0]?.reference ?? '');
                     }}
                   >
                     <span className="lc-model-chip-num">{idx + 1}</span>
                     <span>
                       {item.title}
-                      {item.role ? ` · ${item.role}` : ""}
+                      {item.role ? ` · ${item.role}` : ''}
                     </span>
                     <X size={13} aria-label={`Remove ${item.title}`} />
                   </button>
                 ))}
                 {!selectedModels.length && model && (
-                  <button
-                    type="button"
-                    className="agent-pill"
-                    onClick={() => chooseModel("")}
-                  >
+                  <button type="button" className="agent-pill" onClick={() => chooseModel('')}>
                     <span className="model-picker-selected-preview">
                       <LibraryModelPreview
                         key={model}
                         src={selectedModel.data?.item.thumbnailUrl?.replace(
-                          "/api/v1",
+                          '/api/v1',
                           API_PUBLIC_BASE,
                         )}
                         modelUrl={selectedModel.data?.item.modelUrl?.replace(
-                          "/api/v1",
+                          '/api/v1',
                           API_PUBLIC_BASE,
                         )}
-                        title={
-                          selectedModel.data?.item.title ?? "Selected model"
-                        }
+                        title={selectedModel.data?.item.title ?? 'Selected model'}
                       />
                     </span>
-                    {selectedModel.data?.item.title ?? "Selected model"}
+                    {selectedModel.data?.item.title ?? 'Selected model'}
                     <X size={14} aria-label="Remove model" />
                   </button>
                 )}
@@ -1480,29 +1268,20 @@ export function PersonalLearningAgent() {
                   </button>
                 )}
                 {!!sourceIds.length && (
-                  <button
-                    type="button"
-                    className="agent-pill"
-                    onClick={() => setPanel("attach")}
-                  >
+                  <button type="button" className="agent-pill" onClick={() => setPanel('attach')}>
                     <Link2 size={14} />
                     {sourceIds.length} sources
                   </button>
                 )}
                 {planId && (
-                  <button
-                    type="button"
-                    className="agent-pill"
-                    onClick={() => setPanel("settings")}
-                  >
+                  <button type="button" className="agent-pill" onClick={() => setPanel('settings')}>
                     <BookOpen size={14} />
-                    {lessons.data?.plans.find((p) => p.id === planId)?.title ??
-                      "Selected lesson"}
+                    {lessons.data?.plans.find((p) => p.id === planId)?.title ?? 'Selected lesson'}
                   </button>
                 )}
               </div>
             )}
-            {panel === "attach" && (
+            {panel === 'attach' && (
               <AgentComposerSheet
                 id="agent-attachments-panel"
                 title="Attach material"
@@ -1518,15 +1297,12 @@ export function PersonalLearningAgent() {
                     setSourceIds(ids);
                   }}
                 />
-                <Link
-                  className="mt-3 inline-block text-xs underline"
-                  href="/console/learn/library"
-                >
+                <Link className="mt-3 inline-block text-xs underline" href="/console/learn/library">
                   Upload a private 3D model in Library
                 </Link>
               </AgentComposerSheet>
             )}
-            {panel === "settings" && (
+            {panel === 'settings' && (
               <AgentComposerSheet
                 id="agent-settings-panel"
                 title="Lesson settings"
@@ -1541,15 +1317,11 @@ export function PersonalLearningAgent() {
                   preference={visualPreference}
                   onModel={chooseModel}
                   onPreference={(value) => {
-                    chooseModel("");
+                    chooseModel('');
                     setVisualPreference(value);
                     const url = new URL(location.href);
-                    url.searchParams.set("visualPreference", value);
-                    window.history.replaceState(
-                      null,
-                      "",
-                      url.pathname + url.search,
-                    );
+                    url.searchParams.set('visualPreference', value);
+                    window.history.replaceState(null, '', url.pathname + url.search);
                   }}
                   disabled={busy || running}
                 />
@@ -1579,10 +1351,7 @@ export function PersonalLearningAgent() {
                   </label>
                   <label>
                     Lesson to revise
-                    <select
-                      value={planId}
-                      onChange={(e) => setPlanId(e.target.value)}
-                    >
+                    <select value={planId} onChange={(e) => setPlanId(e.target.value)}>
                       <option value="">Create a new lesson</option>
                       {lessons.data?.plans.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -1623,16 +1392,12 @@ export function PersonalLearningAgent() {
                 }}
                 aria-describedby="agent-mode-hint"
                 placeholder={
-                  mode === "plan"
-                    ? "What would you like to plan together?"
-                    : "Ask a question, plan a lesson, or describe what to create…"
+                  mode === 'plan'
+                    ? 'What would you like to plan together?'
+                    : 'Ask a question, plan a lesson, or describe what to create…'
                 }
                 onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     void send();
                   }
@@ -1641,12 +1406,8 @@ export function PersonalLearningAgent() {
               <div className="agent-composer-bar">
                 <div className="agent-compose-tools">
                   <div className="agent-composer-mode">
-                    <div
-                      className="agent-mode-switch"
-                      role="group"
-                      aria-label="Agent mode"
-                    >
-                      {(["act", "plan"] as const).map((value) => (
+                    <div className="agent-mode-switch" role="group" aria-label="Agent mode">
+                      {(['act', 'plan'] as const).map((value) => (
                         <button
                           key={value}
                           type="button"
@@ -1657,29 +1418,27 @@ export function PersonalLearningAgent() {
                             pending.current = null;
                           }}
                         >
-                          {value === "act" ? "Act" : "Plan"}
+                          {value === 'act' ? 'Act' : 'Plan'}
                         </button>
                       ))}
                     </div>
                     <span id="agent-mode-hint" className="sr-only">
-                      {mode === "plan"
-                        ? "Discuss first. Create when you’re ready."
-                        : "I’ll get started and keep you updated."}
+                      {mode === 'plan'
+                        ? 'Discuss first. Create when you’re ready.'
+                        : 'I’ll get started and keep you updated.'}
                     </span>
                   </div>
 
                   <button
                     type="button"
                     className="agent-compose-tool"
-                    aria-expanded={panel === "attach"}
+                    aria-expanded={panel === 'attach'}
                     aria-haspopup="dialog"
-                    aria-controls={
-                      panel === "attach" ? "agent-attachments-panel" : undefined
-                    }
-                    onClick={() => togglePanel("attach")}
+                    aria-controls={panel === 'attach' ? 'agent-attachments-panel' : undefined}
+                    onClick={() => togglePanel('attach')}
                   >
                     <Link2 size={13} />
-                    Attach{sourceIds.length ? ` (${sourceIds.length})` : ""}
+                    Attach{sourceIds.length ? ` (${sourceIds.length})` : ''}
                   </button>
 
                   <button
@@ -1695,19 +1454,17 @@ export function PersonalLearningAgent() {
                     {selectedModels.length > 0
                       ? ` (${selectedModels.length})`
                       : model
-                        ? " (1)"
-                        : ""}
+                        ? ' (1)'
+                        : ''}
                   </button>
 
                   <button
                     type="button"
                     className="agent-compose-tool"
-                    aria-expanded={panel === "settings"}
+                    aria-expanded={panel === 'settings'}
                     aria-haspopup="dialog"
-                    aria-controls={
-                      panel === "settings" ? "agent-settings-panel" : undefined
-                    }
-                    onClick={() => togglePanel("settings")}
+                    aria-controls={panel === 'settings' ? 'agent-settings-panel' : undefined}
+                    onClick={() => togglePanel('settings')}
                   >
                     <span className="agent-settings-full">Lesson settings</span>
                     <span className="agent-settings-short">Settings</span>
@@ -1719,19 +1476,16 @@ export function PersonalLearningAgent() {
                     className="agent-send"
                     type="button"
                     aria-label={
-                      task.data?.task.kind === "agent_turn"
-                        ? "Stop generation"
-                        : "Generation in progress"
+                      task.data?.task.kind === 'agent_turn'
+                        ? 'Stop generation'
+                        : 'Generation in progress'
                     }
-                    disabled={busy || task.data?.task.kind !== "agent_turn"}
+                    disabled={busy || task.data?.task.kind !== 'agent_turn'}
                     onClick={async () => {
                       setBusy(true);
-                      setError("");
+                      setError('');
                       try {
-                        await apiFetch(
-                          `/learning/agent/runs/${taskId}/cancel`,
-                          { method: "POST" },
-                        );
+                        await apiFetch(`/learning/agent/runs/${taskId}/cancel`, { method: 'POST' });
                         await task.refetch();
                         await thread.refetch();
                       } catch (e) {
@@ -1741,12 +1495,8 @@ export function PersonalLearningAgent() {
                       }
                     }}
                   >
-                    {task.data?.task.kind === "agent_turn" ? (
-                      <Square
-                        size={16}
-                        fill="currentColor"
-                        aria-hidden="true"
-                      />
+                    {task.data?.task.kind === 'agent_turn' ? (
+                      <Square size={16} fill="currentColor" aria-hidden="true" />
                     ) : (
                       <OrbitMark size={20} intro={false} />
                     )}
@@ -1768,7 +1518,7 @@ export function PersonalLearningAgent() {
                 <button
                   onClick={() =>
                     setMessage(
-                      "Create a 30-minute lesson about the structure and function of the human heart. Include exploration and quizzes between explanations.",
+                      'Create a 30-minute lesson about the structure and function of the human heart. Include exploration and quizzes between explanations.',
                     )
                   }
                 >
@@ -1777,7 +1527,7 @@ export function PersonalLearningAgent() {
                 <button
                   onClick={() =>
                     setMessage(
-                      "Help me understand the components of my selected model. Ask me for missing context before making factual claims.",
+                      'Help me understand the components of my selected model. Ask me for missing context before making factual claims.',
                     )
                   }
                 >
@@ -1785,9 +1535,7 @@ export function PersonalLearningAgent() {
                 </button>
                 <button
                   onClick={() =>
-                    setMessage(
-                      "Find my existing lesson plans so I can continue working on one.",
-                    )
+                    setMessage('Find my existing lesson plans so I can continue working on one.')
                   }
                 >
                   Continue a lesson
@@ -1795,7 +1543,7 @@ export function PersonalLearningAgent() {
               </div>
             )}
             <p className="mt-3 text-center text-xs text-ink-dim">
-              Private until you share.{" "}
+              Private until you share.{' '}
               <span className="agent-keyboard-hint">
                 Enter to send · Shift + Enter for a new line.
               </span>
@@ -1805,7 +1553,7 @@ export function PersonalLearningAgent() {
         {preview && previewOpen && (
           <aside className="ai-studio-preview">
             <AgentLessonResult
-              key={`${preview.id}:${preview.proposalTaskId ?? ""}`}
+              key={`${preview.id}:${preview.proposalTaskId ?? ''}`}
               {...preview}
               onClose={() => {
                 setPreviewOpen(false);
@@ -1824,35 +1572,31 @@ export function PersonalLearningAgent() {
         open={visualModalOpen}
         topicHint={
           latestAssistant?.result?.planning
-            ? thread.data?.thread.messages
-                .filter((m) => m.role === "user")
-                .at(-1)?.content
+            ? thread.data?.thread.messages.filter((m) => m.role === 'user').at(-1)?.content
             : message.trim() || undefined
         }
-        suggestedModelReference={
-          latestAssistant?.result?.suggestedModelReference
-        }
+        suggestedModelReference={latestAssistant?.result?.suggestedModelReference}
         selectedModels={selectedModels}
         allowIllustrationsOnly={allowIllustrationsOnly}
         illustrations={illustrations}
         audience={audience}
         duration={duration}
         busy={busy || running}
-        confirmLabel={visualModalTaskId ? "Build lesson" : "Apply visuals"}
+        confirmLabel={visualModalTaskId ? 'Build lesson' : 'Apply visuals'}
         onClose={() => {
           setVisualModalOpen(false);
           if (visualModalTaskId) setDismissedModalForTask(visualModalTaskId);
         }}
         onConfirm={(choice) => {
           setSelectedModels(choice.models);
-          chooseModel(choice.models[0]?.reference ?? "");
+          chooseModel(choice.models[0]?.reference ?? '');
           setAllowIllustrationsOnly(choice.allowIllustrationsOnly);
           setVisualPreference(
             choice.allowIllustrationsOnly
-              ? "illustrations"
+              ? 'illustrations'
               : choice.models.length > 0
-                ? "model"
-                : "ask",
+                ? 'model'
+                : 'ask',
           );
           setIllustrations(choice.illustrations);
           setAudience(choice.audience);
@@ -1862,13 +1606,13 @@ export function PersonalLearningAgent() {
           if (visualModalTaskId) {
             const targetTask = visualModalTaskId;
             setVisualModalTaskId(null);
-            setMode("act");
+            setMode('act');
             void send(
               undefined,
               { taskId: targetTask },
               {
-                message: "",
-                mode: "act",
+                message: '',
+                mode: 'act',
                 models: choice.models,
                 allowIllustrationsOnly: choice.allowIllustrationsOnly,
                 illustrations: choice.illustrations,

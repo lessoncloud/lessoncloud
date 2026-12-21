@@ -9,7 +9,7 @@
  * The table is append-only at the database-permission level: the runtime role
  * has no UPDATE/DELETE grant on `audit_logs` (see prisma/sql/rls.sql).
  */
-import type { Prisma } from '../../generated/client';
+import type { Prisma } from './generated/client';
 import { currentTenantId, tenantDb, type TenantClient } from './tenant';
 
 export interface AuditEventInput {

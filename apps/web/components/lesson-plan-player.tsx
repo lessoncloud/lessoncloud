@@ -1,15 +1,15 @@
-"use client";
-import { LessonLicenseStatus, LessonLicenseTerms } from "./lesson-license";
-import { type LessonLicense, type LessonLicenseType } from "@/lib/types";
-import { useLearningProfile } from "../lib/learning-profile";
-import { useSession } from "../lib/session";
-import Link from "next/link";
-import dynamic from "next/dynamic";
-import { lessonVisualSection } from "@/lib/types";
-import { LessonJourney } from "./lesson-journey";
-import { LessonAudienceQuestion } from "./lesson-audience-question";
-import { LessonPresentationControls } from "./lesson-presentation-controls";
-import { PlaygroundFullscreen } from "./playground-fullscreen";
+'use client';
+import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
+import { type LessonLicense, type LessonLicenseType } from '@lessoncloud/types';
+import { useLearningProfile } from '../lib/learning-profile';
+import { useSession } from '../lib/session';
+import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { lessonVisualSection } from '@lessoncloud/types';
+import { LessonJourney } from './lesson-journey';
+import { LessonAudienceQuestion } from './lesson-audience-question';
+import { LessonPresentationControls } from './lesson-presentation-controls';
+import { PlaygroundFullscreen } from './playground-fullscreen';
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,44 +21,33 @@ import {
   Check,
   Eye,
   EyeOff,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   initialLessonActivityState,
   type LessonPlan,
   type ExperienceState,
-} from "@/lib/types";
-import { apiFetch, apiDownload, API_PUBLIC_BASE } from "../lib/api";
-import { LearningLayout, Panel, Notice, control, action } from "./learning-ui";
-import { LessonActivity, type LessonAction } from "./lesson-activity";
-import { SketchfabWorkbench } from "./sketchfab-workbench";
-import { LoadingState, MODEL_HINTS } from "./orbit-loader";
+} from '@lessoncloud/types';
+import { apiFetch, apiDownload, API_PUBLIC_BASE } from '../lib/api';
+import { LearningLayout, Panel, Notice, control, action } from './learning-ui';
+import { LessonActivity, type LessonAction } from './lesson-activity';
+import { SketchfabWorkbench } from './sketchfab-workbench';
+import { LoadingState, MODEL_HINTS } from './orbit-loader';
 const AnnotationStudioFrame = dynamic(
-  () =>
-    import("./annotation-studio-frame").then((m) => m.AnnotationStudioFrame),
+  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
   {
     ssr: false,
     loading: () => (
-      <LoadingState
-        variant="block"
-        label="Loading 3D annotations…"
-        hints={MODEL_HINTS}
-      />
+      <LoadingState variant="block" label="Loading 3D annotations…" hints={MODEL_HINTS} />
     ),
   },
 );
 const LessonSectionVisual = dynamic(
-  () => import("./lesson-section-visual").then((m) => m.LessonSectionVisual),
+  () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
   {
     ssr: false,
-    loading: () => (
-      <LoadingState
-        variant="block"
-        label="Loading 3D model…"
-        hints={MODEL_HINTS}
-      />
-    ),
+    loading: () => <LoadingState variant="block" label="Loading 3D model…" hints={MODEL_HINTS} />,
   },
 );
 interface Progress {
@@ -76,7 +65,7 @@ interface Release {
   tenantId: string;
   owner: boolean;
   reviewed: boolean;
-  visibility: "private" | "institution" | "public";
+  visibility: 'private' | 'institution' | 'public';
   licensing?: LessonLicense | null;
   definition: LessonPlan;
   sourceExcerpts: {
@@ -96,19 +85,17 @@ interface Task {
 export function LessonPlanPlayer({ id }: { id: string }) {
   const profile = useLearningProfile();
   const { session } = useSession();
-  const [licenseType, setLicenseType] = useState<LessonLicenseType>(
-    "All-Rights-Reserved",
-  );
-  const [tenant, setTenant] = useState(""),
+  const [licenseType, setLicenseType] = useState<LessonLicenseType>('All-Rights-Reserved');
+  const [tenant, setTenant] = useState(''),
     [present, setPresent] = useState(false),
     [presenterTools, setPresenterTools] = useState(false),
-    [sectionId, setSectionId] = useState(""),
+    [sectionId, setSectionId] = useState(''),
     [progress, setProgress] = useState<Progress | null>(null),
-    [error, setError] = useState(""),
+    [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [code, setCode] = useState(""),
-    [shareId, setShareId] = useState(""),
-    [taskId, setTaskId] = useState(""),
+    [code, setCode] = useState(''),
+    [shareId, setShareId] = useState(''),
+    [taskId, setTaskId] = useState(''),
     [presentationTarget, setPresentationTarget] = useState<string | null>(null),
     [showExplanation, setShowExplanation] = useState(false),
     [outlineOpen, setOutlineOpen] = useState(false),
@@ -124,40 +111,36 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     eventKey: string;
     revision: number;
     sectionId: string;
-    kind: "complete" | "activity";
+    kind: 'complete' | 'activity';
     action?: unknown;
   } | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(location.search);
-    setPresent(q.get("present") === "true");
-    localStorage.setItem("void-workspace-mode", "learning");
-    window.dispatchEvent(new Event("void-workspace-mode"));
+    setPresent(q.get('present') === 'true');
+    localStorage.setItem('void-workspace-mode', 'learning');
+    window.dispatchEvent(new Event('void-workspace-mode'));
   }, []);
   // A sharing link names its workspace; a signed-in person opening a bare link reads it from
   // their active workspace instead of hitting a dead end.
   useEffect(() => {
-    const fromLink = new URLSearchParams(location.search).get("tenant");
-    setTenant(
-      fromLink || session?.tenant.id || session?.user.activeTenantId || "",
-    );
+    const fromLink = new URLSearchParams(location.search).get('tenant');
+    setTenant(fromLink || session?.tenant.id || session?.user.activeTenantId || '');
   }, [session?.tenant.id, session?.user.activeTenantId]);
   const q = useQuery({
-    queryKey: ["lesson-release", id, tenant, present],
+    queryKey: ['lesson-release', id, tenant, present],
     queryFn: () =>
       apiFetch<{ release: Release; progress: Progress }>(
-        `/learning/lesson-plans/releases/${id}?tenant=${tenant}${present ? "&present=true" : ""}`,
+        `/learning/lesson-plans/releases/${id}?tenant=${tenant}${present ? '&present=true' : ''}`,
       ),
     enabled: !!tenant,
     retry: false,
     refetchInterval: (query) =>
-      ["pending", "revoking"].includes(
-        query.state.data?.release.licensing?.status ?? "",
-      )
+      ['pending', 'revoking'].includes(query.state.data?.release.licensing?.status ?? '')
         ? 2500
         : false,
   });
   const shares = useQuery({
-    queryKey: ["lesson-shares", id],
+    queryKey: ['lesson-shares', id],
     queryFn: () =>
       apiFetch<{ shares: { id: string; revokedAt: string | null }[] }>(
         `/learning/lesson-plans/releases/${id}/shares`,
@@ -165,23 +148,20 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     enabled: !!q.data?.release.owner,
   });
   const task = useQuery({
-    queryKey: ["lesson-export", taskId],
+    queryKey: ['lesson-export', taskId],
     queryFn: () => apiFetch<{ task: Task }>(`/learning/tasks/${taskId}`),
     enabled: !!taskId,
     refetchInterval: (q) =>
-      ["completed", "failed"].includes(q.state.data?.task.status ?? "")
-        ? false
-        : 1500,
+      ['completed', 'failed'].includes(q.state.data?.task.status ?? '') ? false : 1500,
   });
   useEffect(() => {
     if (q.data) {
       setProgress(q.data.progress);
-      if (q.data.release.licensing)
-        setLicenseType(q.data.release.licensing.licenseType);
+      if (q.data.release.licensing) setLicenseType(q.data.release.licensing.licenseType);
       setSectionId(
         (v) =>
           v ||
-          new URLSearchParams(location.search).get("section") ||
+          new URLSearchParams(location.search).get('section') ||
           q.data!.progress.state.currentSection,
       );
     }
@@ -191,14 +171,10 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     s = def?.sections.find((s) => s.id === sectionId) ?? def?.sections[0],
     index = def?.sections.findIndex((x) => x.id === s?.id) ?? 0;
   useEffect(() => {
-    if (
-      !sectionId ||
-      !def?.sections.some((section) => section.id === sectionId)
-    )
-      return;
+    if (!sectionId || !def?.sections.some((section) => section.id === sectionId)) return;
     const url = new URL(location.href);
-    url.searchParams.set("section", sectionId);
-    window.history.replaceState(null, "", url);
+    url.searchParams.set('section', sectionId);
+    window.history.replaceState(null, '', url);
   }, [sectionId, def]);
   useEffect(() => {
     setPresentationTarget(null);
@@ -208,7 +184,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
   }, [s?.id, s?.minutes]);
   async function work(fn: () => Promise<void>) {
     setBusy(true);
-    setError("");
+    setError('');
     try {
       await fn();
     } catch (e) {
@@ -217,26 +193,24 @@ export function LessonPlanPlayer({ id }: { id: string }) {
       setBusy(false);
     }
   }
-  async function event(kind: "complete" | "activity", act?: LessonAction) {
+  async function event(kind: 'complete' | 'activity', act?: LessonAction) {
     if (!progress || !s) return;
     const saved = pending.current ?? {
       eventKey: crypto.randomUUID(),
       revision: progress.revision,
       sectionId: s.id,
       kind,
-      ...(act
-        ? { action: { ...act, eventKey: crypto.randomUUID(), revision: 0 } }
-        : {}),
+      ...(act ? { action: { ...act, eventKey: crypto.randomUUID(), revision: 0 } } : {}),
     };
     pending.current = saved;
     try {
       const next = await apiFetch<Progress>(
         `/learning/lesson-plans/releases/${id}/events?tenant=${tenant}`,
-        { method: "POST", body: saved },
+        { method: 'POST', body: saved },
       );
       setProgress(next);
       pending.current = null;
-      if (kind === "complete") setSectionId(next.state.currentSection);
+      if (kind === 'complete') setSectionId(next.state.currentSection);
     } catch (e) {
       if ((e as { status?: number }).status === 409) {
         pending.current = null;
@@ -256,45 +230,36 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     ? (progress?.state.activities[s.id] ?? initialLessonActivityState())
     : initialLessonActivityState();
   const refs = s
-    ? [
-        ...s.sourceRefs,
-        ...(s.activity?.targets.flatMap((t) => t.sourceRefs) ?? []),
-      ]
+    ? [...s.sourceRefs, ...(s.activity?.targets.flatMap((t) => t.sourceRefs) ?? [])]
     : [];
   const excerpts =
     r?.sourceExcerpts.filter((x) =>
-      refs.some(
-        (y) => x.sourceId === y.sourceId && x.passageId === y.passageId,
-      ),
+      refs.some((y) => x.sourceId === y.sourceId && x.passageId === y.passageId),
     ) ?? [];
   const download = async () => {
-    const blob = await apiDownload(
-      `/learning/lesson-plans/exports/${taskId}/file`,
-    );
+    const blob = await apiDownload(`/learning/lesson-plans/exports/${taskId}/file`);
     const url = URL.createObjectURL(blob),
-      a = document.createElement("a");
+      a = document.createElement('a');
     a.href = url;
-    a.download = `lessoncloud-lesson.${task.data?.task.result?.format ?? "pdf"}`;
+    a.download = `lessoncloud-lesson.${task.data?.task.result?.format ?? 'pdf'}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
     <LearningLayout
       playground={true}
-      title={def?.title ?? "Open lesson"}
+      title={def?.title ?? 'Open lesson'}
       description={
         present
-          ? "Interactive presentation · guide the room at your own pace."
-          : "Explore the material, practise and save your own learning progress."
+          ? 'Interactive presentation · guide the room at your own pace.'
+          : 'Explore the material, practise and save your own learning progress.'
       }
     >
-      {q.isPending && tenant && (
-        <LoadingState variant="block" label="Loading lesson…" />
-      )}
+      {q.isPending && tenant && <LoadingState variant="block" label="Loading lesson…" />}
       {!tenant && <LoadingState variant="block" label="Loading lesson…" />}
       {q.error && (
         <Notice error>
-          {q.error.message}{" "}
+          {q.error.message}{' '}
           <Link className="underline" href="/console/learn/join">
             Open another code
           </Link>
@@ -302,7 +267,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
       )}
       {error && (
         <Notice error>
-          {error}{" "}
+          {error}{' '}
           {pending.current && (
             <button
               className={action}
@@ -321,11 +286,11 @@ export function LessonPlanPlayer({ id }: { id: string }) {
       {def && r && s && (
         <div
           className={
-            "lesson-playground lesson-playback lesson-experience" +
-            (present ? " presentation-visual-first" : "") +
-            (present ? " is-presenting" : "") +
-            (presenterTools ? " show-presenter-tools" : "") +
-            (outlineOpen ? " outline-open" : "")
+            'lesson-playground lesson-playback lesson-experience' +
+            (present ? ' presentation-visual-first' : '') +
+            (present ? ' is-presenting' : '') +
+            (presenterTools ? ' show-presenter-tools' : '') +
+            (outlineOpen ? ' outline-open' : '')
           }
         >
           <header className="playground-header">
@@ -334,24 +299,20 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 <ArrowLeft size={18} />
               </Link>
               <div>
-                <span>
-                  {present ? "Presenting lesson" : "Study playground"}
-                </span>
+                <span>{present ? 'Presenting lesson' : 'Study playground'}</span>
                 <h1>{def.title}</h1>
               </div>
             </div>
             <nav className="playground-modes" aria-label="Lesson modes">
               {r.owner && r.planId && (
-                <Link
-                  href={`/console/learn/drafts/${r.planId}?section=${s.id}`}
-                >
+                <Link href={`/console/learn/drafts/${r.planId}?section=${s.id}`}>
                   <FilePenLine size={15} />
                   Create
                 </Link>
               )}
               <a
-                aria-current={!present ? "page" : undefined}
-                aria-label={present ? "Switch to study" : "Study mode"}
+                aria-current={!present ? 'page' : undefined}
+                aria-label={present ? 'Switch to study' : 'Study mode'}
                 href={`/console/learn/lessons/${id}?tenant=${tenant}&section=${s.id}`}
               >
                 <BookOpen size={15} />
@@ -359,7 +320,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
               </a>
               {r.owner && (
                 <a
-                  aria-current={present ? "page" : undefined}
+                  aria-current={present ? 'page' : undefined}
                   aria-label="Present lesson"
                   href={`/console/learn/lessons/${id}?tenant=${tenant}&present=true&section=${s.id}`}
                 >
@@ -374,7 +335,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 aria-pressed={presenterTools}
                 onClick={() => setPresenterTools(!presenterTools)}
               >
-                {presenterTools ? "Hide presenter tools" : "Presenter tools"}
+                {presenterTools ? 'Hide presenter tools' : 'Presenter tools'}
               </button>
             )}
             <PlaygroundFullscreen />
@@ -397,15 +358,13 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 <details className="snapshot-status">
                   <summary>Private study snapshot</summary>
                   <p>
-                    Unpublished material for your own review. It cannot be
-                    shared with other learners.
+                    Unpublished material for your own review. It cannot be shared with other
+                    learners.
                   </p>
                 </details>
               )}
               <span role="status">
-                {busy
-                  ? "Saving…"
-                  : `${completed} of ${def.sections.length} complete`}
+                {busy ? 'Saving…' : `${completed} of ${def.sections.length} complete`}
               </span>
             </div>
           )}
@@ -424,10 +383,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 />
               </aside>
             )}
-            <div
-              ref={stageRef}
-              className="playground-stage lesson-reading-stage"
-            >
+            <div ref={stageRef} className="playground-stage lesson-reading-stage">
               {present && !r.reviewed && (
                 <p className="presentation-draft-note">
                   Private draft · unverified teaching material
@@ -439,13 +395,13 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                     Section {index + 1} / {def.sections.length}
                   </span>
                   <span>
-                    {s.kind === "quiz"
-                      ? "Check your understanding"
-                      : s.kind === "exploration"
-                        ? "Explore and discover"
-                        : s.kind === "recap"
-                          ? "Bring it together"
-                          : "Read and explore"}
+                    {s.kind === 'quiz'
+                      ? 'Check your understanding'
+                      : s.kind === 'exploration'
+                        ? 'Explore and discover'
+                        : s.kind === 'recap'
+                          ? 'Bring it together'
+                          : 'Read and explore'}
                   </span>
                 </div>
               )}
@@ -457,17 +413,17 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                     </p>
                     <h2
                       className={
-                        "mt-2 font-semibold tracking-tight " +
-                        (present ? "text-3xl sm:text-4xl" : "text-2xl")
+                        'mt-2 font-semibold tracking-tight ' +
+                        (present ? 'text-3xl sm:text-4xl' : 'text-2xl')
                       }
                     >
                       {s.title}
                     </h2>
                   </div>
                 </header>
-                {(!present || s.kind !== "quiz") && (
+                {(!present || s.kind !== 'quiz') && (
                   <div className="lesson-explanation">
-                    {!present && s.kind === "quiz" ? (
+                    {!present && s.kind === 'quiz' ? (
                       <details className="quiz-context">
                         <summary>About this activity</summary>
                         <p className="lesson-prose">{s.body}</p>
@@ -476,10 +432,10 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                       <>
                         <p
                           className={
-                            "lesson-prose" +
+                            'lesson-prose' +
                             (present && s.body.length > 420 && !showExplanation
-                              ? " is-collapsed"
-                              : "")
+                              ? ' is-collapsed'
+                              : '')
                           }
                         >
                           {s.body}
@@ -487,32 +443,24 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                       </>
                     )}
 
-                    {present &&
-                      s.activity &&
-                      !["quiz", "exploration"].includes(s.kind) && (
-                        <button
-                          type="button"
-                          className="audience-discuss"
-                          onClick={() => discussionRef.current?.showModal()}
-                        >
-                          <MessageCircle size={18} />
-                          Discuss this section
-                        </button>
-                      )}
+                    {present && s.activity && !['quiz', 'exploration'].includes(s.kind) && (
+                      <button
+                        type="button"
+                        className="audience-discuss"
+                        onClick={() => discussionRef.current?.showModal()}
+                      >
+                        <MessageCircle size={18} />
+                        Discuss this section
+                      </button>
+                    )}
                     {present && s.body.length > 420 && (
                       <button
                         type="button"
                         aria-expanded={showExplanation}
                         onClick={() => setShowExplanation(!showExplanation)}
                       >
-                        {showExplanation ? (
-                          <EyeOff size={16} />
-                        ) : (
-                          <Eye size={16} />
-                        )}
-                        {showExplanation
-                          ? "Hide explanation"
-                          : "Read explanation"}
+                        {showExplanation ? <EyeOff size={16} /> : <Eye size={16} />}
+                        {showExplanation ? 'Hide explanation' : 'Read explanation'}
                       </button>
                     )}
                   </div>
@@ -524,9 +472,9 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                       title={companionSection.title}
                       document={companionSection.annotationStudio}
                       modelFormat={
-                        companionSection.visual?.kind === "asset"
+                        companionSection.visual?.kind === 'asset'
                           ? companionSection.visual.media.format
-                          : companionSection.activity?.scene.kind === "model"
+                          : companionSection.activity?.scene.kind === 'model'
                             ? companionSection.activity.scene.media?.format
                             : undefined
                       }
@@ -534,20 +482,18 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                       modelUrl={`${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${companionSection.id}`}
                     />
                   )}
-                  {!companionSection?.annotationStudio &&
-                    companionSection?.visual && (
-                      <LessonSectionVisual
-                        visual={companionSection.visual}
-                        sourceUrl={`${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${companionSection.id}`}
-                      />
-                    )}
+                  {!companionSection?.annotationStudio && companionSection?.visual && (
+                    <LessonSectionVisual
+                      visual={companionSection.visual}
+                      sourceUrl={`${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${companionSection.id}`}
+                    />
+                  )}
                   {(s.activity || companionSection?.activity) &&
                     !(
                       present &&
-                      s.kind === "quiz" &&
+                      s.kind === 'quiz' &&
                       !s.activity?.steps.some(
-                        (step) =>
-                          step.kind === "identify" || step.kind === "operate",
+                        (step) => step.kind === 'identify' || step.kind === 'operate',
                       )
                     ) && (
                       <LessonActivity
@@ -557,17 +503,13 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                           !!companionSection?.visual ||
                           !!companionSection?.annotationStudio
                         }
-                        presentationTarget={
-                          present ? presentationTarget : undefined
-                        }
+                        presentationTarget={present ? presentationTarget : undefined}
                         activity={s.activity ?? companionSection!.activity!}
                         companion={
-                          s.activity?.scene.kind === "none" &&
-                          (s.kind !== "quiz" ||
+                          s.activity?.scene.kind === 'none' &&
+                          (s.kind !== 'quiz' ||
                             s.activity.steps.some(
-                              (step) =>
-                                step.kind === "identify" ||
-                                step.kind === "operate",
+                              (step) => step.kind === 'identify' || step.kind === 'operate',
                             ))
                             ? companionSection?.activity
                             : undefined
@@ -577,13 +519,11 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         busy={busy || !!pending.current}
                         onAction={(a) =>
                           void work(async () => {
-                            await event("activity", a);
+                            await event('activity', a);
                           })
                         }
                         preview={!s.activity || (present && r.owner)}
-                        exploreOnly={
-                          present || !s.activity || s.kind === "exploration"
-                        }
+                        exploreOnly={present || !s.activity || s.kind === 'exploration'}
                         presentation={present}
                         visualUrl={
                           s.activity
@@ -592,22 +532,14 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         }
                       />
                     )}
-                  {!companionSection?.visual &&
-                    def.sketchfabUrl &&
-                    s.kind === "exploration" && (
-                      <SketchfabWorkbench
-                        compact
-                        initialLink={def.sketchfabUrl}
-                      />
-                    )}
+                  {!companionSection?.visual && def.sketchfabUrl && s.kind === 'exploration' && (
+                    <SketchfabWorkbench compact initialLink={def.sketchfabUrl} />
+                  )}
                   {present &&
                     s.activity &&
-                    s.kind !== "exploration" &&
-                    (s.kind === "quiz" ? (
-                      <LessonAudienceQuestion
-                        key={`question:${s.id}`}
-                        activity={s.activity}
-                      />
+                    s.kind !== 'exploration' &&
+                    (s.kind === 'quiz' ? (
+                      <LessonAudienceQuestion key={`question:${s.id}`} activity={s.activity} />
                     ) : (
                       <dialog
                         ref={discussionRef}
@@ -616,47 +548,30 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                       >
                         <header>
                           <strong>{s.title}</strong>
-                          <button
-                            type="button"
-                            onClick={() => discussionRef.current?.close()}
-                          >
+                          <button type="button" onClick={() => discussionRef.current?.close()}>
                             Back to lesson
                           </button>
                         </header>
-                        <LessonAudienceQuestion
-                          key={`question:${s.id}`}
-                          activity={s.activity}
-                        />
+                        <LessonAudienceQuestion key={`question:${s.id}`} activity={s.activity} />
                       </dialog>
                     ))}
                 </div>
                 {present && presenterTools && (
-                  <aside
-                    className="presenter-notes"
-                    aria-label="Presenter notes"
-                  >
+                  <aside className="presenter-notes" aria-label="Presenter notes">
                     <header>
                       <strong>Presenter notes</strong>
-                      <span>
-                        Visible on this screen · hide before sharing it
-                      </span>
+                      <span>Visible on this screen · hide before sharing it</span>
                     </header>
                     <p>
-                      {s.notes ||
-                        "No teaching notes for this section. Add them in Create mode."}
+                      {s.notes || 'No teaching notes for this section. Add them in Create mode.'}
                     </p>
-                    <p>
-                      Up next:{" "}
-                      {def.sections[index + 1]?.title ?? "End of lesson"}
-                    </p>
+                    <p>Up next: {def.sections[index + 1]?.title ?? 'End of lesson'}</p>
                   </aside>
                 )}
               </section>
               {!!excerpts.length && (
                 <details className="rounded-xl border border-hairline p-4">
-                  <summary className="cursor-pointer">
-                    Sources for this section
-                  </summary>
+                  <summary className="cursor-pointer">Sources for this section</summary>
                   {excerpts.map((x) => (
                     <blockquote
                       className="mt-4 border-l-2 border-hairline pl-4 text-sm"
@@ -670,10 +585,10 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                   ))}
                 </details>
               )}
-              {!present && (done || s.kind === "recap") && (
+              {!present && (done || s.kind === 'recap') && (
                 <Panel>
                   <h2 className="text-2xl font-semibold">
-                    {done ? "Your lesson recap" : "Lesson takeaways"}
+                    {done ? 'Your lesson recap' : 'Lesson takeaways'}
                   </h2>
                   <p>{def.summary}</p>
                   <ul className="list-disc space-y-2 pl-5">
@@ -685,39 +600,31 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                     .filter(([, v]) => v.mistakes > 0)
                     .map(([sid, v]) => (
                       <p key={sid}>
-                        Revisit {def.sections.find((x) => x.id === sid)?.title}:{" "}
-                        {v.mistakes} incorrect interactions before completion.
+                        Revisit {def.sections.find((x) => x.id === sid)?.title}: {v.mistakes}{' '}
+                        incorrect interactions before completion.
                       </p>
                     ))}
                   <p className="text-sm text-ink-dim">
-                    Your practice feedback is formative. It is not a certificate
-                    or professional assessment.
+                    Your practice feedback is formative. It is not a certificate or professional
+                    assessment.
                   </p>
                 </Panel>
               )}
-              <details
-                className="lesson-options playback-admin"
-                open={!present && done}
-              >
+              <details className="lesson-options playback-admin" open={!present && done}>
                 <summary>Export and sharing</summary>
                 <div className="space-y-4 pt-4">
-                  <h2 className="text-lg font-semibold">
-                    Keep or share this lesson
-                  </h2>
+                  <h2 className="text-lg font-semibold">Keep or share this lesson</h2>
                   <LessonLicenseStatus license={r.licensing} />
-                  {r.owner && r.licensing?.status === "pending" && (
+                  {r.owner && r.licensing?.status === 'pending' && (
                     <button
                       className={action}
                       disabled={busy}
                       onClick={() =>
                         void work(async () => {
-                          await apiFetch(
-                            `/learning/lesson-plans/releases/${id}/visibility`,
-                            {
-                              method: "PATCH",
-                              body: { visibility: "private" },
-                            },
-                          );
+                          await apiFetch(`/learning/lesson-plans/releases/${id}/visibility`, {
+                            method: 'PATCH',
+                            body: { visibility: 'private' },
+                          });
                           await q.refetch();
                         })
                       }
@@ -731,9 +638,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                       onChange={setLicenseType}
                       disabled={
                         busy ||
-                        ["pending", "active", "revoking"].includes(
-                          r.licensing?.status ?? "",
-                        )
+                        ['pending', 'active', 'revoking'].includes(r.licensing?.status ?? '')
                       }
                     />
                   )}
@@ -746,25 +651,20 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         disabled={busy}
                         onChange={(e) =>
                           void work(async () => {
-                            await apiFetch(
-                              `/learning/lesson-plans/releases/${id}/visibility`,
-                              {
-                                method: "PATCH",
-                                body: {
-                                  visibility: e.target.value,
-                                  licenseType,
-                                },
+                            await apiFetch(`/learning/lesson-plans/releases/${id}/visibility`, {
+                              method: 'PATCH',
+                              body: {
+                                visibility: e.target.value,
+                                licenseType,
                               },
-                            );
+                            });
                             await q.refetch();
                           })
                         }
                       >
-                        <option value="private">
-                          Private · explicit invitations only
-                        </option>
-                        {profile.data?.workspace.kind === "organization" &&
-                          profile.data.persona === "teacher" && (
+                        <option value="private">Private · explicit invitations only</option>
+                        {profile.data?.workspace.kind === 'organization' &&
+                          profile.data.persona === 'teacher' && (
                             <option value="institution">
                               Institution-only · workspace members
                             </option>
@@ -776,24 +676,20 @@ export function LessonPlanPlayer({ id }: { id: string }) {
 
                   {r.owner &&
                     r.licensing &&
-                    (r.licensing.status === "failed" ||
-                      (r.licensing.status === "revoking" &&
-                        r.licensing.error)) && (
+                    (r.licensing.status === 'failed' ||
+                      (r.licensing.status === 'revoking' && r.licensing.error)) && (
                       <button
                         className={action}
                         disabled={busy}
                         onClick={() =>
                           void work(async () => {
-                            await apiFetch(
-                              `/learning/lesson-plans/releases/${id}/visibility`,
-                              {
-                                method: "PATCH",
-                                body: {
-                                  visibility: r.licensing!.intent,
-                                  licenseType: r.licensing!.licenseType,
-                                },
+                            await apiFetch(`/learning/lesson-plans/releases/${id}/visibility`, {
+                              method: 'PATCH',
+                              body: {
+                                visibility: r.licensing!.intent,
+                                licenseType: r.licensing!.licenseType,
                               },
-                            );
+                            });
                             await q.refetch();
                           })
                         }
@@ -803,11 +699,11 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                     )}
                   <div className="flex flex-wrap gap-3">
                     {[
-                      ["pdf", "student", "Download personal PDF"],
+                      ['pdf', 'student', 'Download personal PDF'],
                       ...(r.owner
                         ? [
-                            ["pdf", "teacher", "Export teacher PDF"],
-                            ["pptx", "teacher", "Export editable PPTX"],
+                            ['pdf', 'teacher', 'Export teacher PDF'],
+                            ['pptx', 'teacher', 'Export editable PPTX'],
                           ]
                         : []),
                     ].map(([format, audience, label]) => (
@@ -815,16 +711,13 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         className={action}
                         key={`${format}-${audience}`}
                         disabled={
-                          busy ||
-                          ["queued", "active"].includes(
-                            task.data?.task.status ?? "",
-                          )
+                          busy || ['queued', 'active'].includes(task.data?.task.status ?? '')
                         }
                         onClick={() =>
                           void work(async () => {
                             const value = await apiFetch<{ task: Task }>(
                               `/learning/lesson-plans/releases/${id}/exports?tenant=${tenant}`,
-                              { method: "POST", body: { format, audience } },
+                              { method: 'POST', body: { format, audience } },
                             );
                             setTaskId(value.task.id);
                           })
@@ -836,34 +729,28 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                   </div>
                   {taskId && (
                     <Notice>
-                      {task.data?.task.status === "completed" ? (
-                        <button
-                          className={action}
-                          onClick={() => void work(download)}
-                        >
+                      {task.data?.task.status === 'completed' ? (
+                        <button className={action} onClick={() => void work(download)}>
                           Save export file
                         </button>
-                      ) : task.data?.task.status === "failed" ? (
+                      ) : task.data?.task.status === 'failed' ? (
                         task.data.task.error
                       ) : (
-                        "Preparing your file in the background…"
+                        'Preparing your file in the background…'
                       )}
                     </Notice>
                   )}
                   <LessonLicenseStatus license={r.licensing} />
-                  {r.owner && r.licensing?.status === "pending" && (
+                  {r.owner && r.licensing?.status === 'pending' && (
                     <button
                       className={action}
                       disabled={busy}
                       onClick={() =>
                         void work(async () => {
-                          await apiFetch(
-                            `/learning/lesson-plans/releases/${id}/visibility`,
-                            {
-                              method: "PATCH",
-                              body: { visibility: "private" },
-                            },
-                          );
+                          await apiFetch(`/learning/lesson-plans/releases/${id}/visibility`, {
+                            method: 'PATCH',
+                            body: { visibility: 'private' },
+                          });
                           await q.refetch();
                         })
                       }
@@ -877,17 +764,15 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                       onChange={setLicenseType}
                       disabled={
                         busy ||
-                        ["pending", "active", "revoking"].includes(
-                          r.licensing?.status ?? "",
-                        )
+                        ['pending', 'active', 'revoking'].includes(r.licensing?.status ?? '')
                       }
                     />
                   )}
                   {r.owner && r.reviewed && (
                     <div className="space-y-3 border-t border-hairline pt-4">
                       <p className="text-sm text-ink-dim">
-                        Students sign in and open this code. It grants only
-                        lesson access; their answers stay private.
+                        Students sign in and open this code. It grants only lesson access; their
+                        answers stay private.
                       </p>
                       <button
                         className={action}
@@ -898,7 +783,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                               code: string;
                               shareId: string;
                             }>(`/learning/lesson-plans/releases/${id}/shares`, {
-                              method: "POST",
+                              method: 'POST',
                             });
                             setCode(value.code);
                             setShareId(value.shareId);
@@ -933,21 +818,15 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                             disabled={busy}
                             onClick={() =>
                               void work(async () => {
-                                await apiFetch(
-                                  `/learning/lesson-plans/shares/${x.id}`,
-                                  {
-                                    method: "DELETE",
-                                  },
-                                );
-                                if (x.id === shareId) setCode("");
+                                await apiFetch(`/learning/lesson-plans/shares/${x.id}`, {
+                                  method: 'DELETE',
+                                });
+                                if (x.id === shareId) setCode('');
                                 await shares.refetch();
                               })
                             }
                           >
-                            Revoke{" "}
-                            {x.id === shareId
-                              ? "this link"
-                              : `link ${x.id.slice(0, 6)}`}
+                            Revoke {x.id === shareId ? 'this link' : `link ${x.id.slice(0, 6)}`}
                           </button>
                         ))}
                     </div>
@@ -974,18 +853,14 @@ export function LessonPlanPlayer({ id }: { id: string }) {
               <div>
                 <strong>
                   {done
-                    ? "Lesson complete"
+                    ? 'Lesson complete'
                     : progress?.state.completed.includes(s.id)
-                      ? "Section completed"
-                      : ["quiz", "practice"].includes(s.kind) &&
-                          state.status !== "completed"
-                        ? "Complete the activity to continue"
-                        : "Ready for the next section?"}
+                      ? 'Section completed'
+                      : ['quiz', 'practice'].includes(s.kind) && state.status !== 'completed'
+                        ? 'Complete the activity to continue'
+                        : 'Ready for the next section?'}
                 </strong>
-                <span>
-                  {def.sections[index + 1]?.title ??
-                    "Review your lesson takeaways"}
-                </span>
+                <span>{def.sections[index + 1]?.title ?? 'Review your lesson takeaways'}</span>
               </div>
               <button
                 type="button"
@@ -994,17 +869,16 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                   busy ||
                   !!pending.current ||
                   (done && index === def.sections.length - 1) ||
-                  (["quiz", "practice"].includes(s.kind) &&
-                    state.status !== "completed")
+                  (['quiz', 'practice'].includes(s.kind) && state.status !== 'completed')
                 }
                 onClick={() =>
                   void work(async () => {
-                    await event("complete");
+                    await event('complete');
                   })
                 }
               >
                 {busy ? (
-                  "Saving…"
+                  'Saving…'
                 ) : done && index === def.sections.length - 1 ? (
                   <>
                     <Check size={18} />
@@ -1012,11 +886,11 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                   </>
                 ) : (
                   <>
-                    {s.kind === "recap"
-                      ? "Finish lesson"
+                    {s.kind === 'recap'
+                      ? 'Finish lesson'
                       : progress?.state.completed.includes(s.id)
-                        ? "Continue"
-                        : "Save & continue"}
+                        ? 'Continue'
+                        : 'Save & continue'}
                     <ArrowRight size={18} />
                   </>
                 )}
@@ -1047,7 +921,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 autoFocus
                 onClick={() => setPausedStage(false)}
                 onKeyDown={(e) => {
-                  if (e.key === "Escape") setPausedStage(false);
+                  if (e.key === 'Escape') setPausedStage(false);
                 }}
               >
                 Resume presentation
@@ -1060,9 +934,9 @@ export function LessonPlanPlayer({ id }: { id: string }) {
               index={index}
               sections={def.sections}
               targets={
-                ["exploration", "explanation", "practice"].includes(s.kind)
+                ['exploration', 'explanation', 'practice'].includes(s.kind)
                   ? ((s.activity ?? companionSection?.activity)?.targets.filter(
-                      (t) => t.placement !== "unplaced",
+                      (t) => t.placement !== 'unplaced',
                     ) ?? [])
                   : []
               }

@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { BrandLogo } from './brand-logo';
 
-export type PublicSurface = 'product' | 'catalog' | 'model';
 export function Wordmark({ variant = 'light' }: { variant?: 'light' | 'dark' }) {
   return (
     <span className="learning-site-brand">
@@ -11,7 +10,7 @@ export function Wordmark({ variant = 'light' }: { variant?: 'light' | 'dark' }) 
     </span>
   );
 }
-export function MarketHeader({ current }: { current?: PublicSurface; announcement?: boolean }) {
+export function MarketHeader() {
   return (
     <header className="public-site-header">
       <nav className="learning-site-nav" aria-label="Main navigation">
@@ -19,14 +18,11 @@ export function MarketHeader({ current }: { current?: PublicSurface; announcemen
           <Wordmark variant="light" />
         </Link>
         <div className="learning-site-links">
-          <Link href="/#platform">Platform</Link>
+          <Link href="/#how-it-works">How it works</Link>
           <Link href="/learn/discover">Explore lessons</Link>
-          <Link href="/catalog" aria-current={current === 'catalog' ? 'page' : undefined}>
-            Marketplace
-          </Link>
         </div>
-        <Link className="learning-outline" href="/console/learn/create">
-          Open workspace
+        <Link className="learning-outline" href="/login?next=/console/learn/create">
+          Sign in
           <ArrowUpRight size={17} />
         </Link>
       </nav>
@@ -41,7 +37,7 @@ export function MarketFooter() {
       </Link>
       <nav aria-label="Footer">
         <Link href="/learn/discover">Public lessons</Link>
-        <Link href="/catalog">Marketplace</Link>
+        <Link href="/login">Sign in</Link>
         <Link href="/console/learn/create">Workspace</Link>
       </nav>
       <span>Learn through exploration.</span>

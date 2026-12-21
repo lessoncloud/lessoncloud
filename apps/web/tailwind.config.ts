@@ -1,5 +1,5 @@
 import type { Config } from 'tailwindcss';
-import voidSpacePreset from './src/lib/tailwind-preset';
+import voidSpacePreset from './lib/tailwind-preset';
 
 /**
  * Tailwind theme for the product.
@@ -21,7 +21,7 @@ import voidSpacePreset from './src/lib/tailwind-preset';
  */
 const config: Config = {
   presets: [voidSpacePreset as Config],
-  content: ['./src/**/*.{ts,tsx}'],
+  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}', './lib/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {

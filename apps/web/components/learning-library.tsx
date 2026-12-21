@@ -1,21 +1,19 @@
-"use client";
-import Link from "next/link";
-import dynamic from "next/dynamic";
-import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Download, BookOpen } from "lucide-react";
-import type { LearningActivity } from "@/lib/types";
-import { apiFetch, apiUploadLearningFile, API_PUBLIC_BASE } from "../lib/api";
-import { MaterialFileBrowser } from "./material-file-browser";
-import { useMaterialFolders, fileInFolders } from "./material-folders";
-import { LearningLayout, Notice, action } from "./learning-ui";
-import { LoadingState, MODEL_HINTS } from "./orbit-loader";
-const Visual = dynamic(() => import("./learning-visual"), {
+'use client';
+import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Download, BookOpen } from 'lucide-react';
+import type { LearningActivity } from '@lessoncloud/types';
+import { apiFetch, apiUploadLearningFile, API_PUBLIC_BASE } from '../lib/api';
+import { MaterialFileBrowser } from './material-file-browser';
+import { useMaterialFolders, fileInFolders } from './material-folders';
+import { LearningLayout, Notice, action } from './learning-ui';
+import { LoadingState, MODEL_HINTS } from './orbit-loader';
+const Visual = dynamic(() => import('./learning-visual'), {
   ssr: false,
-  loading: () => (
-    <LoadingState variant="block" label="Loading model…" hints={MODEL_HINTS} />
-  ),
+  loading: () => <LoadingState variant="block" label="Loading model…" hints={MODEL_HINTS} />,
 });
 interface Model {
   id: string;
@@ -31,46 +29,43 @@ interface Model {
 /** Asset browsing and viewing; annotation authoring opens the dedicated studio. */
 export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
   const router = useRouter(),
-    folders = useMaterialFolders("model");
+    folders = useMaterialFolders('model');
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+    [error, setError] = useState(''),
     [exploded, setExploded] = useState(false);
   const models = useQuery({
-    queryKey: ["learning-library"],
-    queryFn: () => apiFetch<{ models: Model[] }>("/learning/library"),
+    queryKey: ['learning-library'],
+    queryFn: () => apiFetch<{ models: Model[] }>('/learning/library'),
   });
   const model = models.data?.models.find((m) => m.id === studyModelId);
   const activity: LearningActivity | undefined = model
     ? {
         schemaVersion: 2,
         title: model.title,
-        summary: "Explore your private 3D model.",
-        level: "beginner",
+        summary: 'Explore your private 3D model.',
+        level: 'beginner',
         estimatedMinutes: 5,
-        objectives: [
-          { id: "explore", label: "Observe the model from different angles" },
-        ],
+        objectives: [{ id: 'explore', label: 'Observe the model from different angles' }],
         blocks: [
           {
-            id: "explore",
-            kind: "visual",
-            title: "Explore the model",
-            text: "Rotate and zoom to examine the geometry.",
+            id: 'explore',
+            kind: 'visual',
+            title: 'Explore the model',
+            text: 'Rotate and zoom to examine the geometry.',
             sourceRefs: [],
           },
         ],
-        scene: { kind: "model", privateModelId: model.id },
+        scene: { kind: 'model', privateModelId: model.id },
         targets: [],
         steps: [
           {
-            id: "observe",
-            kind: "reflection",
-            title: "What do you notice?",
+            id: 'observe',
+            kind: 'reflection',
+            title: 'What do you notice?',
             instruction:
-              "Compare the model from different angles and check your observations against your sources.",
-            explanation:
-              "Model geometry alone does not verify a scientific claim.",
-            objectiveId: "explore",
+              'Compare the model from different angles and check your observations against your sources.',
+            explanation: 'Model geometry alone does not verify a scientific claim.',
+            objectiveId: 'explore',
             weight: 0,
             sourceRefs: [],
           },
@@ -100,7 +95,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
             onOpenModel={(id) => router.push(`/console/learn/library/${id}`)}
             actions={
               <label className="file-upload">
-                {busy ? "Uploading…" : "Add model"}
+                {busy ? 'Uploading…' : 'Add model'}
                 <input
                   className="sr-only"
                   type="file"
@@ -108,26 +103,22 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   disabled={busy}
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
-                    e.currentTarget.value = "";
+                    e.currentTarget.value = '';
                     if (!file) return;
                     setBusy(true);
-                    setError("");
+                    setError('');
                     try {
                       const value = await apiUploadLearningFile<{
                         model: { id: string };
                       }>({
-                        intentPath: "/learning/library/upload-intent",
-                        completePath: "/learning/library/complete-upload",
-                        multipartPath: "/learning/library/upload",
+                        intentPath: '/learning/library/upload-intent',
+                        completePath: '/learning/library/complete-upload',
+                        multipartPath: '/learning/library/upload',
                         file,
                         fileName: file.name,
                       });
                       if (folders.selected.length)
-                        await fileInFolders(
-                          "source",
-                          value.model.id,
-                          folders.selected,
-                        );
+                        await fileInFolders('source', value.model.id, folders.selected);
                       await folders.refetch();
                       await models.refetch();
                       router.push(`/console/learn/library/${value.model.id}`);
@@ -142,15 +133,11 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
             }
           />
           <p className="library-upload-hint">
-            Models: GLB up to 50 MB.{" "}
-            <Link href="/console/models">Find a model on Sketchfab</Link>
+            Models: GLB up to 50 MB. <Link href="/console/models">Find a model on Sketchfab</Link>
           </p>
         </>
       ) : (
-        <section
-          className="library-detail"
-          aria-label={model?.title ?? "Model viewer"}
-        >
+        <section className="library-detail" aria-label={model?.title ?? 'Model viewer'}>
           <Link className="learning-text-link" href="/console/learn/library">
             ← Back to library
           </Link>
@@ -158,8 +145,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
             <LoadingState label="Opening your model…" />
           ) : !model ? (
             <Notice>
-              This model is unavailable in your private library. Choose a model
-              you can access.
+              This model is unavailable in your private library. Choose a model you can access.
             </Notice>
           ) : (
             <>
@@ -169,8 +155,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   <h1 className="text-2xl font-semibold">{model.title}</h1>
                   {model.metadata.provenance && (
                     <p className="text-sm text-ink-dim">
-                      By {model.metadata.provenance.author} ·{" "}
-                      {model.metadata.provenance.license} ·{" "}
+                      By {model.metadata.provenance.author} · {model.metadata.provenance.license} ·{' '}
                       <a
                         className="underline"
                         href={`https://sketchfab.com/3d-models/${model.metadata.provenance.uid}`}
@@ -183,16 +168,10 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   )}
                 </div>
                 <div className="library-heading-actions flex flex-wrap gap-2">
-                  <Link
-                    className={action}
-                    href={`/console/learn/library/${model.id}/annotate`}
-                  >
+                  <Link className={action} href={`/console/learn/library/${model.id}/annotate`}>
                     Open Annotation Studio
                   </Link>
-                  <Link
-                    className={action}
-                    href={`/console/learn/create?model=${model.id}`}
-                  >
+                  <Link className={action} href={`/console/learn/create?model=${model.id}`}>
                     <BookOpen size={16} />
                     Create a 3D lesson
                   </Link>
@@ -217,16 +196,14 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   />
                 </div>
               )}
-              <p className="library-interaction-hint">
-                Drag to rotate · scroll or pinch to zoom.
-              </p>
+              <p className="library-interaction-hint">Drag to rotate · scroll or pinch to zoom.</p>
               {(model.metadata.parts?.length ?? 0) > 1 && (
                 <button
                   className={action}
                   aria-pressed={exploded}
                   onClick={() => setExploded(!exploded)}
                 >
-                  {exploded ? "Assemble" : "Separate parts"}
+                  {exploded ? 'Assemble' : 'Separate parts'}
                 </button>
               )}
             </>

@@ -1,7 +1,7 @@
-import { stringList } from '@/lib/db/json-list';
+import { stringList } from '@lessoncloud/db/json-list';
 import { randomBytes } from 'node:crypto';
 import type { ApiApp, ApiRequest } from '@/server/api/lib/router';
-import { withPlatform, type Prisma } from '@/lib/db';
+import { withPlatform, type Prisma } from '@lessoncloud/db';
 import { z } from 'zod';
 import type { ApiEnv } from '../../env';
 import { ForbiddenError, ConflictError } from '../../lib/errors';

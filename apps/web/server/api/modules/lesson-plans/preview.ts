@@ -1,4 +1,4 @@
-import type { LessonPlan } from '@/lib/types';
+import type { LessonPlan } from '@lessoncloud/types';
 /** Listing metadata only. No model download, source excerpts or assessment keys. */
 export function lessonPreview(definition: LessonPlan) {
   const visual = definition.sections.find(

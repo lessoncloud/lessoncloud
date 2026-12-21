@@ -30,7 +30,7 @@ import {
   type GatewayConfig,
   type GatewayParam,
   type GatewayResult,
-} from '@/server/db-gateway';
+} from './db-gateway';
 
 const ADAPTER_NAME = 'lessoncloud-mysql-gateway';
 

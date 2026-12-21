@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import type { LessonPlan, LearningTarget } from '@/lib/types';
+import type { LessonPlan, LearningTarget } from '@lessoncloud/types';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { action } from './learning-ui';
 

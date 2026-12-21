@@ -5,7 +5,7 @@
  * orchestrator PC, claims queued rows through cpanel-api's jobs.php, runs the AI work and posts
  * the result back. The browser polls the row. Nothing on Vercel executes a job.
  */
-import type { QueueName } from '@/lib/types';
+import type { QueueName } from '@lessoncloud/types';
 
 export interface JobRecord {
   readonly id: string;

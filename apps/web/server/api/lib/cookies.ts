@@ -46,30 +46,18 @@ function baseOptions(options: CookieOptions): {
   };
 }
 
-export function setAccessCookie(
-  reply: ApiReply,
-  token: string,
-  options: CookieOptions,
-): void {
+export function setAccessCookie(reply: ApiReply, token: string, options: CookieOptions): void {
   reply.setCookie(ACCESS_COOKIE, token, baseOptions(options));
 }
 
-export function setRefreshCookie(
-  reply: ApiReply,
-  token: string,
-  options: CookieOptions,
-): void {
+export function setRefreshCookie(reply: ApiReply, token: string, options: CookieOptions): void {
   reply.setCookie(REFRESH_COOKIE, token, {
     ...baseOptions(options),
     path: REFRESH_COOKIE_PATH,
   });
 }
 
-export function setOnboardingCookie(
-  reply: ApiReply,
-  token: string,
-  options: CookieOptions,
-): void {
+export function setOnboardingCookie(reply: ApiReply, token: string, options: CookieOptions): void {
   reply.setCookie(ONBOARDING_COOKIE, token, {
     ...baseOptions(options),
     path: '/api/v1/auth',

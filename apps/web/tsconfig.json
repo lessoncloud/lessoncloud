@@ -1,32 +1,28 @@
 {
-  "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
     "target": "ES2022",
     "lib": [
-      "DOM",
-      "DOM.Iterable",
-      "ES2022"
+      "dom",
+      "dom.iterable",
+      "esnext"
     ],
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "resolveJsonModule": true,
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
-    "forceConsistentCasingInFileNames": true,
+    "allowJs": true,
+    "skipLibCheck": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
-    "skipLibCheck": true,
     "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
     "jsx": "preserve",
+    "incremental": true,
     "types": [
       "node"
     ],
-    "allowJs": true,
-    "isolatedModules": true,
-    "incremental": true,
-    "tsBuildInfoFile": "node_modules/.cache/tsconfig.tsbuildinfo",
     "plugins": [
       {
         "name": "next"
@@ -34,28 +30,21 @@
     ],
     "paths": {
       "@/*": [
-        "./src/*"
+        "./*"
       ]
     }
   },
   "include": [
+    "**/*.mts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next-verify/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    "next.config.mjs",
-    "playwright.config.ts",
-    "scripts/**/*.mts",
-    "scripts/**/*.ts",
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "tailwind.config.ts",
-    "test/**/*.ts",
-    "test/**/*.tsx",
-    "vitest.config.ts",
-    ".next-verify/types/**/*.ts"
+    ".next-dev3100/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    ".next",
-    "e2e"
+    "public"
   ]
 }

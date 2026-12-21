@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Box, Play } from 'lucide-react';
-import { sketchfabEmbedUrl, sketchfabModelId, type SketchfabModel } from '@/lib/types';
+import { sketchfabEmbedUrl, sketchfabModelId, type SketchfabModel } from '@lessoncloud/types';
 import { apiFetch, apiDownload } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Button } from './ui/button';

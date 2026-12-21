@@ -3,7 +3,7 @@ import { useClientReady } from '../../../lib/use-client-ready';
 import Link from 'next/link';
 import { useState } from 'react';
 import { apiFetch } from '../../../lib/api';
-import { control, action, Notice } from '../../../components/learning-ui';
+import { control, primaryAction, Notice } from '../../../components/learning-ui';
 import { BrandLogo } from '../../../components/brand-logo';
 export default function IndividualSignup() {
   const ready = useClientReady();
@@ -14,12 +14,17 @@ export default function IndividualSignup() {
     <main id="main" className="agent-workspace agent-onboarding">
       <div className="agent-onboarding-card">
         <div className="flex items-center justify-between gap-4">
-          <Link href="/learn" className="inline-flex items-center gap-2 text-sm text-ink-dim hover:text-ink">
-            <BrandLogo variant="dark" size={26} />
-            <span>← Learning at LessonCloud</span>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm text-ink-dim hover:text-ink"
+          >
+            <BrandLogo variant="light" size={26} />
+            <span>LessonCloud</span>
           </Link>
         </div>
-        <h1 className="text-3xl font-semibold">Start your own learning space</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          Start your own learning space
+        </h1>
         <p className="text-ink-dim">
           Your personal agent, lessons and private model library. Choose how you want to use your
           space. For ages 13 and above.
@@ -32,7 +37,7 @@ export default function IndividualSignup() {
           ].map(([value, label]) => (
             <label
               key={value}
-              className="flex min-h-14 items-center gap-3 rounded-lg border border-hairline p-3"
+              className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-hairline p-3 transition-colors has-[:checked]:border-brand has-[:checked]:bg-heat-8"
             >
               <input
                 disabled={!ready || busy}
@@ -120,7 +125,7 @@ export default function IndividualSignup() {
             </select>
           </label>
           {error && <Notice error>{error}</Notice>}
-          <button className={action} disabled={busy || !ready}>
+          <button className={primaryAction} disabled={busy || !ready}>
             {busy
               ? 'Creating your space…'
               : persona === 'teacher'

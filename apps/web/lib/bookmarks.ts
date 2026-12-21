@@ -32,7 +32,9 @@ function readFromStorage(): readonly string[] {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((entry): entry is string => typeof entry === 'string')
+      : [];
   } catch {
     // Private mode, a disabled storage API, or a value someone edited by hand. An unreadable
     // bookmark file is an empty one, not an error worth surfacing.

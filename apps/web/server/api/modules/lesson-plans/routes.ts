@@ -1,14 +1,14 @@
 import { changeLessonAudience } from './licensing';
-import { lessonLicenseTypeSchema } from '@/lib/types';
+import { lessonLicenseTypeSchema } from '@lessoncloud/types';
 import { sendAssetContent } from '../content/routes';
 import { sendPrivateFile } from '../../lib/private-files';
-import { readLearningFile, isLearningStoragePath } from '@/lib/db';
+import { readLearningFile, isLearningStoragePath } from '@lessoncloud/db';
 import { lessonAnnotationRoutes } from './annotations';
 import { lessonPreview } from './preview';
 import { randomBytes } from 'node:crypto';
 
 import { resolve } from 'node:path';
-import { withTenant, learningStorageRoot } from '@/lib/db';
+import { withTenant, learningStorageRoot } from '@lessoncloud/db';
 import {
   lessonPlanSchema,
   lessonPlanRequestSchema,
@@ -20,7 +20,7 @@ import {
   type AuthPrincipal,
   type ExperienceState,
   lessonTemplate,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';

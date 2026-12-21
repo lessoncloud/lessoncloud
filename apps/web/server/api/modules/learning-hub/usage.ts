@@ -11,8 +11,8 @@
  * worker vanished, or turned away because another step of the same person was still running) does
  * not count against either pool.
  */
-import { Prisma, type TenantClient } from '@/lib/db';
-import type { AuthPrincipal } from '@/lib/types';
+import { Prisma, type TenantClient } from '@lessoncloud/db';
+import type { AuthPrincipal } from '@lessoncloud/types';
 
 import type { ApiEnv } from '../../env';
 import { ConflictError } from '../../lib/errors';

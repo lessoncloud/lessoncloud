@@ -1,5 +1,5 @@
-"use client";
-import { useEffect, useId, useState } from "react";
+'use client';
+import { useEffect, useId, useState } from 'react';
 
 /**
  * The LessonCloud mark as a live loading indicator. The ring, planet and moon are the logo's own
@@ -14,38 +14,38 @@ import { useEffect, useId, useState } from "react";
  * for reduced motion get the still mark, with the progress arc still shown.
  */
 
-const ORBIT = "M70 62.99 A40 15 0 1 0 30 62.99 A40 15 0 0 0 70 62.99";
-const FRONT_ARC = "M10 50 A40 15 0 0 0 90 50";
-const DEPTH_TIMES = "0;0.139;0.389;0.639;0.889;1";
+const ORBIT = 'M70 62.99 A40 15 0 1 0 30 62.99 A40 15 0 0 0 70 62.99';
+const FRONT_ARC = 'M10 50 A40 15 0 0 0 90 50';
+const DEPTH_TIMES = '0;0.139;0.389;0.639;0.889;1';
 const TRAIL = [
   { lag: 0.05, opacity: 0.35, scale: 0.8 },
   { lag: 0.1, opacity: 0.15, scale: 0.6 },
 ];
 
-export type OrbitTempo = "work" | "wait";
+export type OrbitTempo = 'work' | 'wait';
 
 /** Shown one after another while a 3D model or viewer loads. */
 export const MODEL_HINTS = [
-  "Bringing the model into orbit.",
-  "Drag to turn it; scroll or pinch to zoom.",
-  "Numbered pins mark the parts the lesson explains.",
+  'Bringing the model into orbit.',
+  'Drag to turn it; scroll or pinch to zoom.',
+  'Numbered pins mark the parts the lesson explains.',
 ] as const;
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReduced(query.matches);
     update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
   }, []);
   return reduced;
 }
 
 export function OrbitMark({
   size = 40,
-  tempo = "work",
+  tempo = 'work',
   progress,
   settled = false,
   intro = true,
@@ -61,72 +61,53 @@ export function OrbitMark({
   intro?: boolean;
   className?: string;
 }) {
-  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "") + (settled ? "s" : "m");
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '') + (settled ? 's' : 'm');
   const reduced = useReducedMotion();
   const moving = !reduced && !settled;
-  const dur = tempo === "wait" ? 9 : 3.2;
+  const dur = tempo === 'wait' ? 9 : 3.2;
   intro = intro && !settled;
   const start = intro && !reduced ? 0.75 : 0;
-  const ring = "var(--lc-orbit-ring, #111827)";
-  const fraction =
-    progress === undefined ? undefined : Math.min(1, Math.max(0, progress));
+  const ring = 'var(--lc-orbit-ring, #111827)';
+  const fraction = progress === undefined ? undefined : Math.min(1, Math.max(0, progress));
 
   /** One moon disc: orbiting (with depth) or resting at the logo position. */
-  const moon = (
-    r: number,
-    opts: { lag?: number; fill?: string; opacity?: number } = {},
-  ) => {
-    const { lag = 0, fill = "#F97316", opacity = 1 } = opts;
-    if (!moving)
-      return <circle cx={70} cy={62.99} r={r} fill={fill} opacity={opacity} />;
+  const moon = (r: number, opts: { lag?: number; fill?: string; opacity?: number } = {}) => {
+    const { lag = 0, fill = '#F97316', opacity = 1 } = opts;
+    if (!moving) return <circle cx={70} cy={62.99} r={r} fill={fill} opacity={opacity} />;
     const begin = `${start - lag * dur}s`;
     return (
       <circle cx={0} cy={0} r={r} fill={fill} opacity={start > 0 ? 0 : opacity}>
-        <animateMotion
-          dur={`${dur}s`}
-          begin={begin}
-          repeatCount="indefinite"
-          path={ORBIT}
-        />
+        <animateMotion dur={`${dur}s`} begin={begin} repeatCount="indefinite" path={ORBIT} />
         <animate
           attributeName="r"
           dur={`${dur}s`}
           begin={begin}
           repeatCount="indefinite"
           keyTimes={DEPTH_TIMES}
-          values={[r, r * 0.9, r * 0.79, r * 0.9, r, r]
-            .map((v) => v.toFixed(2))
-            .join(";")}
+          values={[r, r * 0.9, r * 0.79, r * 0.9, r, r].map((v) => v.toFixed(2)).join(';')}
         />
         {start > 0 && (
-          <set
-            attributeName="opacity"
-            to={String(opacity)}
-            begin={`${start}s`}
-            fill="freeze"
-          />
+          <set attributeName="opacity" to={String(opacity)} begin={`${start}s`} fill="freeze" />
         )}
       </circle>
     );
   };
 
   /** The moon and its trail, clipped to the back or front half of the orbit. */
-  const moons = (half: "back" | "front") => (
+  const moons = (half: 'back' | 'front') => (
     <g clipPath={`url(#${id}-${half})`}>
       {moving &&
         TRAIL.map((t) => (
-          <g key={t.lag}>
-            {moon(7 * t.scale, { lag: t.lag, opacity: t.opacity })}
-          </g>
+          <g key={t.lag}>{moon(7 * t.scale, { lag: t.lag, opacity: t.opacity })}</g>
         ))}
       {moon(7)}
     </g>
   );
 
   /** The gap cut around the moon in the ring and, in front, in the planet. */
-  const hole = moon(10, { fill: "#000" });
+  const hole = moon(10, { fill: '#000' });
 
-  const drawIn = (el: "ellipse" | "path") =>
+  const drawIn = (el: 'ellipse' | 'path') =>
     intro && !reduced ? (
       <animate
         attributeName="stroke-dashoffset"
@@ -140,8 +121,7 @@ export function OrbitMark({
         key={el}
       />
     ) : null;
-  const introDash =
-    intro && !reduced ? { pathLength: 1, strokeDasharray: "1 1" } : {};
+  const introDash = intro && !reduced ? { pathLength: 1, strokeDasharray: '1 1' } : {};
   const introOffset = intro && !reduced ? 1 : undefined;
 
   // With progress, the full ring is a faint track and a second ring fills on top of it.
@@ -149,7 +129,7 @@ export function OrbitMark({
 
   return (
     <svg
-      key={settled ? "settled" : "moving"}
+      key={settled ? 'settled' : 'moving'}
       viewBox="0 0 100 100"
       width={size}
       height={size}
@@ -165,14 +145,7 @@ export function OrbitMark({
           <rect x={-10} y={50} width={120} height={60} />
         </clipPath>
         {/* The ring is cut away around the moon, as in the logo. */}
-        <mask
-          id={`${id}-ring`}
-          maskUnits="userSpaceOnUse"
-          x={-20}
-          y={-20}
-          width={140}
-          height={140}
-        >
+        <mask id={`${id}-ring`} maskUnits="userSpaceOnUse" x={-20} y={-20} width={140} height={140}>
           <rect x={-20} y={-20} width={140} height={140} fill="#fff" />
           {hole}
         </mask>
@@ -203,13 +176,13 @@ export function OrbitMark({
           {...introDash}
           strokeDashoffset={introOffset}
         >
-          {drawIn("ellipse")}
+          {drawIn('ellipse')}
         </ellipse>
-        {moons("back")}
+        {moons('back')}
         <g mask={`url(#${id}-planet)`}>
           <g transform="translate(50 50)">
             <g>
-              {tempo === "wait" && moving && (
+              {tempo === 'wait' && moving && (
                 <animateTransform
                   attributeName="transform"
                   type="scale"
@@ -218,7 +191,7 @@ export function OrbitMark({
                   repeatCount="indefinite"
                 />
               )}
-              <g transform={intro && !reduced ? "scale(0)" : undefined}>
+              <g transform={intro && !reduced ? 'scale(0)' : undefined}>
                 {intro && !reduced && (
                   <animateTransform
                     attributeName="transform"
@@ -245,13 +218,7 @@ export function OrbitMark({
                   )}
                   <g transform="translate(-50 -50) rotate(24 50 50)">
                     <circle cx={50} cy={50} r={22} fill="#2563EB" />
-                    <circle
-                      cx={42}
-                      cy={41}
-                      r={6}
-                      fill="#FFFFFF"
-                      fillOpacity={0.35}
-                    />
+                    <circle cx={42} cy={41} r={6} fill="#FFFFFF" fillOpacity={0.35} />
                   </g>
                 </g>
               </g>
@@ -269,7 +236,7 @@ export function OrbitMark({
           {...introDash}
           strokeDashoffset={introOffset}
         >
-          {drawIn("path")}
+          {drawIn('path')}
         </path>
         {track && (
           <ellipse
@@ -286,13 +253,11 @@ export function OrbitMark({
             strokeDasharray="1 1"
             style={{
               strokeDashoffset: 1 - (fraction ?? 0),
-              transition: reduced
-                ? undefined
-                : "stroke-dashoffset 600ms cubic-bezier(.3,0,.2,1)",
+              transition: reduced ? undefined : 'stroke-dashoffset 600ms cubic-bezier(.3,0,.2,1)',
             }}
           />
         )}
-        {moons("front")}
+        {moons('front')}
       </g>
     </svg>
   );
@@ -303,10 +268,7 @@ function useCycle(items: readonly string[], everyMs: number) {
   const [index, setIndex] = useState(0);
   useEffect(() => {
     if (items.length < 2) return;
-    const timer = setInterval(
-      () => setIndex((i) => (i + 1) % items.length),
-      everyMs,
-    );
+    const timer = setInterval(() => setIndex((i) => (i + 1) % items.length), everyMs);
     return () => clearInterval(timer);
   }, [items, everyMs]);
   return items[index % Math.max(items.length, 1)];
@@ -321,14 +283,14 @@ function useCycle(items: readonly string[], everyMs: number) {
  */
 export function LoadingState({
   label,
-  variant = "inline",
+  variant = 'inline',
   hints,
-  tempo = "work",
+  tempo = 'work',
   progress,
-  className = "",
+  className = '',
 }: {
   label: string;
-  variant?: "inline" | "block" | "page";
+  variant?: 'inline' | 'block' | 'page';
   /** Extra lines shown one after another under the label while the wait continues. */
   hints?: readonly string[];
   tempo?: OrbitTempo;
@@ -336,7 +298,7 @@ export function LoadingState({
   className?: string;
 }) {
   const hint = useCycle(hints ?? [], 3200);
-  if (variant === "inline")
+  if (variant === 'inline')
     return (
       <p role="status" className={`lc-loading-inline ${className}`}>
         <OrbitMark size={22} tempo={tempo} progress={progress} intro={false} />
@@ -347,13 +309,9 @@ export function LoadingState({
     <div
       role="status"
       aria-live="polite"
-      className={`lc-loading ${variant === "page" ? "lc-loading-page" : "lc-loading-block"} ${className}`}
+      className={`lc-loading ${variant === 'page' ? 'lc-loading-page' : 'lc-loading-block'} ${className}`}
     >
-      <OrbitMark
-        size={variant === "page" ? 96 : 64}
-        tempo={tempo}
-        progress={progress}
-      />
+      <OrbitMark size={variant === 'page' ? 96 : 64} tempo={tempo} progress={progress} />
       <p className="lc-loading-label">{label}</p>
       {hint ? (
         <p key={hint} className="lc-loading-hint">

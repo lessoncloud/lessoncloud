@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import type { LearningActivity } from '@/lib/types';
+import type { LearningActivity } from '@lessoncloud/types';
 import { Check, ChevronLeft, ChevronRight, Eye, EyeOff } from 'lucide-react';
 
 type Step = LearningActivity['steps'][number];

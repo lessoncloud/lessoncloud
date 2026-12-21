@@ -1,6 +1,6 @@
--- LessonCloud app tables for MySQL/MariaDB, generated from prisma/schema.prisma
--- (prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script).
--- Run in phpMyAdmin on an EMPTY database, then cpanel-api/private/schema.sql.
+-- LessonCloud app tables for MySQL/MariaDB, generated from packages/db/prisma/schema.prisma
+-- (prisma migrate diff --from-empty --to-schema-datamodel packages/db/prisma/schema.prisma --script).
+-- Run in phpMyAdmin on an EMPTY database, then cpanel/gateway/private/schema.sql.
 
 -- CreateTable
 CREATE TABLE `tenants` (

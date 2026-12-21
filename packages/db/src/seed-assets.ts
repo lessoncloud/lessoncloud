@@ -14,15 +14,15 @@ import {
   PinStatus,
   Prisma,
   ReviewDecisionKind,
-} from '../../generated/client';
+} from './generated/client';
 import { demoId } from './demo-ids';
-import type { MeshMetadata } from '@/lib/types';
+import type { MeshMetadata } from '@lessoncloud/types';
 
 import { REPO_ROOT } from './env';
 import { buildGlbFixture } from './glb-fixture';
 import { buildShapeGlb, isShapeName, type ShapeName } from './glb-shapes';
 import { metadataFromGlbBuffer } from './glb-read';
-import { storeAssetBytes } from '@/lib/storage';
+import { storeAssetBytes } from '@lessoncloud/storage';
 import { withTenant } from './tenant';
 
 export interface DemoVersionSpec {

@@ -1,5 +1,5 @@
-import { lessonPlanSchema, readLessonLicense } from '@/lib/types';
-import type { Prisma } from '../../generated/client';
+import { lessonPlanSchema, readLessonLicense } from '@lessoncloud/types';
+import type { Prisma } from './generated/client';
 import type { TenantClient } from './tenant';
 /** Only a confirmed licence can make a release discoverable. */
 export async function syncLessonListing(

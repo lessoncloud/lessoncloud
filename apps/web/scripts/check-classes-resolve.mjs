@@ -6,7 +6,7 @@
  * JSX and checks each against the *compiled* stylesheet — catching both a class deleted by accident and
  * one that was never defined in the first place.
  *
- * It needs a build to have run: `pnpm build`, then `pnpm ui:classes`. It reads
+ * It needs a build to have run: `npm run build`, then `npm run ui:classes`. It reads
  * the compiled output rather than the source because Tailwind is what decides whether a utility exists,
  * and only the output shows the escaped selector it was emitted as.
  *
@@ -27,7 +27,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const SRC = new URL('../src/', import.meta.url).pathname;
+const SRC = new URL('../', import.meta.url).pathname;
 const BUILD_DIR = process.env.NEXT_BUILD_DIR || '.next';
 const CSS_DIR = new URL(`../${BUILD_DIR}/static/css/`, import.meta.url).pathname;
 
@@ -48,14 +48,13 @@ try {
   // Only a missing build is worth reporting as such; anything else is a bug in this script.
   if (error.code !== 'ENOENT') throw error;
   console.error(
-    `No compiled stylesheet at ${CSS_DIR}\n` +
-      'Run the web build first:  pnpm build',
+    `No compiled stylesheet at ${CSS_DIR}\n` + 'Run the web build first:  npm run build',
   );
   process.exit(1);
 }
 
 if (cssFiles.length === 0) {
-  console.error(`No CSS in ${CSS_DIR}. Run the web build first:  pnpm build`);
+  console.error(`No CSS in ${CSS_DIR}. Run the web build first:  npm run build`);
   process.exit(1);
 }
 
@@ -83,9 +82,7 @@ function decodeIdent(raw) {
  * which does appear, in the data URI above — is left alone.
  */
 function stripComments(text) {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/(^|[^:'"`\w])\/\/[^\n]*/g, '$1');
+  return text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`\w])\/\/[^\n]*/g, '$1');
 }
 
 /**
@@ -177,7 +174,7 @@ function looksLikeUtility(name) {
 
 const missing = new Map();
 
-for (const file of walk(SRC, '.tsx')) {
+for (const file of ['app', 'components', 'lib'].flatMap((dir) => walk(SRC + dir + '/', '.tsx'))) {
   const relative = file.slice(SRC.length);
 
   for (const literal of classStrings(readFileSync(file, 'utf8'))) {
@@ -189,7 +186,6 @@ for (const file of walk(SRC, '.tsx')) {
     }
   }
 }
-
 
 if (missing.size === 0) {
   console.log('every class used in JSX resolves to a rule in the compiled stylesheet');
@@ -206,4 +202,3 @@ if (missing.size === 0) {
   );
   process.exitCode = 1;
 }
-

@@ -13,7 +13,9 @@ const target = resolve(process.argv[2] ?? '/tmp/demo-cube.glb');
 const triangles = Number.parseInt(process.argv[3] ?? '12', 10);
 
 if (!Number.isInteger(triangles) || triangles < 1) {
-  console.error(`[demo:glb] triangle count must be a positive integer (received: ${process.argv[3]})`);
+  console.error(
+    `[demo:glb] triangle count must be a positive integer (received: ${process.argv[3]})`,
+  );
   process.exitCode = 1;
 } else {
   const glb = buildGlbFixture(triangles);

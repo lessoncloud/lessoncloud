@@ -1,5 +1,5 @@
-import type { AuthPrincipal, LearningActivity } from '@/lib/types';
-import type { TenantClient, Prisma } from '@/lib/db';
+import type { AuthPrincipal, LearningActivity } from '@lessoncloud/types';
+import type { TenantClient, Prisma } from '@lessoncloud/db';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
 export const isTeacher = (p: AuthPrincipal) => p.permissions.includes('learning:manage');
 export function requireTeacher(p: AuthPrincipal) {

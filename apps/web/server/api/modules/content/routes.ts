@@ -1,5 +1,5 @@
-import { prisma, withTenant } from '@/lib/db';
-import { assetObjectKey, assetStore } from '@/lib/storage';
+import { prisma, withTenant } from '@lessoncloud/db';
+import { assetObjectKey, assetStore } from '@lessoncloud/storage';
 import type { ApiApp, ApiReply, ApiRequest } from '../../lib/router';
 import { NotFoundError } from '../../lib/errors';
 
@@ -21,11 +21,7 @@ export async function contentRoutes(app: ApiApp) {
 }
 
 /** Caller has already authorized this immutable reference through an asset or lesson release. */
-export async function sendAssetContent(
-  request: ApiRequest,
-  reply: ApiReply,
-  address: string,
-) {
+export async function sendAssetContent(request: ApiRequest, reply: ApiReply, address: string) {
   const range = typeof request.headers.range === 'string' ? request.headers.range : undefined;
   if (range && !/^bytes=\d+-\d*$/.test(range)) return reply.code(416).send();
   try {

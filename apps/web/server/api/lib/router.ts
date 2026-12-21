@@ -2,7 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { Readable } from 'node:stream';
 
-import type { AuthPrincipal, Permission } from '@/lib/types';
+import type { AuthPrincipal, Permission } from '@lessoncloud/types';
 
 import { parseDurationSeconds } from './duration';
 import { ValidationError } from './errors';
@@ -305,7 +305,7 @@ function verifyJwtToken<T>(
   return payload as T;
 }
 
-function parseCookieHeader(header: string | undefined): Record<string, string | undefined> {
+export function parseCookieHeader(header: string | undefined): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = {};
   if (!header) return out;
   for (const part of header.split(';')) {

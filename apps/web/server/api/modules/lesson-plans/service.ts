@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { withTenant, type Prisma, type TenantClient } from '@/lib/db';
-import { lessonPlanSchema, type AuthPrincipal, type LessonPlan } from '@/lib/types';
+import { withTenant, type Prisma, type TenantClient } from '@lessoncloud/db';
+import { lessonPlanSchema, type AuthPrincipal, type LessonPlan } from '@lessoncloud/types';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
 export const json = (value: unknown) => value as Prisma.InputJsonValue;
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');

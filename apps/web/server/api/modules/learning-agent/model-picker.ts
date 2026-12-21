@@ -1,5 +1,5 @@
 import type { ApiApp } from '@/server/api/lib/router';
-import { withTenant } from '@/lib/db';
+import { withTenant } from '@lessoncloud/db';
 import { z } from 'zod';
 import { NotFoundError } from '../../lib/errors';
 const uuid = z.string().uuid();

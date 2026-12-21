@@ -1,17 +1,13 @@
-"use client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type ReactNode } from "react";
-import { UploadCloud, Link2, NotebookPen } from "lucide-react";
-import { apiFetch, apiUploadLearningFile, API_PUBLIC_BASE } from "../lib/api";
-import { useListQuery } from "../lib/use-list-query";
-import { MaterialFileBrowser } from "./material-file-browser";
-import { Notice, action, control, primaryAction } from "./learning-ui";
-import {
-  FileFolders,
-  useMaterialFolders,
-  fileInFolders,
-} from "./material-folders";
-import { LoadingState } from "./orbit-loader";
+'use client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useId, useState, type ReactNode } from 'react';
+import { UploadCloud, Link2, NotebookPen } from 'lucide-react';
+import { apiFetch, apiUploadLearningFile, API_PUBLIC_BASE } from '../lib/api';
+import { useListQuery } from '../lib/use-list-query';
+import { MaterialFileBrowser } from './material-file-browser';
+import { Notice, action, control, primaryAction } from './learning-ui';
+import { FileFolders, useMaterialFolders, fileInFolders } from './material-folders';
+import { LoadingState } from './orbit-loader';
 interface Source {
   id: string;
   title: string;
@@ -30,57 +26,54 @@ export function LessonSources({
   selected: string[];
   onChange: (ids: string[]) => void;
 }) {
-  const folders = useMaterialFolders("source");
+  const folders = useMaterialFolders('source');
   const client = useQueryClient();
   const { params, update } = useListQuery();
   const addPanelId = useId();
   const notesHelpId = useId();
-  const [title, setTitle] = useState(""),
-    [text, setText] = useState(""),
-    [error, setError] = useState(""),
+  const [title, setTitle] = useState(''),
+    [text, setText] = useState(''),
+    [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [links, setLinks] = useState(""),
+    [links, setLinks] = useState(''),
     [uploads, setUploads] = useState<string[]>([]),
-    [method, setMethod] = useState<"files" | "links" | "notes">("files"),
+    [method, setMethod] = useState<'files' | 'links' | 'notes'>('files'),
     [open, setOpen] = useState(true),
     [adding, setAdding] = useState(false),
-    [localSearch, setLocalSearch] = useState(""),
-    [message, setMessage] = useState("");
-  const search = standalone ? (params.get("q") ?? "") : localSearch;
-  const setSearch = (value: string) =>
-    standalone ? update({ q: value }) : setLocalSearch(value);
+    [localSearch, setLocalSearch] = useState(''),
+    [message, setMessage] = useState('');
+  const search = standalone ? (params.get('q') ?? '') : localSearch;
+  const setSearch = (value: string) => (standalone ? update({ q: value }) : setLocalSearch(value));
   const attach = (ids: string[]) => {
     const next = [...new Set([...selected, ...ids])];
     if (next.length > 20)
       setError(
-        "Up to 20 sources can be attached. Additional saved sources remain available in My sources.",
+        'Up to 20 sources can be attached. Additional saved sources remain available in My sources.',
       );
     onChange(next.slice(0, 20));
   };
   const q = useQuery({
-    queryKey: ["learning-sources"],
-    queryFn: () => apiFetch<{ sources: Source[] }>("/learning/sources"),
+    queryKey: ['learning-sources'],
+    queryFn: () => apiFetch<{ sources: Source[] }>('/learning/sources'),
     refetchInterval: (q) =>
-      q.state.data?.sources.some((s) => s.status === "extracting")
-        ? 2000
-        : false,
+      q.state.data?.sources.some((s) => s.status === 'extracting') ? 2000 : false,
   });
   const collections = useQuery({
-    queryKey: ["learning-source-collections"],
+    queryKey: ['learning-source-collections'],
     queryFn: () =>
       apiFetch<{
         collections: { id: string; title: string; sourceIds: string[] }[];
-      }>("/learning/source-collections"),
+      }>('/learning/source-collections'),
   });
   async function work(fn: () => Promise<void>) {
     setBusy(true);
-    setError("");
-    setMessage("");
+    setError('');
+    setMessage('');
     try {
       await fn();
       await q.refetch();
-      await client.invalidateQueries({ queryKey: ["material-files"] });
-      await client.invalidateQueries({ queryKey: ["material-folders"] });
+      await client.invalidateQueries({ queryKey: ['material-files'] });
+      await client.invalidateQueries({ queryKey: ['material-folders'] });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -108,7 +101,7 @@ export function LessonSources({
             aria-expanded={adding}
             onClick={() => setAdding(!adding)}
           >
-            {adding ? "Close add material" : "Add material"}
+            {adding ? 'Close add material' : 'Add material'}
           </button>
         </div>
       )}
@@ -116,23 +109,14 @@ export function LessonSources({
       <div className="mt-4 space-y-4">
         {error && <Notice error>{error}</Notice>}
         {message && <Notice>{message}</Notice>}
-        <div
-          id={addPanelId}
-          className="source-add-material"
-          hidden={standalone && !adding}
-        >
+        <div id={addPanelId} className="source-add-material" hidden={standalone && !adding}>
           <p className="text-sm text-ink-dim">
-            Attach notes, documents and public links to ground your drafts.
-            Originals stay private; only reviewed excerpts appear in shared
-            lessons. Scanned PDFs need a text layer.
+            Attach notes, documents and public links to ground your drafts. Originals stay private;
+            only reviewed excerpts appear in shared lessons. Scanned PDFs need a text layer.
           </p>
 
-          <div
-            className="flex flex-wrap gap-2"
-            role="group"
-            aria-label="Add source method"
-          >
-            {(["files", "links", "notes"] as const).map((m) => (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Add source method">
+            {(['files', 'links', 'notes'] as const).map((m) => (
               <button
                 key={m}
                 className={action}
@@ -140,26 +124,18 @@ export function LessonSources({
                 disabled={busy}
                 onClick={() => setMethod(m)}
               >
-                {m === "files" ? (
+                {m === 'files' ? (
                   <UploadCloud size={16} aria-hidden="true" />
-                ) : m === "links" ? (
+                ) : m === 'links' ? (
                   <Link2 size={16} aria-hidden="true" />
                 ) : (
                   <NotebookPen size={16} aria-hidden="true" />
                 )}
-                {m === "files"
-                  ? "Upload files"
-                  : m === "links"
-                    ? "Add links"
-                    : "Write notes"}
+                {m === 'files' ? 'Upload files' : m === 'links' ? 'Add links' : 'Write notes'}
               </button>
             ))}
           </div>
-          <section
-            hidden={method !== "notes"}
-            className="space-y-4"
-            aria-label="Add notes"
-          >
+          <section hidden={method !== 'notes'} className="space-y-4" aria-label="Add notes">
             <label className="grid gap-2">
               Source title (optional)
               <input
@@ -173,7 +149,7 @@ export function LessonSources({
             <label className="grid gap-2">
               Paste notes
               <textarea
-                className={control + " min-h-28"}
+                className={control + ' min-h-28'}
                 maxLength={100000}
                 aria-describedby={notesHelpId}
                 value={text}
@@ -182,7 +158,7 @@ export function LessonSources({
               />
             </label>
             <p id={notesHelpId} className="text-sm text-ink-dim">
-              Add at least 20 characters so your agent has enough context.{" "}
+              Add at least 20 characters so your agent has enough context.{' '}
               {text.trim().length.toLocaleString()} characters entered.
             </p>
             <button
@@ -190,30 +166,21 @@ export function LessonSources({
               disabled={busy || text.trim().length < 20}
               onClick={() =>
                 void work(async () => {
-                  const r = await apiFetch<{ source: Source }>(
-                    "/learning/sources",
-                    {
-                      method: "POST",
-                      body: {
-                        title:
-                          title.trim() ||
-                          text.trim().split("\n")[0]!.slice(0, 100),
-                        text,
-                      },
+                  const r = await apiFetch<{ source: Source }>('/learning/sources', {
+                    method: 'POST',
+                    body: {
+                      title: title.trim() || text.trim().split('\n')[0]!.slice(0, 100),
+                      text,
                     },
-                  );
+                  });
                   attach([r.source.id]);
                   if (standalone && folders.selected.length) {
-                    await fileInFolders(
-                      "source",
-                      r.source.id,
-                      folders.selected,
-                    );
+                    await fileInFolders('source', r.source.id, folders.selected);
                     await folders.refetch();
                   }
-                  setMessage("Notes saved to your private material.");
-                  setTitle("");
-                  setText("");
+                  setMessage('Notes saved to your private material.');
+                  setTitle('');
+                  setText('');
                 })
               }
             >
@@ -221,7 +188,7 @@ export function LessonSources({
             </button>
           </section>
           <section
-            hidden={method !== "files"}
+            hidden={method !== 'files'}
             className="space-y-4"
             aria-label="Upload source files"
           >
@@ -229,9 +196,7 @@ export function LessonSources({
               <UploadCloud size={28} aria-hidden="true" />
               <strong>Bring your learning material</strong>
               <span>Choose documents and images from your device</span>
-              <small>
-                PDF · Word · PowerPoint · text · images · 10 MB per file
-              </small>
+              <small>PDF · Word · PowerPoint · text · images · 10 MB per file</small>
               <input
                 aria-label="Add documents and images · 10 MB per file"
                 type="file"
@@ -241,11 +206,11 @@ export function LessonSources({
                 onChange={(e) => {
                   const files = Array.from(e.target.files ?? []);
                   if (files.length > 20) {
-                    setError("Choose at most 20 files per batch.");
-                    e.currentTarget.value = "";
+                    setError('Choose at most 20 files per batch.');
+                    e.currentTarget.value = '';
                     return;
                   }
-                  e.currentTarget.value = "";
+                  e.currentTarget.value = '';
                   if (!files.length) return;
                   void work(async () => {
                     const attached: string[] = [];
@@ -253,29 +218,22 @@ export function LessonSources({
                     for (const file of files) {
                       setUploads([`Uploading ${file.name}`]);
                       try {
-                        if (file.size > 10 * 1024 * 1024)
-                          throw new Error("Exceeds 10 MB");
+                        if (file.size > 10 * 1024 * 1024) throw new Error('Exceeds 10 MB');
                         const value = await apiUploadLearningFile<{
                           source: { id: string };
                         }>({
-                          intentPath: "/learning/sources/upload-intent",
-                          completePath: "/learning/sources/complete-upload",
-                          multipartPath: "/learning/sources/upload",
+                          intentPath: '/learning/sources/upload-intent',
+                          completePath: '/learning/sources/complete-upload',
+                          multipartPath: '/learning/sources/upload',
                           file,
                           fileName: file.name,
-                          mime: file.type || "application/octet-stream",
+                          mime: file.type || 'application/octet-stream',
                         });
                         attached.push(value.source.id);
                         if (standalone && folders.selected.length)
-                          await fileInFolders(
-                            "source",
-                            value.source.id,
-                            folders.selected,
-                          );
+                          await fileInFolders('source', value.source.id, folders.selected);
                       } catch (error) {
-                        failures.push(
-                          `${file.name}: ${(error as Error).message}`,
-                        );
+                        failures.push(`${file.name}: ${(error as Error).message}`);
                       }
                     }
                     setUploads([]);
@@ -283,20 +241,20 @@ export function LessonSources({
                     attach(attached);
                     if (attached.length)
                       setMessage(
-                        `${attached.length} ${attached.length === 1 ? "file uploaded" : "files uploaded"}. Material is being prepared for use.`,
+                        `${attached.length} ${attached.length === 1 ? 'file uploaded' : 'files uploaded'}. Material is being prepared for use.`,
                       );
-                    if (failures.length) setError(failures.join(" · "));
+                    if (failures.length) setError(failures.join(' · '));
                   });
                 }}
               />
             </label>
             <p className="text-xs text-ink-dim">
-              PDF, Word, PowerPoint, text and images. Up to 20 selected sources.
-              Scanned PDFs need a text layer.
+              PDF, Word, PowerPoint, text and images. Up to 20 selected sources. Scanned PDFs need a
+              text layer.
             </p>
           </section>
           <section
-            hidden={method !== "links"}
+            hidden={method !== 'links'}
             className="space-y-4"
             aria-label="Import source links"
           >
@@ -317,51 +275,38 @@ export function LessonSources({
               onClick={() =>
                 void work(async () => {
                   const urls = links.split(/\s+/).filter(Boolean);
-                  if (urls.length > 20)
-                    throw new Error("Add at most 20 links at a time.");
+                  if (urls.length > 20) throw new Error('Add at most 20 links at a time.');
                   const result = await apiFetch<{
                     results: {
                       sourceId?: string;
                       error?: string;
                       url: string;
                     }[];
-                  }>("/learning/sources/links", {
-                    method: "POST",
+                  }>('/learning/sources/links', {
+                    method: 'POST',
                     body: { urls },
                   });
                   if (standalone && folders.selected.length) {
                     for (const item of result.results)
                       if (item.sourceId)
-                        await fileInFolders(
-                          "source",
-                          item.sourceId,
-                          folders.selected,
-                        );
+                        await fileInFolders('source', item.sourceId, folders.selected);
                     await folders.refetch();
                   }
-                  attach(
-                    result.results.flatMap((r) =>
-                      r.sourceId ? [r.sourceId] : [],
-                    ),
-                  );
+                  attach(result.results.flatMap((r) => (r.sourceId ? [r.sourceId] : [])));
                   setLinks(
                     result.results
                       .filter((r) => r.error)
                       .map((r) => r.url)
-                      .join("\n"),
+                      .join('\n'),
                   );
-                  const imported = result.results.filter(
-                    (r) => r.sourceId,
-                  ).length;
+                  const imported = result.results.filter((r) => r.sourceId).length;
                   if (imported)
                     setMessage(
-                      `${imported} ${imported === 1 ? "link saved" : "links saved"} to your private material.`,
+                      `${imported} ${imported === 1 ? 'link saved' : 'links saved'} to your private material.`,
                     );
                   const errors = result.results.filter((r) => r.error);
                   if (errors.length)
-                    setError(
-                      errors.map((r) => `${r.url}: ${r.error}`).join(" · "),
-                    );
+                    setError(errors.map((r) => `${r.url}: ${r.error}`).join(' · '));
                 })
               }
             >
@@ -376,7 +321,7 @@ export function LessonSources({
         </div>
         {(!!collections.data?.collections.length || selected.length > 0) && (
           <details className="source-collections">
-            <summary>Source collections</summary>{" "}
+            <summary>Source collections</summary>{' '}
             <div className="flex flex-wrap gap-3">
               <label className="grid gap-2 text-sm">
                 Reuse a source collection
@@ -404,20 +349,17 @@ export function LessonSources({
                 onClick={() =>
                   void work(async () => {
                     const names =
-                      q.data?.sources
-                        .filter((s) => selected.includes(s.id))
-                        .map((s) => s.title) ?? [];
-                    await apiFetch("/learning/source-collections", {
-                      method: "POST",
+                      q.data?.sources.filter((s) => selected.includes(s.id)).map((s) => s.title) ??
+                      [];
+                    await apiFetch('/learning/source-collections', {
+                      method: 'POST',
                       body: {
-                        title: names.join(", ").slice(0, 200) || "My sources",
+                        title: names.join(', ').slice(0, 200) || 'My sources',
                         sourceIds: selected,
                       },
                     });
                     await collections.refetch();
-                    setMessage(
-                      "Selection saved as a reusable source collection.",
-                    );
+                    setMessage('Selection saved as a reusable source collection.');
                   })
                 }
               >
@@ -428,20 +370,15 @@ export function LessonSources({
         )}
         {collections.error && (
           <Notice error>
-            Saved collections could not load.{" "}
-            <button
-              type="button"
-              className="underline"
-              onClick={() => void collections.refetch()}
-            >
+            Saved collections could not load.{' '}
+            <button type="button" className="underline" onClick={() => void collections.refetch()}>
               Try again
             </button>
           </Notice>
         )}
         {q.error && (
           <Notice error>
-            {q.error.message}{" "}
-            <button onClick={() => void q.refetch()}>Retry</button>
+            {q.error.message} <button onClick={() => void q.refetch()}>Retry</button>
           </Notice>
         )}
         {standalone && (
@@ -461,8 +398,8 @@ export function LessonSources({
                   {source?.metadata?.generated && (
                     <small>
                       {source.metadata.reviewed
-                        ? "AI-generated illustration · checked by you"
-                        : "AI-generated illustration · review before teaching"}
+                        ? 'AI-generated illustration · checked by you'
+                        : 'AI-generated illustration · review before teaching'}
                     </small>
                   )}
                   {!!source?.passages.length && (
@@ -476,24 +413,20 @@ export function LessonSources({
                     </details>
                   )}
                   {source?.error && <small role="alert">{source.error}</small>}
-                  {source?.status === "failed" &&
-                    !source.mime.startsWith("image/") && (
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          void work(async () => {
-                            await apiFetch(
-                              `/learning/sources/${source.id}/retry`,
-                              {
-                                method: "POST",
-                              },
-                            );
-                          })
-                        }
-                      >
-                        Retry extraction
-                      </button>
-                    )}
+                  {source?.status === 'failed' && !source.mime.startsWith('image/') && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        void work(async () => {
+                          await apiFetch(`/learning/sources/${source.id}/retry`, {
+                            method: 'POST',
+                          });
+                        })
+                      }
+                    >
+                      Retry extraction
+                    </button>
+                  )}
                 </>
               );
             }}
@@ -517,15 +450,10 @@ export function LessonSources({
                 <UploadCloud size={28} aria-hidden="true" />
                 <h3>Your material belongs here</h3>
                 <p>
-                  Add a document, paste notes or save links. Then select what
-                  your agent should use.
+                  Add a document, paste notes or save links. Then select what your agent should use.
                 </p>
                 {standalone && (
-                  <button
-                    type="button"
-                    className={action}
-                    onClick={() => setAdding(true)}
-                  >
+                  <button type="button" className={action} onClick={() => setAdding(true)}>
                     Add your first material
                   </button>
                 )}
@@ -537,15 +465,15 @@ export function LessonSources({
               !q.data.sources.some(
                 (s) =>
                   s.title.toLowerCase().includes(search.toLowerCase()) &&
-                  (!standalone || folders.matches(s.id, "source")),
+                  (!standalone || folders.matches(s.id, 'source')),
               ) && (
                 <p role="status">
-                  No sources match this view.{" "}
+                  No sources match this view.{' '}
                   <button
                     type="button"
                     className="underline"
                     onClick={() => {
-                      setSearch("");
+                      setSearch('');
                       if (standalone) folders.select([]);
                     }}
                   >
@@ -555,12 +483,8 @@ export function LessonSources({
               )}
             {selected.length > 0 && (
               <p className="learning-selection-status" role="status">
-                {selected.length} of 20 sources selected.{" "}
-                <button
-                  type="button"
-                  className="underline"
-                  onClick={() => onChange([])}
-                >
+                {selected.length} of 20 sources selected.{' '}
+                <button type="button" className="underline" onClick={() => onChange([])}>
                   Clear selection
                 </button>
               </p>
@@ -570,7 +494,7 @@ export function LessonSources({
                 .filter(
                   (s) =>
                     s.title.toLowerCase().includes(search.toLowerCase()) &&
-                    (!standalone || folders.matches(s.id, "source")),
+                    (!standalone || folders.matches(s.id, 'source')),
                 )
                 .map((s) => (
                   <div key={s.id} className="source-library-item">
@@ -580,7 +504,7 @@ export function LessonSources({
                         type="checkbox"
                         aria-label={`${s.title} · ${s.status}`}
                         disabled={
-                          s.status !== "ready" ||
+                          s.status !== 'ready' ||
                           (!selected.includes(s.id) && selected.length >= 20)
                         }
                         checked={selected.includes(s.id)}
@@ -595,17 +519,17 @@ export function LessonSources({
                       <span className="source-item-title">
                         <strong>{s.title}</strong>
                         <small>
-                          {s.status === "ready"
-                            ? "Ready to use"
-                            : s.status === "extracting"
-                              ? "Preparing material…"
-                              : s.status === "failed"
-                                ? "Needs attention"
+                          {s.status === 'ready'
+                            ? 'Ready to use'
+                            : s.status === 'extracting'
+                              ? 'Preparing material…'
+                              : s.status === 'failed'
+                                ? 'Needs attention'
                                 : s.status}
                         </small>
                       </span>
                     </label>
-                    {s.mime.startsWith("image/") && s.status === "ready" && (
+                    {s.mime.startsWith('image/') && s.status === 'ready' && (
                       <div className="grid gap-2">
                         <img
                           src={`${API_PUBLIC_BASE}/learning/sources/${s.id}/file`}
@@ -614,8 +538,7 @@ export function LessonSources({
                         />
                         {s.metadata?.generated && (
                           <p className="text-xs text-ink-dim">
-                            AI-generated illustration · check facts and labels
-                            before teaching
+                            AI-generated illustration · check facts and labels before teaching
                           </p>
                         )}
                         <a
@@ -633,14 +556,14 @@ export function LessonSources({
                         {s.error}
                       </p>
                     )}
-                    {s.status === "failed" && !s.mime.startsWith("image/") && (
+                    {s.status === 'failed' && !s.mime.startsWith('image/') && (
                       <button
                         className={action}
                         disabled={busy}
                         onClick={() =>
                           void work(async () => {
                             await apiFetch(`/learning/sources/${s.id}/retry`, {
-                              method: "POST",
+                              method: 'POST',
                             });
                           })
                         }
@@ -650,9 +573,7 @@ export function LessonSources({
                     )}
                     {s.passages.length > 0 && (
                       <details>
-                        <summary className="cursor-pointer text-sm">
-                          View source passages
-                        </summary>
+                        <summary className="cursor-pointer text-sm">View source passages</summary>
                         {s.passages.map((p) => (
                           <p key={p.id} className="mt-2 text-sm">
                             Page {p.page}: {p.text}
@@ -683,8 +604,7 @@ function SourceContainer({
   selected: number;
   children: ReactNode;
 }) {
-  if (standalone)
-    return <section className="source-library">{children}</section>;
+  if (standalone) return <section className="source-library">{children}</section>;
   return (
     <details
       open={open}

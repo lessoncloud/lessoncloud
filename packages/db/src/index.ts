@@ -60,9 +60,9 @@ export {
   UserStatus,
   WalletType,
   Prisma,
-} from '../../generated/client';
+} from './generated/client';
 
-export type { PrismaClient } from '../../generated/client';
+export type { PrismaClient } from './generated/client';
 
 export {
   learningStorageRoot,

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { LessonLicenseStatus } from './lesson-license';
-import type { LessonLicense, LessonPlan } from '@/lib/types';
+import type { LessonLicense, LessonPlan } from '@lessoncloud/types';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { Notice, action } from './learning-ui';
 const Visual = dynamic(() => import('./learning-visual'), { ssr: false });

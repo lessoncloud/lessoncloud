@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { withTenant, recordAudit } from '@/lib/db';
+import { withTenant, recordAudit } from '@lessoncloud/db';
 import type { ApiApp } from '@/server/api/lib/router';
 import { z } from 'zod';
 export async function learningWorkspaceRoutes(app: ApiApp) {

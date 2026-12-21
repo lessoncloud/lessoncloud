@@ -1,8 +1,8 @@
 'use client';
-import type { LessonPlan } from '@/lib/types';
+import type { LessonPlan } from '@lessoncloud/types';
 import { Check, ChevronRight } from 'lucide-react';
 import { LessonSectionMark } from './lesson-section-mark';
-import { ROLE_LABELS } from '@/lib/types';
+import { ROLE_LABELS } from '@lessoncloud/types';
 
 export function LessonJourney({
   sections,

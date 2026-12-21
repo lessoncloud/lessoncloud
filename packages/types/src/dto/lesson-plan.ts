@@ -103,7 +103,7 @@ export const lessonPlanSchema = z
   .strict()
   .superRefine((p, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
-    if(JSON.stringify(p).length>8*1024*1024) issue('Lesson data exceeds 8 MB.');
+    if (JSON.stringify(p).length > 8 * 1024 * 1024) issue('Lesson data exceeds 8 MB.');
     if (p.privateModelId && p.assetId) issue('Choose one primary model for the lesson');
     if (new Set(p.sections.map((s) => s.id)).size !== p.sections.length)
       issue('Section IDs must be unique');

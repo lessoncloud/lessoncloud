@@ -1,87 +1,39 @@
 {
-  "name": "void-space",
+  "name": "lessoncloud",
   "version": "2.0.0",
   "private": true,
-  "type": "module",
-  "description": "LessonCloud — Unified Next.js full-stack application for AI-assisted lesson planning, interactive 3D learning and licensed asset workspaces",
-  "packageManager": "pnpm@9.15.9",
   "engines": {
     "node": ">=20 <25"
   },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "db:generate": "prisma generate",
-    "db:seed": "tsx src/lib/db/seed-cli.ts",
-    "db:demo:glb": "tsx src/lib/db/glb-cli.ts",
-    "dev": "node scripts/dev.mjs",
-    "dev:next": "next dev --port 3000",
-    "build": "prisma generate && NODE_ENV=production next build",
-    "postinstall": "prisma generate",
-    "start": "NODE_ENV=production next start",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:e2e": "playwright test",
-    "lint": "eslint .",
-    "format": "prettier --write \"{src,test,scripts}/**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}\"",
-    "assets:thumbnails": "node scripts/render-thumbnails.mjs",
-    "ui:classes": "node scripts/check-classes-resolve.mjs",
+    "dev": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "start": "npm run start -w apps/web",
+    "lint": "npm run lint -w apps/web",
+    "typecheck": "npm run typecheck -w apps/web && npm run typecheck -w packages/types && npm run typecheck -w packages/storage && npm run typecheck -w packages/db && tsc --noEmit",
+    "db:generate": "npm run generate -w packages/db",
+    "db:seed": "npm run seed -w packages/db",
     "db:gateway:check": "tsx scripts/check-db-gateway.mts",
     "db:migrate:mysql": "tsx scripts/migrate-supabase-to-mysql.mts",
-    "deploy:check": "node scripts/check-deployment.mjs"
-  },
-  "dependencies": {
-    "@aws-sdk/client-s3": "^3.1178.0",
-    "@aws-sdk/s3-request-presigner": "^3.1178.0",
-    "@prisma/client": "^6.1.0",
-    "@prisma/driver-adapter-utils": "6.19.3",
-    "@react-three/drei": "^10.7.9",
-    "@react-three/fiber": "^9.8.2",
-    "@tanstack/react-query": "^5.62.11",
-    "bcryptjs": "^2.4.3",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
-    "fflate": "0.8.3",
-    "lucide-react": "^0.469.0",
-    "next": "15.5.29",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "sharp": "0.35.6",
-    "tailwind-merge": "^2.6.0",
-    "three": "^0.171.0",
-    "zod": "^3.24.1"
+    "deploy:check": "node scripts/check-deployment.mjs",
+    "assets:thumbnails": "npm run thumbnails -w apps/web",
+    "ui:classes": "npm run classes:check -w apps/web"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
-    "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20.17.10",
     "@types/pg": "^8",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.171.0",
-    "autoprefixer": "^10.4.20",
-    "eslint": "^9.17.0",
     "pg": "^8",
-    "postcss": "^8.4.49",
-    "prettier": "^3.4.2",
-    "prisma": "^6.1.0",
-    "tailwindcss": "^3.4.17",
     "tsx": "^4.19.2",
-    "typescript": "^5.6.3",
-    "typescript-eslint": "^8.18.1",
-    "vitest": "^2.1.8"
+    "typescript": "^5.6.3"
   },
-  "pnpm": {
-    "overrides": {
-      "next>postcss": "^8.5.23",
-      "postcss>source-map-js": "^1.2.2",
-      "tailwindcss>postcss-selector-parser": "^6.1.5",
-      "json-schema-resolver@3>fast-uri": "^3.1.9",
-      "ajv@8>fast-uri": "^3.1.9",
-      "@prisma/config>effect": "^3.22.1",
-      "cross-spawn": "7.1.0",
-      "deepmerge-ts": "8.0.2",
-      "image-size": "2.0.3",
-      "glob@10.5.0": "14.0.6",
-      "glob>minimatch": "11.0.10"
-    }
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@prisma/client@6.19.3": true,
+    "prisma@6.19.3": true,
+    "@prisma/engines@6.19.3": true
   }
 }

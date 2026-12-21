@@ -1,42 +1,38 @@
 # dependencies
-node_modules/
-.pnpm-store/
+/node_modules
+apps/*/node_modules
+packages/*/node_modules
 
-# builds
-.next/
-.next-*/
-out/
+# next.js
+/.next/
+apps/*/.next/
+apps/*/.next-*/
+apps/*/out/
+
+# typescript
 *.tsbuildinfo
+next-env.d.ts
 
-# env: real values never leave this machine; only the templates are committed
+# generated code (prisma generate)
+packages/db/src/generated/
+
+# env files: only the templates are committed
 .env*
 !.env.example
-!.env.production.example
 .vercel
 
 # cPanel database gateway: real secrets and passwords live only on the server
-cpanel-api/private/config.php
-
-# generated code (prisma generate)
-src/generated/
+cpanel/gateway/private/config.php
 
 # runtime data and tool output
+apps/web/.thumbnails/
 .staging/
-.thumbnails/
-.inngest/
-*.log
 coverage/
-playwright-report/
-test-results/
-screenshots/
-.shots/
-.shot*.mjs
-.tmp-*.mjs
+*.log
 
-# editors / os / agent tooling
+# misc
 .DS_Store
 .idea/
 .vscode/*
 !.vscode/extensions.json
-.agents/*
-
+.claude

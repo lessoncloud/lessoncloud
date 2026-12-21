@@ -13,7 +13,7 @@
  * No AI runs on the web app. The textbook-grounded outline and the lesson itself are written by
  * Leo from the jobs table; until then the outline here is the rule-based template.
  */
-import { withTenant, type Prisma } from '@/lib/db';
+import { withTenant, type Prisma } from '@lessoncloud/db';
 import {
   fallbackOutline,
   lessonSessionSchema,
@@ -33,9 +33,9 @@ import {
   type LessonTurnAction,
   type LessonTurnRequest,
   type OutlineRequest,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 import { z } from 'zod';
-import type { AuthPrincipal } from '@/lib/types';
+import type { AuthPrincipal } from '@lessoncloud/types';
 import type { ApiApp } from '@/server/api/lib/router';
 
 import { NotFoundError, ValidationError } from '../../lib/errors';

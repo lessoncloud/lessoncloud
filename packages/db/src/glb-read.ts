@@ -15,7 +15,7 @@
 import { Buffer } from 'node:buffer';
 import { open } from 'node:fs/promises';
 
-import type { MeshMetadata } from '@/lib/types';
+import type { MeshMetadata } from '@lessoncloud/types';
 
 const GLB_MAGIC = 0x46546c67; // 'glTF'
 const JSON_CHUNK_TYPE = 0x4e4f534a; // 'JSON'
@@ -123,7 +123,12 @@ export function metadataFromGltfJson(document: GltfDocument): MeshMetadata {
   }
 
   return {
-    meshCount:(document.nodes?.some(n=>n.mesh!==undefined)?document.nodes.filter(n=>n.mesh!==undefined).reduce((sum,n)=>sum+(document.meshes?.[n.mesh!]?.primitives?.length??0),0):document.meshes?.reduce((sum,m)=>sum+(m.primitives?.length??0),0))??0,
+    meshCount:
+      (document.nodes?.some((n) => n.mesh !== undefined)
+        ? document.nodes
+            .filter((n) => n.mesh !== undefined)
+            .reduce((sum, n) => sum + (document.meshes?.[n.mesh!]?.primitives?.length ?? 0), 0)
+        : document.meshes?.reduce((sum, m) => sum + (m.primitives?.length ?? 0), 0)) ?? 0,
     polycount: polycount > 0 ? polycount : null,
     vertices: vertices > 0 ? vertices : null,
     materials: document.materials?.length ?? null,

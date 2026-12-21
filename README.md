@@ -6,16 +6,32 @@ See [architecture](docs/architecture.md) for how the parts fit together and what
 
 ## Local setup
 
-Use Node 20–24 and the pnpm version pinned in `package.json` (`npm install -g pnpm@9.15.9` if corepack is unavailable).
+Use Node 20–24 and npm.
 
 ```sh
-pnpm install --frozen-lockfile
-cp .env.example .env      # then fill DB_GATEWAY_SECRET and the JWT secrets
-pnpm db:gateway:check     # signed SELECT through the cPanel gateway
-pnpm dev                  # http://localhost:3000
+npm install
+cp .env.example .env.local   # then fill DB_GATEWAY_SECRET and the JWT secrets
+npm run db:gateway:check     # signed SELECT through the cPanel gateway
+npm run dev                  # http://localhost:3000
 ```
 
-Local development uses the **staging** MySQL database through the PHP gateway; nothing runs a local database. Never point `.env` at prod.
+Local development uses the **staging** MySQL database through the PHP gateway; nothing runs a local database. Never point `.env.local` at prod.
+
+## Repository layout
+
+npm workspaces:
+
+| Path | What it is |
+| --- | --- |
+| `apps/web` | The Next.js app: pages (`app/`), UI (`components/`), client helpers (`lib/`) and the `/api/v1` API (`server/`). One stylesheet, `app/globals.css`. |
+| `packages/types` | `@lessoncloud/types`: shared Zod contracts and DTOs. |
+| `packages/storage` | `@lessoncloud/storage`: S3-compatible file storage. |
+| `packages/db` | `@lessoncloud/db`: Prisma schema and client, the MySQL gateway client and adapter, tenant scoping, seeds. |
+| `cpanel/` | What runs on cPanel: the PHP gateway (`gateway/`) and the MySQL schema (`database/`). |
+| `scripts/` | Repository tasks: gateway check, Supabase → MySQL migration, deployment check. |
+| `docs/` | Architecture and feature notes. |
+
+Packages export their TypeScript source directly; `apps/web` transpiles them. One `.env.local` lives at the repository root and is loaded by the app and the scripts.
 
 Private files use S3-compatible storage when `S3_*` is set. Without it, lesson sources are kept on local disk in `.staging/`; uploading models needs a real bucket.
 
@@ -23,23 +39,22 @@ The web app runs no AI. Lesson text, images and model work are queued as jobs fo
 
 ## Database
 
-MySQL on GoDaddy cPanel, reached only through the signed PHP gateway in [`cpanel-api/`](cpanel-api/README.md). Prisma still describes the schema ([`prisma/schema.prisma`](prisma/schema.prisma)); a custom driver adapter sends every query through the gateway.
+MySQL on GoDaddy cPanel, reached only through the signed PHP gateway in [`cpanel/gateway/`](cpanel/gateway/README.md). Prisma still describes the schema ([`packages/db/prisma/schema.prisma`](packages/db/prisma/schema.prisma)); a custom driver adapter sends every query through the gateway.
 
-- Fresh database: run `prisma/mysql/schema.sql`, then `cpanel-api/private/schema.sql`.
-- Existing database: apply `prisma/mysql/upgrades.sql`.
-- One-time copy from the old Supabase database: `pnpm db:migrate:mysql --dry-run` (see the gateway README).
+- Fresh database: run `cpanel/database/schema.sql`, then `cpanel/gateway/private/schema.sql`.
+- Existing database: apply `cpanel/database/upgrades.sql`.
+- One-time copy from the old Supabase database: `npm run db:migrate:mysql --dry-run` (see the gateway README).
 
 ## Checks
 
 ```sh
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm build
+npm run typecheck   # every workspace
+npm run lint
+npm run build
 ```
 
 ## Deployment
 
-Vercel builds `main` (`vercel.json`). Set the variables from `.env.production.example` in the Vercel project, with `DB_GATEWAY_ENV=prod`, then run `pnpm deploy:check` against a local `.env.production` copy.
+Vercel builds `main`. In the Vercel project set **Root Directory** to `apps/web` (its `vercel.json` pins the Tokyo region). Set the production variables there, with `DB_GATEWAY_ENV=prod`, then run `npm run deploy:check` against a local `.env.production` copy.
 
 Other docs: [annotation workspace](docs/ANNOTATION-WORKSPACE.md), [Sketchfab setup](docs/SKETCHFAB-OAUTH-REGISTRATION.md).

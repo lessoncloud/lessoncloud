@@ -18,7 +18,13 @@ import { useState } from 'react';
 import { apiFetch } from '../../../lib/api';
 import { formatDateTime, formatNumber, shortId } from '../../../lib/format';
 import { RequirePermission } from '../../../components/permission-gate';
-import { EmptyBlock, EventChip, PageHead, PersonCell, Toolbar } from '../../../components/console-kit';
+import {
+  EmptyBlock,
+  EventChip,
+  PageHead,
+  PersonCell,
+  Toolbar,
+} from '../../../components/console-kit';
 import { Panel } from '../../../components/ui/card';
 import { ErrorNote, LoadingBlock } from '../../../components/ui/feedback';
 
@@ -129,7 +135,9 @@ function AuditLedger() {
               <tbody>
                 {log.data.items.map((entry) => (
                   <tr key={entry.id}>
-                    <td className="font-mono text-[12px] text-ink-dim whitespace-nowrap">{formatDateTime(entry.createdAt)}</td>
+                    <td className="font-mono text-[12px] text-ink-dim whitespace-nowrap">
+                      {formatDateTime(entry.createdAt)}
+                    </td>
                     <td>
                       <EventChip action={entry.action} />
                     </td>
@@ -140,7 +148,10 @@ function AuditLedger() {
                         <span className="font-mono text-[12px] text-ink-dim">System</span>
                       )}
                     </td>
-                    <td className="font-mono text-[12px] text-ink-dim" style={{ color: 'var(--vs-fg-faint)' }}>
+                    <td
+                      className="font-mono text-[12px] text-ink-dim"
+                      style={{ color: 'var(--vs-fg-faint)' }}
+                    >
                       {entry.entityType}
                       {entry.entityId ? `/${shortId(entry.entityId, 6)}` : ''}
                     </td>

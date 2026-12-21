@@ -193,7 +193,12 @@ function addPrism(
   builder.addTriangle(back[2], back[1], back[0]);
   for (let edge = 0; edge < 3; edge += 1) {
     const next = (edge + 1) % 3;
-    builder.addQuad(front[edge] as Vec3, front[next] as Vec3, back[next] as Vec3, back[edge] as Vec3);
+    builder.addQuad(
+      front[edge] as Vec3,
+      front[next] as Vec3,
+      back[next] as Vec3,
+      back[edge] as Vec3,
+    );
   }
 }
 
@@ -222,7 +227,12 @@ function addCylinder(
 
   for (let index = 0; index < segments; index += 1) {
     const next = (index + 1) % segments;
-    builder.addQuad(bottom[index] as Vec3, top[index] as Vec3, top[next] as Vec3, bottom[next] as Vec3);
+    builder.addQuad(
+      bottom[index] as Vec3,
+      top[index] as Vec3,
+      top[next] as Vec3,
+      bottom[next] as Vec3,
+    );
   }
 
   if (capped) {
@@ -340,7 +350,13 @@ function addRing(
     const next = (index + 1) % sides;
     const a = points[index] as Vec3;
     const b = points[next] as Vec3;
-    addStrut(builder, [a[0] + centre[0], a[1] + centre[1], a[2] + centre[2]], [b[0] + centre[0], b[1] + centre[1], b[2] + centre[2]], tube, 5);
+    addStrut(
+      builder,
+      [a[0] + centre[0], a[1] + centre[1], a[2] + centre[2]],
+      [b[0] + centre[0], b[1] + centre[1], b[2] + centre[2]],
+      tube,
+      5,
+    );
   }
 }
 
@@ -348,14 +364,54 @@ function addRing(
 
 const PALETTE = {
   steel: { name: 'Steel', baseColor: [0.52, 0.55, 0.58] as Vec3, metallic: 0.85, roughness: 0.42 },
-  painted: { name: 'MachineryYellow', baseColor: [0.88, 0.62, 0.11] as Vec3, metallic: 0.15, roughness: 0.55 },
-  safety: { name: 'SafetyOrange', baseColor: [0.92, 0.34, 0.08] as Vec3, metallic: 0.05, roughness: 0.6 },
-  shell: { name: 'PolymerShell', baseColor: [0.93, 0.9, 0.32] as Vec3, metallic: 0.0, roughness: 0.45 },
-  dark: { name: 'RubberBlack', baseColor: [0.13, 0.13, 0.15] as Vec3, metallic: 0.0, roughness: 0.85 },
-  grey: { name: 'GalvanisedGrey', baseColor: [0.66, 0.68, 0.7] as Vec3, metallic: 0.6, roughness: 0.5 },
-  white: { name: 'ReflectiveWhite', baseColor: [0.95, 0.95, 0.93] as Vec3, metallic: 0.0, roughness: 0.35 },
-  blue: { name: 'EquipmentBlue', baseColor: [0.16, 0.34, 0.62] as Vec3, metallic: 0.2, roughness: 0.5 },
-  glass: { name: 'CabGlass', baseColor: [0.42, 0.55, 0.62] as Vec3, metallic: 0.1, roughness: 0.15 },
+  painted: {
+    name: 'MachineryYellow',
+    baseColor: [0.88, 0.62, 0.11] as Vec3,
+    metallic: 0.15,
+    roughness: 0.55,
+  },
+  safety: {
+    name: 'SafetyOrange',
+    baseColor: [0.92, 0.34, 0.08] as Vec3,
+    metallic: 0.05,
+    roughness: 0.6,
+  },
+  shell: {
+    name: 'PolymerShell',
+    baseColor: [0.93, 0.9, 0.32] as Vec3,
+    metallic: 0.0,
+    roughness: 0.45,
+  },
+  dark: {
+    name: 'RubberBlack',
+    baseColor: [0.13, 0.13, 0.15] as Vec3,
+    metallic: 0.0,
+    roughness: 0.85,
+  },
+  grey: {
+    name: 'GalvanisedGrey',
+    baseColor: [0.66, 0.68, 0.7] as Vec3,
+    metallic: 0.6,
+    roughness: 0.5,
+  },
+  white: {
+    name: 'ReflectiveWhite',
+    baseColor: [0.95, 0.95, 0.93] as Vec3,
+    metallic: 0.0,
+    roughness: 0.35,
+  },
+  blue: {
+    name: 'EquipmentBlue',
+    baseColor: [0.16, 0.34, 0.62] as Vec3,
+    metallic: 0.2,
+    roughness: 0.5,
+  },
+  glass: {
+    name: 'CabGlass',
+    baseColor: [0.42, 0.55, 0.62] as Vec3,
+    metallic: 0.1,
+    roughness: 0.15,
+  },
 } satisfies Record<string, Material>;
 
 /** One drawable part: the material it uses and the geometry to add. */
@@ -519,14 +575,32 @@ function anchorRecipe(): Part[] {
     }),
     part(PALETTE.steel, (b) => {
       // Flukes: two triangular plates splayed from the base of the shank.
-      addPrism(b, [[0, 0, 0.05], [0.05, -0.2, 0.05], [-0.05, -0.2, 0.05]], 0.03, {
-        offset: [-0.1, 0.06, 0],
-        rotateZ: 0.35,
-      });
-      addPrism(b, [[0, 0, 0.05], [0.05, -0.2, 0.05], [-0.05, -0.2, 0.05]], 0.03, {
-        offset: [0.1, 0.06, 0],
-        rotateZ: -0.35,
-      });
+      addPrism(
+        b,
+        [
+          [0, 0, 0.05],
+          [0.05, -0.2, 0.05],
+          [-0.05, -0.2, 0.05],
+        ],
+        0.03,
+        {
+          offset: [-0.1, 0.06, 0],
+          rotateZ: 0.35,
+        },
+      );
+      addPrism(
+        b,
+        [
+          [0, 0, 0.05],
+          [0.05, -0.2, 0.05],
+          [-0.05, -0.2, 0.05],
+        ],
+        0.03,
+        {
+          offset: [0.1, 0.06, 0],
+          rotateZ: -0.35,
+        },
+      );
     }),
   ];
 }
@@ -726,7 +800,10 @@ function conveyorRecipe(): Part[] {
     part(PALETTE.steel, (b) => {
       // Crowned end rollers, rotated onto their side.
       for (const x of [-length / 2 + 0.06, length / 2 - 0.06]) {
-        addCylinder(b, 0.07, breadth * 0.72, 16, { offset: [x, beltY, -breadth * 0.36], rotateX: Math.PI / 2 });
+        addCylinder(b, 0.07, breadth * 0.72, 16, {
+          offset: [x, beltY, -breadth * 0.36],
+          rotateX: Math.PI / 2,
+        });
       }
       // Side frame rails.
       addBox(b, [length, 0.05, 0.03], { offset: [0, beltY - 0.055, breadth * 0.32] });
@@ -809,12 +886,23 @@ function excavatorRecipe(): Part[] {
     }),
     part(PALETTE.steel, (b) => {
       // Bucket: a prism shell with teeth.
-      addPrism(b, [[-0.08, 0, 0.07], [0.1, 0, 0.07], [0, -0.2, 0.07]], 0.14, {
-        offset: [0.5, 0.42, 0],
-        rotateZ: 0.4,
-      });
+      addPrism(
+        b,
+        [
+          [-0.08, 0, 0.07],
+          [0.1, 0, 0.07],
+          [0, -0.2, 0.07],
+        ],
+        0.14,
+        {
+          offset: [0.5, 0.42, 0],
+          rotateZ: 0.4,
+        },
+      );
       for (let tooth = 0; tooth < 3; tooth += 1) {
-        addBox(b, [0.016, 0.03, 0.016], { offset: [0.56 + tooth * 0.012, 0.21, -0.04 + tooth * 0.04] });
+        addBox(b, [0.016, 0.03, 0.016], {
+          offset: [0.56 + tooth * 0.012, 0.21, -0.04 + tooth * 0.04],
+        });
       }
     }),
   ];
@@ -907,7 +995,8 @@ export function buildShapeGlb(shape: ShapeName): Buffer {
     min?: number[];
     max?: number[];
   }[] = [];
-  const primitives: { attributes: Record<string, number>; indices: number; material: number }[] = [];
+  const primitives: { attributes: Record<string, number>; indices: number; material: number }[] =
+    [];
 
   meshes.forEach((mesh, index) => {
     const positionArray = new Float32Array(mesh.positions);
@@ -1025,7 +1114,8 @@ export function buildShapeGlb(shape: ShapeName): Buffer {
 
   // JSON chunks are space-padded (0x20), binary chunks zero-padded.
   let json = Buffer.from(JSON.stringify(gltf), 'utf8');
-  if (json.length % 4 !== 0) json = Buffer.concat([json, Buffer.alloc(4 - (json.length % 4), 0x20)]);
+  if (json.length % 4 !== 0)
+    json = Buffer.concat([json, Buffer.alloc(4 - (json.length % 4), 0x20)]);
 
   const jsonHeader = Buffer.alloc(8);
   jsonHeader.writeUInt32LE(json.length, 0);
@@ -1043,12 +1133,3 @@ export function buildShapeGlb(shape: ShapeName): Buffer {
 
   return Buffer.concat([header, body]);
 }
-
-
-
-
-
-
-
-
-

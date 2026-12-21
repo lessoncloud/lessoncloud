@@ -1,7 +1,7 @@
 /**
  * Browser-safe marketplace constants and URL helpers (§6.1 "Public Catalog").
  */
-import type { PublicCatalogSort } from '@/lib/types';
+import type { PublicCatalogSort } from '@lessoncloud/types';
 
 export const SORT_OPTIONS: readonly {
   readonly value: PublicCatalogSort;

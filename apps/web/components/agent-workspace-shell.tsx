@@ -35,7 +35,7 @@ import { useClientReady } from '../lib/use-client-ready';
 import { useLearningProfile } from '../lib/learning-profile';
 import { Avatar } from './ui/avatar';
 import { BrandLogo } from './brand-logo';
-import type { Permission } from '@/lib/types';
+import type { Permission } from '@lessoncloud/types';
 const groups = [
   {
     title: 'Workspace',
@@ -214,9 +214,17 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
                     ? 'Learning session'
                     : 'Workspace');
   useEffect(() => {
-    if (previousPath.current !== null && previousPath.current !== pathname)
-      main.current?.focus({ preventScroll: true });
+    const changed = previousPath.current !== null && previousPath.current !== pathname;
     previousPath.current = pathname;
+    const content = main.current;
+    if (!changed || !content) return;
+    content.focus({ preventScroll: true });
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const fade = content.animate([{ opacity: 0.65 }, { opacity: 1 }], {
+      duration: 180,
+      easing: 'ease-out',
+    });
+    return () => fade.cancel();
   }, [pathname]);
   if (isLessonPlaygroundRoute(pathname))
     return (
@@ -261,7 +269,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
       >
         <Link href="/console/learn" className="agent-brand" aria-label="LessonCloud home">
           <span className="agent-brand-mark">
-            <BrandLogo variant="dark" size={32} />
+            <BrandLogo variant="light" size={32} />
           </span>
           <span>LessonCloud</span>
         </Link>

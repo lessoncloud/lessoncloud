@@ -5,7 +5,7 @@ import {
   setLearningItemFolders,
   updateLearningFolder,
   withTenant,
-} from '@/lib/db';
+} from '@lessoncloud/db';
 import { z } from 'zod';
 import { NotFoundError, ConflictError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';

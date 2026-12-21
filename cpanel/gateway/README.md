@@ -19,7 +19,7 @@ Vercel (Next.js) --HTTPS, HMAC-signed--> cenminds.com/lessoncloud/db/index.php -
 | `public/index.php`, `public/.htaccess` | `public_html/cenminds.com/lessoncloud/db/`                               |
 | `private/config.sample.php`            | copy to `/home/uyiye584ggwi/lessoncloud-gateway/config.php` and fill in  |
 | `private/schema.sql`                   | run once per database in phpMyAdmin (nonce table)                        |
-| `../prisma/mysql/schema.sql`           | run once per database in phpMyAdmin, before the nonce table (app tables) |
+| `../database/schema.sql`           | run once per database in phpMyAdmin, before the nonce table (app tables) |
 
 The config path is set near the top of `index.php`
 (`dirname(__DIR__, 4) . '/lessoncloud-gateway/config.php'`). Change it there if you upload elsewhere.
@@ -53,14 +53,14 @@ This cPanel account has no database-name prefix.
 5. **Config.** Copy `private/config.sample.php` to `/home/uyiye584ggwi/lessoncloud-gateway/config.php`.
    Paste each environment's secret and its own user's password (`lc_app_rw` for prod,
    `lc_stage_rw` for staging). After saving, reload File Manager and check the size is not 0 B.
-6. **Tables.** phpMyAdmin > `lc_staging` > SQL: paste `../prisma/mysql/schema.sql` (73 app tables),
+6. **Tables.** phpMyAdmin > `lc_staging` > SQL: paste `../database/schema.sql` (73 app tables),
    then `private/schema.sql` (`_gateway_nonces`). Repeat for `lc_app` once staging works.
 7. **Vercel.** Project > Settings > Environment Variables (server only, never `NEXT_PUBLIC_`):
    - `DB_GATEWAY_URL` = `https://cenminds.com/lessoncloud/db/index.php`
    - `DB_GATEWAY_ENV` = `prod` for Production, `staging` for Preview and Development
    - `DB_GATEWAY_SECRET` = the matching secret from step 5
 8. **Check.** From the repo, with the same three variables in `.env`:
-   `pnpm db:gateway:check` (staging), or `pnpm db:gateway:check all` with `DB_GATEWAY_SECRET_PROD`
+   `npm run db:gateway:check` (staging), or `npm run db:gateway:check all` with `DB_GATEWAY_SECRET_PROD`
    also set. It prints the database, user, whether the nonce table exists and how many app tables
    there are, and a hint for each error code.
 
@@ -127,7 +127,7 @@ Failure: `{"ok": false, "error": "<code>", ...}`
 
 ## Calling it from Next.js (server code only)
 
-Use `src/server/db-gateway.ts`. It reads the three `DB_GATEWAY_*` variables, signs each request,
+Use `packages/db/src/db-gateway.ts`. It reads the three `DB_GATEWAY_*` variables, signs each request,
 retries `database_unavailable` once with a new nonce, and throws `GatewayError` with the gateway's
 error code.
 
@@ -144,7 +144,7 @@ Pass `{ transaction: true }` as the second argument to commit several statements
 
 ## Moving data from Supabase
 
-`pnpm db:migrate:mysql` (`scripts/migrate-supabase-to-mysql.mts`) reads every table in Supabase's
+`npm run db:migrate:mysql` (`scripts/migrate-supabase-to-mysql.mts`) reads every table in Supabase's
 `public` schema and writes it to MySQL through this gateway. Run it from your Mac with the
 `DB_GATEWAY_*` variables in `.env`.
 
@@ -158,15 +158,15 @@ Pass `{ transaction: true }` as the second argument to commit several statements
 3. **Dry run.** Reads and converts everything, writes nothing:
    ```sh
    export SOURCE_DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres'
-   pnpm db:migrate:mysql --dry-run
+   npm run db:migrate:mysql --dry-run
    ```
-4. **Staging.** `pnpm db:migrate:mysql --create-schema` creates the 73 tables in `lc_staging` if it
+4. **Staging.** `npm run db:migrate:mysql --create-schema` creates the 73 tables in `lc_staging` if it
    has none, copies every table, then compares row counts. Check the app against staging.
-5. **Prod.** `pnpm db:migrate:mysql --env prod --create-schema --yes` (needs `DB_GATEWAY_SECRET_PROD`).
+5. **Prod.** `npm run db:migrate:mysql --env prod --create-schema --yes` (needs `DB_GATEWAY_SECRET_PROD`).
 
 The script stops if a target table already has rows. Rerun with `--replace` to delete them first;
 `--only users,tenants` limits a run to some tables. `--upgrade-schema` applies
-`prisma/mysql/upgrades.sql` to a database created from an older `schema.sql`. Each request is one
+`cpanel/database/upgrades.sql` to a database created from an older `schema.sql`. Each request is one
 transaction, so a failed batch writes nothing.
 
 After the row-count check, the script also copies sign-in data out of Supabase Auth: bcrypt password
@@ -176,11 +176,11 @@ reports how many it would copy.
 
 Postgres functions, triggers (such as the one that keeps published lesson releases immutable) and
 RLS policies are not copied. MySQL has no RLS: the app scopes tenant queries itself (see
-`src/lib/db/client.ts`), so raw SQL must always filter by `tenant_id`.
+`packages/db/src/client.ts`), so raw SQL must always filter by `tenant_id`.
 
 ## How the app uses this gateway
 
-The Next.js app talks to MySQL only through this gateway. `src/lib/db/gateway-adapter.ts` is a Prisma
+The Next.js app talks to MySQL only through this gateway. `packages/db/src/gateway-adapter.ts` is a Prisma
 driver adapter that sends each statement as one signed request, so the existing Prisma code keeps
 working. Limits that follow from that:
 

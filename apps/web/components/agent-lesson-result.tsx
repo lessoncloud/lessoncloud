@@ -5,7 +5,7 @@ import { BookOpen, ArrowUpRight, ChevronRight, X, Box, Layers, Sparkles } from '
 import { AgentResponse } from './agent-response';
 import { LibraryModelPreview } from './library-model-preview';
 import { useQuery } from '@tanstack/react-query';
-import type { LessonPlan } from '@/lib/types';
+import type { LessonPlan } from '@lessoncloud/types';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 
 /** Show the saved lesson itself, rather than treating generation as a chat reply. */

@@ -17,7 +17,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
-import type { Prisma } from '@/lib/db';
+import type { Prisma } from '@lessoncloud/db';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SECRET_BYTES = 48;

@@ -1,13 +1,13 @@
 /**
  * Check the cPanel MySQL gateway end to end: signing, database login, nonce table, app tables.
  *
- *   pnpm db:gateway:check            # uses DB_GATEWAY_ENV (staging locally)
- *   pnpm db:gateway:check prod       # uses DB_GATEWAY_SECRET_PROD
- *   pnpm db:gateway:check all        # both
+ *   npm run db:gateway:check            # uses DB_GATEWAY_ENV (staging locally)
+ *   npm run db:gateway:check prod       # uses DB_GATEWAY_SECRET_PROD
+ *   npm run db:gateway:check all        # both
  *
  * Read-only: it runs SELECTs only. Exits non-zero if any environment fails.
  */
-import { loadRootEnv } from '../src/lib/db/env';
+import { loadRootEnv } from '@lessoncloud/db/env';
 import {
   GatewayError,
   gatewayConfigFromEnv,
@@ -15,7 +15,7 @@ import {
   rowsToObjects,
   type GatewayConfig,
   type GatewayEnvName,
-} from '../src/server/db-gateway';
+} from '@lessoncloud/db/db-gateway';
 
 const HINTS: Record<string, string> = {
   unknown_env:
@@ -26,7 +26,8 @@ const HINTS: Record<string, string> = {
     'PHP could not log in to MySQL, or _gateway_nonces is missing. See db/error_log on cPanel.',
   gateway_not_configured:
     'config.php was not found at /home/<user>/lessoncloud-gateway/config.php.',
-  gateway_unreachable: 'No HTTPS response: DNS, TLS certificate or network problem.',
+  gateway_unreachable:
+    'No usable response: DNS, TLS, network, or the host blocking the request (see detail above).',
 };
 
 loadRootEnv({ override: false });
@@ -75,7 +76,7 @@ for (const env of targets) {
       }),
     );
     if (appTables === 0) {
-      console.warn(`  ${env}: no app tables yet. Run prisma/mysql/schema.sql in phpMyAdmin.`);
+      console.warn(`  ${env}: no app tables yet. Run cpanel/database/schema.sql in phpMyAdmin.`);
     }
   } catch (error) {
     failed = true;

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { Vector3 } from 'three';
-import type { LearningActivity, LearningTarget } from '@/lib/types';
+import type { LearningActivity, LearningTarget } from '@lessoncloud/types';
 import { ModelStage } from './model-stage';
 import { SceneLabel } from './scene-label';
 import { API_PUBLIC_BASE } from '../lib/api';

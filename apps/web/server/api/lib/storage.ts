@@ -1,4 +1,4 @@
-import { REPO_ROOT } from '@/lib/db/env';
+import { REPO_ROOT } from '@lessoncloud/db/env';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,10 +13,10 @@ import {
   MAX_ASSET_SIZE_BYTES,
   type AssetExtension,
   type MeshMetadata,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 
 import { ValidationError } from './errors';
-import { createAssetContentClient } from '@/lib/storage';
+import { createAssetContentClient } from '@lessoncloud/storage';
 
 export interface StagedFile {
   readonly path: string;

@@ -6,7 +6,7 @@
  *   GET   /api/v1/tenants                    platform tenant list     (SuperAdmin)
  *   PATCH /api/v1/tenants/:id/status         suspend / reinstate      (SuperAdmin)
  */
-import { setTenantStatusSchema, tenantSettingsSchema } from '@/lib/types';
+import { setTenantStatusSchema, tenantSettingsSchema } from '@lessoncloud/types';
 import { requirePlatformConsole } from '../platform/routes';
 import { z } from 'zod';
 import type { ApiApp, ApiRequest } from '@/server/api/lib/router';

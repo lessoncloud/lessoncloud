@@ -1,3 +1,5 @@
 import { AnnotationStudioWorkspace } from '../../../../components/annotation-studio-workspace';
-export default function Page(){return <AnnotationStudioWorkspace/>;}
-export const metadata={title:'Annotation Studio — LessonCloud'};
+export default function Page() {
+  return <AnnotationStudioWorkspace />;
+}
+export const metadata = { title: 'Annotation Studio — LessonCloud' };

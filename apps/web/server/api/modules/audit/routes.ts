@@ -6,7 +6,7 @@
  * Read-only by construction: FR-13.1 append-only is enforced by database grants,
  * not by convention (prisma/sql/rls.sql).
  */
-import { auditQuerySchema } from '@/lib/types';
+import { auditQuerySchema } from '@lessoncloud/types';
 import type { ApiApp, ApiRequest } from '@/server/api/lib/router';
 
 import { parseQuery } from '../../lib/http';

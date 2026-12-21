@@ -1,4 +1,4 @@
-import { assetStore } from '@/lib/storage';
+import { assetStore } from '@lessoncloud/storage';
 import { contentRoutes } from './modules/content/routes';
 import { platformRoutes } from './modules/platform/routes';
 import { publicLessonRoutes } from './modules/lesson-plans/public';
@@ -6,10 +6,10 @@ import { learningWorkspaceRoutes } from './modules/learning-agent/workspace';
 import { learningAgentRoutes } from './modules/learning-agent/routes';
 import { privateLibraryRoutes } from './modules/learning-agent/library';
 /** HTTP API application factory (SRS §3.1 "API-first"). */
-import { MAX_ASSET_SIZE_BYTES, type HealthResponse } from '@/lib/types';
+import { MAX_ASSET_SIZE_BYTES, type HealthResponse } from '@lessoncloud/types';
 import { ZodError } from 'zod';
 
-import { prisma } from '@/lib/db';
+import { prisma } from '@lessoncloud/db';
 
 import type { ApiEnv } from './env';
 import { isAppError } from './lib/errors';

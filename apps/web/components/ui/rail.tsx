@@ -27,7 +27,13 @@ export interface RailGroup {
   readonly onChange: (next: string) => void;
 }
 
-export function FilterRail({ groups, className }: { groups: readonly RailGroup[]; className?: string }) {
+export function FilterRail({
+  groups,
+  className,
+}: {
+  groups: readonly RailGroup[];
+  className?: string;
+}) {
   return (
     <aside
       aria-label="Filters"
@@ -67,7 +73,9 @@ export function FilterRail({ groups, className }: { groups: readonly RailGroup[]
                 </span>
                 <span className="truncate">{option.label}</span>
                 {option.count === undefined ? null : (
-                  <span className="ml-auto font-mono text-[11.5px] text-ink-faint">{option.count}</span>
+                  <span className="ml-auto font-mono text-[11.5px] text-ink-faint">
+                    {option.count}
+                  </span>
                 )}
               </button>
             );

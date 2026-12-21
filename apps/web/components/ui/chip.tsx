@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
-import type { AssetStatus } from '@/lib/types';
+import type { AssetStatus } from '@lessoncloud/types';
 
 import { cn } from '../../lib/cn';
 

@@ -6,7 +6,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ROLES, type Role } from '@/lib/types';
+import { ROLES, type Role } from '@lessoncloud/types';
 
 import { ApiRequestError, apiFetch } from '../../../lib/api';
 import { formatNumber, formatRelative } from '../../../lib/format';

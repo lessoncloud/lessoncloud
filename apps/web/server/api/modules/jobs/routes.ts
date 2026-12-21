@@ -18,8 +18,8 @@
  *     on: its creator, anyone who can review, or a published asset. `catalog:view` is required
  *     first, which every role holds, so the check that matters is the second one.
  */
-import { jobIdParamsSchema, queueNameFromDb, type JobStatusView } from '@/lib/types';
-import { withTenant } from '@/lib/db';
+import { jobIdParamsSchema, queueNameFromDb, type JobStatusView } from '@lessoncloud/types';
+import { withTenant } from '@lessoncloud/db';
 import type { ApiApp } from '@/server/api/lib/router';
 
 import { ForbiddenError, NotFoundError } from '../../lib/errors';
@@ -44,9 +44,11 @@ export async function jobRoutes(app: ApiApp): Promise<void> {
         });
         if (!job) throw new NotFoundError('Job');
 
-        if(job.entityType === 'learning_task') {
-          const task=await db.learningTask.findFirst({where:{id:job.entityId ?? '',ownerId:principal.userId}});
-          if(!task) throw new NotFoundError('Job');
+        if (job.entityType === 'learning_task') {
+          const task = await db.learningTask.findFirst({
+            where: { id: job.entityId ?? '', ownerId: principal.userId },
+          });
+          if (!task) throw new NotFoundError('Job');
         }
         // A job on an asset is readable by whoever may read that asset. Jobs on other entity
         // types (a bare `notify`, for instance) carry no asset to check, and stay tenant-scoped:

@@ -5,7 +5,7 @@
  * is a server component. A plain types module can be imported by both without dragging a client
  * boundary across the gate.
  */
-import type { Permission, Role } from '@/lib/types';
+import type { Permission, Role } from '@lessoncloud/types';
 
 export interface SessionTenant {
   readonly id: string;

@@ -1,6 +1,6 @@
 /** Reviewed asset choices for the retained digital-twin model picker. */
 
-import { withTenant } from '@/lib/db';
+import { withTenant } from '@lessoncloud/db';
 import type { ApiApp } from '@/server/api/lib/router';
 
 export async function learningAssetPickerRoutes(app: ApiApp): Promise<void> {

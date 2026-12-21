@@ -17,7 +17,7 @@ import {
   createAssetMetadataSchema,
   resubmitAssetSchema,
   type AssetListQuery,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 import { z } from 'zod';
 import type { ApiApp, ApiRequest } from '@/server/api/lib/router';
 
@@ -27,10 +27,15 @@ import { parseBody, parseParams, parseQuery } from '../../lib/http';
 import { JobProducer } from '../../lib/jobs';
 import { StagingStorage, newVersionId, type StagedFile } from '../../lib/storage';
 import { createAssetService, type AssetService } from './service';
-import { assetObjectKey, assetStore } from '@/lib/storage';
-import { metadataFromGlbBuffer } from '@/lib/db';
-import { MAX_ASSET_SIZE_BYTES, ALLOWED_ASSET_EXTENSIONS } from '@/lib/types';
-import { assertMimeAllowed, extensionOf, sanitizeFileName, isAllowedExtension } from '../../lib/storage';
+import { assetObjectKey, assetStore } from '@lessoncloud/storage';
+import { metadataFromGlbBuffer } from '@lessoncloud/db';
+import { MAX_ASSET_SIZE_BYTES, ALLOWED_ASSET_EXTENSIONS } from '@lessoncloud/types';
+import {
+  assertMimeAllowed,
+  extensionOf,
+  sanitizeFileName,
+  isAllowedExtension,
+} from '../../lib/storage';
 
 const idParams = z.object({ id: z.string().uuid() });
 
@@ -190,11 +195,15 @@ export async function assetRoutes(app: ApiApp, options: AssetRoutesOptions): Pro
         throw new ValidationError('An object with this content address has different bytes');
       } catch (error) {
         if (error instanceof ValidationError) throw error;
-        if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode !== 404)
+        if (
+          (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode !== 404
+        )
           throw error;
       }
       const signed = await assetStore().presignAssetPut(key, input.sizeBytes, input.sha256, mime);
-      return reply.status(200).send({ uploadUrl: signed.url, headers: signed.headers, expiresIn: 600 });
+      return reply
+        .status(200)
+        .send({ uploadUrl: signed.url, headers: signed.headers, expiresIn: 600 });
     },
   );
 
@@ -209,7 +218,11 @@ export async function assetRoutes(app: ApiApp, options: AssetRoutesOptions): Pro
         request.body,
       );
       const { versionId, staged } = await verifyDirectAssetUpload(input);
-      const asset = await assets.create(principal, { metadata: input.metadata, file: staged, versionId });
+      const asset = await assets.create(principal, {
+        metadata: input.metadata,
+        file: staged,
+        versionId,
+      });
       request.log.info(
         { assetId: asset.id, bytes: input.sizeBytes, status: asset.status },
         'asset uploaded directly to object storage',

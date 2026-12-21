@@ -12,13 +12,13 @@
  * Role changes also revoke the affected user's refresh tokens (FR-2.7), so a
  * demotion takes effect on their next refresh instead of when their token expires.
  */
-import { recordAudit, withTenant, type Prisma } from '@/lib/db';
+import { recordAudit, withTenant, type Prisma } from '@lessoncloud/db';
 import {
   ROLE_PERMISSIONS,
   type AuthPrincipal,
   type Role,
   type TenantUserSummary,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 
 import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
 import { generateInviteToken, revokeSessionsForUser } from '../auth/sessions';

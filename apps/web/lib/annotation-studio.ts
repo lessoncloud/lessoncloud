@@ -1,4 +1,4 @@
-import type { AnnotationStudioDocument } from '@/lib/types';
+import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import { apiUploadLearningFile } from './api';
 export async function uploadStudioModel(model: Blob, document: AnnotationStudioDocument) {
   const value = await apiUploadLearningFile<{ model: { id: string; title: string } }>({

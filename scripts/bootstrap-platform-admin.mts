@@ -1,6 +1,6 @@
-import { loadRootEnv } from '../src/lib/db/env';
+import { loadRootEnv } from '@lessoncloud/db/env';
 loadRootEnv();
-const { withPlatform, disconnectAll } = await import('../src/lib/db/index');
+const { withPlatform, disconnectAll } = await import('@lessoncloud/db');
 const userId = process.argv[process.argv.indexOf('--user-id') + 1];
 const email = process.argv[process.argv.indexOf('--confirm-email') + 1];
 if (

@@ -1,4 +1,4 @@
-import { s3Configuration } from '@/lib/storage';
+import { s3Configuration } from '@lessoncloud/storage';
 /**
  * Environment validation for the API (SRS §9.4).
  *

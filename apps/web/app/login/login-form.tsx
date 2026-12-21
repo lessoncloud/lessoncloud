@@ -1,6 +1,6 @@
-"use client";
-import { useClientReady } from "../../lib/use-client-ready";
-import { LoadingState } from "@/components/orbit-loader";
+'use client';
+import { useClientReady } from '../../lib/use-client-ready';
+import { LoadingState } from '@/components/orbit-loader';
 
 /**
  * Sign-in (FR-2.1, FR-2.2, FR-1.4).
@@ -19,18 +19,18 @@ import { LoadingState } from "@/components/orbit-loader";
  *
  * Local demo accounts are opt-in and hidden in production; new accounts start with an empty form.
  */
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
+import { Eye, EyeOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
-import { ApiRequestError, apiFetch, refreshSession } from "../../lib/api";
-import { rememberMemberships, type Membership } from "../../lib/session";
-import { Wordmark } from "../../components/market-shell";
-import { BrandLogo } from "../../components/brand-logo";
-import { Avatar } from "../../components/ui/avatar";
+import { ApiRequestError, apiFetch, refreshSession } from '../../lib/api';
+import { rememberMemberships, type Membership } from '../../lib/session';
+import { BrandLogo } from '../../components/brand-logo';
+import { Avatar } from '../../components/ui/avatar';
 
-import { ErrorNote } from "../../components/ui/feedback";
+import { ErrorNote } from '../../components/ui/feedback';
 
 interface LoginResponse {
   readonly user?: { readonly tenants: readonly Membership[] };
@@ -48,16 +48,17 @@ export interface DemoAccounts {
 }
 
 const GOOGLE_ERRORS: Readonly<Record<string, string>> = {
-  GOOGLE_CANCELLED: "Google sign-in was cancelled.",
-  GOOGLE_BAD_CALLBACK:
-    "Google did not finish the sign-in. Start it again from this page.",
+  GOOGLE_SERVICE_UNAVAILABLE:
+    'LessonCloud could not reach the account database. Please try again shortly.',
+  GOOGLE_CANCELLED: 'Google sign-in was cancelled.',
+  GOOGLE_BAD_CALLBACK: 'Google did not finish the sign-in. Start it again from this page.',
   GOOGLE_STATE_MISMATCH:
-    "That Google sign-in did not start on this site, or it expired. Try again.",
+    'That Google sign-in did not start on this site, or it expired. Try again.',
   GOOGLE_CODE_REJECTED:
-    "Google rejected the sign-in. The redirect URI in Google Cloud must match this site exactly.",
-  GOOGLE_PROFILE_FAILED: "Google did not return a profile.",
-  GOOGLE_EMAIL_UNVERIFIED: "That Google account has no verified email address.",
-  GOOGLE_NOT_CONFIGURED: "Google sign-in is not configured on this server.",
+    'Google rejected the sign-in. The redirect URI in Google Cloud must match this site exactly.',
+  GOOGLE_PROFILE_FAILED: 'Google did not return a profile.',
+  GOOGLE_EMAIL_UNVERIFIED: 'That Google account has no verified email address.',
+  GOOGLE_NOT_CONFIGURED: 'Google sign-in is not configured on this server.',
 };
 
 export function LoginForm({
@@ -76,12 +77,11 @@ export function LoginForm({
   const router = useRouter();
   const queryClient = useQueryClient();
   const ready = useClientReady();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [tenants, setTenants] = useState<readonly Membership[] | null>(null);
-  const [error, setError] = useState<{ message: string; code?: string } | null>(
-    null,
-  );
+  const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(resume);
   useEffect(() => {
@@ -92,7 +92,7 @@ export function LoginForm({
         if (await refreshSession()) {
           // Verify the new cookie before navigating, preventing a redirect loop
           // if browser cookie settings reject it. No token reaches client storage.
-          await apiFetch("/auth/me", { skipRefresh: true });
+          await apiFetch('/auth/me', { skipRefresh: true });
           if (active) window.location.replace(next);
           return;
         }
@@ -112,10 +112,10 @@ export function LoginForm({
       return;
     }
     if (result.user?.tenants) rememberMemberships(result.user.tenants);
-    await queryClient.cancelQueries({ queryKey: ["session"] });
+    await queryClient.cancelQueries({ queryKey: ['session'] });
     await queryClient.fetchQuery({
-      queryKey: ["session"],
-      queryFn: () => apiFetch("/auth/me"),
+      queryKey: ['session'],
+      queryFn: () => apiFetch('/auth/me'),
       staleTime: 0,
     });
     router.replace(next);
@@ -127,8 +127,8 @@ export function LoginForm({
     setError(null);
 
     try {
-      const result = await apiFetch<LoginResponse>("/auth/login", {
-        method: "POST",
+      const result = await apiFetch<LoginResponse>('/auth/login', {
+        method: 'POST',
         body: { email, password, ...(tenantId ? { tenantId } : {}) },
       });
       await finishLogin(result);
@@ -142,30 +142,16 @@ export function LoginForm({
 
   if (restoring)
     return (
-      <main
-        id="main"
-        className="grid min-h-screen place-content-center gap-4 p-6 text-center"
-      >
+      <main id="main" className="grid min-h-screen place-content-center gap-4 p-6 text-center">
         <LoadingState label="Restoring your session…" />
-        <Link href={`/login?next=${encodeURIComponent(next)}`}>
-          Continue to sign in
-        </Link>
+        <Link href={`/login?next=${encodeURIComponent(next)}`}>Continue to sign in</Link>
       </main>
     );
   return (
-    <main
-      id="main"
-      className="agent-workspace agent-onboarding learning-signin"
-    >
-      <section
-        className="learning-signin-story"
-        aria-label="Welcome to LessonCloud"
-      >
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2.5 text-xl font-semibold"
-        >
-          <BrandLogo variant="dark" size={30} />
+    <main id="main" className="agent-workspace agent-onboarding learning-signin">
+      <section className="learning-signin-story" aria-label="Welcome to LessonCloud">
+        <Link href="/" className="inline-flex items-center gap-2.5 text-xl font-semibold">
+          <BrandLogo variant="light" size={30} />
           <span>LessonCloud</span>
         </Link>
         <div>
@@ -175,27 +161,14 @@ export function LoginForm({
             <br />
             Make it a lesson.
           </h2>
-          <p>
-            Your agent, interactive models and lessons—together in one space.
-          </p>
+          <p>Your agent, interactive models and lessons—together in one space.</p>
         </div>
-        <img
-          src="/illustrations/learning-world.svg"
-          alt=""
-          width="1440"
-          height="520"
-        />
+        <img src="/illustrations/learning-world.svg" alt="" width="1440" height="520" />
       </section>
       {/* Right: the form. */}
       <section className="flex items-center justify-center px-6 lg:px-12">
         <div className="learning-login-form-column">
-          <div className="mb-8 flex items-center justify-between">
-            <Link href="/" aria-label="LessonCloud — home">
-              <Wordmark />
-            </Link>
-          </div>
-
-          <div className="relative overflow-hidden rounded-card border border-hairline bg-surface shadow-panel px-6 py-6">
+          <div className="relative rounded-card border border-hairline bg-surface shadow-panel px-6 py-6">
             {tenants ? (
               /*
                 FR-1.4 — someone who belongs to more than one workspace picks here rather than after
@@ -208,8 +181,7 @@ export function LoginForm({
                     Choose a workspace
                   </h2>
                   <p className="text-[12px] tracking-[0.01em] text-ink-faint mt-1.5">
-                    {email} belongs to {tenants.length}. You can switch later
-                    from the header.
+                    {email} belongs to {tenants.length}. You can switch later from the header.
                   </p>
                 </div>
 
@@ -228,7 +200,7 @@ export function LoginForm({
                           {tenant.name}
                         </b>
                         <span className="block truncate font-mono text-[11px] text-ink-faint">
-                          {tenant.roles.join(" / ")}
+                          {tenant.roles.join(' / ')}
                         </span>
                       </span>
                     </button>
@@ -263,25 +235,20 @@ export function LoginForm({
 
                 {errorCode ? (
                   <ErrorNote
-                    message={
-                      GOOGLE_ERRORS[errorCode] ??
-                      "Google sign-in did not complete."
-                    }
+                    message={GOOGLE_ERRORS[errorCode] ?? 'Google sign-in did not complete.'}
                     code={errorCode}
                   />
                 ) : null}
 
                 {google ? (
                   <div className="space-y-3">
-                    {google ? (
-                      <a
-                        href={`/api/v1/auth/google/start?next=${encodeURIComponent(next)}`}
-                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-control border border-hairline-strong bg-surface px-4 text-[14px] font-semibold text-ink transition-all duration-200 ease-standard hover:border-brand hover:bg-surface-raised"
-                      >
-                        <GoogleMark />
-                        Continue with Google
-                      </a>
-                    ) : null}
+                    <a
+                      href={`/api/v1/auth/google/start?next=${encodeURIComponent(next)}`}
+                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-control border border-hairline-strong bg-surface px-4 text-[14px] font-semibold text-ink transition-all duration-200 ease-standard hover:border-brand hover:bg-surface-raised"
+                    >
+                      <GoogleMark />
+                      Continue with Google
+                    </a>
                     <p className="text-center text-[12px] tracking-[0.01em] text-ink-faint">
                       or use a password
                     </p>
@@ -289,9 +256,7 @@ export function LoginForm({
                 ) : null}
 
                 <label className="block">
-                  <span className="text-[12px] tracking-[0.01em] text-ink-faint">
-                    Email
-                  </span>
+                  <span className="text-[12px] tracking-[0.01em] text-ink-faint">Email</span>
                   <input
                     disabled={!ready || busy}
                     className="h-10 w-full rounded-control border border-hairline bg-surface px-3 text-[15px] text-ink transition-colors duration-150 ease-standard hover:border-hairline-strong focus:border-brand focus:outline-none mt-1.5"
@@ -303,28 +268,47 @@ export function LoginForm({
                   />
                 </label>
 
-                <label className="block">
-                  <span className="text-[12px] tracking-[0.01em] text-ink-faint">
+                <div>
+                  <label
+                    htmlFor="login-password"
+                    className="text-[12px] tracking-[0.01em] text-ink-faint"
+                  >
                     Password
-                  </span>
-                  <input
-                    disabled={!ready || busy}
-                    className="h-10 w-full rounded-control border border-hairline bg-surface px-3 text-[15px] text-ink transition-colors duration-150 ease-standard hover:border-hairline-strong focus:border-brand focus:outline-none mt-1.5"
-                    type="password"
-                    value={password}
-                    autoComplete="current-password"
-                    onChange={(event) => setPassword(event.target.value)}
-                    required
-                  />
-                </label>
+                  </label>
+                  <div className="login-password-field mt-1.5 flex items-center rounded-control border border-hairline bg-surface hover:border-hairline-strong">
+                    <input
+                      id="login-password"
+                      disabled={!ready || busy}
+                      className="min-w-0 flex-1 rounded-control bg-transparent pl-3 pr-1 text-[15px] text-ink"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      autoComplete="current-password"
+                      onChange={(event) => setPassword(event.target.value)}
+                      required
+                    />
+                    <button
+                      type="button"
+                      disabled={!ready || busy}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-controls="login-password"
+                      className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-control px-3 text-[13px] font-semibold text-ink-dim hover:text-brand"
+                      onClick={() => setShowPassword((visible) => !visible)}
+                    >
+                      {showPassword ? (
+                        <EyeOff size={18} aria-hidden />
+                      ) : (
+                        <Eye size={18} aria-hidden />
+                      )}
+                      {showPassword ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
+                </div>
 
                 {error ? (
                   <ErrorNote
                     message={error.message}
                     code={error.code}
-                    hint={
-                      demo ? `Seed passwords are ${demo.password}.` : undefined
-                    }
+                    hint={demo ? `Seed passwords are ${demo.password}.` : undefined}
                   />
                 ) : null}
 
@@ -333,10 +317,10 @@ export function LoginForm({
                   type="submit"
                   disabled={busy || !ready}
                 >
-                  {busy ? "Signing in…" : "Sign in"}
+                  {busy ? 'Signing in…' : 'Sign in'}
                 </button>
                 <p className="text-center text-sm text-ink-dim">
-                  New here?{" "}
+                  New here?{' '}
                   <Link
                     className="font-medium text-ink underline underline-offset-4"
                     href={`/learn/signup?next=${encodeURIComponent(next)}`}
@@ -351,9 +335,7 @@ export function LoginForm({
           {demo && (
             <details className="lesson-options mt-5">
               <summary>Local demo accounts</summary>
-              <div className="text-[12px] tracking-[0.01em] text-ink-faint">
-                Demo accounts
-              </div>
+              <div className="text-[12px] tracking-[0.01em] text-ink-faint">Demo accounts</div>
               <ul className="mt-3 flex flex-col gap-1">
                 {demo.accounts.map((account) => (
                   <li key={account.email}>
@@ -378,8 +360,7 @@ export function LoginForm({
                 ))}
               </ul>
               <p className="text-[12px] tracking-[0.01em] text-ink-faint mt-3 leading-relaxed">
-                Selecting an account fills the form. The password is{" "}
-                {demo.password}.
+                Selecting an account fills the form. The password is {demo.password}.
               </p>
             </details>
           )}

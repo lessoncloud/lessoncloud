@@ -1,5 +1,5 @@
 import { digest } from '../platform/totp';
-import { withPlatform } from '@/lib/db';
+import { withPlatform } from '@lessoncloud/db';
 /**
  * Authentication routes (SRS FR-2.1–2.7, §3.7).
  *
@@ -26,7 +26,7 @@ import {
   switchTenantSchema,
   type AuthResponse,
   type SessionUser,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';

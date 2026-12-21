@@ -1,5 +1,9 @@
 'use client';
-import { LESSON_LICENSE_TERMS, type LessonLicense, type LessonLicenseType } from '@/lib/types';
+import {
+  LESSON_LICENSE_TERMS,
+  type LessonLicense,
+  type LessonLicenseType,
+} from '@lessoncloud/types';
 import { control, Notice } from './learning-ui';
 export function LessonLicenseTerms({
   value,

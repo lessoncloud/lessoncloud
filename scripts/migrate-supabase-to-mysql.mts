@@ -2,17 +2,17 @@
  * Copy all app data from Supabase Postgres to cPanel MySQL, through the database gateway.
  *
  *   SOURCE_DATABASE_URL='postgresql://postgres:...@db.<ref>.supabase.co:5432/postgres' \
- *     pnpm db:migrate:mysql --dry-run                 # read everything, write nothing
- *   ... pnpm db:migrate:mysql --create-schema         # staging: create the 73 tables, then copy
- *   ... pnpm db:migrate:mysql --env prod --create-schema --yes
+ *     npm run db:migrate:mysql --dry-run                 # read everything, write nothing
+ *   ... npm run db:migrate:mysql --create-schema         # staging: create the 73 tables, then copy
+ *   ... npm run db:migrate:mysql --env prod --create-schema --yes
  *
  * Options
  *   --source-url <url>  Postgres to read from (or SOURCE_DATABASE_URL). Use a role that bypasses
  *                       Row-Level Security, e.g. Supabase's `postgres` user. Never read as void_app.
  *   --env staging|prod  Target MySQL (default DB_GATEWAY_ENV). prod reads DB_GATEWAY_SECRET_PROD
  *                       and needs --yes.
- *   --create-schema     Create the tables from prisma/mysql/schema.sql if the database has none.
- *   --upgrade-schema    Apply prisma/mysql/upgrades.sql (adds columns newer than an existing schema).
+ *   --create-schema     Create the tables from cpanel/database/schema.sql if the database has none.
+ *   --upgrade-schema    Apply cpanel/database/upgrades.sql (adds columns newer than an existing schema).
  *   --replace           Delete existing rows in the target tables first. Without it the script
  *                       stops if any target table has rows, so a rerun never duplicates data.
  *   --only a,b          Copy only these tables (with --replace, only these are emptied).
@@ -31,7 +31,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import pgDriver from 'pg';
-import { loadRootEnv } from '../src/lib/db/env';
+import { loadRootEnv } from '@lessoncloud/db/env';
 import {
   GatewayError,
   gatewayConfigFromEnv,
@@ -40,7 +40,7 @@ import {
   type GatewayConfig,
   type GatewayEnvName,
   type GatewayStatement,
-} from '../src/server/db-gateway';
+} from '@lessoncloud/db/db-gateway';
 import {
   SKIP_TABLES,
   buildInserts,
@@ -52,7 +52,7 @@ import {
   toGatewayValue,
   type GatewayValue,
   type MysqlColumn,
-} from '../src/server/mysql-migration';
+} from '@lessoncloud/db/mysql-migration';
 
 const PAGE_ROWS = 2_000;
 const FK_OFF: GatewayStatement = { sql: 'SET FOREIGN_KEY_CHECKS = 0' };
@@ -222,11 +222,11 @@ async function main() {
       die('MySQL has no app tables. Rerun with --create-schema to create them first.');
     }
     const ddl = splitSqlStatements(
-      readFileSync(resolve(import.meta.dirname, '../prisma/mysql/schema.sql'), 'utf8'),
+      readFileSync(resolve(import.meta.dirname, '../cpanel/database/schema.sql'), 'utf8'),
     );
     if (dryRun) {
       console.log(
-        `Would create the schema: ${ddl.length} statements from prisma/mysql/schema.sql.`,
+        `Would create the schema: ${ddl.length} statements from cpanel/database/schema.sql.`,
       );
     } else {
       process.stdout.write(`Creating schema (${ddl.length} statements)… `);
@@ -242,7 +242,7 @@ async function main() {
 
   if (upgradeSchema && appTables.length > 0) {
     const upgrades = splitSqlStatements(
-      readFileSync(resolve(import.meta.dirname, '../prisma/mysql/upgrades.sql'), 'utf8'),
+      readFileSync(resolve(import.meta.dirname, '../cpanel/database/upgrades.sql'), 'utf8'),
     );
     if (dryRun) console.log(`Would apply ${upgrades.length} schema upgrades.`);
     else {
@@ -254,7 +254,7 @@ async function main() {
 
   // ── Plan ─────────────────────────────────────────────────────────────────
   // A dry run before --create-schema has nothing to compare against: assume the MySQL schema
-  // mirrors Postgres, which prisma/schema.prisma (the MySQL schema) does.
+  // mirrors Postgres, which packages/db/prisma/schema.prisma (the MySQL schema) does.
   const schemaReady = [...myTables.keys()].some((t) => !SKIP_TABLES.has(t));
   const sourceNames = [...pgTables.keys()].filter((t) => !SKIP_TABLES.has(t));
   const skippedSource = sourceNames.filter((t) => schemaReady && !myTables.has(t));

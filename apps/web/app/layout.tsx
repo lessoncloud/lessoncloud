@@ -17,13 +17,6 @@ import type { Metadata, Viewport } from 'next';
 
 import { Providers } from './providers';
 import './globals.css';
-import './agent-workspace.css';
-import './lesson-playground.css';
-import './institution.css';
-import './learning-experience.css';
-import './ai-studio.css';
-import './lesson-experience.css';
-import './lesson-wizard.css';
 
 export const metadata: Metadata = {
   title: 'LessonCloud — your personal learning agent',

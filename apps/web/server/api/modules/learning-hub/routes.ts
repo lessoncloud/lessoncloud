@@ -5,9 +5,9 @@ import {
   readLearningFile,
   withTenant,
   writeLearningFile,
-} from '@/lib/db';
-import { assetStore, s3Configuration } from '@/lib/storage';
-import { type AuthPrincipal } from '@/lib/types';
+} from '@lessoncloud/db';
+import { assetStore, s3Configuration } from '@lessoncloud/storage';
+import { type AuthPrincipal } from '@lessoncloud/types';
 import type { ApiApp } from '@/server/api/lib/router';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -191,12 +191,10 @@ export async function learningHubRoutes(
       'image/webp':
         bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP',
     };
-    if (
-      !(
-        signatures[mime] ??
-        (mime === 'text/plain' ? !bytes.includes(0) : bytes[0] === 80 && bytes[1] === 75)
-      )
-    ) {
+    if (!(
+      signatures[mime] ??
+      (mime === 'text/plain' ? !bytes.includes(0) : bytes[0] === 80 && bytes[1] === 75)
+    )) {
       throw new ValidationError('File contents do not match the selected source format');
     }
   }
@@ -223,7 +221,9 @@ export async function learningHubRoutes(
           },
         }),
       );
-      const task = !mime.startsWith('image/') ? await enqueue(p, 'extract', { sourceId: id }) : null;
+      const task = !mime.startsWith('image/')
+        ? await enqueue(p, 'extract', { sourceId: id })
+        : null;
       if (task?.status === 'failed') {
         await withTenant(p.tenantId, (db) =>
           db.learningSource.update({

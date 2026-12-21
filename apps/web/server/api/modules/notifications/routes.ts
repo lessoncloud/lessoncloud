@@ -7,8 +7,8 @@
  * Notifications are produced by the `notify` worker, never by a request handler, so a slow
  * fan-out can never delay the domain change that caused it.
  */
-import { markNotificationsReadSchema, notificationListQuerySchema } from '@/lib/types';
-import { withTenant } from '@/lib/db';
+import { markNotificationsReadSchema, notificationListQuerySchema } from '@lessoncloud/types';
+import { withTenant } from '@lessoncloud/db';
 import type { ApiApp } from '@/server/api/lib/router';
 
 import { ForbiddenError } from '../../lib/errors';

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { streamLearningFile } from '@/lib/db';
+import { streamLearningFile } from '@lessoncloud/db';
 import { ServiceUnavailableError } from './errors';
 import type { ApiReply, ApiRequest } from './router';
 

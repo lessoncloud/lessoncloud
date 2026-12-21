@@ -1,5 +1,5 @@
-import { annotationStudioDocumentSchema } from '@/lib/types';
-import { withTenant, type Prisma } from '@/lib/db';
+import { annotationStudioDocumentSchema } from '@lessoncloud/types';
+import { withTenant, type Prisma } from '@lessoncloud/db';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import { requirePrivateAuthor } from '../learning-hub/access';

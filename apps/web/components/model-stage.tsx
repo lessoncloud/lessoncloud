@@ -21,7 +21,7 @@ export interface ModelStageProps {
   readonly sourceUrl?: string;
   readonly interaction?: SceneInteraction;
   readonly onGeometryDecoded?: ModelViewerProps['onGeometryDecoded'];
-  readonly cid: string|null;
+  readonly cid: string | null;
   readonly format: string;
   readonly name: string;
   readonly polycount: number | null;

@@ -11,7 +11,7 @@
  * The MySQL gateway cannot hold a transaction open, so statements inside `fn` each commit on
  * their own (see ./gateway-adapter).
  */
-import type { Prisma } from '../../generated/client';
+import type { Prisma } from './generated/client';
 import { platformPrisma, prisma, tenantStorage as storage } from './client';
 
 export type TenantClient = Prisma.TransactionClient;

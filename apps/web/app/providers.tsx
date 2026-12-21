@@ -16,7 +16,7 @@ import { SessionProvider } from '../lib/session';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isConsoleRoute = pathname?.startsWith('/console') ?? false;
+  const managesSession = pathname === '/login' || pathname?.startsWith('/console');
   const [client] = useState(
     () =>
       new QueryClient({
@@ -37,8 +37,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={client}>
-      {/* Optional session for public pages (likes/comments); console shell mounts its own required provider. */}
-      <SessionProvider requireAuth={false} enabled={!isConsoleRoute}>
+      {/* Login restores its own session and the console mounts a required provider. */}
+      <SessionProvider requireAuth={false} enabled={!managesSession}>
         <ToastProvider>{children}</ToastProvider>
       </SessionProvider>
     </QueryClientProvider>

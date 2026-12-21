@@ -5,15 +5,17 @@
  * revokes UPDATE/DELETE from the runtime role), so this module deliberately exposes
  * no write path: rows are created via `recordAudit` inside domain transactions.
  */
-import { withTenant } from '@/lib/db';
-import type { AuditLogEntry, AuditQuery, AuthPrincipal, Paginated } from '@/lib/types';
-import type { Prisma } from '@/lib/db';
+import { withTenant } from '@lessoncloud/db';
+import type { AuditLogEntry, AuditQuery, AuthPrincipal, Paginated } from '@lessoncloud/types';
+import type { Prisma } from '@lessoncloud/db';
 
 export interface AuditService {
   query(
     principal: AuthPrincipal,
     query: AuditQuery,
-  ): Promise<Paginated<AuditLogEntry> & { actions: string[]; actors: { id: string; label: string }[] }>;
+  ): Promise<
+    Paginated<AuditLogEntry> & { actions: string[]; actors: { id: string; label: string }[] }
+  >;
 }
 
 export function createAuditService(): AuditService {
@@ -57,23 +59,21 @@ export function createAuditService(): AuditService {
       ]);
 
       return {
-        items: rows.map(
-          (row): AuditLogEntry => ({
-            id: row.id,
-            tenantId: row.tenantId,
-            actorId: row.actorId,
-            actorLabel: row.actorLabel,
-            action: row.action,
-            entityType: row.entityType,
-            entityId: row.entityId,
-            beforeState: row.beforeState,
-            afterState: row.afterState,
-            txHash: row.txHash,
-            blockNumber: row.blockNumber?.toString() ?? null,
-            gasUsed: row.gasUsed?.toString() ?? null,
-            createdAt: row.createdAt.toISOString(),
-          }),
-        ),
+        items: rows.map((row): AuditLogEntry => ({
+          id: row.id,
+          tenantId: row.tenantId,
+          actorId: row.actorId,
+          actorLabel: row.actorLabel,
+          action: row.action,
+          entityType: row.entityType,
+          entityId: row.entityId,
+          beforeState: row.beforeState,
+          afterState: row.afterState,
+          txHash: row.txHash,
+          blockNumber: row.blockNumber?.toString() ?? null,
+          gasUsed: row.gasUsed?.toString() ?? null,
+          createdAt: row.createdAt.toISOString(),
+        })),
         page: input.page,
         pageSize: input.pageSize,
         total,

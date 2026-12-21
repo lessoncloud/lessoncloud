@@ -1,6 +1,6 @@
 import { resolve, relative, isAbsolute, dirname } from 'node:path';
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
-import { S3ObjectStore, s3Configuration, objectKey, checksum } from '@/lib/storage';
+import { S3ObjectStore, s3Configuration, objectKey, checksum } from '@lessoncloud/storage';
 import { REPO_ROOT } from './env';
 export const learningStorageRoot = (stagingDir: string) =>
   resolve(REPO_ROOT, stagingDir, 'learning-private');

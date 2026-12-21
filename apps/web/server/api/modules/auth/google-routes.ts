@@ -10,7 +10,7 @@
  * `state` is verified against a SameSite=Lax, httpOnly cookie before the code is
  * exchanged, so a cross-site login-CSRF cannot complete the flow.
  */
-import { type AuthResponse, type SessionUser } from '@/lib/types';
+import { type AuthResponse, type SessionUser } from '@lessoncloud/types';
 import { z } from 'zod';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 

@@ -16,7 +16,7 @@
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
-import { assetStore, s3Configuration } from '@/lib/storage';
+import { assetStore, s3Configuration } from '@lessoncloud/storage';
 import { internalApiResponse } from '../../../server/internal-api';
 
 /** Content addressing means a thumbnail is always a file lookup, never a database query. */

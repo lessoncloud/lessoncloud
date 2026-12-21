@@ -1,5 +1,5 @@
 import { safeLearningEvent } from '../learning-hub/telemetry';
-import { withTenant, type Prisma } from '@/lib/db';
+import { withTenant, type Prisma } from '@lessoncloud/db';
 import type { ApiApp } from '../../lib/router';
 import { z } from 'zod';
 import { ConflictError, NotFoundError } from '../../lib/errors';

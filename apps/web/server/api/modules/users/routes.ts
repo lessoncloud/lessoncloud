@@ -9,7 +9,7 @@
  *   DELETE /api/v1/users/:id             remove from workspace   (tenant:manage-users)
  *   GET    /api/v1/roles                 the §3.6 role catalogue (any member)
  */
-import { inviteUserSchema, updateUserRoleSchema } from '@/lib/types';
+import { inviteUserSchema, updateUserRoleSchema } from '@lessoncloud/types';
 import { z } from 'zod';
 import type { ApiApp, ApiRequest } from '@/server/api/lib/router';
 

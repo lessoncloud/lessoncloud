@@ -77,9 +77,7 @@ export function AnnotationStudioGuide({
           aria-valuemax={steps.length}
           aria-valuenow={completeCount}
         >
-          <span
-            style={{ width: `${steps.length ? (completeCount / steps.length) * 100 : 0}%` }}
-          />
+          <span style={{ width: `${steps.length ? (completeCount / steps.length) * 100 : 0}%` }} />
         </div>
       </header>
       {!collapsed && (

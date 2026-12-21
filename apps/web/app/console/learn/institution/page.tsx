@@ -1,29 +1,23 @@
-"use client";
-import Link from "next/link";
-import { useState } from "react";
-import { InstitutionMembers } from "../../../../components/institution-members";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../../../../lib/api";
-import { useSession } from "../../../../lib/session";
-import {
-  LearningLayout,
-  Panel,
-  Notice,
-  action,
-  control,
-} from "../../../../components/learning-ui";
-import { LoadingState } from "@/components/orbit-loader";
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+import { InstitutionMembers } from '../../../../components/institution-members';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiFetch } from '../../../../lib/api';
+import { useSession } from '../../../../lib/session';
+import { LearningLayout, Panel, Notice, action, control } from '../../../../components/learning-ui';
+import { LoadingState } from '@/components/orbit-loader';
 export default function Page() {
   const client = useQueryClient();
   const { can, session } = useSession(),
-    [email, setEmail] = useState(""),
-    [fullName, setFullName] = useState(""),
-    [role, setRole] = useState("Learner"),
-    [error, setError] = useState(""),
+    [email, setEmail] = useState(''),
+    [fullName, setFullName] = useState(''),
+    [role, setRole] = useState('Learner'),
+    [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [link, setLink] = useState("");
+    [link, setLink] = useState('');
   const q = useQuery({
-    queryKey: ["learning-workspace", session?.tenant.id],
+    queryKey: ['learning-workspace', session?.tenant.id],
     enabled: !!session,
     queryFn: () =>
       apiFetch<{
@@ -34,11 +28,11 @@ export default function Page() {
           title: string;
           summary: string;
         }[];
-      }>("/learning/workspace"),
+      }>('/learning/workspace'),
   });
   async function work(fn: () => Promise<void>) {
     setBusy(true);
-    setError("");
+    setError('');
     try {
       await fn();
     } catch (e) {
@@ -54,19 +48,14 @@ export default function Page() {
     >
       {error && <Notice error>{error}</Notice>}
       {q.error && <Notice error>{q.error.message}</Notice>}
-      {q.isPending && (
-        <LoadingState variant="block" label="Opening your institution…" />
-      )}
+      {q.isPending && <LoadingState variant="block" label="Opening your institution…" />}
       {q.data &&
-        (q.data.workspace.kind === "personal" ? (
+        (q.data.workspace.kind === 'personal' ? (
           <Panel>
-            <h2 className="text-xl font-semibold">
-              You’re in your personal workspace
-            </h2>
+            <h2 className="text-xl font-semibold">You’re in your personal workspace</h2>
             <p>
-              LessonCloud is your personal teaching and learning platform. Share
-              reviewed lessons with selected people or publish them for
-              everyone.
+              LessonCloud is your personal teaching and learning platform. Share reviewed lessons
+              with selected people or publish them for everyone.
             </p>
             <Link className={action} href="/console/learn">
               Open my lessons
@@ -78,19 +67,19 @@ export default function Page() {
               <strong>{q.data.workspace.name}</strong>
               <div>
                 <strong>
-                  Your access:{" "}
-                  {can("tenant:manage-users")
-                    ? "Administrator"
-                    : can("learning:manage")
-                      ? "Teacher"
-                      : "Student"}
+                  Your access:{' '}
+                  {can('tenant:manage-users')
+                    ? 'Administrator'
+                    : can('learning:manage')
+                      ? 'Teacher'
+                      : 'Student'}
                 </strong>
                 <p>
-                  {can("tenant:manage-users")
-                    ? "Manage members, invitations and institution lessons."
-                    : can("learning:manage")
-                      ? "Create and share reviewed lessons. Member administration belongs to an administrator."
-                      : "Study institution lessons and create your own private learning material. You cannot change institution access."}
+                  {can('tenant:manage-users')
+                    ? 'Manage members, invitations and institution lessons.'
+                    : can('learning:manage')
+                      ? 'Create and share reviewed lessons. Member administration belongs to an administrator.'
+                      : 'Study institution lessons and create your own private learning material. You cannot change institution access.'}
                 </p>
               </div>
             </div>
@@ -109,30 +98,25 @@ export default function Page() {
                 ))}
                 {q.data && !q.data.lessons.length && (
                   <Notice>
-                    No institution lessons yet. An educator can review a lesson
-                    and publish it with Institution-only visibility.
+                    No institution lessons yet. An educator can review a lesson and publish it with
+                    Institution-only visibility.
                   </Notice>
                 )}
               </section>
-              {can("tenant:manage-users") && (
+              {can('tenant:manage-users') && (
                 <Panel>
-                  <h2 className="text-lg font-semibold">
-                    Invite a student or educator
-                  </h2>
+                  <h2 className="text-lg font-semibold">Invite a student or educator</h2>
                   <form
                     className="space-y-4"
                     onSubmit={(event) => {
                       event.preventDefault();
                       void work(async () => {
-                        const r = await apiFetch<{ invite: { token: string } }>(
-                          "/users/invite",
-                          {
-                            method: "POST",
-                            body: { email, fullName, role },
-                          },
-                        );
+                        const r = await apiFetch<{ invite: { token: string } }>('/users/invite', {
+                          method: 'POST',
+                          body: { email, fullName, role },
+                        });
                         await client.invalidateQueries({
-                          queryKey: ["institution-invites"],
+                          queryKey: ['institution-invites'],
                         });
                         setLink(
                           `${location.origin}/learn/join-institution?token=${encodeURIComponent(r.invite.token)}`,
@@ -159,7 +143,7 @@ export default function Page() {
                         value={email}
                         onChange={(e) => {
                           setEmail(e.target.value);
-                          setLink("");
+                          setLink('');
                         }}
                       />
                     </label>
@@ -171,15 +155,11 @@ export default function Page() {
                         value={role}
                         onChange={(e) => {
                           setRole(e.target.value);
-                          setLink("");
+                          setLink('');
                         }}
                       >
-                        <option value="Learner">
-                          Student · learning access
-                        </option>
-                        <option value="Creator">
-                          Educator · authoring access
-                        </option>
+                        <option value="Learner">Student · learning access</option>
+                        <option value="Creator">Educator · authoring access</option>
                       </select>
                     </label>
                     <button
@@ -198,8 +178,8 @@ export default function Page() {
                 </Panel>
               )}
             </div>
-            {can("tenant:manage-users") && (
-              <InstitutionMembers onInvitationRevoked={() => setLink("")} />
+            {can('tenant:manage-users') && (
+              <InstitutionMembers onInvitationRevoked={() => setLink('')} />
             )}
           </>
         ))}

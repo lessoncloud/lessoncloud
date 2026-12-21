@@ -1,10 +1,10 @@
-import { advanceLearningActivity, ActivityActionError } from '@/lib/types';
+import { advanceLearningActivity, ActivityActionError } from '@lessoncloud/types';
 import type {
   LearningAction,
   LearningActivity,
   LearningStep,
   ExperienceState,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 import { ValidationError } from '../../lib/errors';
 export function publicLearningStep(step: LearningStep, mode: 'practice' | 'assessment') {
   const { explanation: _explanation, sourceRefs, ...common } = step;
@@ -17,6 +17,16 @@ export function publicLearningStep(step: LearningStep, mode: 'practice' | 'asses
   if (step.kind === 'order') copy.items = [...step.items].sort((a, b) => a.id.localeCompare(b.id));
   return copy;
 }
-export function advanceLearning(activity:LearningActivity,state:ExperienceState,action:LearningAction,mode:'practice'|'assessment') {
-  try {return advanceLearningActivity(activity,state,action,mode);} catch(e) {if(e instanceof ActivityActionError)throw new ValidationError(e.message);throw e;}
+export function advanceLearning(
+  activity: LearningActivity,
+  state: ExperienceState,
+  action: LearningAction,
+  mode: 'practice' | 'assessment',
+) {
+  try {
+    return advanceLearningActivity(activity, state, action, mode);
+  } catch (e) {
+    if (e instanceof ActivityActionError) throw new ValidationError(e.message);
+    throw e;
+  }
 }

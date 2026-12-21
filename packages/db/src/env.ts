@@ -1,8 +1,8 @@
 /**
- * Minimal root-.env loader shared by the db package's Node/tsx scripts.
+ * Loads the repository-root `.env` / `.env.local` for the API and the Node/tsx scripts.
  *
- * Prisma only loads a `.env` sitting next to the schema, but this monorepo keeps
- * one .env at the repository root (SRS §9.4), so scripts read it explicitly.
+ * Prisma only loads a `.env` sitting next to the schema, and Next.js only reads its own app
+ * folder, but this monorepo keeps one `.env.local` at the repository root.
  * Values already present in the environment always win.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -10,10 +10,16 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 function findRepoRoot(): string {
-  // In Next.js server bundles, import.meta.url points into .next/server/chunks/.
-  const candidates = [resolve(dirname(fileURLToPath(import.meta.url)), '../../..'), process.cwd()];
+  // packages/db/src → repo root. In Next.js server bundles import.meta.url points into
+  // apps/web/.next/, so also walk up from the working directory.
+  const candidates = [
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../..'),
+    process.cwd(),
+    resolve(process.cwd(), '../..'),
+  ];
   for (const candidate of candidates) {
-    if (existsSync(resolve(candidate, 'prisma', 'schema.prisma'))) return candidate;
+    if (existsSync(resolve(candidate, 'packages', 'db', 'prisma', 'schema.prisma')))
+      return candidate;
   }
   return process.cwd();
 }

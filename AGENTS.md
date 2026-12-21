@@ -1,14 +1,20 @@
-<!-- BEGIN:turborepo-agent-rules -->
+<!-- BEGIN:nextjs-agent-rules -->
+# This is NOT the Next.js you know
 
-# This is NOT the Turborepo you know
+This version may differ from your training data — APIs, conventions, and file structure included. Read the relevant guide in `node_modules/next/dist/docs/` before writing Next.js code. Heed deprecation notices.
+<!-- END:nextjs-agent-rules -->
 
-Turborepo configuration, task behavior, and CLI commands can vary between installed versions and may differ from your training data. Resolve the `turbo` package from this file's directory or relevant workspace; in monorepos, it may not be visible from the repository root. For example, run `node -p "require.resolve('turbo/package.json')"` from a workspace that depends on `turbo`.
+# LessonCloud
 
-Read `docs/README.md` inside that installed package first, then read the relevant pages from its `docs/` directory before changing Turborepo configuration or commands. Heed deprecation notices. These bundled docs match the installed package version and are available without network access.
+npm workspaces monorepo. Work on `main`; change branches only when asked.
 
-This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
-<!-- END:turborepo-agent-rules -->
+- `apps/web` — the Next.js app (pages, UI, and the `/api/v1` API in `server/`). Deployed to Vercel with Root Directory `apps/web`.
+- `packages/types` (`@lessoncloud/types`), `packages/storage` (`@lessoncloud/storage`), `packages/db` (`@lessoncloud/db`: Prisma schema, client and the MySQL gateway adapter). Packages export TypeScript source; the app transpiles them.
+- `cpanel/` — what runs on cPanel: the PHP SQL gateway (`cpanel/gateway`) and the MySQL schema (`cpanel/database`).
+- `scripts/` — repository-level tasks (gateway check, Supabase → MySQL migration, deployment check).
 
-# Active development branch
+Rules:
 
-The user requested switching to `codex/annotation-editor-rework` for the annotation editor rebuild. The preceding platform work is checkpointed in commit `eec2d60`. Continue work on that branch and verify it before editing. Change branches only when the user explicitly requests it.
+- The app reaches MySQL only through the signed gateway. Never give its secret to Leo or Mig; they use `jobs.php`.
+- No AI runs in the web app. AI work is queued in the `jobs` table for Leo and Mig.
+- One `.env.local` at the repository root. Never commit it.

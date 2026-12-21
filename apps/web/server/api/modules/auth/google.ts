@@ -19,7 +19,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { recordAudit, withPlatform, withTenant } from '@/lib/db';
+import { recordAudit, withPlatform, withTenant } from '@lessoncloud/db';
 
 import type { ApiEnv } from '../../env';
 import { ConflictError, ServiceUnavailableError, UnauthenticatedError } from '../../lib/errors';

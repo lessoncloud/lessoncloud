@@ -1,16 +1,12 @@
-"use client";
-import { LessonSectionVisualPicker } from "./lesson-section-visual";
-import { lessonVisualSection } from "@/lib/types";
-import dynamic from "next/dynamic";
-import { LessonLicenseStatus, LessonLicenseTerms } from "./lesson-license";
-import {
-  readLessonLicense,
-  type LessonLicenseType,
-  type LessonLicense,
-} from "@/lib/types";
-import Link from "next/link";
-import { LessonJourney } from "./lesson-journey";
-import { PlaygroundFullscreen } from "./playground-fullscreen";
+'use client';
+import { LessonSectionVisualPicker } from './lesson-section-visual';
+import { lessonVisualSection } from '@lessoncloud/types';
+import dynamic from 'next/dynamic';
+import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
+import { readLessonLicense, type LessonLicenseType, type LessonLicense } from '@lessoncloud/types';
+import Link from 'next/link';
+import { LessonJourney } from './lesson-journey';
+import { PlaygroundFullscreen } from './playground-fullscreen';
 import {
   ArrowLeft,
   BookOpen,
@@ -20,10 +16,10 @@ import {
   Send,
   PencilLine,
   FilePenLine,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import {
   lessonPlanSchema,
   lessonPlanRequestSchema,
@@ -31,60 +27,44 @@ import {
   initialLessonActivityState,
   type LessonPlan,
   type LearningActivity,
-} from "@/lib/types";
-import { API_PUBLIC_BASE, apiFetch } from "../lib/api";
-import { useLearningProfile } from "../lib/learning-profile";
-import { useSession } from "../lib/session";
-import { LearningLayout, Panel, Notice, control, action } from "./learning-ui";
-import { AgentActivity, type AgentActivityStep } from "./agent-activity";
-import { LessonSources } from "./lesson-sources";
-import { LessonSectionEditor } from "./lesson-section-editor";
-import { SketchfabWorkbench } from "./sketchfab-workbench";
-import { LessonActivity } from "./lesson-activity";
-import { LoadingState, MODEL_HINTS } from "./orbit-loader";
+} from '@lessoncloud/types';
+import { API_PUBLIC_BASE, apiFetch } from '../lib/api';
+import { useLearningProfile } from '../lib/learning-profile';
+import { useSession } from '../lib/session';
+import { LearningLayout, Panel, Notice, control, action } from './learning-ui';
+import { AgentActivity, type AgentActivityStep } from './agent-activity';
+import { LessonSources } from './lesson-sources';
+import { LessonSectionEditor } from './lesson-section-editor';
+import { SketchfabWorkbench } from './sketchfab-workbench';
+import { LessonActivity } from './lesson-activity';
+import { LoadingState, MODEL_HINTS } from './orbit-loader';
 const LessonAnnotationStudio = dynamic(
-  () =>
-    import("./lesson-annotation-studio").then((m) => m.LessonAnnotationStudio),
+  () => import('./lesson-annotation-studio').then((m) => m.LessonAnnotationStudio),
   {
     ssr: false,
     loading: () => (
-      <LoadingState
-        variant="block"
-        label="Loading annotation studio…"
-        hints={MODEL_HINTS}
-      />
+      <LoadingState variant="block" label="Loading annotation studio…" hints={MODEL_HINTS} />
     ),
   },
 );
 const AnnotationStudioFrame = dynamic(
-  () =>
-    import("./annotation-studio-frame").then((m) => m.AnnotationStudioFrame),
+  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
   {
     ssr: false,
     loading: () => (
-      <LoadingState
-        variant="block"
-        label="Loading 3D annotations…"
-        hints={MODEL_HINTS}
-      />
+      <LoadingState variant="block" label="Loading 3D annotations…" hints={MODEL_HINTS} />
     ),
   },
 );
 const LessonSectionVisual = dynamic(
-  () => import("./lesson-section-visual").then((m) => m.LessonSectionVisual),
+  () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
   {
     ssr: false,
-    loading: () => (
-      <LoadingState
-        variant="block"
-        label="Loading 3D model…"
-        hints={MODEL_HINTS}
-      />
-    ),
+    loading: () => <LoadingState variant="block" label="Loading 3D model…" hints={MODEL_HINTS} />,
   },
 );
 function visualSourceUrl(activity?: LearningActivity) {
-  return activity?.scene.kind === "diagram" && activity.scene.imageSourceId
+  return activity?.scene.kind === 'diagram' && activity.scene.imageSourceId
     ? `${API_PUBLIC_BASE}/learning/sources/${activity.scene.imageSourceId}/file`
     : undefined;
 }
@@ -98,7 +78,7 @@ interface Draft {
     revision: number;
     reviewed?: boolean;
     licensing?: LessonLicense | null;
-    visibility?: "private" | "institution" | "public";
+    visibility?: 'private' | 'institution' | 'public';
   } | null;
 }
 interface Asset {
@@ -106,7 +86,7 @@ interface Asset {
   name: string;
   versionId: string;
   cid: string;
-  format: "glb" | "gltf" | "obj" | "fbx";
+  format: 'glb' | 'gltf' | 'obj' | 'fbx';
   polycount: number | null;
   attribution: string;
   meshCount: number | null;
@@ -128,39 +108,35 @@ export function LessonEditor({ id }: { id?: string }) {
   const profile = useLearningProfile();
   const router = useRouter(),
     { can, session } = useSession();
-  const [topic, setTopic] = useState(""),
-    [audience, setAudience] = useState("Learners aged 13+"),
+  const [topic, setTopic] = useState(''),
+    [audience, setAudience] = useState('Learners aged 13+'),
     [duration, setDuration] = useState(30),
-    [instructions, setInstructions] = useState(""),
+    [instructions, setInstructions] = useState(''),
     [sourceIds, setSourceIds] = useState<string[]>([]),
-    [assetId, setAssetId] = useState(""),
+    [assetId, setAssetId] = useState(''),
     [asset, setAsset] = useState<Asset | null>(null),
-    [sketchfab, setSketchfab] = useState("");
+    [sketchfab, setSketchfab] = useState('');
   const [draft, setDraft] = useState<LessonPlan | null>(null),
     [revision, setRevision] = useState(0),
     [dirty, setDirty] = useState(false),
-    [sectionId, setSectionId] = useState(""),
+    [sectionId, setSectionId] = useState(''),
     [preview, setPreview] = useState(true),
     [annotationsOpen, setAnnotationsOpen] = useState(false),
-    [mobilePanel, setMobilePanel] = useState<"lesson" | "assistant">("lesson"),
+    [mobilePanel, setMobilePanel] = useState<'lesson' | 'assistant'>('lesson'),
     [showProposal, setShowProposal] = useState(false),
     [before, setBefore] = useState<LessonPlan | null>(null),
     [restore, setRestore] = useState<LessonPlan | null>(null);
-  const [error, setError] = useState(""),
-    [message, setMessage] = useState(""),
+  const [error, setError] = useState(''),
+    [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
-    [taskId, setTaskIdState] = useState(""),
-    [instruction, setInstruction] = useState(""),
+    [taskId, setTaskIdState] = useState(''),
+    [instruction, setInstruction] = useState(''),
     [onlySection, setOnlySection] = useState(true),
     [review, setReview] = useState<Record<string, boolean>>({}),
-    [visibility, setVisibility] = useState<
-      "private" | "institution" | "public"
-    >("private"),
-    [licenseType, setLicenseType] = useState<LessonLicenseType>(
-      "All-Rights-Reserved",
-    ),
-    [release, setRelease] = useState<Draft["release"]>(null);
-  const storageKey = `lesson-draft:${session?.user.activeTenantId}:${session?.user.id}:${id ?? "new"}`;
+    [visibility, setVisibility] = useState<'private' | 'institution' | 'public'>('private'),
+    [licenseType, setLicenseType] = useState<LessonLicenseType>('All-Rights-Reserved'),
+    [release, setRelease] = useState<Draft['release']>(null);
+  const storageKey = `lesson-draft:${session?.user.activeTenantId}:${session?.user.id}:${id ?? 'new'}`;
   function setTaskId(next: string) {
     setTaskIdState(next);
     setShowProposal(false);
@@ -168,44 +144,38 @@ export function LessonEditor({ id }: { id?: string }) {
     else {
       sessionStorage.removeItem(`${storageKey}:task`);
       const url = new URL(location.href);
-      if (url.searchParams.has("proposal")) {
-        url.searchParams.delete("proposal");
-        history.replaceState(null, "", url.pathname + url.search);
+      if (url.searchParams.has('proposal')) {
+        url.searchParams.delete('proposal');
+        history.replaceState(null, '', url.pathname + url.search);
       }
     }
   }
   useEffect(() => {
     setTaskIdState(
-      new URLSearchParams(location.search).get("proposal") ??
+      new URLSearchParams(location.search).get('proposal') ??
         sessionStorage.getItem(`${storageKey}:task`) ??
-        "",
+        '',
     );
   }, [storageKey]);
   const publishRef = useRef<HTMLDetailsElement>(null);
-  const loaded = useRef("");
+  const loaded = useRef('');
   const q = useQuery({
-    queryKey: ["lesson-draft", id],
+    queryKey: ['lesson-draft', id],
     queryFn: () => apiFetch<{ plan: Draft }>(`/learning/lesson-plans/${id}`),
     enabled: !!id,
   });
   const licenseQuery = useQuery({
-    queryKey: ["lesson-release-license", release?.id],
-    enabled:
-      !!release?.id &&
-      ["pending", "revoking"].includes(release?.licensing?.status ?? ""),
+    queryKey: ['lesson-release-license', release?.id],
+    enabled: !!release?.id && ['pending', 'revoking'].includes(release?.licensing?.status ?? ''),
     queryFn: () =>
       apiFetch<{
         release: {
           licensing: LessonLicense;
-          visibility: "private" | "institution" | "public";
+          visibility: 'private' | 'institution' | 'public';
         };
-      }>(
-        `/learning/lesson-plans/releases/${release!.id}?tenant=${release!.tenantId}`,
-      ),
+      }>(`/learning/lesson-plans/releases/${release!.id}?tenant=${release!.tenantId}`),
     refetchInterval: (query) =>
-      ["active", "revoked", "failed"].includes(
-        query.state.data?.release.licensing?.status ?? "",
-      )
+      ['active', 'revoked', 'failed'].includes(query.state.data?.release.licensing?.status ?? '')
         ? false
         : 2500,
   });
@@ -216,7 +186,7 @@ export function LessonEditor({ id }: { id?: string }) {
     );
   }, [licenseQuery.data]);
   const sources = useQuery({
-    queryKey: ["learning-sources"],
+    queryKey: ['learning-sources'],
     queryFn: () =>
       apiFetch<{
         sources: {
@@ -226,25 +196,21 @@ export function LessonEditor({ id }: { id?: string }) {
           metadata?: { generated?: boolean; reviewed?: boolean };
           passages: { id: string; page: number; text: string }[];
         }[];
-      }>("/learning/sources"),
+      }>('/learning/sources'),
     refetchInterval: 5000,
   });
   const assets = useQuery({
-    queryKey: ["lesson-library-assets"],
+    queryKey: ['lesson-library-assets'],
     queryFn: () =>
-      apiFetch<{ items: { id: string; name: string; status: string }[] }>(
-        "/assets?pageSize=50",
-      ),
+      apiFetch<{ items: { id: string; name: string; status: string }[] }>('/assets?pageSize=50'),
     enabled: !id,
   });
   const task = useQuery({
-    queryKey: ["lesson-agent-task", taskId],
+    queryKey: ['lesson-agent-task', taskId],
     queryFn: () => apiFetch<{ task: Task }>(`/learning/tasks/${taskId}`),
     enabled: !!taskId,
     refetchInterval: (q) =>
-      ["completed", "failed"].includes(q.state.data?.task.status ?? "")
-        ? false
-        : 1500,
+      ['completed', 'failed'].includes(q.state.data?.task.status ?? '') ? false : 1500,
   });
   useEffect(() => {
     if (!q.data || loaded.current === id) return;
@@ -253,21 +219,16 @@ export function LessonEditor({ id }: { id?: string }) {
     setDraft(p.definition);
     setRevision(p.revision);
     setSourceIds(p.definition.sourceIds);
-    const requestedSection = new URLSearchParams(location.search).get(
-      "section",
-    );
+    const requestedSection = new URLSearchParams(location.search).get('section');
     setSectionId(
-      p.definition.sections.find((section) => section.id === requestedSection)
-        ?.id ?? p.definition.sections[0]!.id,
+      p.definition.sections.find((section) => section.id === requestedSection)?.id ??
+        p.definition.sections[0]!.id,
     );
     setRelease(p.release);
-    setVisibility(p.release?.visibility ?? "private");
-    setLicenseType(
-      readLessonLicense(p.release?.licensing)?.licenseType ??
-        "All-Rights-Reserved",
-    );
+    setVisibility(p.release?.visibility ?? 'private');
+    setLicenseType(readLessonLicense(p.release?.licensing)?.licenseType ?? 'All-Rights-Reserved');
     try {
-      const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
       if (
         saved?.revision === p.revision &&
         lessonPlanSchema.safeParse(saved.definition).success &&
@@ -278,29 +239,25 @@ export function LessonEditor({ id }: { id?: string }) {
   }, [q.data, id, storageKey]);
   useEffect(() => {
     if (
-      task.data?.task.status === "completed" &&
+      task.data?.task.status === 'completed' &&
       !task.data.task.result?.proposal &&
       task.data.task.result?.planId
     ) {
-      setTaskId("");
+      setTaskId('');
       router.push(`/console/learn/drafts/${task.data.task.result.planId}`);
     }
   }, [task.data, router]);
   useEffect(() => {
     if (draft && dirty)
-      sessionStorage.setItem(
-        storageKey,
-        JSON.stringify({ revision, definition: draft }),
-      );
+      sessionStorage.setItem(storageKey, JSON.stringify({ revision, definition: draft }));
     const warn = (e: BeforeUnloadEvent) => {
       if (dirty) e.preventDefault();
     };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
   }, [draft, dirty, revision, storageKey]);
   useEffect(() => {
-    if (!id)
-      setAssetId(new URLSearchParams(location.search).get("asset") ?? "");
+    if (!id) setAssetId(new URLSearchParams(location.search).get('asset') ?? '');
   }, [id]);
   useEffect(() => {
     if (!assetId) {
@@ -324,31 +281,31 @@ export function LessonEditor({ id }: { id?: string }) {
   }, [assetId]);
   async function work(fn: () => Promise<void>) {
     setBusy(true);
-    setError("");
-    setMessage("");
+    setError('');
+    setMessage('');
     try {
       await fn();
     } catch (e) {
       setError((e as Error).message);
-      if (draft) setMobilePanel("assistant");
+      if (draft) setMobilePanel('assistant');
     } finally {
       setBusy(false);
     }
   }
   function change(next: LessonPlan | ((current: LessonPlan) => LessonPlan)) {
     setDraft((current) =>
-      typeof next === "function" ? (current ? next(current) : current) : next,
+      typeof next === 'function' ? (current ? next(current) : current) : next,
     );
     setDirty(true);
     setReview({});
   }
   async function save(): Promise<Draft> {
-    if (!draft) throw new Error("Create a lesson structure first.");
+    if (!draft) throw new Error('Create a lesson structure first.');
     const definition = lessonPlanSchema.parse({ ...draft, sourceIds });
     const r = await apiFetch<{ plan: Draft }>(
-      id ? `/learning/lesson-plans/${id}` : "/learning/lesson-plans",
+      id ? `/learning/lesson-plans/${id}` : '/learning/lesson-plans',
       {
-        method: id ? "PATCH" : "POST",
+        method: id ? 'PATCH' : 'POST',
         body: id ? { revision, definition } : definition,
       },
     );
@@ -356,7 +313,7 @@ export function LessonEditor({ id }: { id?: string }) {
     setRevision(r.plan.revision);
     setDirty(false);
     sessionStorage.removeItem(storageKey);
-    setMessage("Draft saved.");
+    setMessage('Draft saved.');
     if (!id) router.replace(`/console/learn/drafts/${r.plan.id}`);
     return r.plan;
   }
@@ -381,7 +338,7 @@ export function LessonEditor({ id }: { id?: string }) {
       def.sections[2]!.activity = {
         ...def.sections[3]!.activity!,
         scene: {
-          kind: "model",
+          kind: 'model',
           assetId: asset.id,
           media: {
             versionId: asset.versionId,
@@ -397,43 +354,32 @@ export function LessonEditor({ id }: { id?: string }) {
     setDraft(def);
     setSectionId(def.sections[0]!.id);
     setDirty(true);
-    setMessage(
-      "Editable structure created. Add reviewed subject content before sharing.",
-    );
+    setMessage('Editable structure created. Add reviewed subject content before sharing.');
   }
-  const selected =
-    draft?.sections.find((s) => s.id === sectionId) ?? draft?.sections[0];
-  const proposal = task.data?.task.result?.proposal
-    ? task.data.task.result.definition
-    : null;
+  const selected = draft?.sections.find((s) => s.id === sectionId) ?? draft?.sections[0];
+  const proposal = task.data?.task.result?.proposal ? task.data.task.result.definition : null;
   const sum = draft?.sections.reduce((n, s) => n + s.minutes, 0) ?? 0;
   const stagePlan = showProposal && proposal ? proposal : draft;
   const stageSection =
-    stagePlan?.sections.find((s) => s.id === selected?.id) ??
-    stagePlan?.sections[0];
+    stagePlan?.sections.find((s) => s.id === selected?.id) ?? stagePlan?.sections[0];
   const stageCompanion =
-    stagePlan && stageSection
-      ? lessonVisualSection(stagePlan, stageSection)
-      : undefined;
+    stagePlan && stageSection ? lessonVisualSection(stagePlan, stageSection) : undefined;
   async function openPlayground(present = false) {
     await work(async () => {
       const current = dirty || !id ? await save() : { id };
       const r = await apiFetch<{ release: { id: string; tenantId: string } }>(
         `/learning/lesson-plans/${current.id}/study`,
-        { method: "POST" },
+        { method: 'POST' },
       ).catch((cause: unknown) => {
-        if (
-          cause instanceof Error &&
-          /annotation positions/i.test(cause.message)
-        ) {
+        if (cause instanceof Error && /annotation positions/i.test(cause.message)) {
           throw new Error(
-            "Confirm or remove the proposed pins in the Annotations tab before opening Study or Present. Your draft is still saved.",
+            'Confirm or remove the proposed pins in the Annotations tab before opening Study or Present. Your draft is still saved.',
           );
         }
         throw cause;
       });
       router.push(
-        `/console/learn/lessons/${r.release.id}?tenant=${r.release.tenantId}${present ? "&present=true" : ""}${selected ? `&section=${selected.id}` : ""}`,
+        `/console/learn/lessons/${r.release.id}?tenant=${r.release.tenantId}${present ? '&present=true' : ''}${selected ? `&section=${selected.id}` : ''}`,
       );
     });
   }
@@ -449,22 +395,19 @@ export function LessonEditor({ id }: { id?: string }) {
             <p>Make a change. Keep your place.</p>
           </div>
         </header>
-        <div
-          className="playground-quick-actions"
-          aria-label="Lesson AI actions"
-        >
+        <div className="playground-quick-actions" aria-label="Lesson AI actions">
           {[
             [
-              "Simplify explanation",
-              "Simplify this explanation with a clear everyday example. Preserve the model, confirmed annotations, sources and timing.",
+              'Simplify explanation',
+              'Simplify this explanation with a clear everyday example. Preserve the model, confirmed annotations, sources and timing.',
             ],
             [
-              "Improve quiz",
-              "Improve the quiz questions and explanations using the lesson sources. Keep explicit correct answer keys and preserve the model and timing.",
+              'Improve quiz',
+              'Improve the quiz questions and explanations using the lesson sources. Keep explicit correct answer keys and preserve the model and timing.',
             ],
             [
-              "Improve recap",
-              "Rewrite the recap as clear takeaways and two revision suggestions. Preserve the model, confirmed annotations and total timing.",
+              'Improve recap',
+              'Rewrite the recap as clear takeaways and two revision suggestions. Preserve the model, confirmed annotations and total timing.',
             ],
           ].map(([label, prompt]) => (
             <button
@@ -473,11 +416,11 @@ export function LessonEditor({ id }: { id?: string }) {
               disabled={busy}
               onClick={() => {
                 const kind =
-                  label === "Improve quiz"
-                    ? "quiz"
-                    : label === "Improve recap"
-                      ? "recap"
-                      : "explanation";
+                  label === 'Improve quiz'
+                    ? 'quiz'
+                    : label === 'Improve recap'
+                      ? 'recap'
+                      : 'explanation';
                 const next = draft.sections.find((s) => s.kind === kind);
                 if (next) setSectionId(next.id);
                 setOnlySection(true);
@@ -518,24 +461,19 @@ export function LessonEditor({ id }: { id?: string }) {
               !id ||
               busy ||
               instruction.trim().length < 5 ||
-              ["queued", "active"].includes(task.data?.task.status ?? "")
+              ['queued', 'active'].includes(task.data?.task.status ?? '')
             }
             onClick={() =>
               void work(async () => {
                 const p = dirty ? await save() : { id, revision };
-                const r = await apiFetch<{ task: Task }>(
-                  `/learning/lesson-plans/${id}/revise`,
-                  {
-                    method: "POST",
-                    body: {
-                      revision: p.revision,
-                      instruction,
-                      ...(onlySection && selected
-                        ? { sectionId: selected.id }
-                        : {}),
-                    },
+                const r = await apiFetch<{ task: Task }>(`/learning/lesson-plans/${id}/revise`, {
+                  method: 'POST',
+                  body: {
+                    revision: p.revision,
+                    instruction,
+                    ...(onlySection && selected ? { sectionId: selected.id } : {}),
                   },
-                );
+                });
                 setTaskId(r.task.id);
               })
             }
@@ -548,26 +486,23 @@ export function LessonEditor({ id }: { id?: string }) {
             <>
               <AgentActivity
                 steps={task.data?.task.progress ?? []}
-                status={task.data?.task.status ?? "queued"}
+                status={task.data?.task.status ?? 'queued'}
               />
             </>
           ) : (
             <p>
-              Ask for an explanation, a better quiz or a clearer recap. Your
-              lesson stays here while the assistant works.
+              Ask for an explanation, a better quiz or a clearer recap. Your lesson stays here while
+              the assistant works.
             </p>
           )}
-          {task.data?.task.status === "failed" && (
+          {task.data?.task.status === 'failed' && (
             <Notice error>
-              {task.data.task.error ??
-                "The assistant could not finish. Your lesson is unchanged."}
+              {task.data.task.error ?? 'The assistant could not finish. Your lesson is unchanged.'}
             </Notice>
           )}
         </div>
         {!id && (
-          <p className="text-sm text-ink-dim">
-            Save this structure before asking for revisions.
-          </p>
+          <p className="text-sm text-ink-dim">Save this structure before asking for revisions.</p>
         )}
         {proposal && (
           <div className="space-y-3 border-t border-hairline pt-4">
@@ -578,18 +513,17 @@ export function LessonEditor({ id }: { id?: string }) {
             {proposal.sections
               .filter(
                 (s) =>
-                  JSON.stringify(s) !==
-                  JSON.stringify(draft.sections.find((x) => x.id === s.id)),
+                  JSON.stringify(s) !== JSON.stringify(draft.sections.find((x) => x.id === s.id)),
               )
               .map((s) => (
                 <button
                   key={s.id}
-                  className={action + " playground-proposal-section"}
+                  className={action + ' playground-proposal-section'}
                   onClick={() => {
                     setSectionId(s.id);
                     setPreview(true);
                     setShowProposal(true);
-                    setMobilePanel("lesson");
+                    setMobilePanel('lesson');
                   }}
                 >
                   <Play size={14} />
@@ -602,12 +536,10 @@ export function LessonEditor({ id }: { id?: string }) {
               onClick={() => {
                 setPreview(true);
                 setShowProposal(!showProposal);
-                setMobilePanel("lesson");
+                setMobilePanel('lesson');
               }}
             >
-              {showProposal
-                ? "View current draft"
-                : "Preview proposal on stage"}
+              {showProposal ? 'View current draft' : 'Preview proposal on stage'}
             </button>
             <button
               className={action}
@@ -615,21 +547,18 @@ export function LessonEditor({ id }: { id?: string }) {
               onClick={() =>
                 void work(async () => {
                   setBefore(draft);
-                  const r = await apiFetch<{ plan: Draft }>(
-                    `/learning/lesson-plans/${id}/apply`,
-                    {
-                      method: "POST",
-                      body: { taskId, revision },
-                    },
-                  );
+                  const r = await apiFetch<{ plan: Draft }>(`/learning/lesson-plans/${id}/apply`, {
+                    method: 'POST',
+                    body: { taskId, revision },
+                  });
                   setDraft(r.plan.definition);
                   setSourceIds(r.plan.definition.sourceIds);
                   setRevision(r.plan.revision);
                   setDirty(false);
                   setReview({});
-                  setTaskId("");
+                  setTaskId('');
                   setShowProposal(false);
-                  setMessage("Proposal applied. Review it before publishing.");
+                  setMessage('Proposal applied. Review it before publishing.');
                 })
               }
             >
@@ -638,7 +567,7 @@ export function LessonEditor({ id }: { id?: string }) {
             <button
               className={action}
               onClick={() => {
-                setTaskId("");
+                setTaskId('');
                 setShowProposal(false);
               }}
             >
@@ -658,7 +587,7 @@ export function LessonEditor({ id }: { id?: string }) {
           </button>
         )}
       </section>
-      {can("learning:generate-private") && (
+      {can('learning:generate-private') && (
         <Panel>
           <details ref={publishRef} className="lesson-publish">
             <summary>Review and publish</summary>
@@ -668,22 +597,17 @@ export function LessonEditor({ id }: { id?: string }) {
                 <select
                   className={control}
                   value={visibility}
-                  onChange={(e) =>
-                    setVisibility(e.target.value as typeof visibility)
-                  }
+                  onChange={(e) => setVisibility(e.target.value as typeof visibility)}
                 >
                   <option value="private">
                     Private · only me and people I deliberately invite
                   </option>
-                  {profile.data?.workspace.kind === "organization" &&
-                    can("learning:manage") && (
-                      <option value="institution">
-                        Institution-only · members of this workspace
-                      </option>
-                    )}
-                  <option value="public">
-                    Public to everyone · listed in Discover lessons
-                  </option>
+                  {profile.data?.workspace.kind === 'organization' && can('learning:manage') && (
+                    <option value="institution">
+                      Institution-only · members of this workspace
+                    </option>
+                  )}
+                  <option value="public">Public to everyone · listed in Discover lessons</option>
                 </select>
               </label>
               {release && (
@@ -704,7 +628,7 @@ export function LessonEditor({ id }: { id?: string }) {
               )}
               {licenseQuery.error && (
                 <Notice error>
-                  Licence status could not load.{" "}
+                  Licence status could not load.{' '}
                   <button
                     type="button"
                     className="underline"
@@ -714,10 +638,8 @@ export function LessonEditor({ id }: { id?: string }) {
                   </button>
                 </Notice>
               )}
-              <LessonLicenseStatus
-                license={readLessonLicense(release?.licensing)}
-              />
-              {release?.licensing?.status === "pending" && (
+              <LessonLicenseStatus license={readLessonLicense(release?.licensing)} />
+              {release?.licensing?.status === 'pending' && (
                 <button
                   type="button"
                   className={action}
@@ -726,69 +648,56 @@ export function LessonEditor({ id }: { id?: string }) {
                     void work(async () => {
                       const result = await apiFetch<{
                         release: {
-                          visibility: "private";
+                          visibility: 'private';
                           licensing: LessonLicense;
                         };
-                      }>(
-                        `/learning/lesson-plans/releases/${release.id}/visibility`,
-                        {
-                          method: "PATCH",
-                          body: { visibility: "private" },
-                        },
-                      );
+                      }>(`/learning/lesson-plans/releases/${release.id}/visibility`, {
+                        method: 'PATCH',
+                        body: { visibility: 'private' },
+                      });
                       setRelease((previous) =>
-                        previous
-                          ? { ...previous, ...result.release }
-                          : previous,
+                        previous ? { ...previous, ...result.release } : previous,
                       );
-                      setVisibility("private");
+                      setVisibility('private');
                     })
                   }
                 >
                   Cancel public publication
                 </button>
               )}
-              {visibility === "public" && (
+              {visibility === 'public' && (
                 <LessonLicenseTerms
                   value={licenseType}
                   onChange={setLicenseType}
                   disabled={
                     busy ||
-                    release?.licensing?.status === "pending" ||
-                    release?.licensing?.status === "active"
+                    release?.licensing?.status === 'pending' ||
+                    release?.licensing?.status === 'active'
                   }
                 />
               )}
-              {visibility === "public" && (
+              {visibility === 'public' && (
                 <Notice>
-                  Anyone can view this lesson’s approved content and visuals.
-                  Original PDFs and notes stay private. Confirm that you have
-                  the right to share any model or image used here.
+                  Anyone can view this lesson’s approved content and visuals. Original PDFs and
+                  notes stay private. Confirm that you have the right to share any model or image
+                  used here.
                 </Notice>
               )}
               <p className="text-sm text-ink-dim">
-                Publication creates an immutable release. Later edits stay in a
-                new draft. Uncited facts require your independent verification.
+                Publication creates an immutable release. Later edits stay in a new draft. Uncited
+                facts require your independent verification.
               </p>
               {[
-                ["facts", "I reviewed the facts and explanations"],
-                ["answers", "I checked every quiz answer and explanation"],
-                [
-                  "mappings",
-                  "I previewed the visuals and confirmed component mappings",
-                ],
-                [
-                  "rights",
-                  "I have permission to use and share these materials",
-                ],
+                ['facts', 'I reviewed the facts and explanations'],
+                ['answers', 'I checked every quiz answer and explanation'],
+                ['mappings', 'I previewed the visuals and confirmed component mappings'],
+                ['rights', 'I have permission to use and share these materials'],
               ].map(([key, label]) => (
                 <label key={key} className="flex min-h-11 items-center gap-3">
                   <input
                     type="checkbox"
                     checked={!!review[key!]}
-                    onChange={(e) =>
-                      setReview({ ...review, [key!]: e.target.checked })
-                    }
+                    onChange={(e) => setReview({ ...review, [key!]: e.target.checked })}
                   />
                   {label}
                 </label>
@@ -796,19 +705,15 @@ export function LessonEditor({ id }: { id?: string }) {
               <button
                 className={action}
                 disabled={
-                  busy ||
-                  !id ||
-                  !["facts", "answers", "mappings", "rights"].every(
-                    (k) => review[k],
-                  )
+                  busy || !id || !['facts', 'answers', 'mappings', 'rights'].every((k) => review[k])
                 }
                 onClick={() =>
                   void work(async () => {
                     const current = dirty ? await save() : { revision };
                     const r = await apiFetch<{
-                      release: NonNullable<Draft["release"]>;
+                      release: NonNullable<Draft['release']>;
                     }>(`/learning/lesson-plans/${id}/publish`, {
-                      method: "POST",
+                      method: 'POST',
                       body: {
                         revision: current.revision,
                         visibility,
@@ -824,11 +729,11 @@ export function LessonEditor({ id }: { id?: string }) {
                     setRelease(r.release);
                     setRevision(r.release.revision);
                     setMessage(
-                      r.release.licensing?.status === "pending"
-                        ? "Digital licence requested. This release stays private until its transaction is confirmed."
-                        : r.release.licensing?.status === "failed"
-                          ? "The digital licence could not be queued. Your release remains private. Retry publication when licensing is available."
-                          : "Released. Open the lesson to share, present or export.",
+                      r.release.licensing?.status === 'pending'
+                        ? 'Digital licence requested. This release stays private until its transaction is confirmed.'
+                        : r.release.licensing?.status === 'failed'
+                          ? 'The digital licence could not be queued. Your release remains private. Retry publication when licensing is available.'
+                          : 'Released. Open the lesson to share, present or export.',
                     );
                   })
                 }
@@ -845,18 +750,16 @@ export function LessonEditor({ id }: { id?: string }) {
   return (
     <LearningLayout
       playground={!!id || !!draft}
-      title={draft?.title ?? "Create a lesson"}
+      title={draft?.title ?? 'Create a lesson'}
       description="Start with an idea or an asset. Let the agent draft the lesson, then review it in one place."
     >
       {!draft && error && <Notice error>{error}</Notice>}
       {!draft && message && <Notice>{message}</Notice>}
       {q.error && <Notice error>{q.error.message}</Notice>}
-      {id && q.isPending && (
-        <LoadingState variant="block" label="Loading lesson draft…" />
-      )}
+      {id && q.isPending && <LoadingState variant="block" label="Loading lesson draft…" />}
       {restore && (
         <Notice>
-          Unsaved work is available from this browser.{" "}
+          Unsaved work is available from this browser.{' '}
           <button
             className={action}
             onClick={() => {
@@ -865,7 +768,7 @@ export function LessonEditor({ id }: { id?: string }) {
             }}
           >
             Restore unsaved draft
-          </button>{" "}
+          </button>{' '}
           <button
             className={action}
             onClick={() => {
@@ -905,7 +808,7 @@ export function LessonEditor({ id }: { id?: string }) {
           <details className="lesson-options">
             <summary>More options · sources, models and audience</summary>
             <div className="grid gap-4 pt-4">
-              {" "}
+              {' '}
               <label className="grid gap-2">
                 Audience
                 <input
@@ -932,14 +835,11 @@ export function LessonEditor({ id }: { id?: string }) {
                   onChange={(e) => setAssetId(e.target.value)}
                 >
                   <option value="">Choose a 3D model</option>
-                  {asset &&
-                    !assets.data?.items?.some((a) => a.id === asset.id) && (
-                      <option value={asset.id}>{asset.name}</option>
-                    )}
+                  {asset && !assets.data?.items?.some((a) => a.id === asset.id) && (
+                    <option value={asset.id}>{asset.name}</option>
+                  )}
                   {assets.data?.items
-                    ?.filter((a) =>
-                      ["approved", "published"].includes(a.status),
-                    )
+                    ?.filter((a) => ['approved', 'published'].includes(a.status))
                     .map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name}
@@ -962,33 +862,29 @@ export function LessonEditor({ id }: { id?: string }) {
           </details>
           {!assetId && !sketchfab.trim() && (
             <p role="status">
-              Choose a 3D model under lesson resources before asking the agent
-              to build this lesson.
+              Choose a 3D model under lesson resources before asking the agent to build this lesson.
             </p>
           )}
           <Notice>
-            The agent produces an unverified draft. Review facts, quiz answers,
-            component mappings and rights before sharing.
+            The agent produces an unverified draft. Review facts, quiz answers, component mappings
+            and rights before sharing.
           </Notice>
           <div className="flex flex-wrap gap-3">
             <button
-              className={action + " bg-brand text-white"}
+              className={action + ' bg-brand text-white'}
               disabled={
                 busy ||
                 (!!assetId && !asset) ||
                 (!assetId && !sketchfab.trim()) ||
                 topic.trim().length < 3 ||
-                ["queued", "active"].includes(task.data?.task.status ?? "")
+                ['queued', 'active'].includes(task.data?.task.status ?? '')
               }
               onClick={() =>
                 void work(async () => {
-                  const r = await apiFetch<{ task: Task }>(
-                    "/learning/lesson-plans/generate",
-                    {
-                      method: "POST",
-                      body: requestInput(),
-                    },
-                  );
+                  const r = await apiFetch<{ task: Task }>('/learning/lesson-plans/generate', {
+                    method: 'POST',
+                    body: requestInput(),
+                  });
                   setTaskId(r.task.id);
                 })
               }
@@ -997,9 +893,7 @@ export function LessonEditor({ id }: { id?: string }) {
             </button>
             <button
               className={action}
-              disabled={
-                busy || (!!assetId && !asset) || topic.trim().length < 3
-              }
+              disabled={busy || (!!assetId && !asset) || topic.trim().length < 3}
               onClick={() => void work(async () => structure())}
             >
               Start with editable structure
@@ -1011,19 +905,19 @@ export function LessonEditor({ id }: { id?: string }) {
         <>
           <AgentActivity
             steps={task.data?.task.progress ?? []}
-            status={task.data?.task.status ?? "queued"}
+            status={task.data?.task.status ?? 'queued'}
           />
         </>
       )}
-      {!draft && task.data?.task.status === "failed" && (
+      {!draft && task.data?.task.status === 'failed' && (
         <Notice error>
           {task.data.task.error ??
-            "The agent could not finish. Your saved draft is still available."}
+            'The agent could not finish. Your saved draft is still available.'}
         </Notice>
       )}
       {draft && (
         <div
-          className={`lesson-playground lesson-authoring${annotationsOpen ? " lesson-studio-open" : ""}`}
+          className={`lesson-playground lesson-authoring${annotationsOpen ? ' lesson-studio-open' : ''}`}
           data-panel={mobilePanel}
         >
           <header className="playground-header">
@@ -1038,7 +932,7 @@ export function LessonEditor({ id }: { id?: string }) {
             </div>
             <nav aria-label="Lesson modes" className="playground-modes">
               <button
-                aria-current={!annotationsOpen ? "page" : undefined}
+                aria-current={!annotationsOpen ? 'page' : undefined}
                 onClick={() => setAnnotationsOpen(false)}
               >
                 <FilePenLine size={15} />
@@ -1080,7 +974,7 @@ export function LessonEditor({ id }: { id?: string }) {
                 })
               }
             >
-              {busy ? "Working…" : "Save draft"}
+              {busy ? 'Working…' : 'Save draft'}
             </button>
             <button
               className={action}
@@ -1089,30 +983,28 @@ export function LessonEditor({ id }: { id?: string }) {
                 setShowProposal(false);
               }}
             >
-              {preview ? "Edit this lesson" : "Preview lesson"}
+              {preview ? 'Edit this lesson' : 'Preview lesson'}
             </button>
 
             <span role="status" className="text-sm text-ink-dim">
               {message ||
-                `${dirty ? "Unsaved changes" : "Saved"} · ${sum}/${draft.durationMinutes} minutes`}
+                `${dirty ? 'Unsaved changes' : 'Saved'} · ${sum}/${draft.durationMinutes} minutes`}
             </span>
             <button
               className={action}
               onClick={() => {
                 // The publish panel lives in the assistant column, which Annotations hides.
                 setAnnotationsOpen(false);
-                setMobilePanel("assistant");
+                setMobilePanel('assistant');
                 requestAnimationFrame(() => {
                   const panel = publishRef.current;
                   if (!panel) return;
                   panel.open = true;
                   panel.scrollIntoView({
-                    block: "nearest",
-                    behavior: "smooth",
+                    block: 'nearest',
+                    behavior: 'smooth',
                   });
-                  panel
-                    .querySelector<HTMLElement>("summary")
-                    ?.focus({ preventScroll: true });
+                  panel.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
                 });
               }}
             >
@@ -1124,59 +1016,47 @@ export function LessonEditor({ id }: { id?: string }) {
               <Notice error>{error}</Notice>
             </div>
           )}
-          <nav
-            className="playground-mobile-tabs"
-            aria-label="Playground panels"
-          >
+          <nav className="playground-mobile-tabs" aria-label="Playground panels">
             <button
-              aria-pressed={mobilePanel === "lesson"}
-              onClick={() => setMobilePanel("lesson")}
+              aria-pressed={mobilePanel === 'lesson'}
+              onClick={() => setMobilePanel('lesson')}
             >
               <Play size={16} />
               Lesson
             </button>
             <button
-              aria-pressed={mobilePanel === "assistant"}
-              onClick={() => setMobilePanel("assistant")}
+              aria-pressed={mobilePanel === 'assistant'}
+              onClick={() => setMobilePanel('assistant')}
             >
               <MessageCircle size={16} />
-              Assistant{proposal ? " · Proposal ready" : ""}
+              Assistant{proposal ? ' · Proposal ready' : ''}
             </button>
           </nav>
           <div className="playground-body">
-            <section
-              className="playground-stage"
-              aria-label="Lesson stage and timeline"
-            >
+            <section className="playground-stage" aria-label="Lesson stage and timeline">
               <aside className="author-outline">
                 <LessonJourney
                   sections={draft.sections}
-                  currentId={selected?.id ?? ""}
+                  currentId={selected?.id ?? ''}
                   author
                   onNavigate={(next) => {
                     setSectionId(next);
-                    setMobilePanel("lesson");
+                    setMobilePanel('lesson');
                   }}
                 />
               </aside>
               <div className="playground-stage">
                 <div className="playground-stage-heading">
                   <span>
-                    {showProposal && proposal
-                      ? "Proposal preview"
-                      : "Current draft"}{" "}
-                    · {stageSection?.kind}
+                    {showProposal && proposal ? 'Proposal preview' : 'Current draft'} ·{' '}
+                    {stageSection?.kind}
                   </span>
                   <span>{stageSection?.minutes} min</span>
                 </div>
                 {showProposal && proposal && (
                   <Notice>
-                    Previewing proposed changes. Your saved lesson has not
-                    changed.{" "}
-                    <button
-                      className="underline"
-                      onClick={() => setShowProposal(false)}
-                    >
+                    Previewing proposed changes. Your saved lesson has not changed.{' '}
+                    <button className="underline" onClick={() => setShowProposal(false)}>
                       Return to current draft
                     </button>
                   </Notice>
@@ -1204,92 +1084,74 @@ export function LessonEditor({ id }: { id?: string }) {
                       onChange={(next) =>
                         change((current) => ({
                           ...current,
-                          sections: current.sections.map((s) =>
-                            s.id === next.id ? next : s,
-                          ),
+                          sections: current.sections.map((s) => (s.id === next.id ? next : s)),
                         }))
                       }
                     />
                   </div>
                 ) : preview && stageSection ? (
                   <Panel>
-                    <h2 className="text-2xl font-semibold">
-                      {stageSection.title}
-                    </h2>
-                    <p className="whitespace-pre-wrap leading-relaxed">
-                      {stageSection.body}
-                    </p>
+                    <h2 className="text-2xl font-semibold">{stageSection.title}</h2>
+                    <p className="whitespace-pre-wrap leading-relaxed">{stageSection.body}</p>
                     {stageCompanion?.annotationStudio && (
                       <AnnotationStudioFrame
                         key={`studio:${stageCompanion.id}`}
                         document={stageCompanion.annotationStudio}
                         modelFormat={
-                          stageCompanion.visual?.kind === "asset"
+                          stageCompanion.visual?.kind === 'asset'
                             ? stageCompanion.visual.media.format
-                            : stageCompanion.activity?.scene.kind === "model"
+                            : stageCompanion.activity?.scene.kind === 'model'
                               ? stageCompanion.activity.scene.media?.format
                               : undefined
                         }
                         title={stageCompanion.title}
                         mode="play"
                         modelUrl={
-                          stageCompanion.visual?.kind === "private"
+                          stageCompanion.visual?.kind === 'private'
                             ? `${API_PUBLIC_BASE}/learning/library/${stageCompanion.visual.sourceId}/file`
-                            : stageCompanion.activity?.scene.kind === "model" &&
+                            : stageCompanion.activity?.scene.kind === 'model' &&
                                 stageCompanion.activity.scene.privateModelId
                               ? `${API_PUBLIC_BASE}/learning/library/${stageCompanion.activity.scene.privateModelId}/file`
-                              : stageCompanion.visual?.kind === "asset"
+                              : stageCompanion.visual?.kind === 'asset'
                                 ? `${API_PUBLIC_BASE}/content/${stageCompanion.visual.media.cid}`
-                                : stageCompanion.activity?.scene.kind ===
-                                      "model" &&
+                                : stageCompanion.activity?.scene.kind === 'model' &&
                                     stageCompanion.activity.scene.media
                                   ? `${API_PUBLIC_BASE}/content/${stageCompanion.activity.scene.media.cid}`
                                   : undefined
                         }
                       />
                     )}
-                    {!stageCompanion?.annotationStudio &&
-                      stageCompanion?.visual && (
-                        <LessonSectionVisual visual={stageCompanion.visual} />
-                      )}
+                    {!stageCompanion?.annotationStudio && stageCompanion?.visual && (
+                      <LessonSectionVisual visual={stageCompanion.visual} />
+                    )}
                     {(stageSection.activity || stageCompanion?.activity) && (
                       <LessonActivity
                         key={`${stageSection.id}:${revision}:${showProposal}`}
-                        activity={
-                          stageSection.activity ?? stageCompanion!.activity!
-                        }
+                        activity={stageSection.activity ?? stageCompanion!.activity!}
                         hideVisual={
                           !!stageSection.visual ||
                           !!stageCompanion?.visual ||
                           !!stageCompanion?.annotationStudio
                         }
                         companion={
-                          stageSection.activity?.scene.kind === "none"
+                          stageSection.activity?.scene.kind === 'none'
                             ? stageCompanion?.activity
                             : undefined
                         }
                         visualUrl={visualSourceUrl(
                           stageSection.activity ?? stageCompanion?.activity,
                         )}
-                        companionVisualUrl={visualSourceUrl(
-                          stageCompanion?.activity,
-                        )}
+                        companionVisualUrl={visualSourceUrl(stageCompanion?.activity)}
                         state={initialLessonActivityState()}
                         onAction={() => {}}
                         preview
-                        exploreOnly={
-                          !stageSection.activity ||
-                          stageSection.kind === "exploration"
-                        }
+                        exploreOnly={!stageSection.activity || stageSection.kind === 'exploration'}
                       />
                     )}
                     {!stageCompanion?.visual &&
                       draft.sketchfabUrl &&
-                      stageSection.kind === "exploration" && (
-                        <SketchfabWorkbench
-                          compact
-                          initialLink={draft.sketchfabUrl}
-                        />
+                      stageSection.kind === 'exploration' && (
+                        <SketchfabWorkbench compact initialLink={draft.sketchfabUrl} />
                       )}
                     <details className="section-model-options">
                       <summary>Change this section’s model</summary>
@@ -1299,9 +1161,7 @@ export function LessonEditor({ id }: { id?: string }) {
                         onChange={(next) =>
                           change({
                             ...draft,
-                            sections: draft.sections.map((s) =>
-                              s.id === next.id ? next : s,
-                            ),
+                            sections: draft.sections.map((s) => (s.id === next.id ? next : s)),
                           })
                         }
                       />
@@ -1309,27 +1169,21 @@ export function LessonEditor({ id }: { id?: string }) {
                     {stageSection.notes && (
                       <details>
                         <summary>Teaching notes</summary>
-                        <p className="whitespace-pre-wrap">
-                          {stageSection.notes}
-                        </p>
+                        <p className="whitespace-pre-wrap">{stageSection.notes}</p>
                       </details>
                     )}
                   </Panel>
                 ) : (
                   <>
                     <details className="lesson-options">
-                      <summary>
-                        Lesson details · title, outcomes and timing
-                      </summary>
+                      <summary>Lesson details · title, outcomes and timing</summary>
                       <div className="grid gap-4 pt-4">
                         <label className="grid gap-2">
                           Lesson title
                           <input
                             className={control}
                             value={draft.title}
-                            onChange={(e) =>
-                              change({ ...draft, title: e.target.value })
-                            }
+                            onChange={(e) => change({ ...draft, title: e.target.value })}
                           />
                         </label>
                         <label className="grid gap-2">
@@ -1337,9 +1191,7 @@ export function LessonEditor({ id }: { id?: string }) {
                           <textarea
                             className={control}
                             value={draft.summary}
-                            onChange={(e) =>
-                              change({ ...draft, summary: e.target.value })
-                            }
+                            onChange={(e) => change({ ...draft, summary: e.target.value })}
                           />
                         </label>
                         <div className="grid gap-4 sm:grid-cols-2">
@@ -1348,9 +1200,7 @@ export function LessonEditor({ id }: { id?: string }) {
                             <input
                               className={control}
                               value={draft.audience}
-                              onChange={(e) =>
-                                change({ ...draft, audience: e.target.value })
-                              }
+                              onChange={(e) => change({ ...draft, audience: e.target.value })}
                             />
                           </label>
                           <label className="grid gap-2">
@@ -1374,11 +1224,11 @@ export function LessonEditor({ id }: { id?: string }) {
                           Learning outcomes (one per line)
                           <textarea
                             className={control}
-                            value={draft.objectives.join("\n")}
+                            value={draft.objectives.join('\n')}
                             onChange={(e) =>
                               change({
                                 ...draft,
-                                objectives: e.target.value.split("\n"),
+                                objectives: e.target.value.split('\n'),
                               })
                             }
                           />
@@ -1391,23 +1241,19 @@ export function LessonEditor({ id }: { id?: string }) {
                           key={selected.id}
                           section={selected}
                           sources={
-                            sources.data?.sources.filter((s) =>
-                              sourceIds.includes(s.id),
-                            ) ?? []
+                            sources.data?.sources.filter((s) => sourceIds.includes(s.id)) ?? []
                           }
                           onChange={(next) =>
                             change({
                               ...draft,
-                              sections: draft.sections.map((s) =>
-                                s.id === next.id ? next : s,
-                              ),
+                              sections: draft.sections.map((s) => (s.id === next.id ? next : s)),
                             })
                           }
                         />
                       </Panel>
                     )}
                     <details className="lesson-options">
-                      <summary>Source materials</summary>{" "}
+                      <summary>Source materials</summary>{' '}
                       <LessonSources
                         selected={sourceIds}
                         onChange={(ids) => {
@@ -1420,10 +1266,7 @@ export function LessonEditor({ id }: { id?: string }) {
                 )}
               </div>
             </section>
-            <aside
-              className="playground-assistant"
-              aria-label="Lesson assistant"
-            >
+            <aside className="playground-assistant" aria-label="Lesson assistant">
               {assistantPanel}
             </aside>
           </div>

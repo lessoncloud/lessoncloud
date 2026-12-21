@@ -11,9 +11,9 @@
  * `tenantId` filter cannot read another workspace's assets.
  */
 import { randomUUID } from 'node:crypto';
-import { stringList } from '@/lib/db/json-list';
+import { stringList } from '@lessoncloud/db/json-list';
 
-import { recordAudit, withTenant, type Prisma } from '@/lib/db';
+import { recordAudit, withTenant, type Prisma } from '@lessoncloud/db';
 import {
   canTransition,
   DELETABLE_STATUSES,
@@ -32,10 +32,10 @@ import {
   type QueueName,
   queueNameFromDb,
   type ReviewCommentSummary,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 
 import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
-import { readGlbMetadata } from '@/lib/db';
+import { readGlbMetadata } from '@lessoncloud/db';
 import type { JobProducer } from '../../lib/jobs';
 import type { StagedFile, StagingStorage } from '../../lib/storage';
 

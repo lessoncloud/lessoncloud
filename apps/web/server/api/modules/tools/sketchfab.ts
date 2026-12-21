@@ -1,6 +1,6 @@
 import { savePrivateLibraryModel } from '../learning-agent/library';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { sketchfabModelId, type SketchfabModel } from '@/lib/types';
+import { sketchfabModelId, type SketchfabModel } from '@lessoncloud/types';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';

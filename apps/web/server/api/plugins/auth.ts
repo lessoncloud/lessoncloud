@@ -12,14 +12,14 @@
  *    matrix lives in `@/lib/types` (`ROLE_PERMISSIONS`), so a stale token can
  *    never widen access.
  */
-import { withTenant } from '@/lib/db';
+import { withTenant } from '@lessoncloud/db';
 import {
   READ_ONLY_API_ROLES,
   ROLE_PERMISSIONS,
   type AuthPrincipal,
   type Permission,
   type Role,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 
 import { ACCESS_COOKIE } from '../lib/cookies';
 import { ForbiddenError, UnauthenticatedError } from '../lib/errors';

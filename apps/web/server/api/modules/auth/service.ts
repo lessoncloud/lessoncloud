@@ -19,9 +19,20 @@ export interface CredentialProvider {
   changePassword(email: string, currentPassword: string, newPassword: string): Promise<void>;
 }
 
-import { hashPassword, recordAudit, verifyPassword, withPlatform, withTenant } from '@/lib/db';
-import { ROLE_PERMISSIONS, type AuthPrincipal, type Role, type SessionUser } from '@/lib/types';
-import type { Permission } from '@/lib/types';
+import {
+  hashPassword,
+  recordAudit,
+  verifyPassword,
+  withPlatform,
+  withTenant,
+} from '@lessoncloud/db';
+import {
+  ROLE_PERMISSIONS,
+  type AuthPrincipal,
+  type Role,
+  type SessionUser,
+} from '@lessoncloud/types';
+import type { Permission } from '@lessoncloud/types';
 
 import {
   ConflictError,

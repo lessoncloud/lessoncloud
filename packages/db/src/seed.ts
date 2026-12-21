@@ -21,7 +21,7 @@
  *
  * Demo password for every seeded user: `VoidSpace!2026`
  */
-import { RoleName, TenantStatus, UserStatus } from '../../generated/client';
+import { RoleName, TenantStatus, UserStatus } from './generated/client';
 import { platformPrisma } from './client';
 import { demoId } from './demo-ids';
 import { loadRootEnv } from './env';

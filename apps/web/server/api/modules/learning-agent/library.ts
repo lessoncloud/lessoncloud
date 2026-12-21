@@ -1,8 +1,8 @@
 import { annotationStudioRoutes } from './annotation-studio';
-import type { AuthPrincipal } from '@/lib/types';
+import type { AuthPrincipal } from '@lessoncloud/types';
 import { sendPrivateFile } from '../../lib/private-files';
-import { assetStore, s3Configuration } from '@/lib/storage';
-import { readLearningFile, writeLearningFile, deleteLearningFile } from '@/lib/db';
+import { assetStore, s3Configuration } from '@lessoncloud/storage';
+import { readLearningFile, writeLearningFile, deleteLearningFile } from '@lessoncloud/db';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import {
@@ -11,7 +11,7 @@ import {
   isLearningStoragePath,
   metadataFromGlbBuffer,
   type Prisma,
-} from '@/lib/db';
+} from '@lessoncloud/db';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';

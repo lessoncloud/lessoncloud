@@ -1,8 +1,8 @@
 import { sendAssetContent } from '../content/routes';
 import { sendPrivateFile } from '../../lib/private-files';
 
-import { withTenant, prisma, isLearningStoragePath } from '@/lib/db';
-import { learnerLessonPlan, lessonPlanSchema } from '@/lib/types';
+import { withTenant, prisma, isLearningStoragePath } from '@lessoncloud/db';
+import { learnerLessonPlan, lessonPlanSchema } from '@lessoncloud/types';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
@@ -10,9 +10,13 @@ import { NotFoundError, ForbiddenError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { changeLessonAudience } from './licensing';
 import type { JobProducer } from '../../lib/jobs';
-import { lessonLicenseTypeSchema, readLessonLicense, LESSON_LICENSE_TERMS } from '@/lib/types';
+import {
+  lessonLicenseTypeSchema,
+  readLessonLicense,
+  LESSON_LICENSE_TERMS,
+} from '@lessoncloud/types';
 import { accessibleRelease } from './service';
-export { syncLessonListing } from '@/lib/db';
+export { syncLessonListing } from '@lessoncloud/db';
 export async function publicLessonRoutes(
   app: ApiApp,
   { env }: { env: ApiEnv; producer: JobProducer },

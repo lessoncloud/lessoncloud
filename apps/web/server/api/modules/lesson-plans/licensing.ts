@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { syncLessonListing, recordAudit, type TenantClient, type Prisma } from '@/lib/db';
+import { syncLessonListing, recordAudit, type TenantClient, type Prisma } from '@lessoncloud/db';
 import {
   canonicalLessonLicenseJson,
   learnerLessonPlan,
@@ -8,7 +8,7 @@ import {
   LESSON_LICENSE_TERMS,
   type LessonLicense,
   type LessonLicenseType,
-} from '@/lib/types';
+} from '@lessoncloud/types';
 import { ConflictError } from '../../lib/errors';
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const hash = (value: string) => `0x${createHash('sha256').update(value).digest('hex')}`;

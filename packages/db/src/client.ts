@@ -14,7 +14,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { Prisma, PrismaClient } from '../../generated/client';
+import { Prisma, PrismaClient } from './generated/client';
 import { PrismaMysqlGateway } from './gateway-adapter';
 
 export interface TenantStore {

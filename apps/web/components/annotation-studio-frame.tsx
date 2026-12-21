@@ -1,6 +1,6 @@
 'use client';
 
-import type { AnnotationStudioDocument } from '@/lib/types';
+import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import { AnnotationStudioNative } from './annotation-studio-native';
 
 /** Platform-owned 3D annotation editor used in authoring and learner views. */
@@ -23,9 +23,10 @@ export function AnnotationStudioFrame({
   onChange?: (document: AnnotationStudioDocument, model: Blob, newModel: boolean) => void;
   onClose?: () => void;
 }) {
-  const sceneDocument = document && attribution
-    ? { ...document, scene: { ...document.scene, model_attribution: attribution } }
-    : document;
+  const sceneDocument =
+    document && attribution
+      ? { ...document, scene: { ...document.scene, model_attribution: attribution } }
+      : document;
   return (
     <div className="annotation-studio-frame">
       <AnnotationStudioNative

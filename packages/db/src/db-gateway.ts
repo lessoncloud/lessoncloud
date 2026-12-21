@@ -120,7 +120,11 @@ export function signGatewayRequest(
  */
 export async function gatewayQuery(
   statements: GatewayStatement[],
-  options: { transaction?: boolean; config?: GatewayConfig; fetchImpl?: typeof fetch } = {},
+  options: {
+    transaction?: boolean;
+    config?: GatewayConfig;
+    fetchImpl?: typeof fetch;
+  } = {},
 ): Promise<GatewayResult[]> {
   if (statements.length < 1 || statements.length > 100) {
     throw new Error('DB gateway: send between 1 and 100 statements');
@@ -167,9 +171,21 @@ async function send(
   try {
     json = JSON.parse(text);
   } catch {
-    throw new GatewayError(res.status, null, `HTTP ${res.status}, not JSON: ${text.slice(0, 120)}`);
+    // The host's bot protection answers with a "One moment, please…" page instead of running PHP.
+    const challenge = /request is being verified|One moment, please/i.test(text);
+    throw new GatewayError(
+      res.status,
+      null,
+      challenge
+        ? `HTTP ${res.status}: the host's bot protection blocked the request with a challenge page. Exempt the gateway URL from it in cPanel.`
+        : `HTTP ${res.status}, not JSON: ${text.slice(0, 120)}`,
+    );
   }
-  const parsed = json as { ok?: boolean; results?: GatewayResult[]; error?: string };
+  const parsed = json as {
+    ok?: boolean;
+    results?: GatewayResult[];
+    error?: string;
+  };
   if (parsed.ok === true && Array.isArray(parsed.results)) return parsed.results;
   const { results: _ignored, ...rest } = parsed;
   throw new GatewayError(res.status, {

@@ -16,7 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
 
-import type { Permission, Role } from '@/lib/types';
+import type { Permission, Role } from '@lessoncloud/types';
 
 import { apiFetch, refreshSession } from './api';
 import type { Membership, SessionTenant, SessionView } from './session-types';
@@ -175,8 +175,8 @@ export function SessionProvider({
         body: { tenantId },
       });
       if (result.user?.tenants) optimisticMemberships = result.user.tenants;
-      await queryClient.cancelQueries({predicate:q=>q.queryKey[0]!=='session'});
-      queryClient.removeQueries({predicate:q=>q.queryKey[0]!=='session'});
+      await queryClient.cancelQueries({ predicate: (q) => q.queryKey[0] !== 'session' });
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'session' });
       await query.refetch();
       optimisticMemberships = null;
     },

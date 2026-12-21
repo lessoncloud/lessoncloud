@@ -11,9 +11,9 @@
  * one of them writes an audit row.
  */
 
-import { recordAudit, withPlatform, withTenant } from '@/lib/db';
-import { stringList } from '@/lib/db/json-list';
-import type { AuthPrincipal, TenantSettingsInput, TenantSummary } from '@/lib/types';
+import { recordAudit, withPlatform, withTenant } from '@lessoncloud/db';
+import { stringList } from '@lessoncloud/db/json-list';
+import type { AuthPrincipal, TenantSettingsInput, TenantSummary } from '@lessoncloud/types';
 
 import { ForbiddenError, NotFoundError } from '../../lib/errors';
 import { revokeTenantSessions } from '../auth/sessions';

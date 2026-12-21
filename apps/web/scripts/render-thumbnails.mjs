@@ -8,8 +8,8 @@
  * makes.
  *
  * How: each published asset is opened on the unauthenticated /render/<cid> surface — one model,
- * full-bleed, no chrome — and the canvas is screenshotted. Output lands in .thumbnails/ at the repo
- * root, keyed by CID, and is served by the /thumbnails/[cid] route handler.
+ * full-bleed, no chrome — and the canvas is screenshotted. Output lands in apps/web/.thumbnails/,
+ * keyed by CID, and is served by the /thumbnails/[cid] route handler.
  *
  * Deliberately not `public/`: Next enumerates that directory once at boot, so a render produced after
  * the server started is served as 404 until a restart — which silently blanks every marketplace card.
@@ -19,14 +19,14 @@
  * PNGs this script produced were 424 KB–1 MB each, so a five-card grid cost ~4 MB.
  *
  * Usage: node scripts/render-thumbnails.mjs [--force] [--only <name fragment>]
- * Needs: the stack up (`pnpm stack:up`), and `npx playwright install chromium` once.
+ * Needs: the app running (`npm run dev`), and `npx playwright install chromium` once.
  */
 import { mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { chromium } from '@playwright/test';
+import { chromium } from 'playwright';
 
 const BASE = process.env.DEMO_WEB_URL ?? 'https://localhost';
 const API = process.env.DEMO_API_URL ?? 'https://localhost/api/v1';
@@ -70,7 +70,9 @@ async function api(path, options = {}) {
 
 async function main() {
   const force = process.argv.includes('--force');
-  const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
+  const only = process.argv.includes('--only')
+    ? process.argv[process.argv.indexOf('--only') + 1]
+    : null;
 
   await mkdir(OUT_DIR, { recursive: true });
   await api('/auth/login', { method: 'POST', body: ASSESSOR });
@@ -81,7 +83,9 @@ async function main() {
     .filter((item) => (only ? item.name.includes(only) : true))
     .filter((item) => !['.fbx', '.obj', '.stl', '.blend'].includes(item.currentVersion.format));
 
-  console.log(`\n  Rendering ${targets.length} thumbnails into .thumbnails/ (served by /thumbnails/[cid])\n`);
+  console.log(
+    `\n  Rendering ${targets.length} thumbnails into .thumbnails/ (served by /thumbnails/[cid])\n`,
+  );
 
   const browser = await chromium.launch();
   let rendered = 0;

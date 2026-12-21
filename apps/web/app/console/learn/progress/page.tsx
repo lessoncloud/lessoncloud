@@ -1,17 +1,17 @@
-"use client";
-import Link from "next/link";
-import { Route, ArrowUpRight } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { useLearningProfile } from "../../../../lib/learning-profile";
-import { apiFetch } from "../../../../lib/api";
-import { LearningLayout, Notice } from "../../../../components/learning-ui";
-import { LoadingState } from "@/components/orbit-loader";
+'use client';
+import Link from 'next/link';
+import { Route, ArrowUpRight } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { useLearningProfile } from '../../../../lib/learning-profile';
+import { apiFetch } from '../../../../lib/api';
+import { LearningLayout, Notice } from '../../../../components/learning-ui';
+import { LoadingState } from '@/components/orbit-loader';
 export default function Page() {
   const profile = useLearningProfile();
-  const teacher = profile.data?.persona === "teacher";
+  const teacher = profile.data?.persona === 'teacher';
   const q = useQuery({
     enabled: !!profile.data && !teacher,
-    queryKey: ["personal-learning-progress"],
+    queryKey: ['personal-learning-progress'],
     queryFn: () =>
       apiFetch<{
         lessons: {
@@ -22,7 +22,7 @@ export default function Page() {
           total: number;
           mistakes: number;
         }[];
-      }>("/learning/progress"),
+      }>('/learning/progress'),
   });
   if (teacher)
     return (
@@ -42,12 +42,8 @@ export default function Page() {
     >
       {profile.error && (
         <Notice error>
-          Your account role could not load.{" "}
-          <button
-            type="button"
-            className="underline"
-            onClick={() => void profile.refetch()}
-          >
+          Your account role could not load.{' '}
+          <button type="button" className="underline" onClick={() => void profile.refetch()}>
             Try again
           </button>
         </Notice>
@@ -57,12 +53,8 @@ export default function Page() {
       )}
       {q.error && (
         <Notice error>
-          {q.error.message}{" "}
-          <button
-            type="button"
-            className="underline"
-            onClick={() => void q.refetch()}
-          >
+          {q.error.message}{' '}
+          <button type="button" className="underline" onClick={() => void q.refetch()}>
             Try again
           </button>
         </Notice>
@@ -77,12 +69,9 @@ export default function Page() {
             <h2 className="font-semibold">{l.title}</h2>
             <p className="mt-2 text-sm text-ink-dim">
               {l.completed === l.total
-                ? "Completed · recap available"
-                : `${l.completed}/${l.total} sections completed`}{" "}
-              ·{" "}
-              {l.mistakes
-                ? `${l.mistakes} interactions to revisit`
-                : "Keep exploring"}
+                ? 'Completed · recap available'
+                : `${l.completed}/${l.total} sections completed`}{' '}
+              · {l.mistakes ? `${l.mistakes} interactions to revisit` : 'Keep exploring'}
             </p>
             <progress
               className="mt-3 w-full"
@@ -97,10 +86,7 @@ export default function Page() {
         <div className="learning-empty">
           <Route size={38} />
           <h2>Your journey starts with one lesson.</h2>
-          <p>
-            Explore a model, try a question and come back here to pick up where
-            you stopped.
-          </p>
+          <p>Explore a model, try a question and come back here to pick up where you stopped.</p>
           <Link href="/console/learn">
             Find your first lesson <ArrowUpRight size={16} />
           </Link>

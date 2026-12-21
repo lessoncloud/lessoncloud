@@ -1,5 +1,5 @@
 /** Aggregate current shared lesson releases. Private learner material never enters this report. */
-import { withTenant } from '@/lib/db';
+import { withTenant } from '@lessoncloud/db';
 import type { ApiApp } from '@/server/api/lib/router';
 export async function analyticsRoutes(app: ApiApp) {
   app.get(

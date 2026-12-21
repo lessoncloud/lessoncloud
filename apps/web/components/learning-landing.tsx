@@ -13,7 +13,7 @@ export function LearningLanding() {
   return (
     <main id="main" className="learning-site">
       <div className="learning-site-sheet">
-        <MarketHeader current="product" />
+        <MarketHeader />
         <section className="learning-site-intro" id="platform">
           <h1>
             Learning,
@@ -21,7 +21,6 @@ export function LearningLanding() {
             made tangible.
           </h1>
           <div className="learning-site-promise">
-            <span aria-hidden>/</span>
             <p>
               Your ideas, brought to life.
               <br />
@@ -60,7 +59,7 @@ export function LearningLanding() {
               maxLength={4000}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Create a 30-minute lesson about the human heart, with a 3D exploration and quiz…"
+              placeholder="Show me how the heart pumps blood using a 3D model…"
               rows={2}
             />
             <div>
@@ -75,9 +74,6 @@ export function LearningLanding() {
               </button>
             </div>
           </form>
-          <p className="learning-scene-caption">
-            Interactive lessons · AI-assisted planning · Your private model library
-          </p>
         </section>
         <section className="learning-audiences" aria-label="Who LessonCloud is for">
           <span>Made for curious minds</span>

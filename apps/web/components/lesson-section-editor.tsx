@@ -2,7 +2,7 @@
 import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { useState } from 'react';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
-import type { LessonPlan, LearningActivity } from '@/lib/types';
+import type { LessonPlan, LearningActivity } from '@lessoncloud/types';
 import { control, action } from './learning-ui';
 export function LessonSectionEditor({
   section,

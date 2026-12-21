@@ -1,4 +1,4 @@
-import { learningActivitySchema, type LearningActivity } from '@/lib/types';
+import { learningActivitySchema, type LearningActivity } from '@lessoncloud/types';
 const common = {
   schemaVersion: 2 as const,
   level: 'beginner' as const,

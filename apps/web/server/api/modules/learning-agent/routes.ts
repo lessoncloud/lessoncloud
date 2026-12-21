@@ -2,10 +2,10 @@ import { modelPickerRoutes } from './model-picker';
 import { learningFolderRoutes } from './folders';
 import { safeLearningProgress } from '../learning-hub/telemetry';
 import { learningRunRoutes } from './runs';
-import { withTenant, createLearningFolder, type Prisma } from '@/lib/db';
+import { withTenant, createLearningFolder, type Prisma } from '@lessoncloud/db';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
-import { confirmedOutlineSchema, outlineProblems } from '@/lib/types';
+import { confirmedOutlineSchema, outlineProblems } from '@lessoncloud/types';
 import { lessonWizardRoutes } from './lesson-wizard';
 import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
@@ -13,7 +13,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors'
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { enqueueLearningTask } from '../learning-hub/tasks';
 import { lessonAsset } from '../lesson-plans/service';
-import { resolveAgentMode } from '@/lib/types';
+import { resolveAgentMode } from '@lessoncloud/types';
 const uuid = z.string().uuid(),
   params = z.object({ id: uuid });
 export async function learningAgentRoutes(
