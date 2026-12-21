@@ -2,7 +2,6 @@
 import { LessonVisualChoice } from './lesson-visual-choice';
 import { LessonVisualModal, type SelectedLessonModel } from './lesson-visual-modal';
 import { AgentPlanCard } from './agent-plan-card';
-import { HarnessApprovals } from './harness-approvals';
 import { AgentLessonResult } from './agent-lesson-result';
 import type { AgentInteractionMode, LessonVisualPreference, LessonPlan } from '@/lib/types';
 import { LibraryModelPreview } from './library-model-preview';
@@ -124,8 +123,8 @@ type ActivityPage = {
 };
 type ComposerPanel = 'attach' | 'settings' | null;
 /**
- * Create lesson: the one place to talk, plan and build. The harness decides from each message
- * whether to answer, plan together or carry out work, so there is no separate assistant mode.
+ * Create lesson: the one place to talk, plan and build. Requests are queued as jobs for Leo,
+ * which does the AI work outside this app.
  */
 export function PersonalLearningAgent() {
   const folders = useMaterialFolders();
@@ -772,9 +771,6 @@ export function PersonalLearningAgent() {
                       Download {t.format.toUpperCase()}
                     </a>
                   )}
-                  {['awaiting_approval', 'failed'].includes(t.status) && (
-                    <HarnessApprovals runId={t.id} />
-                  )}
                   {t.kind === 'image_generate' && t.status === 'failed' && (
                     <button
                       className="agent-pill"
@@ -960,7 +956,6 @@ export function PersonalLearningAgent() {
                       <Link href="/console/learn/sources">Open in my sources</Link>
                     </div>
                   )}
-                  {m.taskId && m.role === 'assistant' && <HarnessApprovals runId={m.taskId} />}
                   {m.result?.planning && (
                     <AgentPlanCard
                       summary={m.content}
@@ -997,7 +992,10 @@ export function PersonalLearningAgent() {
                             <Layers size={15} />
                             <span>Choose 3D models &amp; lesson visuals</span>
                           </button>
-                          <p>Pick one or more models (e.g. outer &amp; inner layers), or use AI slide illustrations.</p>
+                          <p>
+                            Pick one or more models (e.g. outer &amp; inner layers), or use AI slide
+                            illustrations.
+                          </p>
                         </div>
                       }
                       onAnswer={async (answer) => {
@@ -1174,10 +1172,6 @@ export function PersonalLearningAgent() {
               </div>
             </div>
           )}
-          {taskId &&
-            !thread.data?.thread.messages.some(
-              (m) => m.role === 'assistant' && m.taskId === taskId,
-            ) && <HarnessApprovals runId={taskId} />}
           {answering && !running && (
             <button
               className="ai-reply-alternative"
@@ -1439,7 +1433,12 @@ export function PersonalLearningAgent() {
                     }}
                   >
                     <Layers size={13} />
-                    Models{selectedModels.length > 0 ? ` (${selectedModels.length})` : model ? ' (1)' : ''}
+                    Models
+                    {selectedModels.length > 0
+                      ? ` (${selectedModels.length})`
+                      : model
+                        ? ' (1)'
+                        : ''}
                   </button>
 
                   <button

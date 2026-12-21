@@ -8,18 +8,14 @@ import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
 import { NotFoundError, ForbiddenError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
-import { changeLessonAudience, dispatchLessonLicense } from './licensing';
+import { changeLessonAudience } from './licensing';
 import type { JobProducer } from '../../lib/jobs';
-import {
-  lessonLicenseTypeSchema,
-  readLessonLicense,
-  LESSON_LICENSE_TERMS,
-} from '@/lib/types';
+import { lessonLicenseTypeSchema, readLessonLicense, LESSON_LICENSE_TERMS } from '@/lib/types';
 import { accessibleRelease } from './service';
 export { syncLessonListing } from '@/lib/db';
 export async function publicLessonRoutes(
   app: ApiApp,
-  { env, producer }: { env: ApiEnv; producer: JobProducer },
+  { env }: { env: ApiEnv; producer: JobProducer },
 ) {
   app.get('/learning/public-lessons', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -28,10 +24,7 @@ export async function publicLessonRoutes(
       lessons: await prisma.publicLessonEntry.findMany({
         where: q
           ? {
-              OR: [
-                { title: { contains: q, mode: 'insensitive' } },
-                { summary: { contains: q, mode: 'insensitive' } },
-              ],
+              OR: [{ title: { contains: q } }, { summary: { contains: q } }],
             }
           : {},
         orderBy: { createdAt: 'desc' },
@@ -99,11 +92,9 @@ export async function publicLessonRoutes(
       if (existing.ownerId !== p.userId || !existing.reviewed)
         throw new ForbiddenError('Review and publish your lesson before changing its audience.');
       const release = await withTenant(p.tenantId, async (db) => {
-        await db.$queryRaw`SELECT id FROM lesson_plan_releases WHERE id=${id}::uuid FOR UPDATE`;
         const row = await db.lessonPlanRelease.findUniqueOrThrow({ where: { id } });
-        return changeLessonAudience(db, row, visibility, licenseType, env);
+        return changeLessonAudience(db, row, visibility, licenseType);
       });
-      await dispatchLessonLicense(producer, p.tenantId, id, release.licensing);
       return {
         release: { id: release.id, visibility: release.visibility, licensing: release.licensing },
       };
@@ -134,11 +125,7 @@ export async function publicLessonRoutes(
         'SHA-256 of canonical sorted-key JSON: {schema: void.lesson-release.v1, releaseId, revision, definition: learner-facing lesson}',
       licenseType: license.licenseType,
       terms: LESSON_LICENSE_TERMS[license.licenseType],
-      tokenId: license.tokenId,
-      chainId: license.chainId,
-      contractAddress: license.contractAddress,
-      txHash: license.txHash,
-      mintedAt: license.mintedAt,
+      grantedAt: license.grantedAt,
     };
   });
   app.get('/learning/public-lessons/:id/visual', async (request, reply) => {

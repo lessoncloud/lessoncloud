@@ -26,8 +26,6 @@ import { ConflictError, ServiceUnavailableError, UnauthenticatedError } from '..
 import { loadMemberships, type AuthService, type AuthenticatedResult } from './service';
 import type { SessionRequestContext } from './sessions';
 
-import { supabaseGoogleStart, supabaseGoogleExchange } from './supabase-google';
-
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
@@ -59,7 +57,7 @@ export interface GoogleSsoService {
   exchangeCode(
     code: string,
     context: SessionRequestContext,
-    state?: string,
+    _state?: string,
   ): Promise<AuthenticatedResult | OnboardingIdentity>;
   /** Creates a workspace for a first-time SSO identity (FR-1.1 via SSO). */
   completeOnboarding(
@@ -84,25 +82,12 @@ function required(env: ApiEnv): { clientId: string; clientSecret: string; redire
 }
 
 export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
-  const configured =
-    deps.env.AUTH_PROVIDER === 'supabase'
-      ? deps.env.SUPABASE_GOOGLE_ENABLED
-      : Boolean(
-          deps.env.GOOGLE_CLIENT_ID &&
-          deps.env.GOOGLE_CLIENT_SECRET &&
-          deps.env.GOOGLE_REDIRECT_URI,
-        );
+  const configured = Boolean(
+    deps.env.GOOGLE_CLIENT_ID && deps.env.GOOGLE_CLIENT_SECRET && deps.env.GOOGLE_REDIRECT_URI,
+  );
 
   function startUrl(): { url: string; state: string } {
     const state = randomUUID();
-    if (deps.env.AUTH_PROVIDER === 'supabase') {
-      if (!configured)
-        throw new ServiceUnavailableError(
-          'Google sign-in is not configured',
-          'GOOGLE_NOT_CONFIGURED',
-        );
-      return { url: supabaseGoogleStart(deps.env, state), state };
-    }
     const { clientId, redirectUri } = required(deps.env);
 
     const parameters = new URLSearchParams({
@@ -123,60 +108,54 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
   async function exchangeCode(
     code: string,
     context: SessionRequestContext,
-    state?: string,
+    _state?: string,
   ): Promise<AuthenticatedResult | OnboardingIdentity> {
-    const profile =
-      deps.env.AUTH_PROVIDER === 'supabase'
-        ? await supabaseGoogleExchange(deps.env, code, state ?? '')
-        : await (async () => {
-            const { clientId, clientSecret, redirectUri } = required(deps.env);
+    const profile = await (async () => {
+      const { clientId, clientSecret, redirectUri } = required(deps.env);
 
-            const tokenResponse = await fetch(GOOGLE_TOKEN_URL, {
-              method: 'POST',
-              headers: { 'content-type': 'application/x-www-form-urlencoded' },
-              body: new URLSearchParams({
-                code,
-                client_id: clientId,
-                client_secret: clientSecret,
-                redirect_uri: redirectUri,
-                grant_type: 'authorization_code',
-              }),
-              signal: AbortSignal.timeout(10_000),
-            });
+      const tokenResponse = await fetch(GOOGLE_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
 
-            if (!tokenResponse.ok) {
-              throw new UnauthenticatedError(
-                'Google rejected the authorization code',
-                'GOOGLE_CODE_REJECTED',
-              );
-            }
-            const tokens = (await tokenResponse.json()) as { access_token?: string };
-            if (!tokens.access_token) {
-              throw new UnauthenticatedError(
-                'Google returned no access token',
-                'GOOGLE_CODE_REJECTED',
-              );
-            }
+      if (!tokenResponse.ok) {
+        throw new UnauthenticatedError(
+          'Google rejected the authorization code',
+          'GOOGLE_CODE_REJECTED',
+        );
+      }
+      const tokens = (await tokenResponse.json()) as { access_token?: string };
+      if (!tokens.access_token) {
+        throw new UnauthenticatedError('Google returned no access token', 'GOOGLE_CODE_REJECTED');
+      }
 
-            const userInfoResponse = await fetch(GOOGLE_USERINFO_URL, {
-              headers: { authorization: `Bearer ${tokens.access_token}` },
-              signal: AbortSignal.timeout(10_000),
-            });
-            if (!userInfoResponse.ok) {
-              throw new UnauthenticatedError(
-                'Could not read the Google profile',
-                'GOOGLE_PROFILE_FAILED',
-              );
-            }
+      const userInfoResponse = await fetch(GOOGLE_USERINFO_URL, {
+        headers: { authorization: `Bearer ${tokens.access_token}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!userInfoResponse.ok) {
+        throw new UnauthenticatedError(
+          'Could not read the Google profile',
+          'GOOGLE_PROFILE_FAILED',
+        );
+      }
 
-            return (await userInfoResponse.json()) as {
-              email?: string;
-              email_verified?: boolean;
-              name?: string;
-              sub?: string;
-              supabaseId?: string;
-            };
-          })();
+      return (await userInfoResponse.json()) as {
+        email?: string;
+        email_verified?: boolean;
+        name?: string;
+        sub?: string;
+        supabaseId?: string;
+      };
+    })();
 
     if (!profile.email || !profile.sub || profile.email_verified === false) {
       throw new UnauthenticatedError(
@@ -248,8 +227,6 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
     input: { persona: 'teacher' | 'learner'; ageBand: '13-17' | '18+' },
     context: SessionRequestContext,
   ): Promise<AuthenticatedResult> {
-    if (deps.env.AUTH_PROVIDER === 'supabase' && !identity.supabaseId)
-      throw new UnauthenticatedError('Restart Google sign-in', 'ONBOARDING_EXPIRED');
     if ((await loadMemberships(identity.email)).length)
       throw new ConflictError(
         'This email already has an account. Sign in to continue.',

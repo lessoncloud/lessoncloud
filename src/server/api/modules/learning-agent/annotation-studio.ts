@@ -32,7 +32,6 @@ export function annotationStudioRoutes(app: ApiApp) {
       requirePrivateAuthor(p);
       const input = update.parse(request.body);
       return withTenant(p.tenantId, async (db) => {
-        await db.$queryRaw`SELECT id FROM learning_sources WHERE id=${id}::uuid FOR UPDATE`;
         const model = await db.learningSource.findFirst({
           where: { id, ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
         });

@@ -2,35 +2,19 @@
  * Tenant context: the single way application code reaches tenant-scoped data
  * (SRS §3.5, FR-1.6, NFR-SEC.5).
  *
- * How it works
- * ------------
- * 1. `withTenant(tenantId, fn)` opens an interactive transaction on the
- *    `void_app` pool.
- * 2. It sets the transaction-local session variable `app.current_tenant_id`
- *    (via `set_config(..., is_local => true)`, which is transaction-scoped and
- *    therefore safe with connection pooling — it can never leak to the next
- *    request that borrows the same connection).
- * 3. PostgreSQL RLS policies compare each row's `tenant_id` against that
- *    variable, so cross-tenant reads and writes are impossible even if a query
- *    forgets its WHERE clause.
- * 4. The transaction client is published on AsyncLocalStorage, so every helper
- *    (audit logging, notification fan-out, …) automatically runs in the same
- *    tenant context. Calling `tenantDb()` outside a context throws instead of
- *    silently issuing an unscoped query.
+ * `withTenant(tenantId, fn)` publishes the tenant on AsyncLocalStorage and runs `fn` with a
+ * Prisma transaction client. The tenant-isolation extension in `./client` then limits every
+ * query on a tenant-owned table to that tenant and refuses writes for any other tenant, the rule
+ * Postgres Row-Level Security used to enforce. Calling `tenantDb()` outside a context throws
+ * instead of silently issuing an unscoped query.
+ *
+ * The MySQL gateway cannot hold a transaction open, so statements inside `fn` each commit on
+ * their own (see ./gateway-adapter).
  */
-import { AsyncLocalStorage } from 'node:async_hooks';
-
 import type { Prisma } from '../../generated/client';
-import { platformPrisma, prisma } from './client';
+import { platformPrisma, prisma, tenantStorage as storage } from './client';
 
 export type TenantClient = Prisma.TransactionClient;
-
-interface TenantStore {
-  readonly tenantId: string;
-  readonly db: TenantClient;
-}
-
-const storage = new AsyncLocalStorage<TenantStore>();
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,7 +23,7 @@ export class TenantContextMissingError extends Error {
     super(
       `[db] "${operation}" was called without an active tenant context. ` +
         'Wrap tenant-scoped work in withTenant(tenantId, fn) — a query issued ' +
-        'outside that wrapper would be rejected by Row-Level Security anyway.',
+        'outside that wrapper would not be limited to one tenant.',
     );
     this.name = 'TenantContextMissingError';
   }
@@ -79,9 +63,8 @@ export async function withTenant<T>(
 
   return prisma.$transaction(
     async (tx) => {
-      // is_local = true → the setting is discarded when the transaction ends.
-      await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`;
-      return storage.run({ tenantId, db: tx }, () => fn(tx));
+      // Await inside the context: Prisma queries are lazy and run when awaited.
+      return storage.run({ tenantId, db: tx }, async () => await fn(tx));
     },
     {
       maxWait: options.maxWaitMs ?? 5_000,
@@ -102,9 +85,7 @@ export async function withTenant<T>(
  * It cannot touch asset/review/licence/audit data — that is denied at the
  * database-permission level (§5.3), not by convention.
  */
-export async function withPlatform<T>(
-  fn: (db: typeof platformPrisma) => Promise<T>,
-): Promise<T> {
+export async function withPlatform<T>(fn: (db: typeof platformPrisma) => Promise<T>): Promise<T> {
   return fn(platformPrisma);
 }
 

@@ -63,7 +63,6 @@ export interface CreatorStats {
 /** §6.1: TenantAdmin dashboard KPIs. */
 export interface TenantAdminStats {
   readonly tenantUsers: number;
-  readonly activeApiKeys: number;
   readonly licensesMinted: number;
   readonly assetsTotal: number;
   readonly storageBytes: number;

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>D · Focus Orbit</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2563EB}a:hover{color:#1E40AF}
+</style>
+</helmet>
+<div style="width: 1200px; height: 640px; position: relative; font-family: 'Manrope', system-ui, sans-serif">
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+<defs>
+<symbol id="d-orb" viewBox="0 0 100 100">
+<g transform="rotate(-24 50 50)">
+<ellipse cx="50" cy="50" rx="40" ry="15" fill="none" stroke-width="6" style="stroke: var(--o)"></ellipse>
+</g>
+<circle cx="50" cy="50" r="22" style="fill: var(--s)"></circle>
+<circle cx="42" cy="41" r="6" fill="#FFFFFF" fill-opacity="0.35"></circle>
+<g transform="rotate(-24 50 50)">
+<path d="M10 50 A40 15 0 0 0 90 50" fill="none" stroke-width="13" style="stroke: var(--bg)"></path>
+<path d="M10 50 A40 15 0 0 0 90 50" fill="none" stroke-width="6" stroke-linecap="round" style="stroke: var(--o)"></path>
+<circle cx="70" cy="63" r="10" style="fill: var(--bg)"></circle>
+<circle cx="70" cy="63" r="7" style="fill: var(--p)"></circle>
+</g>
+</symbol>
+<symbol id="d-icon" viewBox="0 0 100 100">
+<rect width="100" height="100" rx="23" style="fill: var(--bg)"></rect>
+<use href="#d-orb" x="8" y="8" width="84" height="84"></use>
+</symbol>
+</defs>
+</svg>
+<div style="width: 1200px; height: 640px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))">
+<div style="background: #F6F7F9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px; padding: 48px">
+<svg width="168" height="168" role="img" aria-label="App icon on light" style="--bg: #2563EB; --s: #FFFFFF; --o: #FDBA74; --p: #F97316"><use href="#d-icon" width="168" height="168"></use></svg>
+<div style="font-size: 62px; font-weight: 800; letter-spacing: -0.035em; line-height: 1; color: #111827; white-space: nowrap">less<svg width="52" height="52" aria-hidden="true" style="vertical-align: -0.1em; margin: 0 -2px; --bg: #F6F7F9; --s: #2563EB; --o: #111827; --p: #F97316"><use href="#d-orb" width="52" height="52"></use></svg>nic</div>
+<div style="display: flex; align-items: flex-end; gap: 20px; --bg: #2563EB; --s: #FFFFFF; --o: #FDBA74; --p: #F97316">
+<svg width="64" height="64" aria-hidden="true"><use href="#d-icon" width="64" height="64"></use></svg>
+<svg width="40" height="40" aria-hidden="true"><use href="#d-icon" width="40" height="40"></use></svg>
+<svg width="24" height="24" aria-hidden="true"><use href="#d-icon" width="24" height="24"></use></svg>
+</div>
+<span style="font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #545B69">On light</span>
+</div>
+<div style="background: #0B0F19; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px; padding: 48px">
+<svg width="168" height="168" role="img" aria-label="App icon on dark" style="--bg: #141C2E; --s: #3B82F6; --o: #E5E7EB; --p: #FB923C"><use href="#d-icon" width="168" height="168"></use></svg>
+<div style="font-size: 62px; font-weight: 800; letter-spacing: -0.035em; line-height: 1; color: #F3F4F6; white-space: nowrap">less<svg width="52" height="52" aria-hidden="true" style="vertical-align: -0.1em; margin: 0 -2px; --bg: #0B0F19; --s: #60A5FA; --o: #E5E7EB; --p: #FB923C"><use href="#d-orb" width="52" height="52"></use></svg>nic</div>
+<div style="display: flex; align-items: flex-end; gap: 20px; --bg: #141C2E; --s: #3B82F6; --o: #E5E7EB; --p: #FB923C">
+<svg width="64" height="64" aria-hidden="true"><use href="#d-icon" width="64" height="64"></use></svg>
+<svg width="40" height="40" aria-hidden="true"><use href="#d-icon" width="40" height="40"></use></svg>
+<svg width="24" height="24" aria-hidden="true"><use href="#d-icon" width="24" height="24"></use></svg>
+</div>
+<span style="font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #9CA3AF">On dark</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":640}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

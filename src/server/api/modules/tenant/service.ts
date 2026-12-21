@@ -10,9 +10,9 @@
  * dedicated platform role — the documented SuperAdmin bypass of §3.5 — and every
  * one of them writes an audit row.
  */
-import { randomBytes } from 'node:crypto';
 
 import { recordAudit, withPlatform, withTenant } from '@/lib/db';
+import { stringList } from '@/lib/db/json-list';
 import type { AuthPrincipal, TenantSettingsInput, TenantSummary } from '@/lib/types';
 
 import { ForbiddenError, NotFoundError } from '../../lib/errors';
@@ -29,8 +29,6 @@ export interface TenantDetail {
     defaultPolycountBudget: number | null;
     requiredMetadataFields: string[];
     allowedCategories: string[];
-    webhookUrl: string | null;
-    webhookEvents: string[];
   };
   readonly counts: { users: number; assets: number; licenses: number; pendingReview: number };
 }
@@ -61,38 +59,31 @@ function assertSuperAdmin(principal: AuthPrincipal): void {
 export function createTenantsService(): TenantsService {
   async function loadDetail(principal: AuthPrincipal): Promise<TenantDetail> {
     return withTenant(principal.tenantId, async (db) => {
-      const [tenant, settings, webhook, users, assets, licenses, pendingReview] = await Promise.all(
-        [
-          db.tenant.findUnique({
-            where: { id: principal.tenantId },
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-              status: true,
-              suspendedReason: true,
-              createdAt: true,
-            },
-          }),
-          db.tenantSettings.findUnique({ where: { tenantId: principal.tenantId } }),
-          db.webhook.findFirst({
-            where: { tenantId: principal.tenantId, isActive: true },
-            orderBy: { createdAt: 'desc' },
-            select: { url: true, events: true },
-          }),
-          db.user.count({ where: { tenantId: principal.tenantId } }),
-          db.asset.count({ where: { tenantId: principal.tenantId } }),
-          db.license.count({ where: { tenantId: principal.tenantId } }),
-          db.asset.count({
-            // "Awaiting a human decision" per §5.1's lifecycle: the AI could not
-            // classify confidently, or it has been routed for review manually.
-            where: {
-              tenantId: principal.tenantId,
-              status: { in: ['pending', 'needs_manual_review'] },
-            },
-          }),
-        ],
-      );
+      const [tenant, settings, users, assets, licenses, pendingReview] = await Promise.all([
+        db.tenant.findUnique({
+          where: { id: principal.tenantId },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            status: true,
+            suspendedReason: true,
+            createdAt: true,
+          },
+        }),
+        db.tenantSettings.findUnique({ where: { tenantId: principal.tenantId } }),
+        db.user.count({ where: { tenantId: principal.tenantId } }),
+        db.asset.count({ where: { tenantId: principal.tenantId } }),
+        db.license.count({ where: { tenantId: principal.tenantId } }),
+        db.asset.count({
+          // "Awaiting a human decision" per §5.1's lifecycle: the AI could not
+          // classify confidently, or it has been routed for review manually.
+          where: {
+            tenantId: principal.tenantId,
+            status: { in: ['pending', 'needs_manual_review'] },
+          },
+        }),
+      ]);
 
       if (!tenant) throw new NotFoundError('Workspace');
 
@@ -105,10 +96,8 @@ export function createTenantsService(): TenantsService {
         createdAt: tenant.createdAt.toISOString(),
         settings: {
           defaultPolycountBudget: settings?.defaultPolycountBudget ?? null,
-          requiredMetadataFields: settings?.requiredMetadataFields ?? [],
-          allowedCategories: settings?.allowedCategories ?? [],
-          webhookUrl: webhook?.url ?? null,
-          webhookEvents: webhook?.events ?? [],
+          requiredMetadataFields: stringList(settings?.requiredMetadataFields),
+          allowedCategories: stringList(settings?.allowedCategories),
         },
         counts: { users, assets, licenses, pendingReview },
       };
@@ -154,36 +143,6 @@ export function createTenantsService(): TenantsService {
         create: { tenantId: principal.tenantId, ...next },
         update: next,
       });
-
-      // The webhook endpoint lives in its own table (§3.9 integration surface), so
-      // it is upserted separately and only when the caller actually supplied it.
-      if (input.webhookUrl !== undefined) {
-        const existing = await db.webhook.findFirst({
-          where: { tenantId: principal.tenantId, isActive: true },
-          select: { id: true },
-        });
-
-        if (!input.webhookUrl) {
-          if (existing) {
-            await db.webhook.update({ where: { id: existing.id }, data: { isActive: false } });
-          }
-        } else if (existing) {
-          await db.webhook.update({
-            where: { id: existing.id },
-            data: { url: input.webhookUrl, events: input.webhookEvents },
-          });
-        } else {
-          await db.webhook.create({
-            data: {
-              tenantId: principal.tenantId,
-              url: input.webhookUrl,
-              events: input.webhookEvents,
-              // Signing secret for outbound payloads (HMAC); generated once.
-              secret: randomBytes(32).toString('base64url'),
-            },
-          });
-        }
-      }
 
       await recordAudit(
         {

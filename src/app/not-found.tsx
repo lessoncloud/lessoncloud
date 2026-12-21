@@ -41,16 +41,11 @@ export default function NotFound() {
               </h1>
 
               <p className="mt-6 max-w-[62ch] text-[16px] leading-[1.7] text-ink-dim">
-                Either the link is stale, or the asset it pointed at was deleted. Deletion is only
-                possible for unpublished work, so anything that was ever published still exists in the
-                ledger and can be found from the catalogue.
+                Either the link is stale, or what it pointed at was deleted.
               </p>
 
               <div className="mt-9 flex flex-wrap items-center gap-3">
-                <Link href="/catalog" className={buttonVariants({ variant: 'primary' })}>
-                  Browse the catalogue
-                </Link>
-                <Link href="/console" className={buttonVariants()}>
+                <Link href="/console" className={buttonVariants({ variant: 'primary' })}>
                   Console overview
                 </Link>
                 <Link href="/" className={buttonVariants({ variant: 'outline' })}>

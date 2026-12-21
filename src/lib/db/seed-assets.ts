@@ -23,7 +23,6 @@ import { buildGlbFixture } from './glb-fixture';
 import { buildShapeGlb, isShapeName, type ShapeName } from './glb-shapes';
 import { metadataFromGlbBuffer } from './glb-read';
 import { storeAssetBytes } from '@/lib/storage';
-import { syncPublicCatalogEntry } from './public-catalog';
 import { withTenant } from './tenant';
 
 export interface DemoVersionSpec {
@@ -281,19 +280,6 @@ export async function seedAsset(
         }
       }
 
-      // NB: no licence rows are seeded. A `licences` row is the mirror of an on-chain token, and
-      // inventing one here (with a made-up token id and transaction hash) would put fiction in the
-      // record the platform exists to make verifiable. `pnpm demo:publish` drives the real flow:
-      // approve -> publish -> the chain-license worker mints -> the row is written from the receipt.
-
-      // §6.1 — keep the marketplace honest when re-seeding an existing database. An asset that is
-      // already published *and* holds an active licence gets its projection refreshed; one that is
-      // not published has any stale projection removed, so the seed cannot leave a listing behind
-      // for something that is no longer live. The first publish writes it too (worker path).
-      const projected = await syncPublicCatalogEntry(db, { tenantId, assetId });
-      // Deleted through the same transaction that made it stale, so the seed is atomic per asset.
-      if (!projected) await db.publicCatalogEntry.deleteMany({ where: { assetId } });
-
       // §3.10 — durable job mirror, including one deliberately failed job so the
       // job-status UI has a failure to render.
       for (const [index, job] of (spec.jobs ?? []).entries()) {
@@ -470,8 +456,6 @@ function buildGeneratedGlb(spec: DemoAssetSpec, version: DemoVersionSpec): Buffe
   return buildShapeGlb(shape);
 }
 
-
-
 /**
  * Resolves (and pins) the content one version points at.
  *
@@ -508,7 +492,9 @@ async function buildFixture(
  * carry on rather than fail part-way with tenants half-written.
  */
 async function pinFixture(
-  _spec: DemoAssetSpec, _version: DemoVersionSpec, content: Buffer,
+  _spec: DemoAssetSpec,
+  _version: DemoVersionSpec,
+  content: Buffer,
 ): Promise<{ cid: string; sizeBytes: number }> {
   const stored = await storeAssetBytes(content);
   return { cid: stored.cid, sizeBytes: stored.bytes };

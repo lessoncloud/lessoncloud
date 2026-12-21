@@ -213,9 +213,6 @@ export function ModelPicker({
           <Link href="/console/models">
             Find on Sketchfab <ArrowUpRight size={15} />
           </Link>
-          <Link href="/console/catalog">
-            Browse marketplace <ArrowUpRight size={15} />
-          </Link>
           {value && (
             <button
               className={action}

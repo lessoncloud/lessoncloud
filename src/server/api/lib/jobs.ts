@@ -1,12 +1,11 @@
 /**
- * Job production via Inngest (SRS §3.10, FR-11.x).
+ * Background jobs (architecture: "One lesson, start to finish").
  *
- * Every background job is mirrored into PostgreSQL (`jobs` table) and dispatched
- * as an Inngest event so the UI polls PostgreSQL while Inngest manages execution,
- * retries, and concurrency without Redis.
+ * A job is a row in the MySQL `jobs` table. The web app only writes the row and returns; Leo, the
+ * orchestrator PC, claims queued rows through cpanel-api's jobs.php, runs the AI work and posts
+ * the result back. The browser polls the row. Nothing on Vercel executes a job.
  */
 import type { QueueName } from '@/lib/types';
-import { inngestEventForJob, learningInngest } from '../../jobs/learning/durable';
 
 export interface JobRecord {
   readonly id: string;
@@ -28,8 +27,8 @@ export interface EnqueuedJob {
 export type JobDispatcher = (record: JobRecord) => Promise<void>;
 
 export interface JobProducerOptions {
+  /** Injected for tests; by default the stored row is the whole hand-off. */
   readonly dispatch?: JobDispatcher;
-  /** Injected for tests; defaults to the real Postgres writer. */
   readonly onEnqueued?: (job: EnqueuedJob) => Promise<void>;
 }
 
@@ -44,11 +43,7 @@ export class JobProducer {
 
   async enqueue(record: JobRecord): Promise<EnqueuedJob> {
     try {
-      if (this.dispatch) {
-        await this.dispatch(record);
-      } else {
-        await learningInngest.send(inngestEventForJob(record));
-      }
+      await this.dispatch?.(record);
       const result: EnqueuedJob = { id: record.id, queue: record.queue, enqueued: true };
       await this.onEnqueued?.(result);
       return result;

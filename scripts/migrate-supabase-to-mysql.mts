@@ -12,11 +12,16 @@
  *   --env staging|prod  Target MySQL (default DB_GATEWAY_ENV). prod reads DB_GATEWAY_SECRET_PROD
  *                       and needs --yes.
  *   --create-schema     Create the tables from prisma/mysql/schema.sql if the database has none.
+ *   --upgrade-schema    Apply prisma/mysql/upgrades.sql (adds columns newer than an existing schema).
  *   --replace           Delete existing rows in the target tables first. Without it the script
  *                       stops if any target table has rows, so a rerun never duplicates data.
  *   --only a,b          Copy only these tables (with --replace, only these are emptied).
  *   --dry-run           Read and convert everything, print the plan and counts, write nothing.
  *   --yes               Required for --env prod.
+ *
+ * After the copy, sign-in data moves out of Supabase Auth: each user's bcrypt password hash
+ * (auth.users.encrypted_password) and Google subject id (auth.identities) are written to
+ * users.password_hash / users.google_id, so people keep their passwords and Google sign-in.
  *
  * Stop writes to the app while it runs (maintenance mode or scale to zero): rows written to
  * Supabase after a table has been copied are not picked up. Postgres functions, triggers and RLS
@@ -25,7 +30,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { PrismaClient } from '../src/generated/client';
+import pgDriver from 'pg';
 import { loadRootEnv } from '../src/lib/db/env';
 import {
   GatewayError,
@@ -64,6 +69,7 @@ const option = (name: string) => {
 const dryRun = flag('dry-run');
 const replace = flag('replace');
 const createSchema = flag('create-schema');
+const upgradeSchema = flag('upgrade-schema');
 const only = option('only')
   ?.split(',')
   .map((t) => t.trim())
@@ -106,16 +112,37 @@ if (targetEnv !== base.env) {
 target = { ...target, timeoutMs: 120_000 };
 if (targetEnv === 'prod' && !dryRun && !flag('yes')) die('Writing to prod needs --yes.');
 
-/** One pooled connection, so SET ROLE / row_security apply to every query. */
-function singleConnection(url: string): string {
+/**
+ * One Postgres connection, so SET ROLE / row_security apply to every query. The app's Prisma
+ * client is MySQL-only now, so the source is read with the plain `pg` driver.
+ */
+const pgClient = new pgDriver.Client({ connectionString: libpqSsl(sourceUrl) });
+
+/**
+ * Supabase's pooler certificate is not in Node's trust store. Keep libpq's meaning of
+ * `sslmode=require` (encrypted, certificate not verified), which Prisma used before.
+ */
+function libpqSsl(url: string): string {
   const u = new URL(url);
-  u.searchParams.set('connection_limit', '1');
-  // Supabase's transaction pooler (port 6543) cannot keep prepared statements.
-  if (u.port === '6543') u.searchParams.set('pgbouncer', 'true');
+  if (!u.searchParams.has('uselibpqcompat') && u.searchParams.get('sslmode') !== 'verify-full')
+    u.searchParams.set('uselibpqcompat', 'true');
+  if (!u.searchParams.has('sslmode')) u.searchParams.set('sslmode', 'require');
   return u.toString();
 }
-
-const pg = new PrismaClient({ datasourceUrl: singleConnection(sourceUrl) });
+let pgConnected: Promise<void> | undefined;
+const pg = {
+  async $queryRawUnsafe<T = unknown>(sql: string, ...params: unknown[]): Promise<T> {
+    await (pgConnected ??= pgClient.connect());
+    return (await pgClient.query(sql, params)).rows as T;
+  },
+  async $executeRawUnsafe(sql: string, ...params: unknown[]): Promise<number> {
+    await (pgConnected ??= pgClient.connect());
+    return (await pgClient.query(sql, params)).rowCount ?? 0;
+  },
+  async $disconnect(): Promise<void> {
+    if (pgConnected) await pgClient.end().catch(() => undefined);
+  },
+};
 const mysql = (statements: GatewayStatement[], transaction = false) =>
   gatewayQuery(statements, { config: target, transaction });
 
@@ -212,9 +239,21 @@ async function main() {
     console.log(`MySQL already has ${appTables.length} app tables; --create-schema skipped.`);
   }
 
+  if (upgradeSchema && appTables.length > 0) {
+    const upgrades = splitSqlStatements(
+      readFileSync(resolve(import.meta.dirname, '../prisma/mysql/upgrades.sql'), 'utf8'),
+    );
+    if (dryRun) console.log(`Would apply ${upgrades.length} schema upgrades.`);
+    else {
+      await mysql(upgrades.map((sql) => ({ sql })));
+      console.log(`Applied ${upgrades.length} schema upgrades.`);
+      myTables = await readMysqlColumns();
+    }
+  }
+
   // ── Plan ─────────────────────────────────────────────────────────────────
   // A dry run before --create-schema has nothing to compare against: assume the MySQL schema
-  // mirrors Postgres, which prisma/mysql/schema.prisma does.
+  // mirrors Postgres, which prisma/schema.prisma (the MySQL schema) does.
   const schemaReady = [...myTables.keys()].some((t) => !SKIP_TABLES.has(t));
   const sourceNames = [...pgTables.keys()].filter((t) => !SKIP_TABLES.has(t));
   const skippedSource = sourceNames.filter((t) => schemaReady && !myTables.has(t));
@@ -327,6 +366,7 @@ async function main() {
     console.log(
       `\nDry run OK: ${summary.length} tables, ${rows} rows read and converted. Nothing was written.`,
     );
+    await copySignInData(true);
     return;
   }
   const after = await countMysql(summary.map((s) => s.table));
@@ -340,6 +380,7 @@ async function main() {
   }
   const rows = summary.reduce((sum, s) => sum + s.source, 0);
   if (mismatches) die(`${mismatches} tables have different row counts.`);
+  await copySignInData();
   console.log(
     `\n✓ ${summary.length} tables, ${rows} rows copied to MySQL ${targetEnv}. Row counts match.`,
   );
@@ -405,19 +446,15 @@ main()
   .catch((error) => {
     if (error instanceof GatewayError) {
       console.error(`\n✗ ${error.message}`);
-    } else if (/Can't reach database server|P1001/.test(String(error))) {
+    } else if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH/.test(String(error))) {
       console.error(
         `\n✗ Cannot reach ${sourceHost}. Check the host and port in SOURCE_DATABASE_URL ` +
           '(Supabase > Connect > Session pooler, port 5432) and your internet connection.',
       );
-    } else if (/Authentication failed|P1000|password authentication/i.test(String(error))) {
+    } else if (/password authentication|Tenant or user not found/i.test(String(error))) {
       console.error('\n✗ Supabase rejected the user or password in SOURCE_DATABASE_URL.');
       console.error(
         '  URL-encode special characters in the password (@ -> %40, # -> %23, / -> %2F).',
-      );
-    } else if (/must start with the protocol `mysql:/.test(String(error))) {
-      console.error(
-        '\n✗ The generated Prisma client is the MySQL one. Run `pnpm prisma generate` first.',
       );
     } else {
       console.error(error);
@@ -425,3 +462,40 @@ main()
     process.exitCode = 1;
   })
   .finally(() => pg.$disconnect());
+
+/**
+ * Moves sign-in out of Supabase Auth. Only fills users that have no local password / Google id
+ * yet, so a rerun never overwrites a password changed after the move.
+ */
+async function copySignInData(dry = false) {
+  const accounts = await pg.$queryRawUnsafe<
+    { id: string; password: string | null; google: string | null }[]
+  >(
+    `SELECT u.id::text AS id, u.encrypted_password AS password,
+            (SELECT i.provider_id FROM auth.identities i
+              WHERE i.user_id = u.id AND i.provider = 'google' LIMIT 1) AS google
+       FROM auth.users u`,
+  );
+  const statements: GatewayStatement[] = [];
+  for (const a of accounts) {
+    if (a.password && /^\$2[aby]\$/.test(a.password))
+      statements.push({
+        sql: 'UPDATE users SET password_hash = ? WHERE supabase_id = ? AND password_hash IS NULL',
+        params: [a.password, a.id],
+      });
+    if (a.google)
+      statements.push({
+        sql: 'UPDATE users SET google_id = ? WHERE supabase_id = ? AND google_id IS NULL',
+        params: [a.google, a.id],
+      });
+  }
+  const passwords = accounts.filter((a) => a.password).length;
+  const google = accounts.filter((a) => a.google).length;
+  const counts = `${passwords} password hashes, ${google} Google ids (${accounts.length} Supabase accounts)`;
+  if (dry) {
+    console.log(`Would move sign-in from Supabase Auth: ${counts}.`);
+    return;
+  }
+  for (let i = 0; i < statements.length; i += 100) await mysql(statements.slice(i, i + 100), true);
+  console.log(`✓ Sign-in moved from Supabase Auth: ${counts}.`);
+}

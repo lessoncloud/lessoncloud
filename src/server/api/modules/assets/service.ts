@@ -11,6 +11,7 @@
  * `tenantId` filter cannot read another workspace's assets.
  */
 import { randomUUID } from 'node:crypto';
+import { stringList } from '@/lib/db/json-list';
 
 import { recordAudit, withTenant, type Prisma } from '@/lib/db';
 import {
@@ -44,7 +45,6 @@ type TenantDb = Prisma.TransactionClient;
 const JOB_QUEUE_ENUM: Record<QueueName, string> = {
   'ai-enrichment': 'ai_enrichment',
   'asset-store': 'ipfs_pin',
-  'chain-license': 'chain_license',
   notify: 'notify',
   learning: 'learning',
 };
@@ -212,7 +212,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
       name: asset.name,
       description: asset.description,
       category: asset.category,
-      tags: asset.tags,
+      tags: stringList(asset.tags),
       status: asset.status,
       createdAt: asset.createdAt.toISOString(),
       updatedAt: asset.updatedAt.toISOString(),
@@ -294,8 +294,8 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
     const settings = await db.tenantSettings.findUnique({ where: { tenantId } });
     return {
       polycountBudget: settings?.defaultPolycountBudget ?? null,
-      requiredMetadataFields: settings?.requiredMetadataFields ?? [],
-      allowedCategories: settings?.allowedCategories ?? [],
+      requiredMetadataFields: stringList(settings?.requiredMetadataFields),
+      allowedCategories: stringList(settings?.allowedCategories),
     };
   }
 
@@ -332,11 +332,11 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
     const targetStatus: AssetStatus = metadata.submitForReview ? 'pending' : 'draft';
 
     // §6.3 — parse mesh metadata at ingest; failures are non-fatal by design.
-    const meshMetadata = file.meshMetadata ?? (
-      file.extension === '.glb' && !file.path.startsWith('asset://')
+    const meshMetadata =
+      file.meshMetadata ??
+      (file.extension === '.glb' && !file.path.startsWith('asset://')
         ? await readGlbMetadata(file.path)
-        : null
-    );
+        : null);
     const durablePath = await deps.storage.durablePath(file);
     const actorLabel = `${principal.fullName} <${principal.email}>`;
 
@@ -499,14 +499,14 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
         // history of having been published is worth keeping — so the licence is the gate here.
         ...(publishedOnly ? { status: 'published', licenses: { some: { status: 'active' } } } : {}),
         ...(query.category ? { category: query.category } : {}),
-        ...(query.tag ? { tags: { has: query.tag } } : {}),
+        ...(query.tag ? { tags: { array_contains: [query.tag] } } : {}),
         ...(query.creatorId ? { creatorId: query.creatorId } : {}),
         ...(query.q
           ? {
               OR: [
-                { name: { contains: query.q, mode: 'insensitive' } },
-                { tags: { has: query.q } },
-                { category: { contains: query.q, mode: 'insensitive' } },
+                { name: { contains: query.q } },
+                { tags: { array_contains: [query.q] } },
+                { category: { contains: query.q } },
               ],
             }
           : {}),
@@ -595,15 +595,15 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
         ? {
             id: suggestion.id,
             assetVersionId: suggestion.assetVersionId,
-            suggestedTags: suggestion.suggestedTags,
+            suggestedTags: stringList(suggestion.suggestedTags),
             suggestedDescription: suggestion.suggestedDescription,
-            qualityFlags: suggestion.qualityFlags,
+            qualityFlags: stringList(suggestion.qualityFlags),
             confidence: suggestion.confidence,
             modelVersion: suggestion.modelVersion,
             promptVersion: suggestion.promptVersion,
             latencyMs: suggestion.latencyMs,
             createdAt: suggestion.createdAt.toISOString(),
-            acceptedTags: suggestion.acceptedTags,
+            acceptedTags: stringList(suggestion.acceptedTags),
             acceptedDescription: suggestion.acceptedDescription,
           }
         : null;
@@ -922,7 +922,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
       // FR-14.3 — tenant-required metadata must be present before submission.
       const defaults = await tenantDefaults(db, principal.tenantId);
       const missing = defaults.requiredMetadataFields.filter((field) => {
-        if (field === 'tags') return asset.tags.length === 0;
+        if (field === 'tags') return stringList(asset.tags).length === 0;
         if (field === 'sourceTool') return !asset.currentVersion?.sourceTool;
         if (field === 'license') {
           return !asset.currentVersion?.sourceLicense && !asset.currentVersion?.sourceAttribution;

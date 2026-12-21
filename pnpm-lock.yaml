@@ -27,12 +27,12 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: ^3.1178.0
         version: 3.1193.0
-      '@inngest/agent-kit':
-        specifier: ~0.12.1
-        version: 0.12.1(inngest@4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
       '@prisma/client':
         specifier: ^6.1.0
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      '@prisma/driver-adapter-utils':
+        specifier: 6.19.3
+        version: 6.19.3
       '@react-three/drei':
         specifier: ^10.7.9
         version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.171.0))(@types/react@19.3.0)(@types/three@0.171.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.171.0)
@@ -45,42 +45,21 @@ importers:
       bcryptjs:
         specifier: ^2.4.3
         version: 2.4.3
-      cheerio:
-        specifier: ^1.2.0
-        version: 1.2.0
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
-      fast-xml-parser:
-        specifier: ^5.12.1
-        version: 5.12.1
       fflate:
         specifier: 0.8.3
         version: 0.8.3
-      inngest:
-        specifier: ^4.27.0
-        version: 4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76)
-      ipaddr.js:
-        specifier: ^2.5.0
-        version: 2.5.0
       lucide-react:
         specifier: ^0.469.0
         version: 0.469.0(react@19.3.1)
       next:
         specifier: 15.5.29
         version: 15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      pdfjs-dist:
-        specifier: 5.4.624
-        version: 5.4.624
-      pdfkit:
-        specifier: 0.17.2
-        version: 0.17.2
-      pptxgenjs:
-        specifier: 4.0.1
-        version: 4.0.1
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -96,9 +75,6 @@ importers:
       three:
         specifier: ^0.171.0
         version: 0.171.0
-      viem:
-        specifier: ^2.56.8
-        version: 2.56.8(typescript@5.9.3)(zod@3.25.76)
       zod:
         specifier: ^3.24.1
         version: 3.25.76
@@ -112,9 +88,9 @@ importers:
       '@types/node':
         specifier: ^20.17.10
         version: 20.19.43
-      '@types/pdfkit':
-        specifier: 0.17.4
-        version: 0.17.4
+      '@types/pg':
+        specifier: ^8
+        version: 8.15.6
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0
@@ -130,9 +106,9 @@ importers:
       eslint:
         specifier: ^9.17.0
         version: 9.39.5(jiti@1.21.7)
-      inngest-cli:
-        specifier: ^1.53.0
-        version: 1.53.0
+      pg:
+        specifier: ^8
+        version: 8.23.1
       postcss:
         specifier: ^8.4.49
         version: 8.5.28
@@ -1076,20 +1052,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@inngest/agent-kit@0.12.1':
-    resolution: {integrity: sha512-qAaqb+4hals779pyFBHdcrld+tThtiY5KMY3vBUWMe6CAgbdTlllVxfuSeWMiyJhMkN0jmVF7+Ry2QOk/oZrSA==}
-    peerDependencies:
-      inngest: '>=3.39.0'
-      zod: '>=3.22 <4'
-
   '@inngest/agent-kit@0.13.2':
     resolution: {integrity: sha512-STcA/4mwolWzHVH8RHGC84hUZIzaaxDjUB7tSE8nPEPwnm0sc2OC+TT6UzilADhoZ77sSrqGW1ovrdXivRu+xg==}
     peerDependencies:
       inngest: '>=3.43.1'
       zod: '>=4 <5'
-
-  '@inngest/ai@0.1.2':
-    resolution: {integrity: sha512-79Ez/2142GU5Fo44fMxo8rW6PaeVvIFnYqePdEeGTiymTGMMmcsAtrMTfnvq4AnMorFnrtTh6rr6P9xlSdhPJA==}
 
   '@inngest/ai@0.1.6':
     resolution: {integrity: sha512-4hIvD87LnMFSphkbSToB1EkE9epktyZU2xUj6OFCCj/bn379KfbZbhWcCJEyso0P9Ux4vsNTxiSu9E7JSI9HCQ==}
@@ -1874,6 +1841,9 @@ packages:
 
   '@prisma/debug@6.19.3':
     resolution: {integrity: sha512-ljkJ+SgpXNktLG0Q/n4JGYCkKf0f8oYLyjImS2I8e2q2WCfdRRtWER062ZV/ixaNP2M2VKlWXVJiGzZaUgbKZw==}
+
+  '@prisma/driver-adapter-utils@6.19.3':
+    resolution: {integrity: sha512-UUxn6VLfKKVqm5n9vexOQgFJ9TCBIxupb7F5FzLQ6iM2VV0WZxhgzbQVqBDsGY+VmQLmqaSoKRusEfy3O5KZpA==}
 
   '@prisma/engines-version@7.1.1-3.c2990dca591cba766e3b7ef5d9e8a84796e47ab7':
     resolution: {integrity: sha512-03bgb1VD5gvuumNf+7fVGBzfpJPjmqV423l/WxsWk2cNQ42JD0/SsFBPhN6z8iAvdHs07/7ei77SKu7aZfq8bA==}
@@ -3753,9 +3723,20 @@ packages:
   perfect-debounce@1.0.0:
     resolution: {integrity: sha512-xCy9V055GLEqoFaHoC1SoLIaLmWctgCUaBaWxDZ7/Zx4CTyX7cJQLJOok/orfjZAh9kEYpjJa4d0KcJmCbctZA==}
 
+  pg-cloudflare@1.4.1:
+    resolution: {integrity: sha512-6PQbsFWZcp9EmJEwy5cGQ2La+AMWpP46lgbb8X+U/XsHIUweYDNCpeuKck5RxL2MdVFi7krbbEi5nX4Zh7JhrQ==}
+
+  pg-connection-string@2.14.1:
+    resolution: {integrity: sha512-qR3kGNPBLpCNtz0evbKA0Y/MRFXwSSdT+pTJvYp/bXTcReZbvX1kzF0IyTc1QnxqF7AZbOeBhNL8R5mYQZV/MA==}
+
   pg-int8@1.0.1:
     resolution: {integrity: sha512-WCtabS6t3c8SkpDBUlb1kjOs7l66xsGdKpIPZsg4wR+B3+u9UAum2odSsF9tnvxg80h4ZxLWMy4pRjOsFIqQpw==}
     engines: {node: '>=4.0.0'}
+
+  pg-pool@3.14.0:
+    resolution: {integrity: sha512-gKtPkFdQPU3DksooVLi9LsjZxrsBUZIpa+7aVx+LV5pNh0KzP4Zleud2po+ConrxbuXGBJ6Hfer6hdgpIBpBaw==}
+    peerDependencies:
+      pg: '>=8.0'
 
   pg-protocol@1.16.1:
     resolution: {integrity: sha512-p9VOFMiHB/ZbJATetbg+99PxssTVSQRnyuPSQ67mN1+1KBOjZaZ83ZQzltnxPhJwSsC3nwVjJ10DVJlerbFzLg==}
@@ -3763,6 +3744,18 @@ packages:
   pg-types@2.2.0:
     resolution: {integrity: sha512-qTAAlrEsl8s4OiEQY69wDvcMIdQN6wdz5ojQiOy6YRMuynxenON0O5oCpJI6lshc6scgAY8qvJ2On/p+CXY0GA==}
     engines: {node: '>=4'}
+
+  pg@8.23.1:
+    resolution: {integrity: sha512-aL96AHANtWjPLDOLqnhx+ngp9+UK7ETEU8VJrDCGvsSSi/mGLcWYsS6Herg7lmaBJe4uwrfqsa7gTEFaSizDoQ==}
+    engines: {node: '>= 16.0.0'}
+    peerDependencies:
+      pg-native: '>=3.0.1'
+    peerDependenciesMeta:
+      pg-native:
+        optional: true
+
+  pgpass@1.0.5:
+    resolution: {integrity: sha512-FdW9r/jQZhSeohs1Z3sI1yxFQNFvMcnmfuj4WBMUTxOrAyLMaTcE1aAMBiTlbMNaXvBCQuVi0R7hd8udDSP7ug==}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -5269,21 +5262,6 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
-  '@inngest/agent-kit@0.12.1(inngest@4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
-    dependencies:
-      '@dmitryrechkin/json-schema-to-zod': 1.0.1
-      '@inngest/ai': 0.1.2
-      '@modelcontextprotocol/sdk': 1.32.2(zod@3.25.76)
-      eventsource: 3.0.7
-      express: 4.22.3
-      inngest: 4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76)
-      xxhashjs: 0.2.2
-      zod: 3.25.76
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
-    transitivePeerDependencies:
-      - '@cfworker/json-schema'
-      - supports-color
-
   '@inngest/agent-kit@0.13.2(inngest@4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
     dependencies:
       '@dmitryrechkin/json-schema-to-zod': 1.0.1
@@ -5297,11 +5275,6 @@ snapshots:
     transitivePeerDependencies:
       - '@cfworker/json-schema'
       - supports-color
-
-  '@inngest/ai@0.1.2':
-    dependencies:
-      '@types/node': 22.20.5
-      typescript: 5.9.3
 
   '@inngest/ai@0.1.6':
     dependencies:
@@ -6234,6 +6207,10 @@ snapshots:
       - magicast
 
   '@prisma/debug@6.19.3': {}
+
+  '@prisma/driver-adapter-utils@6.19.3':
+    dependencies:
+      '@prisma/debug': 6.19.3
 
   '@prisma/engines-version@7.1.1-3.c2990dca591cba766e3b7ef5d9e8a84796e47ab7': {}
 
@@ -8235,7 +8212,16 @@ snapshots:
 
   perfect-debounce@1.0.0: {}
 
+  pg-cloudflare@1.4.1:
+    optional: true
+
+  pg-connection-string@2.14.1: {}
+
   pg-int8@1.0.1: {}
+
+  pg-pool@3.14.0(pg@8.23.1):
+    dependencies:
+      pg: 8.23.1
 
   pg-protocol@1.16.1: {}
 
@@ -8246,6 +8232,20 @@ snapshots:
       postgres-bytea: 1.0.1
       postgres-date: 1.0.7
       postgres-interval: 1.2.0
+
+  pg@8.23.1:
+    dependencies:
+      pg-connection-string: 2.14.1
+      pg-pool: 3.14.0(pg@8.23.1)
+      pg-protocol: 1.16.1
+      pg-types: 2.2.0
+      pgpass: 1.0.5
+    optionalDependencies:
+      pg-cloudflare: 1.4.1
+
+  pgpass@1.0.5:
+    dependencies:
+      split2: 4.2.0
 
   picocolors@1.1.1: {}
 

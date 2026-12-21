@@ -1,4 +1,4 @@
-import { changeLessonAudience, dispatchLessonLicense } from './licensing';
+import { changeLessonAudience } from './licensing';
 import { lessonLicenseTypeSchema } from '@/lib/types';
 import { sendAssetContent } from '../content/routes';
 import { sendPrivateFile } from '../../lib/private-files';
@@ -30,7 +30,6 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import { requirePrivateAuthor, requireTeacher } from '../learning-hub/access';
 import { enqueueLearningTask } from '../learning-hub/tasks';
 import { advanceLearning } from '../learning-hub/runtime';
-import { governedMentorQuestion } from '../learning/mentor';
 import { starterActivity } from '../learning-hub/starters';
 import {
   accessibleRelease,
@@ -350,7 +349,6 @@ export async function lessonPlanRoutes(
       );
       await validatePlan(p, input.definition);
       return withTenant(p.tenantId, async (db) => {
-        await db.$queryRaw`SELECT id FROM lesson_plans WHERE id=${id}::uuid FOR UPDATE`;
         const plan = await ownedPlan(db, p, id);
         if (plan.revision !== input.revision)
           throw new ConflictError('This draft changed in another tab. Reload it before saving.');
@@ -383,7 +381,6 @@ export async function lessonPlanRoutes(
         'Confirm or remove proposed annotation positions in the lesson before publishing.',
       );
     const release = await withTenant(p.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM lesson_plans WHERE id=${id}::uuid FOR UPDATE`;
       const plan = await ownedPlan(db, p, id);
       if (plan.revision !== before.revision)
         throw new ConflictError('Save or reload the draft before starting study.');
@@ -401,7 +398,6 @@ export async function lessonPlanRoutes(
         update: {},
       });
     });
-    await dispatchLessonLicense(producer, p.tenantId, release.id, release.licensing);
     return reply.code(201).send({
       release: {
         id: release.id,
@@ -472,7 +468,6 @@ export async function lessonPlanRoutes(
     const def = parsePlan(result.definition);
     await validatePlan(p, def);
     return withTenant(p.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM lesson_plans WHERE id=${id}::uuid FOR UPDATE`;
       const plan = await ownedPlan(db, p, id);
       if (plan.revision !== input.revision)
         throw new ConflictError('This draft changed. Generate a fresh proposal.');
@@ -517,7 +512,6 @@ export async function lessonPlanRoutes(
         'Confirm or remove proposed annotation positions in the lesson before publishing.',
       );
     const release = await withTenant(p.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM lesson_plans WHERE id=${id}::uuid FOR UPDATE`;
       const plan = await ownedPlan(db, p, id);
       if (plan.revision !== input.revision || plan.revision !== before.revision)
         throw new ConflictError('The draft changed. Review the latest version.');
@@ -525,9 +519,8 @@ export async function lessonPlanRoutes(
         where: { planId_revision: { planId: id, revision: plan.revision } },
       });
       if (existing?.reviewed) {
-        await db.$queryRaw`SELECT id FROM lesson_plan_releases WHERE id=${existing.id}::uuid FOR UPDATE`;
         const latest = await db.lessonPlanRelease.findUniqueOrThrow({ where: { id: existing.id } });
-        return changeLessonAudience(db, latest, input.visibility, input.licenseType, env);
+        return changeLessonAudience(db, latest, input.visibility, input.licenseType);
       }
       const releaseRevision = existing ? plan.revision + 1 : plan.revision;
       await db.lessonPlan.update({
@@ -546,9 +539,8 @@ export async function lessonPlanRoutes(
           visibility: 'private',
         },
       });
-      return changeLessonAudience(db, created, input.visibility, input.licenseType, env);
+      return changeLessonAudience(db, created, input.visibility, input.licenseType);
     });
-    await dispatchLessonLicense(producer, p.tenantId, release.id, release.licensing);
     return reply.code(201).send({
       release: {
         id: release.id,
@@ -645,7 +637,6 @@ export async function lessonPlanRoutes(
         .tuple([z.string().uuid(), z.string().uuid(), z.string().regex(/^[a-f0-9]{48}$/)])
         .parse(parts);
       const share = await withTenant(tenant, async (db) => {
-        await db.$queryRaw`SELECT id FROM lesson_shares WHERE id=${shareId}::uuid FOR UPDATE`;
         const s = await db.lessonShare.findFirst({
           where: { id: shareId, tokenHash: digest(secret), revokedAt: null },
         });
@@ -740,7 +731,6 @@ export async function lessonPlanRoutes(
         : null;
     return withTenant(tenant, async (db) => {
       // Serialize the first creation and subsequent updates, including submissions from stale tabs.
-      await db.$queryRaw`SELECT id FROM lesson_plan_releases WHERE id=${id}::uuid FOR SHARE`;
       const live = await db.lessonPlanRelease.findUniqueOrThrow({ where: { id } });
       if (
         live.ownerId !== p.userId &&
@@ -752,13 +742,12 @@ export async function lessonPlanRoutes(
         )
       ) {
         if (activeShare)
-          await db.$queryRaw`SELECT id FROM lesson_shares WHERE id=${activeShare}::uuid FOR SHARE`;
-        if (
-          live.visibility !== 'private' ||
-          !activeShare ||
-          !(await db.lessonShare.findFirst({ where: { id: activeShare, revokedAt: null } }))
-        )
-          throw new NotFoundError('Active lesson access');
+          if (
+            live.visibility !== 'private' ||
+            !activeShare ||
+            !(await db.lessonShare.findFirst({ where: { id: activeShare, revokedAt: null } }))
+          )
+            throw new NotFoundError('Active lesson access');
       }
       await db.lessonStudy.upsert({
         where: { releaseId_ownerId: { releaseId: id, ownerId: p.userId } },
@@ -770,7 +759,6 @@ export async function lessonPlanRoutes(
         },
         update: {},
       });
-      await db.$queryRaw`SELECT id FROM lesson_studies WHERE release_id=${id}::uuid AND owner_id=${p.userId}::uuid FOR UPDATE`;
       const study = await db.lessonStudy.findUniqueOrThrow({
           where: { releaseId_ownerId: { releaseId: id, ownerId: p.userId } },
         }),
@@ -818,61 +806,6 @@ export async function lessonPlanRoutes(
       });
       return { revision: saved.revision, state: publicState(state) };
     });
-  });
-  app.post('/learning/lesson-plans/releases/:id/mentor', auth, async (request) => {
-    const p = request.principal!,
-      { id } = idParams.parse(request.params),
-      { tenant } = releaseQuery.parse(request.query),
-      r = await accessibleRelease(p, tenant, id),
-      def = parsePlan(r.definition);
-    const input = parseBody(
-      z
-        .object({
-          sectionId: z.string(),
-          targetId: z.string().optional(),
-          question: z.string().trim().min(3).max(1000),
-        })
-        .strict(),
-      request.body,
-    );
-    const s = def.sections.find((s) => s.id === input.sectionId);
-    if (!s) throw new ValidationError('Unknown section');
-    const study = await withTenant(tenant, (db) =>
-      db.lessonStudy.findUnique({
-        where: { releaseId_ownerId: { releaseId: id, ownerId: p.userId } },
-      }),
-    );
-    const state = study?.state as unknown as StudyState | undefined;
-    const complete = state?.activities[s.id]?.status === 'completed';
-    if (s.kind === 'quiz' && !complete)
-      throw new ForbiddenError('Finish the quiz before asking for an explanation.');
-    const target = s.activity?.targets.find((t) => t.id === input.targetId);
-    if (input.targetId && !target) throw new ValidationError('Unknown component');
-    const refs = [...s.sourceRefs, ...(target?.sourceRefs ?? [])];
-    const excerpts = (
-      r.sourceExcerpts as { sourceId: string; passageId: string; text: string }[]
-    ).filter((x) => refs.some((y) => y.sourceId === x.sourceId && y.passageId === x.passageId));
-    return governedMentorQuestion(
-      env,
-      producer,
-      request.principal!,
-      {
-        title: def.title,
-        summary: def.summary,
-        narration: [
-          s.body,
-          target?.explanation,
-          ...(complete
-            ? (s.activity?.steps.map((q) => `${q.instruction}: ${q.explanation}`) ?? [])
-            : []),
-          ...excerpts.map((x) => x.text),
-        ]
-          .filter(Boolean)
-          .join('\n'),
-        outline: def.objectives,
-      },
-      input.question,
-    );
   });
   app.post('/learning/lesson-plans/releases/:id/exports', auth, async (request, reply) => {
     const p = request.principal!,

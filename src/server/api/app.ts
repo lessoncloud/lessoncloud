@@ -1,4 +1,3 @@
-import { harnessRoutes } from './modules/learning-agent/harness';
 import { assetStore } from '@/lib/storage';
 import { contentRoutes } from './modules/content/routes';
 import { platformRoutes } from './modules/platform/routes';
@@ -6,12 +5,11 @@ import { publicLessonRoutes } from './modules/lesson-plans/public';
 import { learningWorkspaceRoutes } from './modules/learning-agent/workspace';
 import { learningAgentRoutes } from './modules/learning-agent/routes';
 import { privateLibraryRoutes } from './modules/learning-agent/library';
-import { isTextAiConfigured, probeTextProviders, textProviders } from '@/lib/ai/text';
 /** HTTP API application factory (SRS §3.1 "API-first"). */
 import { MAX_ASSET_SIZE_BYTES, type HealthResponse } from '@/lib/types';
 import { ZodError } from 'zod';
 
-import { assertRlsEnforced, prisma } from '@/lib/db';
+import { prisma } from '@/lib/db';
 
 import type { ApiEnv } from './env';
 import { isAppError } from './lib/errors';
@@ -24,25 +22,16 @@ import { authPlugin } from './plugins/auth';
 import { openApiPlugin } from './plugins/openapi';
 import { auditRoutes } from './modules/audit/routes';
 import { assetRoutes } from './modules/assets/routes';
-import { dashboardRoutes } from './modules/dashboard/routes';
-import { developerRoutes } from './modules/developer/routes';
 import { jobRoutes } from './modules/jobs/routes';
-import { licensingRoutes } from './modules/licensing/routes';
 import { notificationRoutes } from './modules/notifications/routes';
-import { publicRoutes } from './modules/public/routes';
-import { socialRoutes } from './modules/social/routes';
-import { reviewRoutes } from './modules/review/routes';
 import { sketchfabRoutes } from './modules/tools/sketchfab';
 import { authRoutes } from './modules/auth/routes';
 import { googleRoutes } from './modules/auth/google-routes';
-import { siweRoutes } from './modules/auth/siwe-routes';
 import { tenantRoutes } from './modules/tenant/routes';
 import { userRoutes } from './modules/users/routes';
 import { learningAssetPickerRoutes } from './modules/learning/model-picker';
-import { iotRoutes } from './modules/iot/routes';
 import { lessonPlanRoutes } from './modules/lesson-plans/routes';
 import { learningHubRoutes } from './modules/learning-hub/routes';
-import { commerceRoutes } from './modules/commerce/routes';
 import { analyticsRoutes } from './modules/analytics/routes';
 
 const API_VERSION = '2.0.0';
@@ -52,31 +41,13 @@ interface DependencyCheck {
   readonly detail?: string;
 }
 
-async function checkPostgres(): Promise<DependencyCheck> {
+async function checkDatabase(): Promise<DependencyCheck> {
   try {
     await prisma.$queryRawUnsafe('SELECT 1');
     return { status: 'up' };
   } catch (error) {
     return { status: 'down', detail: (error as Error).message };
   }
-}
-
-async function checkHttp(endpoint: string, init?: RequestInit): Promise<DependencyCheck> {
-  try {
-    const response = await fetch(endpoint, { ...init, signal: AbortSignal.timeout(1_500) });
-    return response.ok ? { status: 'up' } : { status: 'down', detail: `HTTP ${response.status}` };
-  } catch (error) {
-    return { status: 'down', detail: (error as Error).message };
-  }
-}
-
-/** The configured EVM network answers a JSON-RPC eth_blockNumber call. */
-async function checkChain(rpcUrl: string): Promise<DependencyCheck> {
-  return checkHttp(rpcUrl, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }),
-  });
 }
 
 export interface BuildAppOptions {
@@ -136,69 +107,20 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   // Dev/test-only discovery surface; the prose contract lives in docs/.
   await app.register(openApiPlugin, env);
 
-  // One producer per process (or Inngest event dispatcher in unified Next.js mode).
+  // Jobs are rows in MySQL that the AI PCs (Leo) claim through jobs.php; nothing runs here.
   const producer = createJobProducer(env, options?.dispatchJob);
   app.addHook('onClose', async () => {
     await producer.close();
   });
 
-  app.get('/api/v1/ai/status', { preHandler: app.authenticate }, async (request) => {
-    const probe = (request.query as { probe?: string } | undefined)?.probe === 'true';
-    const providers = textProviders(env).map(({ name, model, protocol, tier }) => ({
-      provider: name,
-      model,
-      protocol,
-      tier,
-    }));
-    return {
-      configured: isTextAiConfigured(env),
-      routing: env.AI_TEXT_ROUTING ?? 'smart',
-      providers,
-      image: {
-        enabled: env.AI_IMAGE_ENABLED && !!env.AI_IMAGE_BASE_URL,
-        model: env.AI_IMAGE_MODEL ?? null,
-        origin: env.AI_IMAGE_BASE_URL ? new URL(env.AI_IMAGE_BASE_URL).origin : null,
-      },
-      availability: probe ? await probeTextProviders(env) : 'not_probed',
-      localLessonGuide: true,
-    };
-  });
-
   // --- health ----------------------------------------------------------------
   const startedAt = Date.now();
   app.get('/api/v1/health', async (): Promise<HealthResponse> => {
-    const [postgres, storage, anvil] = await Promise.all([
-      checkPostgres(),
-      checkObjectStorage(),
-      env.CONTRACT_ADDRESS && env.CHAIN_ID === 43113
-        ? checkChain(env.CHAIN_RPC_URL)
-        : Promise.resolve({
-            status: 'disabled' as const,
-            detail: 'On-chain publishing is not configured',
-          }),
-    ]);
+    const [database, storage] = await Promise.all([checkDatabase(), checkObjectStorage()]);
 
     const dependencies = {
-      postgres,
+      database,
       storage,
-      chain: anvil,
-      // Optional integrations degrade gracefully (NFR-REL.1).
-      claude: env.ANTHROPIC_API_KEY
-        ? ({ status: 'up', detail: 'api key configured' } as const)
-        : ({
-            status: 'disabled',
-            detail: isTextAiConfigured(env)
-              ? 'Anthropic is not selected; compatible text AI is configured (availability not probed)'
-              : 'offline enricher fallback in use',
-          } as const),
-      contract:
-        env.CONTRACT_ADDRESS && env.CHAIN_ID === 43113
-          ? ({ status: 'up', detail: env.CONTRACT_ADDRESS } as const)
-          : ({
-              status: 'disabled',
-              detail:
-                'Configure CONTRACT_ADDRESS with a deployed AssetLicenseRegistry for the selected chain',
-            } as const),
     };
 
     const degraded = Object.values(dependencies).some((dependency) => dependency.status === 'down');
@@ -298,38 +220,26 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   // --- feature modules (§6.4) ----------------------------------------------
   await app.register(authRoutes, { prefix: '/api/v1/auth', env });
   await app.register(googleRoutes, { prefix: '/api/v1/auth', env });
-  await app.register(siweRoutes, { prefix: '/api/v1/auth', env });
   await app.register(userRoutes, { prefix: '/api/v1' });
-  await app.register(platformRoutes, { prefix: '/api/v1', env, producer });
+  await app.register(platformRoutes, { prefix: '/api/v1', env });
   await app.register(tenantRoutes, { prefix: '/api/v1' });
   await app.register(auditRoutes, { prefix: '/api/v1' });
   await app.register(contentRoutes, { prefix: '/api/v1' });
   await app.register(assetRoutes, { prefix: '/api/v1', env, producer });
-  await app.register(sketchfabRoutes, { prefix: '/api/v1', env, producer });
-  await app.register(reviewRoutes, { prefix: '/api/v1', env, producer });
-  await app.register(licensingRoutes, { prefix: '/api/v1', env, producer });
+  await app.register(sketchfabRoutes, { prefix: '/api/v1', env });
   await app.register(notificationRoutes, { prefix: '/api/v1' });
-  await app.register(dashboardRoutes, { prefix: '/api/v1' });
   // FR-6.5 — polling for any long-running operation, and FR-12.3 — API key management.
   await app.register(jobRoutes, { prefix: '/api/v1' });
-  await app.register(developerRoutes, { prefix: '/api/v1' });
   await app.register(learningAssetPickerRoutes, { prefix: '/api/v1', env, producer });
-  await app.register(iotRoutes, { prefix: '/api/v1' });
   await app.register(learningWorkspaceRoutes, { prefix: '/api/v1' });
-  await app.register(harnessRoutes, { prefix: '/api/v1', producer });
   await app.register(learningAgentRoutes, { prefix: '/api/v1', env, producer });
   await app.register(privateLibraryRoutes, { prefix: '/api/v1', env });
   await app.register(publicLessonRoutes, { prefix: '/api/v1', env, producer });
   await app.register(lessonPlanRoutes, { prefix: '/api/v1', env, producer });
   await app.register(learningHubRoutes, { prefix: '/api/v1', env, producer });
-  await app.register(commerceRoutes, { prefix: '/api/v1', env });
   await app.register(analyticsRoutes, { prefix: '/api/v1' });
   // §6.1 Public Catalog — the only unauthenticated surface, and the only one reading the
   // cross-tenant projection rather than tenant-scoped tables.
-  await app.register(publicRoutes, { prefix: '/api/v1' });
-  // Registering after `publicRoutes` keeps the catalog routes declared together in the OpenAPI
-  // document, since these extend the same public surface rather than forming a second one.
-  await app.register(socialRoutes, { prefix: '/api/v1' });
 
   return app;
 }
@@ -380,24 +290,14 @@ function statusName(statusCode: number): string {
 
 /**
  * Validates that the API can safely talk to its dependencies, then returns the
- * list of startup warnings (e.g. RLS not enforced ⇒ hard failure).
+ * list of startup warnings.
  */
-export async function preflight(env: ApiEnv): Promise<string[]> {
+export async function preflight(): Promise<string[]> {
   const warnings: string[] = [];
 
-  // Hard failure: a superuser/BYPASSRLS connection would silently disable tenant
-  // isolation (FR-1.6, NFR-SEC.5).
-  const roleInfo = await assertRlsEnforced(prisma);
-  warnings.push(`runtime role ${roleInfo.currentUser} (RLS enforced)`);
-
-  if (!env.CONTRACT_ADDRESS) {
-    warnings.push(
-      'CONTRACT_ADDRESS is unset — configure a deployed Fuji licence contract to enable on-chain publishing',
-    );
-  }
-  if (!env.ANTHROPIC_API_KEY && !isTextAiConfigured(env)) {
-    warnings.push('ANTHROPIC_API_KEY unset — AI enrichment will use the offline enricher');
-  }
+  // Hard failure: the MySQL gateway must answer before the API accepts traffic.
+  const [row] = await prisma.$queryRawUnsafe<{ user: string }[]>('SELECT CURRENT_USER() AS user');
+  warnings.push(`database user ${row?.user ?? 'unknown'} via the MySQL gateway`);
   return warnings;
 }
 

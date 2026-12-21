@@ -1,5 +1,4 @@
 'use client';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
@@ -22,12 +21,10 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  ShoppingBag,
   Sparkles,
   Boxes,
   Building2,
   History,
-  Radio,
   Users,
 } from 'lucide-react';
 import { isLessonPlaygroundRoute } from '../lib/lesson-playground-route';
@@ -39,10 +36,6 @@ import { useLearningProfile } from '../lib/learning-profile';
 import { Avatar } from './ui/avatar';
 import { BrandLogo } from './brand-logo';
 import type { Permission } from '@/lib/types';
-const AiWorkCenterDialog = dynamic(
-  () => import('./ai-work-center').then((module) => module.AiWorkCenterDialog),
-  { loading: () => null },
-);
 const groups = [
   {
     title: 'Workspace',
@@ -52,14 +45,13 @@ const groups = [
       { href: '/console/learn/library', label: 'Library', icon: FolderOpen },
       { href: '/console/learn/sources', label: 'My sources', icon: GraduationCap },
       { href: '/console/learn/studio', label: 'Annotation Studio', icon: Boxes },
-      { href: '/console/library', label: 'Asset workspace', icon: LayoutGrid },
+      { href: '/console/admin', label: 'Admin', icon: LayoutGrid },
     ],
   },
   {
     title: 'Explore & learn',
     items: [
       { href: '/console/learn/discover', label: 'Discover lessons', icon: Compass },
-      { href: '/console/catalog', label: 'Marketplace', icon: ShoppingBag },
       { href: '/console/models', label: 'Find a model', icon: Boxes },
       { href: '/console/learn/progress', label: 'My progress', icon: Activity },
     ],
@@ -78,9 +70,6 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
     searchParams = useSearchParams(),
     { session, memberships, switchTenant, signOut, can } = useSession(),
     [open, setOpen] = useState(false),
-    [aiWorkLoaded, setAiWorkLoaded] = useState(false),
-    [aiWorkOpen, setAiWorkOpen] = useState(false),
-    [aiAttention, setAiAttention] = useState(0),
     [collapsed, setCollapsed] = useState(false),
     [search, setSearch] = useState(''),
     [error, setError] = useState('');
@@ -154,31 +143,6 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
   const assetItems: { href: string; label: string; icon: typeof Boxes; permission: Permission }[] =
     [
       {
-        href: '/console/library',
-        label: 'Asset library',
-        icon: FolderOpen,
-        permission: 'asset:upload-own',
-      },
-      {
-        href: '/console/review',
-        label: 'Review queue',
-        icon: ShieldCheck,
-        permission: 'review:view-queue',
-      },
-      {
-        href: '/console/licenses',
-        label: 'Licences',
-        icon: ShieldCheck,
-        permission: 'catalog:view',
-      },
-      { href: '/console/twins', label: 'Digital twins', icon: Radio, permission: 'iot:manage' },
-      {
-        href: '/console/operations',
-        label: 'Operations',
-        icon: History,
-        permission: 'catalog:view',
-      },
-      {
         href: '/console/analytics',
         label: 'Analytics',
         icon: LayoutGrid,
@@ -194,10 +158,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
         permission: 'catalog:view',
       },
     ];
-  const assetPage =
-    !pathname.startsWith('/console/learn') &&
-    pathname !== '/console/catalog' &&
-    pathname !== '/console/models';
+  const assetPage = !pathname.startsWith('/console/learn') && pathname !== '/console/models';
   const navGroups = assetPage
     ? platformMode
       ? [
@@ -233,7 +194,6 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
     [
       ...learningGroups.flatMap((g) => g.items),
       ...assetItems,
-      { href: '/console/catalog', label: 'Marketplace' },
       { href: '/console/models', label: 'Find a model' },
     ].find((i) => i.href === pathname)?.label ??
     (/^\/console\/learn\/library\/[^/]+\/annotate$/.test(pathname)
@@ -297,7 +257,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
         id="workspace-navigation"
         ref={aside}
         className={'agent-sidebar ' + (open ? 'is-open' : '')}
-        aria-label={assetPage ? 'Asset navigation' : 'Learning navigation'}
+        aria-label={assetPage ? 'Admin navigation' : 'Learning navigation'}
       >
         <Link href="/console/learn" className="agent-brand" aria-label="LessonCloud home">
           <span className="agent-brand-mark">
@@ -326,20 +286,12 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
           className="agent-side-search"
           onSubmit={(e) => {
             e.preventDefault();
-            router.push(
-              `${assetPage ? '/console/library' : pathname === '/console/catalog' ? '/console/catalog' : '/console/learn'}?q=${encodeURIComponent(search)}`,
-            );
+            router.push(`/console/learn?q=${encodeURIComponent(search)}`);
           }}
         >
           <Search size={17} />
           <input
-            aria-label={
-              assetPage
-                ? 'Search assets'
-                : pathname === '/console/catalog'
-                  ? 'Search marketplace'
-                  : 'Search lessons'
-            }
+            aria-label="Search lessons"
             placeholder="Search…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -354,7 +306,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
                 <Link
                   onClick={() => {
                     setOpen(false);
-                    if (item.href === '/console/library') {
+                    if (item.href === '/console/admin') {
                       localStorage.setItem('void-workspace-mode', 'assets');
                       window.dispatchEvent(new Event('void-workspace-mode'));
                     }
@@ -387,16 +339,6 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
               >
                 <BookOpen size={18} strokeWidth={1.5} />
                 <span>Learning workspace</span>
-                <ArrowUpRight size={14} />
-              </Link>
-              <Link
-                href="/console/catalog"
-                aria-label="Marketplace"
-                title={collapsed ? 'Marketplace' : undefined}
-                onClick={() => setOpen(false)}
-              >
-                <ShoppingBag size={18} strokeWidth={1.5} />
-                <span>Marketplace</span>
                 <ArrowUpRight size={14} />
               </Link>
             </section>
@@ -467,40 +409,11 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
             <Menu size={20} />
           </button>
           <span className="agent-workspace-name">
-            {assetPage ? 'Asset workspace' : (session?.tenant.name ?? 'Learning workspace')}
+            {assetPage ? 'Admin' : (session?.tenant.name ?? 'Learning workspace')}
           </span>
           <span aria-hidden>/</span>
           <strong>{selected}</strong>
           <div className="agent-topbar-actions">
-            <button
-              type="button"
-              className="ai-work-trigger"
-              aria-label={
-                aiAttention ? `AI work · ${aiAttention} requests need attention` : 'AI work'
-              }
-              aria-haspopup="dialog"
-              aria-expanded={aiWorkOpen}
-              onClick={() => {
-                setAiWorkLoaded(true);
-                setAiWorkOpen(true);
-              }}
-            >
-              <Activity size={16} />
-              <span>AI work</span>
-              {aiAttention > 0 && (
-                <span className="ai-work-count">
-                  {aiAttention}
-                  <span className="sr-only"> need attention</span>
-                </span>
-              )}
-            </button>
-            {aiWorkLoaded && (
-              <AiWorkCenterDialog
-                open={aiWorkOpen}
-                onClose={() => setAiWorkOpen(false)}
-                onAttentionChange={setAiAttention}
-              />
-            )}
             <Link href="/console/learn/notifications" aria-label="Notifications">
               <Bell size={18} />
             </Link>

@@ -10,7 +10,6 @@ import { ROLES, type Role } from '@/lib/types';
 
 import { ApiRequestError, apiFetch } from '../../../lib/api';
 import { formatNumber, formatRelative } from '../../../lib/format';
-import { useSession } from '../../../lib/session';
 import { Panel } from '../../../components/ui/card';
 import { ErrorNote, LoadingBlock } from '../../../components/ui/feedback';
 import { RequirePermission } from '../../../components/permission-gate';
@@ -41,20 +40,8 @@ interface TenantDetail {
     readonly defaultPolycountBudget: number | null;
     readonly requiredMetadataFields: readonly string[];
     readonly allowedCategories: readonly string[];
-    readonly webhookUrl: string | null;
-    readonly webhookEvents: readonly string[];
   };
   readonly counts: { users: number; assets: number; licenses: number; pendingReview: number };
-}
-
-interface ApiKeySummary {
-  readonly id: string;
-  readonly label: string;
-  readonly prefix: string;
-  readonly lastUsedAt: string | null;
-  readonly createdAt: string;
-  readonly expiresAt: string | null;
-  readonly revokedAt: string | null;
 }
 
 export default function AdminPage() {
@@ -67,16 +54,12 @@ export default function AdminPage() {
 
 function TeamAdministration() {
   const queryClient = useQueryClient();
-  const { session, can } = useSession();
-  const tenantId = session?.tenant.id;
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [inviteRole, setInviteRole] = useState<Role>('Creator');
-  const [keyLabel, setKeyLabel] = useState('');
-  const [createdKey, setCreatedKey] = useState<string | null>(null);
   const tenant = useQuery<TenantDetail>({
     queryKey: ['tenant'],
     queryFn: () => apiFetch<{ tenant: TenantDetail }>('/tenant').then((r) => r.tenant),
@@ -110,13 +93,6 @@ function TeamAdministration() {
       }>('/users/invites'),
   });
 
-  const apiKeys = useQuery<{ items: readonly ApiKeySummary[]; total: number }>({
-    queryKey: ['api-keys', tenantId],
-    enabled: Boolean(tenantId) && can('apikey:manage'),
-    queryFn: () =>
-      apiFetch<{ items: readonly ApiKeySummary[]; total: number }>(`/tenants/${tenantId}/api-keys`),
-  });
-
   async function mutate(
     label: string,
     path: string,
@@ -129,22 +105,14 @@ function TeamAdministration() {
     try {
       const result = await apiFetch<{
         invite?: { token: string; email: string };
-        key?: string;
-        label?: string;
       }>(path, { method, body: method === 'DELETE' ? undefined : body });
       if (result.invite?.token) {
         setNotice(`Invitation created for ${result.invite.email}. Token: ${result.invite.token}`);
-      } else if (typeof result.key === 'string') {
-        setCreatedKey(result.key);
-        setNotice(
-          `API key “${result.label ?? 'new'}” created. Copy it now — it will not be shown again.`,
-        );
       } else {
         setNotice(`${label} applied`);
       }
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       await queryClient.invalidateQueries({ queryKey: ['invites'] });
-      await queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       await queryClient.invalidateQueries({ queryKey: ['tenant'] });
     } catch (caught) {
       const apiError = caught as ApiRequestError;
@@ -174,29 +142,10 @@ function TeamAdministration() {
           <span className="font-mono text-[12px] text-ink-dim break-all">{notice}</span>
         </div>
       ) : null}
-      {createdKey ? (
-        <div className="rounded-card border border-heat-40 bg-heat-8 px-5 py-4">
-          <div className="text-[12px] font-semibold uppercase tracking-[0.12em] text-brand-warm">
-            New API key — copy once
-          </div>
-          <code className="mt-2 block break-all font-mono text-[13px] text-ink">{createdKey}</code>
-          <button
-            type="button"
-            className="mt-3 text-[13px] font-semibold text-brand-warm"
-            onClick={() => {
-              void navigator.clipboard.writeText(createdKey);
-              setNotice('API key copied to clipboard.');
-            }}
-          >
-            Copy to clipboard
-          </button>
-        </div>
-      ) : null}
 
       <StatRow>
         <StatCell label="Members" value={formatNumber(tenant.data?.counts.users ?? 0)} />
         <StatCell label="Assets" value={formatNumber(tenant.data?.counts.assets ?? 0)} />
-        <StatCell label="Licences" value={formatNumber(tenant.data?.counts.licenses ?? 0)} />
         <StatCell
           label="Awaiting review"
           value={formatNumber(tenant.data?.counts.pendingReview ?? 0)}
@@ -299,7 +248,6 @@ function TeamAdministration() {
                     key: 'Allowed categories',
                     value: tenant.data.settings.allowedCategories.join(' / ') || 'Any',
                   },
-                  { key: 'Webhook', value: tenant.data.settings.webhookUrl ?? 'Not configured' },
                   { key: 'Status', value: tenant.data.status },
                 ].map((row) => (
                   <div className="vs-spec-row" key={row.key}>
@@ -405,103 +353,6 @@ function TeamAdministration() {
             ) : (
               <div className="px-5 py-4 text-[13.5px]" style={{ color: 'var(--vs-fg-faint)' }}>
                 No invitations outstanding.
-              </div>
-            )}
-          </Panel>
-
-          <Panel title="API keys" right="FR-12.3">
-            {can('apikey:manage') && tenantId ? (
-              <div className="space-y-4 px-5 py-4">
-                <form
-                  className="flex flex-wrap items-end gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!keyLabel.trim()) return;
-                    void mutate(
-                      'Create key',
-                      `/tenants/${tenantId}/api-keys`,
-                      { label: keyLabel.trim() },
-                      'POST',
-                    ).then(() => setKeyLabel(''));
-                  }}
-                >
-                  <label className="min-w-[12rem] flex-1">
-                    <span className="text-[12px] text-ink-faint">Label</span>
-                    <input
-                      className="mt-1 h-9 w-full rounded-control border border-hairline bg-surface px-3 text-[13.5px] text-ink"
-                      value={keyLabel}
-                      onChange={(e) => setKeyLabel(e.target.value)}
-                      placeholder="CI publish"
-                      required
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={busy !== null}
-                    className="inline-flex h-9 items-center justify-center rounded-control border border-brand bg-brand px-4 text-[13px] font-semibold text-white"
-                  >
-                    Create key
-                  </button>
-                </form>
-                {apiKeys.isLoading ? <LoadingBlock label="Loading keys" /> : null}
-                {apiKeys.data && apiKeys.data.items.length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <table className="vs-table">
-                      <thead>
-                        <tr>
-                          <th>Label</th>
-                          <th>Prefix</th>
-                          <th className="text-right">Last used</th>
-                          <th className="text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {apiKeys.data.items.map((key) => (
-                          <tr key={key.id}>
-                            <td>{key.label}</td>
-                            <td className="font-mono text-[12px]">{key.prefix}…</td>
-                            <td className="text-right font-mono text-[12px] text-ink-dim">
-                              {key.revokedAt
-                                ? 'Revoked'
-                                : formatRelative(key.lastUsedAt ?? key.createdAt)}
-                            </td>
-                            <td className="text-right">
-                              {!key.revokedAt ? (
-                                <button
-                                  type="button"
-                                  className="text-[12px] font-semibold text-state-rejected"
-                                  disabled={busy !== null}
-                                  onClick={() =>
-                                    void mutate(
-                                      'Revoke key',
-                                      `/tenants/${tenantId}/api-keys/${key.id}`,
-                                      undefined,
-                                      'DELETE',
-                                    )
-                                  }
-                                >
-                                  Revoke
-                                </button>
-                              ) : null}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="text-[13.5px]" style={{ color: 'var(--vs-fg-faint)' }}>
-                    No API keys yet. Create one to call `/auth/token` from CI or a storefront.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div
-                className="px-5 py-5 text-[13.5px] leading-relaxed"
-                style={{ color: 'var(--vs-fg-dim)' }}
-              >
-                API key management requires the Developer permission (`apikey:manage`). Ask a
-                workspace admin to grant the Developer role if you need to mint keys.
               </div>
             )}
           </Panel>

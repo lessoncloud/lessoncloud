@@ -46,21 +46,17 @@ export default async function LoginPage({
   if (session) redirect(next);
 
   let google = false;
-  let wallet = false;
   try {
-    const providers = await internalApiJson<{ google: boolean; wallet: boolean }>('/auth/providers');
+    const providers = await internalApiJson<{ google: boolean }>('/auth/providers');
     google = providers.google;
-    wallet = providers.wallet;
   } catch {
     google = false;
-    wallet = false;
   }
 
   return (
     <LoginForm
       next={next}
       google={google}
-      wallet={wallet}
       error={error}
       resume={searchParams.resume === '1' || hasSessionCookie}
       demo={process.env.NODE_ENV !== 'production' ? LOCAL_DEMO : undefined}

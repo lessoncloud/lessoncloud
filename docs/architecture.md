@@ -1,33 +1,43 @@
-# Current LessonCloud architecture
+# LessonCloud architecture
 
-## Product surfaces
+Target design: _LessonCloud system architecture_ (draft, 20 December 2026). The site runs serverless on Vercel, GoDaddy cPanel holds only MySQL, a small PHP gateway and FTP files, and two local GPU PCs pull the AI work.
 
-Learning consists of the personal agent, reusable sources/model library, lesson editor, annotation editor, immutable lesson releases, study/player/presentation and discovery. Individual, institution-only and public audiences are enforced on the server. The asset workspace remains separate: upload, review, licence/ownership records and marketplace.
+## Target
 
-## Unified Next.js application
+| Part                    | Does                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Vercel (Next.js)**    | Web app: wizard, outline review, editor, lesson player, 3D viewer, API routes. No background work.                                          |
+| **cPanel PHP gateway**  | `index.php`: HMAC-signed SQL for the Vercel app. `jobs.php`: claim and result for Leo, with its own token.                                  |
+| **cPanel MySQL**        | `users`, `lessons`, `sections`, `hotspots`, `models`, `lesson_models`, `jobs`, `workers`, `references`, usage.                              |
+| **cPanel FTP (FTPS)**   | Generated images, thumbnails, offline lesson packages, behind Cloudflare.                                                                   |
+| **cPanel cron**         | Requeue stuck jobs, check PC heartbeats, route to a capped cloud fallback when the PCs are offline.                                         |
+| **Leo (PC 1)**          | Orchestrator: claims jobs, retrieves from Qdrant, writes outline and lesson text with a local LLM, sends media steps to Mig, posts results. |
+| **Mig (PC 2)**          | FLUX images, Sketchfab download and licence check, GLB compression, offline packages.                                                       |
+| **MSS**                 | Stores GLB models with licence and credit; the player loads models from it.                                                                 |
+| **Desktop app (Tauri)** | Plays downloaded lesson packages offline.                                                                                                   |
 
-- `src/app/` & `src/components/`: Next.js App Router UI, SSR pages, `/api/v1/*` API route dispatcher, `/api/inngest` workflow endpoint, and media routes (`/ipfs/[cid]`, `/thumbnails/[cid]`).
-- `src/server/api/`: Web-Standard API router (`src/server/api/lib/router.ts`) and domain modules for auth, assets, review, licensing, learning studio/agent/hub, commerce, analytics, social, and platform admin.
-- `src/server/jobs/`: Inngest functions and processors (`learning`, `asset-store`, `ai-enrichment`, `notify`, `chain-license`, and `harness-outbox-reconciler`).
+The browser polls job status; results are saved against the lesson, so a refresh loses nothing.
 
-## Core libraries (`src/lib/`)
+## Where the code is today
 
-- `src/lib/ai/`: provider-neutral text generation and validated provider configuration.
-- `src/lib/types/`: validated learning, annotation, API, RBAC, and job Zod contracts.
-- `src/lib/storage/`: S3-compatible object persistence, immutable checksum checks, presigned direct uploads, and streaming downloads.
-- `src/lib/db/` & `prisma/`: Prisma schema/migrations, tenant transactions/RLS (`withTenant` / `withPlatform`), learning storage, and explicit public catalog projections.
-- `contracts/`: Foundry Solidity asset ownership/licensing registry (`AssetLicenseRegistry.sol`).
+Done:
 
-## Storage and access
+- **Database:** MySQL through the gateway (`src/lib/db/gateway-adapter.ts`, `cpanel-api/`). Supabase, Postgres, RLS, Docker and the local database are gone. Tenant scoping is enforced in `src/lib/db/client.ts`.
+- **AI:** removed from the web app. The Inngest workflows, `src/lib/ai/`, the agent harness, the lesson mentor and the annotation-studio assistant are gone. Generation and image requests are saved as `queued` rows in `jobs` for Leo to claim; the lesson wizard drafts outlines from templates and rules.
+- **Removed features:** blockchain licensing, API keys, webhooks, IoT, digital twins, commerce, social, the public marketplace and catalog, asset moderation and publishing, the creator asset workspace.
 
-Private learning objects are under `learning/<workspace>/…`; only owner/release-authorized routes may retrieve them. Asset objects are under `assets/<content-address>`. Direct browser-to-S3 presigned PUT uploads store verified bytes in S3 with an atomic database record, with multipart fallback when S3 is unconfigured locally. API content reads require an explicit public catalog entry or current tenant/asset permission. Lesson visual routes authorize the immutable release before streaming its declared visual. These routes never accept arbitrary bucket/key URLs.
+Still to move (code present, replaced by the target design later):
 
-Existing content identifiers, stored lesson definitions and original on-chain references are preserved. Compatibility database names do not imply an IPFS runtime dependency. No Kubo node or public private-bucket gateway is required. Private delivery uses `private, no-store` headers, including the historical URL forwarding route and edge configuration.
+- **File storage:** `src/lib/storage/` (S3-compatible). Target: FTP for images and packages, MSS for models.
+- **Schema:** `prisma/schema.prisma` still has 73 tables, many empty. Target: the roughly 10 tables above.
+- **Multi-tenancy:** institutions and tenant-scoped tables remain. The target design has none.
+- **Not built yet:** `jobs.php` (until it exists, queued jobs are never picked up), Leo and Mig themselves, the `workers` table and heartbeats, cron, FTPS upload, MSS integration, the Tauri app.
 
-## Jobs and learning state
+## Code layout
 
-Learning job/task records, agent events and checkpoints preserve conversation progress and retry evidence. Managed Inngest runs all durable workflows asynchronously via `/api/inngest` with PostgreSQL outbox reconciliation. Assessment rules remain server-authoritative. Generated drafts and model annotations require review before publication. AI outages preserve manual authoring and existing content.
-
-## Infrastructure
-
-Next.js serves UI, API, and `/api/inngest` together (deployable to Vercel serverless or self-hosted containers); PostgreSQL supplies tenant-isolated state; S3/MinIO stores bytes; Managed Inngest (cloud or local `inngest dev`) orchestrates background workflows. A configured Fuji registry is optional for asset licensing and must support the current metadata URI format before publishing is enabled. Retired feature tables and their applied migrations are historical records, not active applications.
+- `src/app/`, `src/components/`: Next.js pages and UI; `/api/v1/*` is dispatched to `src/server/api/`.
+- `src/server/api/modules/`: auth, users, tenant, lesson plans, learning (agent, hub, library, wizard), assets (model records), Sketchfab tools, notifications, analytics, audit, platform admin.
+- `src/lib/db/`: Prisma client over the gateway, tenant scoping, seeds.
+- `src/lib/types/`: shared Zod contracts.
+- `cpanel-api/`: the PHP gateway deployed to cPanel.
+- `prisma/mysql/`: MySQL DDL (`schema.sql`) and upgrades.

@@ -1,78 +1,45 @@
 # LessonCloud
 
-LessonCloud combines an AI-assisted learning workspace with a separate asset workspace.
+Teachers write a prompt, answer a short wizard, confirm an outline and get a lesson with 3D models, hotspots and a quiz, which they can present, edit or study.
 
-- **Learning:** ask the lesson agent, attach sources or models, build and edit lesson plans, annotate models, review drafts, publish to a chosen audience, study and present.
-- **Library:** private models and reusable annotations, including attributed Sketchfab imports.
-- **Asset workspace:** upload, review, manage ownership/licences and list approved assets in the marketplace.
-- **Administration:** individual and institution onboarding, institution membership/roles, and a separate central administration console.
+See [architecture](docs/architecture.md) for how the parts fit together and what is still being moved.
 
 ## Local setup
 
-Use Node 20–24, Docker and the pnpm version pinned in `package.json`.
+Use Node 20–24 and the pnpm version pinned in `package.json` (`npm install -g pnpm@9.15.9` if corepack is unavailable).
 
 ```sh
-corepack pnpm install --frozen-lockfile
-cp .env.example .env
-pnpm dev:up
+pnpm install --frozen-lockfile
+cp .env.example .env      # then fill DB_GATEWAY_SECRET and the JWT secrets
+pnpm db:gateway:check     # signed SELECT through the cPanel gateway
+pnpm dev                  # http://localhost:3000
 ```
 
-Configure private S3-compatible storage before uploading or seeding. For local MinIO:
+Local development uses the **staging** MySQL database through the PHP gateway; nothing runs a local database. Never point `.env` at prod.
+
+Private files use S3-compatible storage when `S3_*` is set. Without it, lesson sources are kept on local disk in `.staging/`; uploading models needs a real bucket.
+
+The web app runs no AI. Lesson text, images and model work are queued as jobs for Leo and Mig (see [architecture](docs/architecture.md)).
+
+## Database
+
+MySQL on GoDaddy cPanel, reached only through the signed PHP gateway in [`cpanel-api/`](cpanel-api/README.md). Prisma still describes the schema ([`prisma/schema.prisma`](prisma/schema.prisma)); a custom driver adapter sends every query through the gateway.
+
+- Fresh database: run `prisma/mysql/schema.sql`, then `cpanel-api/private/schema.sql`.
+- Existing database: apply `prisma/mysql/upgrades.sql`.
+- One-time copy from the old Supabase database: `pnpm db:migrate:mysql --dry-run` (see the gateway README).
+
+## Checks
 
 ```sh
-pnpm exec tsx scripts/configure-local-storage.mts
-docker compose -f docker-compose.storage.yml up -d
-pnpm exec tsx scripts/setup-private-storage.mts
-pnpm db:seed
-pnpm dev
-```
-
-`configure-local-storage.mts` creates ignored local credentials and refuses to overwrite an existing S3 configuration. Existing installations should keep their current settings. For containerized API/worker access to local MinIO, set `S3_CONTAINER_ENDPOINT=http://host.docker.internal:9000`. AWS deployments can leave the endpoint unset.
-
-Web: `http://localhost:3000` (serves UI, `/api/v1/*`, and `/api/inngest` in one Next.js process). Local Inngest dev server runs on `http://127.0.0.1:8288`.
-
-The development launcher starts/reuses the configured learning runtime and local object storage. AI provider configuration is optional for manual authoring; see [AI providers](docs/AI-PROVIDERS.md). Image generation remains disabled until its provider is available.
-
-## Storage
-
-Asset and private learning bytes use S3-compatible storage. Object keys and credentials stay server-side. Private learning sources have owner-scoped delivery; asset content checks workspace permissions or an explicit public listing before streaming. Byte ranges are supported. Private responses are not cached publicly.
-
-Browser asset uploads use a short-lived signed S3 PUT, followed by an authenticated API completion request. Configure bucket CORS for the LessonCloud origin and the signed checksum headers described in [deployment preparation](docs/DEPLOYMENT.md). The API verifies the stored checksum and length before adding the asset to the tenant library.
-
-Historical `ipfsCid`, `ipfsMetadataCid`, `pinStatus` and `ipfs_pin` database names remain compatibility fields for stored records. They no longer select an IPFS backend. New asset identifiers are SHA-256 digests; existing identifiers are preserved. New work uses the `asset-store` queue. Historical `/ipfs/:address` URLs forward to the authorized object gateway.
-
-To migrate another installation, keep its old gateway available until verification succeeds:
-
-```sh
-pnpm storage:migrate-assets -- --apply
-pnpm storage:migrate-assets
-```
-
-The migrator defaults to verification only. It copies and verifies bytes without deleting originals. Set `LEGACY_ASSET_GATEWAY_URL` for a non-default legacy gateway. Keep the database backup and original volume until retention/rollback requirements are satisfied.
-
-## Background work
-
-Active workflows: learning, asset storage, AI metadata enrichment, chain licensing, notifications, and harness outbox reconciliation — all served by Inngest at `/api/inngest` inside Next.js.
-
-Legacy standalone classes/programs/simulations, spatial rooms, field guides, careers/credential minting, ventures, EON publishing, Blender optimization, Poly Pizza, Meshy and the older Sketchfab token adapter have been retired. Existing historical database records are preserved; those APIs and workers are not mounted. Current lessons, interactive activity scoring, institution access and Sketchfab OAuth remain.
-
-## Ownership contracts
-
-Asset ownership contracts remain separate from file storage. The registry source supports HTTPS metadata URLs while preserving historical CID behavior. Previously deployed registries are immutable: deploy the updated contract before enabling S3-backed on-chain publishing on another installation. No Fuji RPC is currently configured locally, so real chain publishing remains unavailable until configured; storage cleanup does not pretend to mint a licence.
-
-## Maintenance and verification
-
-```sh
-pnpm test
-pnpm test:integration
 pnpm typecheck
+pnpm lint
+pnpm test
 pnpm build
 ```
 
-Maintenance scripts operate from the repository root internally. Keep source documents, database records, object-store volumes and agent checkpoints out of generic cache cleanup.
+## Deployment
 
-See [current architecture](docs/architecture.md), [cleanup status](docs/CLEANUP-STATUS.md), [annotation workspace](docs/ANNOTATION-WORKSPACE.md) and [Sketchfab setup](docs/SKETCHFAB-OAUTH-REGISTRATION.md). Earlier plans and audits are under [the historical archive](docs/archive/README.md).
+Vercel builds `main` (`vercel.json`). Set the variables from `.env.production.example` in the Vercel project, with `DB_GATEWAY_ENV=prod`, then run `pnpm deploy:check` against a local `.env.production` copy.
 
-## Public deployment
-
-Use the [deployment guide](docs/DEPLOYMENT.md) and `docker-compose.production.yml` for production. Prepare the ignored `.env.production`, then run `pnpm deploy:check`. The development Compose file is for local work. The production startup applies migrations and RLS before the API starts, without creating demo accounts.
+Other docs: [annotation workspace](docs/ANNOTATION-WORKSPACE.md), [Sketchfab setup](docs/SKETCHFAB-OAUTH-REGISTRATION.md).

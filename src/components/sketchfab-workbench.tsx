@@ -58,7 +58,6 @@ export function SketchfabWorkbench({
   } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [answerMode, setAnswerMode] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -195,33 +194,6 @@ export function SketchfabWorkbench({
       setAnswerMode('Download');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Download failed');
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function ask() {
-    if (!model || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const result = await apiFetch<{ answer: string; mode: string; approvalRequired?: boolean }>(
-        '/tools/sketchfab/mentor',
-        {
-          method: 'POST',
-          body: { uid: model.uid, question },
-        },
-      );
-      setAnswer(
-        result.answer +
-          (result.approvalRequired
-            ? '\n\nReview the generation approval above. The completed AI answer will appear in your generation results.'
-            : ''),
-      );
-      setAnswerMode(
-        result.mode === 'ai' ? 'AI exploration guide · metadata only' : 'Reference guide',
-      );
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Guide unavailable');
     } finally {
       setBusy(false);
     }
@@ -416,39 +388,6 @@ export function SketchfabWorkbench({
               )}
             </div>
           </div>
-          {!compact && (
-            <>
-              <form
-                className="flex flex-wrap gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void ask();
-                }}
-              >
-                <label className="min-w-[200px] flex-1">
-                  <span className="sr-only">Ask the exploration guide</span>
-                  <input
-                    className={field}
-                    maxLength={1500}
-                    value={question}
-                    onChange={(event) => setQuestion(event.target.value)}
-                    placeholder="Ask how to inspect or reuse this model"
-                  />
-                </label>
-                <Button
-                  variant="outline"
-                  type="submit"
-                  disabled={busy || question.trim().length < 2}
-                >
-                  Ask guide
-                </Button>
-              </form>
-              <p className="text-xs text-ink-dim">
-                The guide uses model metadata and exploration instructions. It cannot see this
-                model’s geometry. Use the lesson mentor for lesson content.
-              </p>
-            </>
-          )}
           {answer && (
             <div
               role="status"

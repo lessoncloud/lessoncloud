@@ -109,7 +109,6 @@ export async function learningFolderRoutes(app: ApiApp) {
     requirePrivateAuthor(p);
     const { id } = z.object({ id: uuid }).parse(request.params);
     return withTenant(p.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM users WHERE id=${p.userId}::uuid FOR UPDATE`;
       if (!(await db.learningFolder.deleteMany({ where: { id, ownerId: p.userId } })).count)
         throw new NotFoundError('Folder');
       return { removed: true, materialsKept: true };
@@ -149,18 +148,12 @@ export async function learningFolderRoutes(app: ApiApp) {
       .strict()
       .parse(request.body);
     return withTenant(p.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM users WHERE id=${p.userId}::uuid FOR UPDATE`;
       for (const target of [...data.items].sort((a, b) => a.itemId.localeCompare(b.itemId))) {
-        // Lock before reading existing memberships so concurrent Add requests cannot lose each other.
-        const locked =
+        const owned =
           target.kind === 'lesson'
-            ? await db.$queryRaw<
-                { id: string }[]
-              >`SELECT id FROM lesson_plans WHERE id=${target.itemId}::uuid AND owner_id=${p.userId}::uuid FOR UPDATE`
-            : await db.$queryRaw<
-                { id: string }[]
-              >`SELECT id FROM learning_sources WHERE id=${target.itemId}::uuid AND owner_id=${p.userId}::uuid FOR UPDATE`;
-        if (!locked.length) throw new NotFoundError('Material');
+            ? await db.lessonPlan.count({ where: { id: target.itemId, ownerId: p.userId } })
+            : await db.learningSource.count({ where: { id: target.itemId, ownerId: p.userId } });
+        if (!owned) throw new NotFoundError('Material');
         const rows = await db.learningFolderItem.findMany({
           where: {
             ...(target.kind === 'lesson' ? { planId: target.itemId } : { sourceId: target.itemId }),
@@ -216,39 +209,52 @@ export async function learningFolderRoutes(app: ApiApp) {
         q.unfiled === 'true'
           ? Prisma.sql`NOT EXISTS(SELECT 1 FROM learning_folder_items fi WHERE ${column})`
           : ids.length
-            ? Prisma.sql`EXISTS(SELECT 1 FROM learning_folder_items fi WHERE ${column} AND fi.folder_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))}))`
+            ? Prisma.sql`EXISTS(SELECT 1 FROM learning_folder_items fi WHERE ${column} AND fi.folder_id IN (${Prisma.join(ids)}))`
             : Prisma.sql`TRUE`;
-      const rows = await db.$queryRaw<
-        {
-          items: {
-            id: string;
-            title: string;
-            kind: string;
-            mime: string;
-            status: string;
-            modifiedAt: string;
-            folderIds: string[];
-          }[];
-          total: bigint;
-        }[]
-      >(Prisma.sql`
+      // Raw SQL bypasses the tenant filter, so every table is scoped to the tenant here.
+      const material = Prisma.sql`
         WITH material AS (
-          SELECT l.id,l.title,'lesson'::text AS kind,'lesson'::text AS mime,'ready'::text AS status,l.updated_at AS "modifiedAt",
-          ARRAY(SELECT fi.folder_id::text FROM learning_folder_items fi WHERE fi.plan_id=l.id) AS "folderIds"
-          FROM lesson_plans l WHERE l.owner_id=${p.userId}::uuid AND ${q.kind === 'all' || q.kind === 'lesson'} AND (${q.publication === 'all'} OR EXISTS(SELECT 1 FROM lesson_plan_releases r WHERE r.plan_id=l.id AND r.reviewed=true) = ${q.publication === 'published'}) AND ${folderFilter(Prisma.sql`fi.plan_id=l.id`)}
+          SELECT l.id, l.title, 'lesson' AS kind, 'lesson' AS mime, 'ready' AS status, l.updated_at AS modifiedAt,
+            (SELECT JSON_ARRAYAGG(fi.folder_id) FROM learning_folder_items fi WHERE fi.plan_id = l.id) AS folderIds
+          FROM lesson_plans l
+          WHERE l.tenant_id = ${p.tenantId} AND l.owner_id = ${p.userId}
+            AND ${q.kind === 'all' || q.kind === 'lesson'}
+            AND (${q.publication === 'all'} OR EXISTS(SELECT 1 FROM lesson_plan_releases r WHERE r.plan_id = l.id AND r.reviewed = 1) = ${q.publication === 'published'})
+            AND ${folderFilter(Prisma.sql`fi.plan_id = l.id`)}
           UNION ALL
-          SELECT s.id,s.title,'source'::text,s.mime,s.status,s.created_at,
-          ARRAY(SELECT fi.folder_id::text FROM learning_folder_items fi WHERE fi.source_id=s.id)
-          FROM learning_sources s WHERE s.owner_id=${p.userId}::uuid AND ${q.publication === 'all'} AND s.mime<>'application/x-void-model-views'
-          AND ${q.kind === 'all' || q.kind === 'source' || q.kind === 'model'} AND (${q.kind !== 'model'} OR s.mime='model/gltf-binary') AND (${q.kind !== 'source'} OR s.mime<>'model/gltf-binary')
-          AND ${folderFilter(Prisma.sql`fi.source_id=s.id`)}
-        ), filtered AS (SELECT * FROM material WHERE strpos(lower(title),lower(${q.q}))>0)
-        SELECT (SELECT count(*) FROM filtered) AS total,
-          COALESCE((SELECT jsonb_agg(paged) FROM (SELECT * FROM filtered ORDER BY "modifiedAt" DESC,id DESC LIMIT 50 OFFSET ${(q.page - 1) * 50}) paged),'[]'::jsonb) AS items
-      `);
+          SELECT s.id, s.title, 'source', s.mime, s.status, s.created_at,
+            (SELECT JSON_ARRAYAGG(fi.folder_id) FROM learning_folder_items fi WHERE fi.source_id = s.id)
+          FROM learning_sources s
+          WHERE s.tenant_id = ${p.tenantId} AND s.owner_id = ${p.userId}
+            AND ${q.publication === 'all'} AND s.mime <> 'application/x-void-model-views'
+            AND ${q.kind === 'all' || q.kind === 'source' || q.kind === 'model'}
+            AND (${q.kind !== 'model'} OR s.mime = 'model/gltf-binary')
+            AND (${q.kind !== 'source'} OR s.mime <> 'model/gltf-binary')
+            AND ${folderFilter(Prisma.sql`fi.source_id = s.id`)}
+        ), filtered AS (SELECT * FROM material WHERE LOCATE(LOWER(${q.q}), LOWER(title)) > 0)`;
+      const [counted] = await db.$queryRaw<{ total: bigint }[]>(
+        Prisma.sql`${material} SELECT COUNT(*) AS total FROM filtered`,
+      );
+      const page = await db.$queryRaw<
+        {
+          id: string;
+          title: string;
+          kind: string;
+          mime: string;
+          status: string;
+          modifiedAt: Date;
+          folderIds: string | null;
+        }[]
+      >(
+        Prisma.sql`${material} SELECT * FROM filtered ORDER BY modifiedAt DESC, id DESC LIMIT 50 OFFSET ${(q.page - 1) * 50}`,
+      );
       return {
-        items: rows[0]?.items ?? [],
-        total: Number(rows[0]?.total ?? 0),
+        items: page.map((row) => ({
+          ...row,
+          modifiedAt: new Date(row.modifiedAt).toISOString(),
+          folderIds: row.folderIds ? (JSON.parse(row.folderIds) as string[]) : [],
+        })),
+        total: Number(counted?.total ?? 0),
         page: q.page,
       };
     });

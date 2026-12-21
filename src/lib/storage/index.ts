@@ -5,10 +5,9 @@ import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
-  CreateBucketCommand,
-  HeadBucketCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 export interface ObjectReference {
@@ -219,16 +218,6 @@ export class S3ObjectStore implements ObjectStore {
   }
   async delete(key: string) {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: objectKey(key) }));
-  }
-  /** Explicit development setup; ordinary API requests never create buckets. */
-  async ensureDevelopmentBucket() {
-    try {
-      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
-    } catch (error) {
-      if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode !== 404)
-        throw error;
-      await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
-    }
   }
 }
 

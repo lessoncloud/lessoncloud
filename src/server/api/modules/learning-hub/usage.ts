@@ -52,11 +52,11 @@ export async function usedToday(
   // An agent turn that finished as a plain reply is conversation, not a build. COALESCE keeps the
   // test null-safe: a turn with no result yet (or no action in it) stays a build.
   const reply = Prisma.sql`(kind = 'agent_turn' AND status = 'completed'
-    AND COALESCE(result->>'action', '') = 'respond')`;
+    AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(result, '$.action')), '') = 'respond')`;
   const assist = Prisma.join([...ASSIST_KINDS]);
   const [row] = await db.$queryRaw<{ count: bigint }[]>`
     SELECT count(*) AS count FROM learning_tasks
-    WHERE owner_id = ${ownerId}::uuid
+    WHERE owner_id = ${ownerId}
       AND created_at >= ${startOfUsageDay(now)}
       AND status NOT IN (${Prisma.join([...UNCOUNTED_STATUSES])})
       AND ${

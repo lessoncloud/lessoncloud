@@ -223,7 +223,6 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
     return reply.status(200).send({
       password: true,
       google: google.isConfigured(),
-      wallet: env.SIWE_ENABLED,
       googleClientId: google.isConfigured() ? env.GOOGLE_CLIENT_ID : null,
     });
   });

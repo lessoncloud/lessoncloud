@@ -1,6 +1,6 @@
 # Material folders
 
-Implemented locally on `codex/self-hosted-agent-harness`, 5 December 2026. Apply `20261205140000_material_folders`, `20261205150000_folder_tree`, and `20261205152000_folder_workspaces` before deploying the API, worker and web changes. All three migrations are applied to the local development database. Hosted services have not been redeployed in this pass.
+Implemented 5 December 2026. Apply `20261205140000_material_folders`, `20261205150000_folder_tree`, and `20261205152000_folder_workspaces` before deploying the API, worker and web changes. All three migrations are applied to the local development database. Hosted services have not been redeployed in this pass.
 
 ## Folder and file model
 
@@ -8,7 +8,7 @@ Folders are account-owned, can contain subfolders, and organize private lesson p
 
 Names are case-insensitive within a parent. Creation and tree changes serialize per owner. Renaming and moving validate ownership, sibling-name conflicts and ancestor cycles. Removing a folder keeps its materials, promotes its direct subfolders and conversations to the top level, and removes only that folder's memberships. Shared releases owned by another author remain in Shared with me.
 
-`createLearningFolder`, `updateLearningFolder` and `setLearningItemFolders` share validation between the API and worker. Bulk organization locks each owned item before reading its memberships, validates every target, and rolls the complete batch back on failure. Tenant RLS and authenticated owner checks remain in force. Folder operations cannot publish content or change its permissions.
+`createLearningFolder`, `updateLearningFolder` and `setLearningItemFolders` share validation between the API and worker. Bulk organization validates every target before writing. Tenant scoping and authenticated owner checks remain in force. Folder operations cannot publish content or change its permissions.
 
 ## File workspace
 

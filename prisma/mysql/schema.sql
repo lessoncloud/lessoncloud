@@ -1,6 +1,6 @@
--- LessonCloud app tables for MySQL, generated from prisma/mysql/schema.prisma
--- (prisma migrate diff --from-empty --to-schema-datamodel). Tested on MariaDB 10.11: all 73 tables apply.
--- Run in phpMyAdmin on an EMPTY lc_staging first.
+-- LessonCloud app tables for MySQL/MariaDB, generated from prisma/schema.prisma
+-- (prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script).
+-- Run in phpMyAdmin on an EMPTY database, then cpanel-api/private/schema.sql.
 
 -- CreateTable
 CREATE TABLE `tenants` (
@@ -1047,6 +1047,7 @@ CREATE TABLE `learning_threads` (
     `title` VARCHAR(200) NOT NULL,
     `messages` JSON NOT NULL,
     `revision` INTEGER NOT NULL DEFAULT 0,
+    `lesson_session` JSON NULL,
     `updated_at` DATETIME(3) NOT NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
 

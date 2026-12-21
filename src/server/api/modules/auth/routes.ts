@@ -20,7 +20,6 @@ import { withPlatform } from '@/lib/db';
  */
 import {
   acceptInviteSchema,
-  apiKeyExchangeSchema,
   changePasswordSchema,
   loginSchema,
   registerSchema,
@@ -162,12 +161,10 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
       const failure = error as { statusCode?: number; code?: string; message?: string };
       if (failure.statusCode !== 401) throw error;
       clearAuthCookies(reply, secure);
-      return reply
-        .status(401)
-        .send({
-          code: failure.code ?? 'REFRESH_INVALID',
-          message: failure.message ?? 'Session ended',
-        });
+      return reply.status(401).send({
+        code: failure.code ?? 'REFRESH_INVALID',
+        message: failure.message ?? 'Session ended',
+      });
     }
   });
 
@@ -216,20 +213,6 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     });
     clearAuthCookies(reply, secure);
     return reply.status(200).send({ sessionsRevoked: revoked });
-  });
-
-  // -------------------------------------------------------------------- /token
-  app.post('/token', { config: { rateLimit: limits.login } }, async (request, reply) => {
-    const input = parseBody(apiKeyExchangeSchema, request.body);
-    const result = await auth.exchangeApiKey(input.apiKey);
-    // Machine-to-machine callers (FR-2.5) cannot hold cookies, so they get a
-    // short-lived bearer token in the body instead.
-    return reply.status(200).send({
-      accessToken: result.accessToken,
-      tokenType: 'Bearer',
-      expiresIn: result.accessMaxAgeSeconds,
-      user: result.session,
-    });
   });
 
   // ------------------------------------------------------------- tenant switch

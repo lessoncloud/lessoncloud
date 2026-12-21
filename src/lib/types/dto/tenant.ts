@@ -29,8 +29,6 @@ export const tenantSettingsSchema = z.object({
   defaultPolycountBudget: z.number().int().positive().max(5_000_000).nullable().optional(),
   requiredMetadataFields: z.array(z.enum(['tags', 'sourceTool', 'license'])).default([]),
   allowedCategories: z.array(z.string().min(1).max(60)).default([]),
-  webhookUrl: z.string().url().max(500).nullable().optional(),
-  webhookEvents: z.array(z.string().min(1).max(60)).default([]),
 });
 export type TenantSettingsInput = z.infer<typeof tenantSettingsSchema>;
 

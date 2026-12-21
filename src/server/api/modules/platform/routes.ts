@@ -1,11 +1,10 @@
-import { harnessGovernanceRoutes } from './harness';
+import { stringList } from '@/lib/db/json-list';
 import { randomBytes } from 'node:crypto';
 import type { ApiApp, ApiRequest } from '@/server/api/lib/router';
 import { withPlatform, type Prisma } from '@/lib/db';
 import { z } from 'zod';
 import type { ApiEnv } from '../../env';
 import { ForbiddenError, ConflictError } from '../../lib/errors';
-import type { JobProducer } from '../../lib/jobs';
 import { sealedCookie } from '../tools/sketchfab';
 import { digest, newTotpSecret, totpStep } from './totp';
 export const PLATFORM_COOKIE = 'void_platform_console';
@@ -52,10 +51,7 @@ export const requirePlatformConsole = async (
   return result;
 };
 
-export async function platformRoutes(
-  app: ApiApp,
-  { env, producer }: { env: ApiEnv; producer?: JobProducer },
-) {
+export async function platformRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
   app.addHook('preHandler', async (request) => {
     const origin = typeof request.headers.origin === 'string' ? request.headers.origin : undefined;
     if (
@@ -65,7 +61,6 @@ export async function platformRoutes(
     )
       throw new ForbiddenError('Platform changes must come from an allowed application origin');
   });
-  await harnessGovernanceRoutes(app, { producer });
   const secrets = sealedCookie(env.JWT_REFRESH_SECRET, 'platform-mfa');
   const cookie = {
     httpOnly: true,
@@ -147,7 +142,8 @@ export async function platformRoutes(
       if (!decoded.success) throw new ForbiddenError('Enroll an authenticator first');
       const step = totpStep(decoded.data.secret, code);
       const recoveryHash = digest(code);
-      const recovery = !!access.secretCipher && access.recoveryHashes.includes(recoveryHash);
+      const recovery =
+        !!access.secretCipher && stringList(access.recoveryHashes).includes(recoveryHash);
       if (step === null && !recovery)
         throw new ForbiddenError('Invalid authenticator or recovery code');
       const recoveryCodes = !access.secretCipher
@@ -162,7 +158,7 @@ export async function platformRoutes(
             secretCipher: access.secretCipher,
             pendingCipher: access.pendingCipher,
             ...(recovery
-              ? { recoveryHashes: { has: recoveryHash } }
+              ? { recoveryHashes: { array_contains: [recoveryHash] } }
               : { lastTotpStep: { lt: BigInt(step!) } }),
           },
           data: {
@@ -172,7 +168,11 @@ export async function platformRoutes(
             ...(recoveryCodes.length
               ? { recoveryHashes: recoveryCodes.map(digest) }
               : recovery
-                ? { recoveryHashes: access.recoveryHashes.filter((hash) => hash !== recoveryHash) }
+                ? {
+                    recoveryHashes: stringList(access.recoveryHashes).filter(
+                      (hash) => hash !== recoveryHash,
+                    ),
+                  }
                 : {}),
           },
         });
@@ -239,10 +239,7 @@ export async function platformRoutes(
       const users = await db.user.findMany({
         where: q
           ? {
-              OR: [
-                { email: { contains: q, mode: 'insensitive' } },
-                { fullName: { contains: q, mode: 'insensitive' } },
-              ],
+              OR: [{ email: { contains: q } }, { fullName: { contains: q } }],
             }
           : {},
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -281,7 +278,6 @@ export async function platformRoutes(
       .strict()
       .parse(request.body);
     await platformTransaction(async (db) => {
-      await db.$queryRaw`SELECT pg_advisory_xact_lock(78261342)::text`;
       const grant = await db.platformAccess.findUnique({ where: { userId } });
       if (
         !active &&
@@ -358,7 +354,6 @@ export async function platformRoutes(
       .strict()
       .parse(request.body);
     await platformTransaction(async (db) => {
-      await db.$queryRaw`SELECT pg_advisory_xact_lock(78261342)::text`;
       const previous = await db.platformAccess.findUnique({ where: { userId } });
       if (
         previous?.role === 'PlatformAdmin' &&

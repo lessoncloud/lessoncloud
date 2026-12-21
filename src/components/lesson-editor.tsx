@@ -2,7 +2,6 @@
 import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { lessonVisualSection } from '@/lib/types';
 import dynamic from 'next/dynamic';
-import { HarnessApprovals } from './harness-approvals';
 import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
 import { readLessonLicense, type LessonLicenseType, type LessonLicense } from '@/lib/types';
 import Link from 'next/link';
@@ -50,9 +49,6 @@ const LessonSectionVisual = dynamic(
   () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
   { ssr: false, loading: () => <p role="status">Loading 3D model…</p> },
 );
-const AiWorkCenter = dynamic(() => import('./ai-work-center').then((m) => m.AiWorkCenter), {
-  loading: () => null,
-});
 function visualSourceUrl(activity?: LearningActivity) {
   return activity?.scene.kind === 'diagram' && activity.scene.imageSourceId
     ? `${API_PUBLIC_BASE}/learning/sources/${activity.scene.imageSourceId}/file`
@@ -467,7 +463,6 @@ export function LessonEditor({ id }: { id?: string }) {
                 steps={task.data?.task.progress ?? []}
                 status={task.data?.task.status ?? 'queued'}
               />
-              {taskId && <HarnessApprovals runId={taskId} />}
             </>
           ) : (
             <p>
@@ -835,9 +830,6 @@ export function LessonEditor({ id }: { id?: string }) {
                   placeholder="https://sketchfab.com/3d-models/…"
                 />
               </label>
-              <Link className="inline-block underline" href="/console/catalog">
-                Find a marketplace model
-              </Link>
               <LessonSources selected={sourceIds} onChange={setSourceIds} />
             </div>
           </details>
@@ -888,7 +880,6 @@ export function LessonEditor({ id }: { id?: string }) {
             steps={task.data?.task.progress ?? []}
             status={task.data?.task.status ?? 'queued'}
           />
-          {taskId && <HarnessApprovals runId={taskId} />}
         </>
       )}
       {!draft && task.data?.task.status === 'failed' && (
@@ -944,7 +935,6 @@ export function LessonEditor({ id }: { id?: string }) {
             >
               Annotations
             </button>
-            <AiWorkCenter />
             <PlaygroundFullscreen />
           </header>
           <div className="playground-toolbar">

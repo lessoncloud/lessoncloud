@@ -228,49 +228,17 @@ async function putPresignedFile(
       if (event.lengthComputable && onProgress)
         onProgress(Math.round((event.loaded / event.total) * 90));
     };
-    request.onerror = () => reject(new ApiRequestError(0, {}, 'Network error during storage upload'));
+    request.onerror = () =>
+      reject(new ApiRequestError(0, {}, 'Network error during storage upload'));
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) resolve();
-      else reject(new ApiRequestError(request.status, {}, `Storage upload failed (${request.status})`));
+      else
+        reject(
+          new ApiRequestError(request.status, {}, `Storage upload failed (${request.status})`),
+        );
     };
     request.send(file);
   });
-}
-
-/** Upload an asset directly to private object storage, then finalize it through the API. */
-export async function apiUploadAsset<T>(
-  file: File,
-  metadata: Record<string, unknown>,
-  onProgress?: (percent: number) => void,
-): Promise<T> {
-  const sha256 = await sha256Hex(file);
-  const intent = await apiFetch<{
-    alreadyPresent?: boolean;
-    uploadUrl?: string;
-    headers?: Record<string, string>;
-  }>('/assets/upload-intent', {
-    method: 'POST',
-    body: { fileName: file.name, sizeBytes: file.size, sha256, mime: file.type || undefined },
-  });
-
-  if (!intent.alreadyPresent) {
-    if (!intent.uploadUrl || !intent.headers) throw new ApiRequestError(500, {}, 'Upload could not be started');
-    await putPresignedFile(intent.uploadUrl, intent.headers, file, onProgress);
-  }
-
-  onProgress?.(95);
-  const result = await apiFetch<T>('/assets/complete-upload', {
-    method: 'POST',
-    body: {
-      fileName: file.name,
-      sizeBytes: file.size,
-      sha256,
-      mime: file.type || undefined,
-      metadata,
-    },
-  });
-  onProgress?.(100);
-  return result;
 }
 
 /**

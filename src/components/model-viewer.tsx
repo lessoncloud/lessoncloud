@@ -4,7 +4,7 @@ import type { CaptureLearningViews, LearningModelView } from '../lib/model-learn
 /**
  * 3D inspection viewer (SRS §6.3, FR-5.2, FR-8.1).
  *
- * The model is fetched from `/ipfs/<cid>` (or internal content route), never a raw node URL.
+ * The model is fetched from the content route (`/api/v1/content/<cid>`), never a raw storage URL.
  *
  * Why this is a viewer and not a spinning picture
  * ----------------------------------------------

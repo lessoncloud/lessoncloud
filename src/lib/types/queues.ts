@@ -1,17 +1,11 @@
 /**
  * Asynchronous job contracts (SRS §3.10).
  *
- * Background operations run through Managed Inngest so API handlers stay fast
+ * Background work is a row in the MySQL `jobs` table; Leo claims it through jobs.php, so API handlers stay fast
  * and degrade gracefully (NFR-REL.1). Retry policies live here in one place.
  */
 
-export const QUEUE_NAMES = [
-  'learning',
-  'ai-enrichment',
-  'asset-store',
-  'chain-license',
-  'notify',
-] as const;
+export const QUEUE_NAMES = ['learning', 'ai-enrichment', 'asset-store', 'notify'] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];
 
@@ -48,14 +42,6 @@ export const QUEUE_POLICIES: Readonly<Record<QueueName, QueuePolicy>> = {
     policy: '3 retries, exponential backoff',
     defaultConcurrency: 4,
   },
-  'chain-license': {
-    name: 'chain-license',
-    attempts: 3,
-    backoff: { type: 'exponential', delayMs: 3_000 },
-    policy:
-      "3 retries, exponential backoff; failure keeps status at 'approved' (never silently 'published')",
-    defaultConcurrency: 2,
-  },
   notify: {
     name: 'notify',
     attempts: 2,
@@ -81,7 +67,8 @@ export const BULLMQ_STATE_TO_JOB_STATUS: Readonly<Record<string, JobStatus>> = {
 };
 
 /**
- * Maps `jobs.queue` Prisma enum values (`chain_license`) to wire queue names (`chain-license`).
+ * Maps `jobs.queue` Prisma enum values (`ipfs_pin`) to wire queue names (`asset-store`).
+ * Retired queues stay mapped so historical job rows still display.
  */
 export const JOB_QUEUE_DB_TO_NAME: Readonly<Record<string, string>> = {
   ai_enrichment: 'ai-enrichment',

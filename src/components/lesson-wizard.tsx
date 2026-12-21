@@ -5,9 +5,8 @@
  * The teacher describes the lesson once. LessonCloud keeps a brief and asks only what it can't
  * work out (who it's for, how long the class is), offers 3D models and a timed outline, and changes
  * any of it when the teacher taps or simply says so. What happens after each message is decided by
- * the harness (`/learning/lesson-wizard/turn`): the AI reads what the teacher means, trusted code
- * picks the next step. Nothing is generated until the outline is confirmed, and the lesson is
- * written by the same agent pipeline as the chat, which must follow that outline exactly.
+ * rules on the server (`/learning/lesson-wizard/turn`). Nothing is generated until the outline is
+ * confirmed; the lesson is then queued as a job for Leo, which must follow that outline exactly.
  *
  * Built from the console's own pieces — `Button`, hairline cards, the 40px control, Plus Jakarta and
  * the brand token — so it reads as part of LessonCloud.
@@ -2802,7 +2801,7 @@ function OutlineCard({
 
 /* ——— Writing the lesson —————————————————————————————————————————————————————————— */
 
-/** Live progress from the harness: the agent's own steps, as it reports them. */
+/** Live progress of the queued lesson job, as Leo reports it. */
 function BuildCard({
   taskId,
   revision,

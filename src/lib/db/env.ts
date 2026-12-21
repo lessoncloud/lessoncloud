@@ -43,30 +43,20 @@ function parseEnvFile(contents: string): Record<string, string> {
   return parsed;
 }
 
-/** Loads local defaults without replacing credentials supplied by the process/container. */
+/**
+ * Loads local settings without replacing credentials supplied by the process/container.
+ * Reads `.env.local` over `.env`, the same precedence Next.js uses.
+ */
 export function loadRootEnv(options: { override?: boolean } = {}): Record<string, string> {
-  const envPath = resolve(REPO_ROOT, '.env');
-  if (!existsSync(envPath)) return {};
+  const parsed: Record<string, string> = {};
+  for (const name of ['.env', '.env.local']) {
+    const envPath = resolve(REPO_ROOT, name);
+    if (existsSync(envPath)) Object.assign(parsed, parseEnvFile(readFileSync(envPath, 'utf8')));
+  }
 
   const override = options.override ?? false;
-  const parsed = parseEnvFile(readFileSync(envPath, 'utf8'));
   for (const [key, value] of Object.entries(parsed)) {
     if (override || process.env[key] === undefined) process.env[key] = value;
   }
   return parsed;
-}
-
-/**
- * Returns the migration connection string (schema owner). Falls back to
- * DATABASE_URL so the package still works in single-role environments.
- */
-export function migrateDatabaseUrl(): string {
-  loadRootEnv();
-  const url = process.env.MIGRATE_DATABASE_URL ?? process.env.DATABASE_URL;
-  if (!url) {
-    throw new Error(
-      'MIGRATE_DATABASE_URL (or DATABASE_URL) must be set — see .env.example (SRS §9.4)',
-    );
-  }
-  return url;
 }

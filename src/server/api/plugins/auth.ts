@@ -31,7 +31,7 @@ export interface AccessTokenPayload {
   readonly roles: readonly Role[];
   readonly perms: readonly Permission[];
   /** Authentication method that produced the token (amr = auth-method reference). */
-  readonly amr: 'password' | 'google' | 'invite' | 'apikey';
+  readonly amr: 'password' | 'google' | 'invite';
   /** API key id, present when amr === 'apikey'. */
   readonly kid?: string;
   readonly typ: 'access';
@@ -102,18 +102,6 @@ export async function hydratePrincipal(payload: AccessTokenPayload): Promise<Aut
       throw new UnauthenticatedError('Account is not active', 'ACCOUNT_INACTIVE');
     }
 
-    if (payload.amr === 'apikey') {
-      if (!payload.kid)
-        throw new UnauthenticatedError('API key reference missing', 'API_KEY_INVALID');
-      const key = await db.apiKey.findFirst({
-        where: { id: payload.kid, tenantId: payload.tid, userId: payload.sub, revokedAt: null },
-        select: { expiresAt: true },
-      });
-      if (!key || (key.expiresAt && key.expiresAt.getTime() <= Date.now())) {
-        throw new UnauthenticatedError('API key is no longer active', 'API_KEY_INVALID');
-      }
-    }
-
     const roles = memberships.map((membership) => membership.role.name as Role);
     if (roles.length === 0) {
       throw new ForbiddenError('No role in this workspace', 'NO_MEMBERSHIP');
@@ -128,8 +116,7 @@ export async function hydratePrincipal(payload: AccessTokenPayload): Promise<Aut
       fullName: user.fullName,
       roles,
       permissions: permissionsForRoles(roles),
-      authMethod: payload.amr === 'apikey' ? 'apikey' : 'jwt',
-      apiKeyId: payload.kid,
+      authMethod: 'jwt',
       isSuperAdmin: roles.includes('SuperAdmin'),
       readOnly: isReadOnly(roles),
     } satisfies AuthPrincipal;
@@ -142,13 +129,8 @@ export function assertPermission(
   permission: Permission,
   method: string,
 ): void {
-  // Learners may update their own ephemeral room presence through spatial:join.
-  // Authoring, asset and administration writes retain the Viewer read-only guard.
-  if (
-    principal.readOnly &&
-    permission !== 'spatial:join' &&
-    !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())
-  ) {
+  // Read-only roles may only use idempotent methods.
+  if (principal.readOnly && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) {
     throw new ForbiddenError('This token is read-only', 'READ_ONLY_TOKEN');
   }
 
@@ -178,10 +160,7 @@ export function isReadOnly(roles: readonly Role[]): boolean {
   return roles.length > 0 && roles.every((role) => READ_ONLY_API_ROLES.includes(role));
 }
 
-export async function authPlugin(
-  app: ApiApp,
-  options: AuthPluginOptions,
-): Promise<void> {
+export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promise<void> {
   app.decorateRequest('principal', undefined);
 
   app.decorate('signAccessToken', (payload: AccessTokenPayload) =>

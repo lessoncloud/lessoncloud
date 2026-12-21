@@ -9,23 +9,20 @@ export const LESSON_LICENSE_TERMS: Record<LessonLicenseType, string> = {
   'CC-BY-SA-4.0':
     'The author licenses their original lesson content under Creative Commons Attribution-ShareAlike 4.0 International (https://creativecommons.org/licenses/by-sa/4.0/). Credit the author, identify changes and share adaptations under the same licence. Third-party models, images and quoted material retain their own terms and are excluded from this grant.',
 };
+/**
+ * Licence record stored on a lesson release. Only `active` and `revoked` are written now;
+ * the other states can still appear on releases saved before on-chain minting was removed.
+ */
 export interface LessonLicense {
   status: 'pending' | 'active' | 'failed' | 'revoking' | 'revoked';
   intent: 'private' | 'institution' | 'public';
   licenseType: LessonLicenseType;
   authorLabel?: string;
   identity: string;
-  jobId: string;
   contentHash: string;
   termsHash: string;
-  chainId: number;
-  contractAddress: string;
-  tokenId?: string;
-  txHash?: string | null;
-  blockNumber?: string;
-  recipient?: string;
-  mintedAt?: string;
-  revokedTxHash?: string;
+  grantedAt?: string;
+  revokedAt?: string;
   error?: string;
 }
 export function readLessonLicense(value: unknown): LessonLicense | null {

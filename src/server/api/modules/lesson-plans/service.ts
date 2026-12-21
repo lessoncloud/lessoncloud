@@ -1,10 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  withTenant,
-  getPublicCatalogListing,
-  type Prisma,
-  type TenantClient,
-} from '@/lib/db';
+import { withTenant, type Prisma, type TenantClient } from '@/lib/db';
 import { lessonPlanSchema, type AuthPrincipal, type LessonPlan } from '@/lib/types';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
 export const json = (value: unknown) => value as Prisma.InputJsonValue;
@@ -24,21 +19,9 @@ export async function lessonAsset(
       include: { currentVersion: true },
     }),
   );
-  if (local?.currentVersion?.ipfsCid) return local;
-  const grant = await withTenant(p.tenantId, (db) =>
-    db.entitlement.findFirst({ where: { userId: p.userId, assetId, revokedAt: null } }),
-  );
-  const listing = grant ? await getPublicCatalogListing(assetId) : null;
-  if (!listing || listing.tenantId !== grant?.sellerTenantId)
-    throw new ForbiddenError('Choose a reviewed library model or obtain marketplace access first.');
-  const external = await withTenant(listing.tenantId, (db) =>
-    db.asset.findFirst({
-      where: { id: assetId, status: 'published' },
-      include: { currentVersion: true },
-    }),
-  );
-  if (!external?.currentVersion?.ipfsCid) throw new NotFoundError('Available model');
-  return external;
+  if (!local?.currentVersion?.ipfsCid)
+    throw new ForbiddenError('Choose a reviewed model from your workspace library.');
+  return local;
 }
 export async function validatePlan(p: AuthPrincipal, plan: LessonPlan, publication = false) {
   const asset = plan.assetId ? await lessonAsset(p, plan.assetId) : null;

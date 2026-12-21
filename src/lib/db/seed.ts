@@ -22,7 +22,6 @@
  * Demo password for every seeded user: `VoidSpace!2026`
  */
 import { RoleName, TenantStatus, UserStatus } from '../../generated/client';
-import { generateApiKey } from './apikey';
 import { platformPrisma } from './client';
 import { demoId } from './demo-ids';
 import { loadRootEnv } from './env';
@@ -154,7 +153,6 @@ export interface SeedSummary {
   /** Licences present after seeding. Zero on a fresh seed by design — see the note below. */
   readonly licenses: number;
   readonly auditEntries: number;
-  readonly apiKey: { readonly label: string; readonly key: string } | null;
 }
 
 async function seedRoles(): Promise<Map<RoleName, string>> {
@@ -188,7 +186,14 @@ async function seedTenantRow(spec: { id: string; name: string; slug: string }): 
         tenantId: spec.id,
         defaultPolycountBudget: 50_000,
         requiredMetadataFields: ['tags'],
-        allowedCategories: ['Machinery', 'Safety Equipment', 'Environment', 'Prop', 'Vehicle', 'Anatomy'],
+        allowedCategories: [
+          'Machinery',
+          'Safety Equipment',
+          'Environment',
+          'Prop',
+          'Vehicle',
+          'Anatomy',
+        ],
       },
     });
 
@@ -229,49 +234,6 @@ function userKeyFor(role: RoleName): string {
   }
 }
 
-/**
- * Creates one Developer API key for the demo tenant.
- *
- * The raw key is printed once (NFR-SEC.7); only the salted scrypt hash is stored.
- * Re-running the seed keeps the existing key rather than silently rotating it,
- * because the raw value cannot be recovered from the hash — unless the stored
- * prefix shows the key predates the current format (which embeds the tenant id),
- * in which case it is replaced so the printed demo key actually works.
- */
-async function seedApiKey(
-  tenantId: string,
-  userId: string,
-  label: string,
-): Promise<{ label: string; key: string } | null> {
-  const id = demoId(`apikey:${tenantId}:${label}`);
-  const generated = generateApiKey(tenantId, 'demo');
-
-  const existing = await withTenant(tenantId, (db) =>
-    db.apiKey.findUnique({ where: { id }, select: { id: true, prefix: true } }),
-  );
-
-  if (existing?.prefix === generated.prefix) return null;
-
-  if (existing) {
-    // Legacy/partial key from an older seed run: replace it.
-    await withTenant(tenantId, (db) => db.apiKey.delete({ where: { id } }));
-  }
-
-  await withTenant(tenantId, (db) =>
-    db.apiKey.create({
-      data: {
-        id,
-        tenantId,
-        userId,
-        label,
-        prefix: generated.prefix,
-        hashedKey: generated.hashedKey,
-      },
-    }),
-  );
-  return { label, key: generated.key };
-}
-
 /** Seeds the whole demo dataset. Returns counters for the CLI summary. */
 export async function runSeed(): Promise<SeedSummary> {
   loadRootEnv();
@@ -298,22 +260,12 @@ export async function runSeed(): Promise<SeedSummary> {
   const auroraUsers = usersByTenant.get(DEMO_TENANTS.aurora.id) ?? {};
   const northwindUsers = usersByTenant.get(DEMO_TENANTS.northwind.id) ?? {};
 
-  const aurora = await seedTenantAssets(
-    DEMO_TENANTS.aurora.id,
-    DEMO_ASSETS.aurora,
-    auroraUsers,
-  );
+  const aurora = await seedTenantAssets(DEMO_TENANTS.aurora.id, DEMO_ASSETS.aurora, auroraUsers);
   const northwind = await seedTenantAssets(
     DEMO_TENANTS.northwind.id,
     DEMO_ASSETS.northwind,
     northwindUsers,
   );
-
-  const developerId = auroraUsers.developer;
-  const apiKey =
-    developerId !== undefined
-      ? await seedApiKey(DEMO_TENANTS.aurora.id, developerId, 'Demo developer key')
-      : null;
 
   // Counted rather than assumed: the seed creates no licences (a licence mirrors an on-chain
   // token, and only a real mint may create one), so this reports what is actually there when
@@ -332,7 +284,6 @@ export async function runSeed(): Promise<SeedSummary> {
     assets: aurora.assets + northwind.assets,
     licenses,
     auditEntries: aurora.auditEntries + northwind.auditEntries,
-    apiKey,
   };
 }
 
@@ -366,11 +317,6 @@ export function printSummary(summary: SeedSummary): void {
     `    superadmin@void-space.dev  SuperAdmin (platform)`,
     `  password: ${DEMO_PASSWORD}`,
   ];
-  if (summary.apiKey) {
-    lines.push('', `  API key (${summary.apiKey.label}) — shown once:`, `    ${summary.apiKey.key}`);
-  } else {
-    lines.push('', '  API key: an existing demo key was kept (rotate it from the UI).');
-  }
   lines.push('');
   console.log(lines.join('\n'));
 }
@@ -409,4 +355,3 @@ async function seedUser(
 
 // The CLI entry point lives in ./seed-cli.ts, which loads the root .env before
 // importing this module (Prisma clients are built at module-evaluation time).
-

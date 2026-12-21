@@ -2,19 +2,10 @@ import { modelPickerRoutes } from './model-picker';
 import { learningFolderRoutes } from './folders';
 import { safeLearningProgress } from '../learning-hub/telemetry';
 import { learningRunRoutes } from './runs';
-import {
-  dispatchHarnessOutbox,
-  withTenant,
-  createLearningFolder,
-  recordHarnessDecision,
-  HarnessConflict,
-  demoId,
-  type Prisma,
-} from '@/lib/db';
+import { withTenant, createLearningFolder, type Prisma } from '@/lib/db';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import { confirmedOutlineSchema, outlineProblems } from '@/lib/types';
-import { studioAssistantRoutes } from './studio-assistant';
 import { lessonWizardRoutes } from './lesson-wizard';
 import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
@@ -33,8 +24,7 @@ export async function learningAgentRoutes(
   await learningRunRoutes(app);
   await modelPickerRoutes(app);
   await learningFolderRoutes(app);
-  studioAssistantRoutes(app, env);
-  lessonWizardRoutes(app, env);
+  lessonWizardRoutes(app);
   app.get('/learning/progress', auth, async (request) => {
     const p = request.principal!,
       grants = await withTenant(p.tenantId, (db) =>
@@ -79,11 +69,6 @@ export async function learningAgentRoutes(
   app.post('/learning/agent/images', auth, async (request, reply) => {
     const p = request.principal!;
     requirePrivateAuthor(p);
-    if (!env.AI_IMAGE_ENABLED)
-      throw new ConflictError(
-        'Image generation is unavailable for now. Upload an approved image instead.',
-        'IMAGE_GENERATION_PAUSED',
-      );
     const input = z
       .object({
         prompt: z.string().trim().min(5).max(2000),
@@ -91,39 +76,13 @@ export async function learningAgentRoutes(
       })
       .strict()
       .parse(request.body);
+    // Mig renders the image from the queued job; the browser polls the task.
     const task = await enqueueLearningTask(env, producer, p, 'image_generate', input);
-    // Pressing "Create image" with a written prompt is the person's own approval of this one
-    // bounded private step; asking a second time added a click and nothing else.
-    const step = await withTenant(p.tenantId, (db) =>
-      db.harnessStep.findFirst({
-        where: { runId: task.id, ownerId: p.userId, status: 'awaiting_approval' },
-      }),
-    );
-    if (step) {
-      await recordHarnessDecision(p.tenantId, p.userId, task.id, step.id, {
-        decision: 'approve',
-        revision: step.revision,
-        manifestHash: step.manifestHash,
-        requestKey: demoId(`image-button-approval:${step.id}:${step.revision}`),
-      }).catch((error) => {
-        // Leave the step awaiting approval; the person can still approve it from AI work.
-        if (!(error instanceof HarnessConflict)) throw error;
-      });
-      await dispatchHarnessOutbox(producer, task.id);
-    }
-    const current = step
-      ? await withTenant(p.tenantId, (db) => db.learningTask.findUnique({ where: { id: task.id } }))
-      : null;
-    return reply.code(202).send({ task: current ?? task });
+    return reply.code(202).send({ task });
   });
   app.post('/learning/agent/activity/:id/retry', auth, async (request, reply) => {
     const p = request.principal!;
     requirePrivateAuthor(p);
-    if (!env.AI_IMAGE_ENABLED)
-      throw new ConflictError(
-        'Image generation is unavailable for now. Upload an approved image instead.',
-        'IMAGE_GENERATION_PAUSED',
-      );
     const { id } = params.parse(request.params);
     const previous = await withTenant(p.tenantId, (db) =>
       db.learningTask.findFirst({
@@ -158,7 +117,7 @@ export async function learningAgentRoutes(
       }),
     );
     return {
-      imageAvailable: env.AI_IMAGE_ENABLED && !!env.AI_IMAGE_BASE_URL,
+      imageAvailable: true,
       nextCursor: tasks.length > 50 ? tasks[49]!.id : null,
       tasks: tasks.slice(0, 50).map((task) => {
         const input = task.input as {
@@ -687,7 +646,6 @@ export async function learningAgentRoutes(
           .concat({ role: 'user', content: input.message }),
       },
       async (db, taskId) => {
-        await db.$queryRaw`SELECT id FROM learning_threads WHERE id=${id}::uuid FOR UPDATE`;
         const current = await db.learningThread.findFirst({ where: { id, ownerId: p.userId } });
         if (!current) throw new NotFoundError('Conversation');
         if (current.revision !== input.revision)
@@ -698,7 +656,7 @@ export async function learningAgentRoutes(
               ownerId: p.userId,
               kind: 'agent_turn',
               status: { in: ['queued', 'active', 'awaiting_approval'] },
-              input: { path: ['threadId'], equals: id },
+              input: { path: '$.threadId', equals: id },
             },
           })
         )

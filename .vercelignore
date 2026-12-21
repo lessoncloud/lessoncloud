@@ -1,24 +1,13 @@
+# Kept out of Vercel uploads: local secrets, build output, local data, and the PHP gateway
+# (which is deployed to cPanel, not Vercel).
 .git
 **/node_modules
 **/.next*
-**/.env*
-.env*
 **/generated
-/.agents
-/.codex
-/.audit
-/.staging
-/.thumbnails
-/.shots
-/.inngest
-/models
-/outputs
-/screenshots
-contracts/out
-contracts/cache
-contracts/broadcast
-contracts/.contracts-state.json
-**/*.log
-**/*.dump
 **/*.tsbuildinfo
+**/*.log
+.env*
+/.staging
+/.inngest
+/.thumbnails
 /cpanel-api

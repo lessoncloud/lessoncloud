@@ -90,7 +90,7 @@ export async function modelPickerRoutes(app: ApiApp) {
             ownerId: p.userId,
             mime: 'model/gltf-binary',
             status: 'ready',
-            ...(q ? { title: { contains: q, mode: 'insensitive' } } : {}),
+            ...(q ? { title: { contains: q } } : {}),
           },
           select: { id: true, title: true, metadata: true },
         });
@@ -111,9 +111,7 @@ export async function modelPickerRoutes(app: ApiApp) {
         ...paging,
         where: {
           status: { in: ['approved', 'published'] },
-          ...(q
-            ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { tags: { has: q } }] }
-            : {}),
+          ...(q ? { OR: [{ name: { contains: q } }, { tags: { array_contains: [q] } }] } : {}),
         },
         select: {
           id: true,

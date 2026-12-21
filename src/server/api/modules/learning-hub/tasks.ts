@@ -1,16 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import {
-  dispatchHarnessOutbox,
-  harnessV2Enabled,
-  harnessConfiguration,
-  HarnessConflict,
-  ensureHarnessRun,
-  prepareHarnessStep,
-  withTenant,
-  type Prisma,
-  type TenantClient,
-} from '@/lib/db';
-import { HARNESS_LIMITS, type AuthPrincipal } from '@/lib/types';
+import { withTenant, type Prisma, type TenantClient } from '@/lib/db';
+import type { AuthPrincipal } from '@/lib/types';
 import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
 import { ConflictError } from '../../lib/errors';
@@ -22,22 +12,20 @@ export const ABANDONED_TASK_MS = 2 * 60 * 60 * 1000;
  * Work whose worker vanished (a crash, a restart, a queue that was never drained) would otherwise
  * stay "queued" or "active" for ever and hold one of the owner's three running slots, so no new
  * lesson could be built. Mark it expired, with a reason the teacher can read, before counting.
- * Approvals keep their own 24-hour window; past it (plus a margin) they are expired too.
  */
 export async function expireAbandonedTasks(db: TenantClient, ownerId: string, now = new Date()) {
   const idleSince = new Date(now.getTime() - ABANDONED_TASK_MS);
-  const approvalSince = new Date(now.getTime() - HARNESS_LIMITS.approvalMs - 60 * 60 * 1000);
   const stopped = await db.learningTask.updateMany({
     where: { ownerId, status: { in: ['queued', 'active'] }, updatedAt: { lt: idleSince } },
     data: { status: 'expired', error: 'This work stopped without finishing. Start it again.' },
   });
-  const unanswered = await db.learningTask.updateMany({
-    where: { ownerId, status: 'awaiting_approval', updatedAt: { lt: approvalSince } },
-    data: { status: 'expired', error: 'The approval window closed. Start it again.' },
-  });
-  return stopped.count + unanswered.count;
+  return stopped.count;
 }
 
+/**
+ * Saves a learning task and its queued row in the `jobs` table, then returns. Leo claims the row
+ * through jobs.php, does the AI work and posts the result; the browser polls the task.
+ */
 export async function enqueueLearningTask(
   env: ApiEnv,
   producer: JobProducer,
@@ -46,15 +34,7 @@ export async function enqueueLearningTask(
   input: unknown,
   prepare?: (db: TenantClient, taskId: string) => Promise<void>,
 ) {
-  const v2Generation =
-    harnessV2Enabled() &&
-    ['agent_turn', 'plan_generate', 'plan_annotate', 'image_generate', 'mentor_answer'].includes(
-      kind,
-    );
-  const configuration =
-    v2Generation && kind !== 'agent_turn' ? await harnessConfiguration(p.userId) : undefined;
   const task = await withTenant(p.tenantId, async (db) => {
-    await db.$queryRaw`SELECT id FROM users WHERE id=${p.userId}::uuid FOR UPDATE`;
     await expireAbandonedTasks(db, p.userId);
     await assertDailyAllowance(db, env, p, kind);
     if (
@@ -81,53 +61,23 @@ export async function enqueueLearningTask(
         input: input as Prisma.InputJsonValue,
       },
     });
-    const agentEngine = 'inngest';
-    if (v2Generation) {
-      await ensureHarnessRun(db, p.tenantId, p.userId, id, agentEngine);
-      if (configuration)
-        await prepareHarnessStep(p.tenantId, p.userId, id, 'content', kind, input, [], {
-          db,
-          configuration,
-        });
-      if (kind === 'agent_turn')
-        await db.harnessOutbox.create({
-          data: {
-            tenantId: p.tenantId,
-            ownerId: p.userId,
-            runId: id,
-            operationKey: `initial-${id}`,
-          },
-        });
-    } else if (kind === 'agent_turn')
+    if (kind === 'agent_turn')
       await db.learningAgentRun.create({
-        data: {
-          id,
-          tenantId: p.tenantId,
-          ownerId: p.userId,
-          engine: agentEngine,
-        },
+        data: { id, tenantId: p.tenantId, ownerId: p.userId, engine: 'leo' },
       });
-    if (!v2Generation)
-      await db.job.create({
-        data: {
-          id,
-          tenantId: p.tenantId,
-          queue: 'learning',
-          entityType: 'learning_task',
-          entityId: id,
-          payload: { tenantId: p.tenantId, taskId: id },
-          maxAttempts: 2,
-        },
-      });
-    return v2Generation ? db.learningTask.findUniqueOrThrow({ where: { id } }) : t;
-  }).catch((error) => {
-    if (error instanceof HarnessConflict) throw new ConflictError(error.message);
-    throw error;
+    await db.job.create({
+      data: {
+        id,
+        tenantId: p.tenantId,
+        queue: 'learning',
+        entityType: 'learning_task',
+        entityId: id,
+        payload: { tenantId: p.tenantId, taskId: id },
+        maxAttempts: 2,
+      },
+    });
+    return t;
   });
-  if (v2Generation) {
-    await dispatchHarnessOutbox(producer, task.id);
-    return task;
-  }
   const queued = await producer.enqueue({
     id: task.id,
     tenantId: p.tenantId,
@@ -139,8 +89,7 @@ export async function enqueueLearningTask(
   });
   if (!queued.enqueued)
     return withTenant(p.tenantId, async (db) => {
-      const error =
-        'The background queue is unavailable. Your work is saved; retry when it returns.';
+      const error = 'The job could not be queued. Your work is saved; retry shortly.';
       await db.job.update({
         where: { id: task.id },
         data: { status: 'failed', error, finishedAt: new Date() },

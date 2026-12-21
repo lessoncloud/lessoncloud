@@ -24,11 +24,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  initialLessonActivityState,
-  type LessonPlan,
-  type ExperienceState,
-} from '@/lib/types';
+import { initialLessonActivityState, type LessonPlan, type ExperienceState } from '@/lib/types';
 import { apiFetch, apiDownload, API_PUBLIC_BASE } from '../lib/api';
 import { LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { LessonActivity, type LessonAction } from './lesson-activity';
@@ -41,9 +37,6 @@ const LessonSectionVisual = dynamic(
   () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
   { ssr: false, loading: () => <p role="status">Loading 3D model…</p> },
 );
-const AiWorkCenter = dynamic(() => import('./ai-work-center').then((m) => m.AiWorkCenter), {
-  loading: () => null,
-});
 interface Progress {
   revision: number;
   state: {
@@ -89,10 +82,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     [busy, setBusy] = useState(false),
     [code, setCode] = useState(''),
     [shareId, setShareId] = useState(''),
-    [question, setQuestion] = useState(''),
-    [answer, setAnswer] = useState(''),
-    [answerTarget, setAnswerTarget] = useState(''),
-    [coachBusy, setCoachBusy] = useState(false),
     [taskId, setTaskId] = useState(''),
     [presentationTarget, setPresentationTarget] = useState<string | null>(null),
     [showExplanation, setShowExplanation] = useState(false),
@@ -179,8 +168,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     setShowExplanation(false);
     discussionRef.current?.close();
     stageRef.current?.scrollTo({ top: 0 });
-    setAnswer('');
-    setAnswerTarget('');
   }, [s?.id, s?.minutes]);
   async function work(fn: () => Promise<void>) {
     setBusy(true);
@@ -338,7 +325,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 {presenterTools ? 'Hide presenter tools' : 'Presenter tools'}
               </button>
             )}
-            <AiWorkCenter />
             <PlaygroundFullscreen />
           </header>
           {!present && (
@@ -516,7 +502,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                             : undefined
                         }
                         companionVisualUrl={companionUrl}
-                        coaching={{ targetId: answerTarget, answer, busy: coachBusy }}
                         state={present ? initialLessonActivityState() : state}
                         busy={busy || !!pending.current}
                         onAction={(a) =>
@@ -531,44 +516,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                           s.activity
                             ? `${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${s.id}`
                             : companionUrl
-                        }
-                        onAsk={
-                          (s.kind === 'quiz' && state.status !== 'completed') || present
-                            ? undefined
-                            : (targetId) =>
-                                void work(async () => {
-                                  setAnswerTarget(targetId);
-                                  setAnswer('');
-                                  setCoachBusy(true);
-                                  try {
-                                    const value = await apiFetch<{
-                                      answer: string;
-                                      approvalRequired?: boolean;
-                                    }>(
-                                      `/learning/lesson-plans/releases/${id}/mentor?tenant=${tenant}`,
-                                      {
-                                        method: 'POST',
-                                        body: {
-                                          sectionId:
-                                            s.activity?.scene.kind !== 'none' && s.activity
-                                              ? s.id
-                                              : companionSection!.id,
-                                          targetId,
-                                          question:
-                                            'Explain this component using the reviewed lesson material.',
-                                        },
-                                      },
-                                    );
-                                    setAnswer(
-                                      value.answer +
-                                        (value.approvalRequired
-                                          ? '\n\nOpen AI work to review the explanation request and its completed answer.'
-                                          : ''),
-                                    );
-                                  } finally {
-                                    setCoachBusy(false);
-                                  }
-                                })
                         }
                       />
                     )}
@@ -623,54 +570,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                       </cite>
                     </blockquote>
                   ))}
-                </details>
-              )}
-              {!present && (s.kind !== 'quiz' || state.status === 'completed') && (
-                <details className="study-help">
-                  <summary>
-                    <MessageCircle size={18} />
-                    Ask about this section
-                  </summary>
-                  <div className="space-y-4 pt-4">
-                    <label className="grid gap-2">
-                      Your question
-                      <textarea
-                        className={control}
-                        maxLength={1000}
-                        value={question}
-                        onChange={(e) => setQuestion(e.target.value)}
-                      />
-                    </label>
-                    <button
-                      className={action}
-                      disabled={busy || question.trim().length < 3}
-                      onClick={() =>
-                        void work(async () => {
-                          setAnswerTarget('');
-                          const value = await apiFetch<{
-                            answer: string;
-                            approvalRequired?: boolean;
-                          }>(`/learning/lesson-plans/releases/${id}/mentor?tenant=${tenant}`, {
-                            method: 'POST',
-                            body: { sectionId: s.id, question },
-                          });
-                          setAnswer(
-                            value.answer +
-                              (value.approvalRequired
-                                ? '\n\nOpen AI work to review the explanation request and its completed answer.'
-                                : ''),
-                          );
-                        })
-                      }
-                    >
-                      Ask a question
-                    </button>
-                    <p className="text-sm text-ink-dim">
-                      Uses reviewed lesson material. If AI is unavailable, source-based help remains
-                      available.
-                    </p>
-                    {answer && !answerTarget && <Notice>{answer}</Notice>}
-                  </div>
                 </details>
               )}
               {!present && (done || s.kind === 'recap') && (

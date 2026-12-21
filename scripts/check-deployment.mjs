@@ -25,16 +25,14 @@ const required = (key) => {
   return true;
 };
 for (const key of [
-  'DATABASE_URL',
-  'PLATFORM_DATABASE_URL',
-  'MIGRATE_DATABASE_URL',
+  'DB_GATEWAY_URL',
+  'DB_GATEWAY_ENV',
+  'DB_GATEWAY_SECRET',
   'S3_BUCKET',
   'PUBLIC_WEB_ORIGIN',
   'CORS_ORIGINS',
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
-  'INNGEST_EVENT_KEY',
-  'INNGEST_SIGNING_KEY',
 ])
   required(key);
 for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'])
@@ -62,20 +60,13 @@ for (const origin of (env.CORS_ORIGINS ?? '').split(',')) {
 }
 if (env.PUBLIC_WEB_ORIGIN && !(env.CORS_ORIGINS ?? '').split(',').includes(env.PUBLIC_WEB_ORIGIN))
   issues.push('CORS_ORIGINS: include PUBLIC_WEB_ORIGIN');
+if (env.DB_GATEWAY_ENV !== 'prod') issues.push('DB_GATEWAY_ENV: production must use prod');
+if ((env.DB_GATEWAY_SECRET?.length ?? 0) < 32)
+  issues.push('DB_GATEWAY_SECRET: use the 64-hex-character prod secret');
 try {
-  const users = ['DATABASE_URL', 'PLATFORM_DATABASE_URL', 'MIGRATE_DATABASE_URL'].map((k) => {
-    const url = new URL(env[k]);
-    const login = decodeURIComponent(url.username);
-    return url.hostname.endsWith('.pooler.supabase.com')
-      ? login.replace(/\.[a-z]{20}$/, '')
-      : login;
-  });
-  if (users[0] !== 'void_app' || users[1] !== 'void_platform')
-    issues.push('Database runtime roles must be void_app and void_platform');
-  if (new Set(users).size !== 3)
-    issues.push('Database roles: runtime, platform and migration users must be different');
+  if (new URL(env.DB_GATEWAY_URL).protocol !== 'https:') throw new Error();
 } catch {
-  issues.push('Database URLs: invalid or missing URL');
+  issues.push('DB_GATEWAY_URL: requires an HTTPS URL');
 }
 for (const [prefix, callback] of [
   ['SKETCHFAB', 'SKETCHFAB_REDIRECT_URI'],
@@ -84,22 +75,8 @@ for (const [prefix, callback] of [
   const enabled = env[`${prefix}_CLIENT_ID`] || env[`${prefix}_CLIENT_SECRET`];
   if (enabled && (!env[`${prefix}_CLIENT_ID`] || !env[`${prefix}_CLIENT_SECRET`] || !env[callback]))
     issues.push(`${prefix}: configure the complete OAuth application and callback`);
-  if (
-    !enabled &&
-    !(
-      prefix === 'GOOGLE' &&
-      env.AUTH_PROVIDER === 'supabase' &&
-      env.SUPABASE_GOOGLE_ENABLED === 'true'
-    )
-  )
-    disabled.push(`${prefix} OAuth`);
+  if (!enabled) disabled.push(`${prefix} OAuth`);
 }
-if (!env.AI_TEXT_BASE_URL && !env.AI_BASE_URL && !env.OPENROUTER_API_KEY)
-  issues.push('Text AI: configure a provider before offering agent generation');
-if (!env.CONTRACT_ADDRESS || !env.CHAIN_RPC_URL) disabled.push('On-chain publishing');
-if (env.CONTRACT_ADDRESS && !env.CHAIN_RPC_URL)
-  issues.push('Chain publishing: supply CHAIN_RPC_URL or leave CONTRACT_ADDRESS empty');
-if (env.AI_IMAGE_ENABLED !== 'true') disabled.push('Image generation');
 console.log(
   JSON.stringify(
     {
@@ -107,7 +84,7 @@ console.log(
       issues,
       disabled,
       checks:
-        'Configuration only; verify service health, migrations, RLS, callbacks and browser journeys on the target host.',
+        'Configuration only; verify service health, the gateway, callbacks and browser journeys on the target host.',
     },
     null,
     2,

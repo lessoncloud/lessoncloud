@@ -38,18 +38,6 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
-/** FR-2.5: exchange a Developer API key for a short-lived bearer token. */
-export const apiKeyExchangeSchema = z.object({ apiKey: z.string().min(20).max(200) });
-export type ApiKeyExchangeInput = z.infer<typeof apiKeyExchangeSchema>;
-
-/** FR-2.6 / EIP-4361: link or authenticate a wallet, never the sole login. */
-export const siweNonceRequestSchema = z.object({ address: z.string().regex(/^0x[a-fA-F0-9]{40}$/) });
-export const siweVerifySchema = z.object({
-  message: z.string().min(20),
-  signature: z.string().regex(/^0x[a-fA-F0-9]+$/),
-});
-export type SiweVerifyInput = z.infer<typeof siweVerifySchema>;
-
 /** FR-2.7: refresh tokens are rotated; changing a password kills all sessions. */
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),

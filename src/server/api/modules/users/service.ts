@@ -203,7 +203,6 @@ export function createUsersService(): UsersService {
 
   async function revokeInvite(principal: AuthPrincipal, id: string): Promise<void> {
     await withTenant(principal.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM invites WHERE id=${id}::uuid FOR UPDATE`;
       const invite = await db.invite.findUnique({ where: { id } });
       if (!invite) throw new NotFoundError('Invitation');
       if (invite.acceptedAt)
@@ -260,7 +259,6 @@ export function createUsersService(): UsersService {
 
     return withTenant(principal.tenantId, async (db) => {
       // Serialize membership changes before checking the last-administrator invariant.
-      await db.$queryRaw`SELECT id FROM tenants WHERE id=${principal.tenantId}::uuid FOR UPDATE`;
       const target = await loadUser(db, principal.tenantId, userId);
       assertMayModify(principal, target);
 
@@ -321,7 +319,6 @@ export function createUsersService(): UsersService {
 
     return withTenant(principal.tenantId, async (db) => {
       // Serialize membership changes before checking the last-administrator invariant.
-      await db.$queryRaw`SELECT id FROM tenants WHERE id=${principal.tenantId}::uuid FOR UPDATE`;
       const target = await loadUser(db, principal.tenantId, userId);
       assertMayModify(principal, target);
 
@@ -390,7 +387,6 @@ export function createUsersService(): UsersService {
 
     return withTenant(principal.tenantId, async (db) => {
       // Serialize membership changes before checking the last-administrator invariant.
-      await db.$queryRaw`SELECT id FROM tenants WHERE id=${principal.tenantId}::uuid FOR UPDATE`;
       const target = await loadUser(db, principal.tenantId, userId);
       assertMayModify(principal, target);
 

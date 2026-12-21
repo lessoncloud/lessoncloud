@@ -1,96 +1,223 @@
 /**
  * Prisma client instances (SRS §3.5, §5.3).
  *
- * Two pools exist, deliberately:
+ * The database is MySQL on cPanel, reached only through the signed PHP gateway
+ * (cpanel-api/public/index.php) via the `PrismaMysqlGateway` driver adapter.
  *
- *  - `prisma`         connects as `void_app` (DATABASE_URL). Row-Level Security
- *                     applies to every tenant-scoped table, so this client may
- *                     ONLY be used inside `withTenant(...)`.
- *  - `platformPrisma` connects as `void_platform` (PLATFORM_DATABASE_URL). It has
- *                     BYPASSRLS but table privileges only on tenants, roles,
- *                     users, user_roles, wallets and invites — never on asset,
- *                     review, licence, job, notification or audit data (§5.3).
- *                     Use it exclusively through `withPlatform(...)`, which is
- *                     intended for identity resolution at login, workspace
- *                     listing and SuperAdmin tenant administration.
+ *  - `prisma`         is used inside `withTenant(...)`. MySQL has no Row-Level Security, so a
+ *                     query extension applies the old RLS rule in code: inside a tenant
+ *                     context, every query on a tenant-owned table is limited to that tenant
+ *                     and writes for another tenant are refused.
+ *  - `platformPrisma` has no tenant filter. Use it exclusively through `withPlatform(...)`, for
+ *                     identity resolution at login, workspace listing and SuperAdmin
+ *                     administration.
  */
-import { PrismaClient } from '../../generated/client';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+import { Prisma, PrismaClient } from '../../generated/client';
+import { PrismaMysqlGateway } from './gateway-adapter';
+
+export interface TenantStore {
+  readonly tenantId: string;
+  readonly db: Prisma.TransactionClient;
+}
+
+/** The active tenant context, set by `withTenant`. */
+export const tenantStorage = new AsyncLocalStorage<TenantStore>();
+
+/** Tables that carried the `tenant_id = current tenant` RLS policy in Postgres. */
+const TENANT_TABLES = new Set([
+  'harness_steps',
+  'harness_approvals',
+  'harness_outbox',
+  'harness_artifacts',
+  'harness_usage',
+  'harness_feedback',
+  'learning_threads',
+  'learning_folders',
+  'learning_folder_items',
+  'learning_agent_runs',
+  'learning_agent_events',
+  'learning_source_collections',
+  'learning_annotation_revisions',
+  'lesson_plans',
+  'lesson_plan_releases',
+  'lesson_shares',
+  'lesson_grants',
+  'lesson_studies',
+  'learning_sources',
+  'learning_classes',
+  'learning_class_members',
+  'learning_assignments',
+  'learning_program_units',
+  'learning_tasks',
+  'users',
+  'user_roles',
+  'wallets',
+  'invites',
+  'tenant_settings',
+  'webhooks',
+  'assets',
+  'asset_versions',
+  'ai_suggestions',
+  'review_decisions',
+  'review_comments',
+  'licenses',
+  'api_keys',
+  'notifications',
+  'audit_logs',
+  'jobs',
+  'sessions',
+  'lessons',
+  'lesson_attempts',
+  'skill_credentials',
+  'courses',
+  'course_lessons',
+  'course_enrollments',
+  'spatial_rooms',
+  'spatial_participants',
+  'iot_devices',
+  'device_telemetry',
+  'digital_twins',
+  'simulation_scenarios',
+  'scenario_attempts',
+  'experience_runs',
+  'lesson_progress',
+  'experience_events',
+  'field_guides',
+  'field_guide_runs',
+  'venture_plans',
+  'orders',
+  'entitlements',
+  'royalty_ledgers',
+]);
+
+const TENANT_MODELS = new Set(
+  Prisma.dmmf.datamodel.models
+    .filter(
+      (m) => TENANT_TABLES.has(m.dbName ?? m.name) && m.fields.some((f) => f.name === 'tenantId'),
+    )
+    .map((m) => m.name),
+);
+
+const WHERE_OPERATIONS = new Set([
+  'findUnique',
+  'findUniqueOrThrow',
+  'findFirst',
+  'findFirstOrThrow',
+  'findMany',
+  'count',
+  'aggregate',
+  'groupBy',
+  'update',
+  'updateMany',
+  'updateManyAndReturn',
+  'delete',
+  'deleteMany',
+  'upsert',
+]);
+const CREATE_OPERATIONS = new Set(['create', 'createMany', 'createManyAndReturn']);
+
+export class TenantIsolationError extends Error {
+  constructor(model: string, tenantId: unknown, current: string) {
+    super(
+      `[db] refused to write ${model} for tenant ${String(tenantId)} inside the context of tenant ${current}`,
+    );
+    this.name = 'TenantIsolationError';
+  }
+}
+
+type Args = Record<string, unknown>;
+
+function checkData(model: string, data: unknown, tenantId: string): void {
+  for (const row of Array.isArray(data) ? data : [data]) {
+    if (!row || typeof row !== 'object') continue;
+    const value = row as Args;
+    const direct = value['tenantId'];
+    const nested = (value['tenant'] as { connect?: { id?: unknown } } | undefined)?.connect?.id;
+    for (const candidate of [direct, nested]) {
+      if (typeof candidate === 'string' && candidate !== tenantId)
+        throw new TenantIsolationError(model, candidate, tenantId);
+    }
+  }
+}
+
+/** Applies the old RLS rule to one query. Exported for tests. */
+export function scopeTenantQuery(
+  model: string,
+  operation: string,
+  args: Args | undefined,
+  tenantId: string,
+): Args | undefined {
+  if (model === 'Tenant') {
+    // RLS let the runtime role see only the tenant it was acting as.
+    if (!WHERE_OPERATIONS.has(operation)) return args;
+    return { ...args, where: { ...((args?.['where'] as Args) ?? {}), id: tenantId } };
+  }
+  if (!TENANT_MODELS.has(model)) return args;
+  const next: Args = { ...args };
+  if (CREATE_OPERATIONS.has(operation)) {
+    checkData(model, next['data'], tenantId);
+    return next;
+  }
+  if (operation === 'upsert') {
+    checkData(model, next['create'], tenantId);
+    checkData(model, next['update'], tenantId);
+  } else if (operation.startsWith('update')) {
+    checkData(model, next['data'], tenantId);
+  }
+  if (WHERE_OPERATIONS.has(operation)) {
+    next['where'] = { ...((next['where'] as Args) ?? {}), tenantId };
+  }
+  return next;
+}
 
 const globalForPrisma = globalThis as unknown as {
-  __voidSpacePrisma?: PrismaClient;
-  __voidSpacePlatformPrisma?: PrismaClient;
+  __lessonCloudPrisma?: PrismaClient;
+  __lessonCloudPlatformPrisma?: PrismaClient;
 };
 
-function buildClient(url: string | undefined, label: string): PrismaClient {
-  if (!url) {
-    throw new Error(
-      `[db] ${label} is not set. Copy .env.example to .env (see SRS §9.4) and re-run.`,
-    );
-  }
+function buildBaseClient(): PrismaClient {
   return new PrismaClient({
-    datasources: { db: { url } },
+    adapter: new PrismaMysqlGateway(),
     log:
       process.env.PRISMA_LOG_QUERIES === 'true'
-        ? [{ emit: 'stdout', level: 'query' }, { emit: 'stdout', level: 'warn' }]
-        : [{ emit: 'stdout', level: 'warn' }, { emit: 'stdout', level: 'error' }],
+        ? [
+            { emit: 'stdout', level: 'query' },
+            { emit: 'stdout', level: 'warn' },
+          ]
+        : [
+            { emit: 'stdout', level: 'warn' },
+            { emit: 'stdout', level: 'error' },
+          ],
   });
 }
 
-/** Runtime client: subject to RLS. Use inside `withTenant(...)` only. */
-export const prisma: PrismaClient =
-  globalForPrisma.__voidSpacePrisma ?? buildClient(process.env.DATABASE_URL, 'DATABASE_URL');
+function buildTenantClient(): PrismaClient {
+  return buildBaseClient().$extends({
+    name: 'tenant-isolation',
+    query: {
+      $allModels: {
+        async $allOperations({ model, operation, args, query }) {
+          const store = tenantStorage.getStore();
+          if (!store) return query(args);
+          return query(scopeTenantQuery(model, operation, args as Args, store.tenantId) as never);
+        },
+      },
+    },
+  }) as unknown as PrismaClient;
+}
 
-/** Administrative client: BYPASSRLS, narrow privileges. Use inside `withPlatform(...)`. */
+/** Runtime client, tenant-filtered inside `withTenant(...)`. */
+export const prisma: PrismaClient = globalForPrisma.__lessonCloudPrisma ?? buildTenantClient();
+
+/** Administrative client with no tenant filter. Use inside `withPlatform(...)`. */
 export const platformPrisma: PrismaClient =
-  globalForPrisma.__voidSpacePlatformPrisma ??
-  buildClient(process.env.PLATFORM_DATABASE_URL, 'PLATFORM_DATABASE_URL');
+  globalForPrisma.__lessonCloudPlatformPrisma ?? buildBaseClient();
 
 if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.__voidSpacePrisma = prisma;
-  globalForPrisma.__voidSpacePlatformPrisma = platformPrisma;
-}
-
-export interface DatabaseRoleInfo {
-  readonly currentUser: string;
-  readonly isSuperuser: boolean;
-  readonly bypassRls: boolean;
-}
-
-/**
- * Reads the connected role's identity and RLS attributes.
- *
- * The API and worker call this at boot and refuse to start if the runtime
- * connection can bypass RLS — a mis-set DATABASE_URL would otherwise silently
- * disable tenant isolation (FR-1.6, NFR-SEC.5).
- */
-export async function inspectDatabaseRole(client: PrismaClient = prisma): Promise<DatabaseRoleInfo> {
-  const [row] = await client.$queryRawUnsafe<
-    { current_user: string; is_superuser: boolean; bypass_rls: boolean }[]
-  >(
-    `SELECT current_user AS current_user,
-            current_setting('is_superuser') = 'on' AS is_superuser,
-            r.rolbypassrls AS bypass_rls
-       FROM pg_roles r
-      WHERE r.rolname = current_user`,
-  );
-  return {
-    currentUser: row?.current_user ?? 'unknown',
-    isSuperuser: row?.is_superuser ?? false,
-    bypassRls: row?.bypass_rls ?? false,
-  };
-}
-
-/** Throws unless the given client connects as a non-privileged, RLS-subject role. */
-export async function assertRlsEnforced(client: PrismaClient = prisma): Promise<DatabaseRoleInfo> {
-  const info = await inspectDatabaseRole(client);
-  if (info.isSuperuser || info.bypassRls) {
-    throw new Error(
-      `[db] refusing to start: role "${info.currentUser}" is superuser=${info.isSuperuser} ` +
-        `bypassRls=${info.bypassRls}. The runtime must connect as void_app so Row-Level ` +
-        'Security protects tenant data (NFR-SEC.5). Check DATABASE_URL.',
-    );
-  }
-  return info;
+  globalForPrisma.__lessonCloudPrisma = prisma;
+  globalForPrisma.__lessonCloudPlatformPrisma = platformPrisma;
 }
 
 export async function disconnectAll(): Promise<void> {

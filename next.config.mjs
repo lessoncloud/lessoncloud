@@ -8,21 +8,10 @@ const nextConfig = {
   serverExternalPackages: [
     '@prisma/client',
     'prisma',
-    'pdfjs-dist',
-    'pdfkit',
-    'pptxgenjs',
     'sharp',
-    'inngest',
-    '@inngest/agent-kit',
-    'viem',
   ],
   outputFileTracingIncludes: {
-    // pdf.js loads its worker and standard fonts by path at runtime; tracing cannot discover them.
-    '/api/**': [
-      './src/generated/client/**/*',
-      './node_modules/.pnpm/pdfjs-dist@*/node_modules/pdfjs-dist/standard_fonts/**/*',
-      './node_modules/.pnpm/pdfjs-dist@*/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
-    ],
+    '/api/**': ['./src/generated/client/**/*'],
     '/*': ['./src/generated/client/**/*'],
   },
   experimental: {
@@ -68,14 +57,7 @@ const nextConfig = {
         destination: '/console/learn',
         permanent: false,
       },
-      { source: '/asset-workspace', destination: '/console/library', permanent: false },
     ];
-  },
-  async rewrites() {
-    return {
-      afterFiles: [{ source: '/catalog/:assetId', destination: '/m/:assetId' }],
-      fallback: [],
-    };
   },
 };
 

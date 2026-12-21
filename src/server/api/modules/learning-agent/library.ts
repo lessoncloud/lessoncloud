@@ -132,7 +132,6 @@ async function persistPrivateLibraryModel(
   }
   try {
     const source = await withTenant(p.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM users WHERE id=${p.userId}::uuid FOR UPDATE`;
       const existing = await db.learningSource.findMany({
         where: { ownerId: p.userId, mime: 'model/gltf-binary' },
         select: { metadata: true },
@@ -419,7 +418,6 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
       );
       try {
         await withTenant(p.tenantId, async (db) => {
-          await db.$queryRaw`SELECT id FROM learning_sources WHERE id=${id}::uuid FOR UPDATE`;
           const current = await db.learningSource.findFirstOrThrow({
             where: { id, ownerId: p.userId },
           });

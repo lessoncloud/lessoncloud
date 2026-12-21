@@ -39,8 +39,6 @@ export const PERMISSIONS = [
   'asset:publish',
   /** Revoke a published asset's license (FR-9.5, TenantAdmin). */
   'asset:revoke-license',
-  /** Create/rotate API keys. */
-  'apikey:manage',
   /** Call REST API (scoped). */
   'api:call',
   /** View published catalog. */
@@ -49,12 +47,6 @@ export const PERMISSIONS = [
   'audit:view',
   /** Author, publish and take learning assessments built from approved assets. */
   'learning:manage',
-  /** Create, control and moderate tenant spatial rooms. */
-  'spatial:manage',
-  /** Join live tenant spatial rooms and report presence. */
-  'spatial:join',
-  /** Register equipment, digital twins and review tenant telemetry. */
-  'iot:manage',
   'learning:participate',
   'learning:generate-private',
   'class:manage',
@@ -67,7 +59,7 @@ export type Permission = (typeof PERMISSIONS)[number];
  * represented as membership here; the empty cells ("—") are simply absent.
  */
 export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
-  Learner: ['catalog:view', 'api:call', 'spatial:join', 'learning:participate', 'learning:generate-private'],
+  Learner: ['catalog:view', 'api:call', 'learning:participate', 'learning:generate-private'],
   SuperAdmin: [
     'tenant:manage',
     'tenant:manage-users',
@@ -77,7 +69,6 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'review:decide',
     'asset:publish',
     'asset:revoke-license',
-    'apikey:manage',
     'api:call',
     'catalog:view',
     'audit:view',
@@ -85,9 +76,6 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'learning:participate',
     'learning:generate-private',
     'class:manage',
-    'spatial:manage',
-    'spatial:join',
-    'iot:manage',
   ],
   TenantAdmin: [
     'tenant:manage-users',
@@ -97,7 +85,6 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'review:decide',
     'asset:publish',
     'asset:revoke-license',
-    'apikey:manage',
     'api:call',
     'catalog:view',
     'audit:view',
@@ -105,9 +92,6 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'learning:participate',
     'learning:generate-private',
     'class:manage',
-    'spatial:manage',
-    'spatial:join',
-    'iot:manage',
   ],
   Creator: [
     'asset:upload-own',
@@ -118,9 +102,6 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'learning:participate',
     'learning:generate-private',
     'class:manage',
-    'spatial:manage',
-    'spatial:join',
-    'iot:manage',
   ],
   Assessor: [
     'review:view-queue',
@@ -132,13 +113,10 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     'learning:participate',
     'learning:generate-private',
     'class:manage',
-    'spatial:manage',
-    'spatial:join',
-    'iot:manage',
   ],
-  Developer: ['apikey:manage', 'api:call', 'catalog:view', 'spatial:join'],
+  Developer: ['api:call', 'catalog:view'],
   // Viewer's REST API access is read-only: it may call GET endpoints only.
-  Viewer: ['api:call', 'catalog:view', 'spatial:join'],
+  Viewer: ['api:call', 'catalog:view'],
 };
 
 /** Roles whose API access is restricted to idempotent reads (SRS §3.6). */
@@ -187,14 +165,10 @@ export const ROLE_MATRIX_LABELS: Readonly<Record<Permission, string>> = {
   'review:decide': 'Approve / reject / request revision',
   'asset:publish': 'Publish approved asset (mint license + push to EoN)',
   'asset:revoke-license': 'Revoke a published license (takedown)',
-  'apikey:manage': 'Create/rotate API keys',
   'api:call': 'Call REST API (scoped)',
   'catalog:view': 'View published catalog',
   'audit:view': 'View tenant audit log',
   'learning:manage': 'Create and manage lessons and assessments',
-  'spatial:manage': 'Create and manage shared spatial rooms',
-  'spatial:join': 'Join shared spatial rooms',
-  'iot:manage': 'Manage IoT devices, twins and telemetry',
   'learning:participate': 'Study and complete learning activities',
   'learning:generate-private': 'Create private source-grounded practice',
   'class:manage': 'Manage classes and assignments',

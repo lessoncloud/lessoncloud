@@ -6,9 +6,7 @@ export * from './review';
 export * from './licensing';
 export * from './audit';
 export * from './notifications';
-export * from './developer';
 export * from './jobs';
-export * from './iot';
 export * from './experience';
 export * from './learning-activity';
 
@@ -17,5 +15,4 @@ export * from './lesson-template';
 export * from './learning-evaluation';
 
 export * from './annotation-studio';
-export * from './studio-assistant';
 export * from './lesson-wizard';

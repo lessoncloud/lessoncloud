@@ -25,7 +25,6 @@ import { useEffect, useState } from 'react';
 
 import { ApiRequestError, apiFetch, refreshSession } from '../../lib/api';
 import { rememberMemberships, type Membership } from '../../lib/session';
-import { signInWithEthereum } from '../../lib/siwe';
 import { Wordmark } from '../../components/market-shell';
 import { BrandLogo } from '../../components/brand-logo';
 import { Avatar } from '../../components/ui/avatar';
@@ -59,14 +58,12 @@ const GOOGLE_ERRORS: Readonly<Record<string, string>> = {
 export function LoginForm({
   next,
   google,
-  wallet,
   error: errorCode,
   demo,
   resume = false,
 }: {
   next: string;
   google: boolean;
-  wallet: boolean;
   error?: string;
   demo?: DemoAccounts;
   resume?: boolean;
@@ -131,23 +128,6 @@ export function LoginForm({
     } catch (caught) {
       const apiError = caught as ApiRequestError;
       setError({ message: apiError.message, code: apiError.code });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitWallet() {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await signInWithEthereum();
-      await finishLogin(result);
-    } catch (caught) {
-      const apiError = caught as ApiRequestError;
-      setError({
-        message: apiError.message ?? (caught as Error).message,
-        code: apiError.code,
-      });
     } finally {
       setBusy(false);
     }
@@ -259,7 +239,7 @@ export function LoginForm({
                   />
                 ) : null}
 
-                {google || wallet ? (
+                {google ? (
                   <div className="space-y-3">
                     {google ? (
                       <a
@@ -269,16 +249,6 @@ export function LoginForm({
                         <GoogleMark />
                         Continue with Google
                       </a>
-                    ) : null}
-                    {wallet ? (
-                      <button
-                        type="button"
-                        disabled={busy || !ready}
-                        onClick={() => void submitWallet()}
-                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-control border border-hairline-strong bg-surface px-4 text-[14px] font-semibold text-ink transition-all duration-200 ease-standard hover:border-brand hover:bg-surface-raised disabled:opacity-60"
-                      >
-                        Continue with wallet
-                      </button>
                     ) : null}
                     <p className="text-center text-[12px] tracking-[0.01em] text-ink-faint">
                       or use a password

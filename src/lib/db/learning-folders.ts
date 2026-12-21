@@ -11,7 +11,6 @@ export async function createLearningFolder(
   const name = title.trim();
   if (!name || name.length > 120)
     throw new Error('Use a folder name between 1 and 120 characters.');
-  await db.$queryRaw`SELECT id FROM users WHERE id=${ownerId}::uuid FOR UPDATE`;
   if (parentId) {
     const parent = await db.learningFolder.findFirst({ where: { id: parentId, ownerId } });
     if (!parent) throw new Error('Folder not found.');
@@ -20,7 +19,7 @@ export async function createLearningFolder(
       throw new Error('Choose a parent in the same workspace.');
   }
   const existing = await db.learningFolder.findFirst({
-    where: { ownerId, parentId, scope, title: { equals: name, mode: 'insensitive' } },
+    where: { ownerId, parentId, scope, title: { equals: name } },
   });
   if (existing) return existing;
   if ((await db.learningFolder.count({ where: { ownerId } })) >= 100)
@@ -34,7 +33,6 @@ export async function updateLearningFolder(
   id: string,
   changes: { title?: string; parentId?: string | null },
 ) {
-  await db.$queryRaw`SELECT id FROM users WHERE id=${ownerId}::uuid FOR UPDATE`;
   const folder = await db.learningFolder.findFirst({ where: { id, ownerId } });
   if (!folder) return { error: 'not_found' } as const;
   const parentId = changes.parentId === undefined ? folder.parentId : changes.parentId;
@@ -60,7 +58,7 @@ export async function updateLearningFolder(
         parentId,
         scope: folder.scope,
         id: { not: id },
-        title: { equals: title, mode: 'insensitive' },
+        title: { equals: title },
       },
     })
   )
@@ -79,7 +77,6 @@ export async function setLearningItemFolders(
 ) {
   let ids = [...new Set(folderIds)];
   if (ids.length > 100) throw new Error('Choose at most 100 folders.');
-  await db.$queryRaw`SELECT id FROM users WHERE id=${ownerId}::uuid FOR UPDATE`;
   const owned =
     kind === 'lesson'
       ? await db.lessonPlan.findFirst({ where: { id: itemId, ownerId }, select: { id: true } })
@@ -125,10 +122,6 @@ export async function setLearningItemFolders(
     if (destination) resolved.push(destination);
   }
   ids = [...new Set(resolved)];
-  // Serialize edits to the same item; callers run in an owner-scoped transaction.
-  if (kind === 'lesson')
-    await db.$queryRaw`SELECT id FROM lesson_plans WHERE id=${itemId}::uuid FOR UPDATE`;
-  else await db.$queryRaw`SELECT id FROM learning_sources WHERE id=${itemId}::uuid FOR UPDATE`;
   const target = kind === 'lesson' ? { planId: itemId } : { sourceId: itemId };
   await db.learningFolderItem.deleteMany({
     where: { ...target, folder: { ownerId }, folderId: { notIn: ids } },

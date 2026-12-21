@@ -2,16 +2,9 @@ import { s3Configuration } from '@/lib/storage';
 /**
  * Environment validation for the API (SRS §9.4).
  *
- * The process refuses to start on a missing or malformed configuration, so a
- * mis-set DATABASE_URL can never silently disable tenant isolation.
+ * The process refuses to start on a missing or malformed configuration.
  */
 import { z } from 'zod';
-import { textAiEnvSchema } from '@/lib/ai/text';
-
-const booleanish = z
-  .string()
-  .optional()
-  .transform((value) => value === 'true' || value === '1');
 
 /**
  * An empty string in the environment means "not configured".
@@ -36,7 +29,6 @@ const optionalUrl = z.preprocess(blankAsUnset, z.string().url().optional());
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   /** Comma-separated allow-list for browser calls. */
   CORS_ORIGINS: z
     .string()
@@ -50,21 +42,12 @@ export const envSchema = z.object({
         .filter((origin) => origin.length > 0),
     ),
 
-  // --- data tier -----------------------------------------------------------
-  DATABASE_URL: z.string().url(),
-  PLATFORM_DATABASE_URL: z.string().url(),
-  /** Local Anvil is the no-credentials development default; production must configure its chain. */
-  CHAIN_RPC_URL: z.preprocess(blankAsUnset, z.string().url().default('http://localhost:8545')),
-  CHAIN_ID: z.coerce.number().int().positive().default(31337),
-  CHAIN_EXPLORER_URL: optionalUrl,
+  // --- data tier: cPanel MySQL through the signed PHP gateway ----------------
+  DB_GATEWAY_URL: z.string().url(),
+  DB_GATEWAY_ENV: z.enum(['prod', 'staging']),
+  DB_GATEWAY_SECRET: z.string().min(32),
 
   // --- auth (FR-2.3) -------------------------------------------------------
-  AUTH_PROVIDER: z.enum(['local', 'supabase']).default('local'),
-  SUPABASE_URL: optionalUrl,
-  SUPABASE_GOOGLE_ENABLED: z
-    .preprocess(blankAsUnset, z.enum(['true', 'false']).default('false'))
-    .transform((v) => v === 'true'),
-  SUPABASE_PUBLISHABLE_KEY: optionalString,
   JWT_ACCESS_SECRET: z.string().min(16),
   JWT_REFRESH_SECRET: z.string().min(16),
   JWT_ACCESS_TTL: z.string().default('15m'),
@@ -78,16 +61,7 @@ export const envSchema = z.object({
     .optional()
     .transform((value) => value !== 'false' && value !== '0'),
 
-  ...textAiEnvSchema.shape,
-  AI_IMAGE_BASE_URL: optionalUrl,
-  AI_IMAGE_ENABLED: z
-    .preprocess(blankAsUnset, z.enum(['true', 'false']).default('true'))
-    .transform((value) => value === 'true'),
-  AI_IMAGE_MODEL: optionalString,
-  AI_IMAGE_API_KEY: optionalString,
-
   // --- optional integrations (absent => graceful degradation, NFR-REL.1) ---
-  ANTHROPIC_API_KEY: optionalString,
   /**
    * §4.6 third-party sourcing. All optional: absent means the adapter reports itself offline and
    * returns no results, rather than inventing listings. See `modules/tools/service.ts`.
@@ -101,22 +75,6 @@ export const envSchema = z.object({
   GOOGLE_CLIENT_ID: optionalString,
   GOOGLE_CLIENT_SECRET: optionalString,
   GOOGLE_REDIRECT_URI: optionalUrl,
-  /**
-   * Optional blocks 2.6 / EIP-4361 parameters. When SIWE is enabled the signed
-   * message's domain and uri must match these, so a message minted for another
-   * origin can never be replayed here.
-   */
-  SIWE_ENABLED: booleanish,
-  SIWE_DOMAIN: z.string().default('localhost'),
-  SIWE_URI: z.string().default('https://localhost'),
-
-  /** Contract address published by dev-up (§9.3) ------------------------- */
-  CONTRACT_ADDRESS: z
-    .string()
-    .regex(/^0x[a-fA-F0-9]{40}$/)
-    .optional()
-    .or(z.literal('').transform(() => undefined)),
-  CONTRACT_STATE_PATH: z.string().optional(),
 
   // --- uploads (FR-3.1) ----------------------------------------------------
   /**
@@ -141,30 +99,14 @@ export const envSchema = z.object({
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
   ANTHROPIC_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 
-  // --- commerce (optional Stripe; absent => labelled demo only outside production) -
-  STRIPE_SECRET_KEY: optionalString,
-  STRIPE_WEBHOOK_SECRET: optionalString,
-  /** Public web origin used to build Stripe success/cancel URLs. */
+  /** Public HTTPS origin of the web app. */
   PUBLIC_WEB_ORIGIN: z.string().default('https://localhost'),
-  /** Platform cut in basis points (1000 = 10%). */
-  PLATFORM_FEE_BPS: z.coerce.number().int().min(0).max(5_000).default(1_000),
 });
 
 export type ApiEnv = z.infer<typeof envSchema>;
 
 export function loadEnv(source: Record<string, string | undefined> = process.env): ApiEnv {
-  // A blank RPC is the documented no-provider local setup: use the Anvil node started by
-  // `pnpm dev:up`, even when an older .env still contains CHAIN_ID=43113 from the Fuji template.
-  const effectiveSource = { ...source };
-  if (source.NODE_ENV !== 'production' && !source.CHAIN_RPC_URL?.trim()) {
-    effectiveSource.CHAIN_RPC_URL = 'http://localhost:8545';
-    effectiveSource.CHAIN_ID = '31337';
-    // A Fuji contract address is not meaningful on a fresh local Anvil chain.
-    effectiveSource.CONTRACT_ADDRESS = '';
-  } else if (!source.CHAIN_ID?.trim() && source.NODE_ENV !== 'production') {
-    effectiveSource.CHAIN_ID = '43113';
-  }
-  const parsed = envSchema.safeParse(effectiveSource);
+  const parsed = envSchema.safeParse(source);
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `  • ${issue.path.join('.') || '(root)'}: ${issue.message}`)
@@ -173,13 +115,6 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
       `[api] invalid environment configuration:\n${details}\n` +
         'Check your .env against .env.example (SRS §9.4).',
     );
-  }
-  if (
-    parsed.data.NODE_ENV === 'production' &&
-    source.CONTRACT_ADDRESS?.trim() &&
-    (!source.CHAIN_RPC_URL?.trim() || !source.CHAIN_ID?.trim())
-  ) {
-    throw new Error('[api] production requires explicit CHAIN_RPC_URL and CHAIN_ID configuration.');
   }
   if (parsed.data.NODE_ENV === 'production') {
     const errors: string[] = [];

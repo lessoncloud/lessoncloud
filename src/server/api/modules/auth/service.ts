@@ -1,4 +1,3 @@
-import { supabaseCredentials, type CredentialProvider } from './supabase';
 /**
  * Authentication service (SRS §3.7, FR-2.1–2.5, FR-2.7).
  *
@@ -9,21 +8,19 @@ import { supabaseCredentials, type CredentialProvider } from './supabase';
  */
 import { randomUUID } from 'node:crypto';
 
-import {
-  hashPassword,
-  parseApiKey,
-  recordAudit,
-  verifyApiKey,
-  verifyPassword,
-  withPlatform,
-  withTenant,
-} from '@/lib/db';
-import {
-  ROLE_PERMISSIONS,
-  type AuthPrincipal,
-  type Role,
-  type SessionUser,
-} from '@/lib/types';
+/** An external identity provider. Passwords are verified locally (bcrypt) when none is set. */
+export interface CredentialIdentity {
+  id: string;
+  accessToken: string;
+}
+export interface CredentialProvider {
+  register(email: string, password: string, fullName: string): Promise<CredentialIdentity>;
+  authenticate(email: string, password: string): Promise<CredentialIdentity>;
+  changePassword(email: string, currentPassword: string, newPassword: string): Promise<void>;
+}
+
+import { hashPassword, recordAudit, verifyPassword, withPlatform, withTenant } from '@/lib/db';
+import { ROLE_PERMISSIONS, type AuthPrincipal, type Role, type SessionUser } from '@/lib/types';
 import type { Permission } from '@/lib/types';
 
 import {
@@ -54,7 +51,7 @@ export interface AccessTokenPayloadShape {
   readonly tid: string;
   readonly roles: readonly Role[];
   readonly perms: readonly Permission[];
-  readonly amr: 'password' | 'google' | 'invite' | 'apikey';
+  readonly amr: 'password' | 'google' | 'invite';
   readonly kid?: string;
   readonly typ: 'access';
 }
@@ -134,7 +131,6 @@ export interface AuthService {
   logout(token: string | undefined): Promise<void>;
   logoutAll(principal: AuthPrincipal): Promise<number>;
   changePassword(principal: AuthPrincipal, input: ChangePasswordInput): Promise<number>;
-  exchangeApiKey(apiKey: string): Promise<AuthenticatedResult>;
   /**
    * Issues a session for an identity whose authenticity was established elsewhere
    * (Google SSO, or a future SIWE verification). Kept internal to the module: it is
@@ -278,29 +274,9 @@ export function buildAuthService(
   env: {
     readonly JWT_ACCESS_TTL: string;
     readonly JWT_REFRESH_TTL: string;
-    AUTH_PROVIDER?: 'local' | 'supabase';
-    SUPABASE_URL?: string;
-    SUPABASE_PUBLISHABLE_KEY?: string;
-    PUBLIC_WEB_ORIGIN?: string;
   },
 ): AuthService {
-  if (
-    env.AUTH_PROVIDER === 'supabase' &&
-    (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY || !env.PUBLIC_WEB_ORIGIN)
-  )
-    throw new Error(
-      'Supabase authentication requires project URL, publishable key and public web origin',
-    );
   return createAuthService({
-    ...(env.AUTH_PROVIDER === 'supabase'
-      ? {
-          credentials: supabaseCredentials({
-            url: env.SUPABASE_URL!,
-            key: env.SUPABASE_PUBLISHABLE_KEY!,
-            webOrigin: env.PUBLIC_WEB_ORIGIN!,
-          }),
-        }
-      : {}),
     accessTtl: env.JWT_ACCESS_TTL,
     refreshTtl: env.JWT_REFRESH_TTL,
     accessMaxAgeSeconds: parseDurationSeconds(env.JWT_ACCESS_TTL, 900),
@@ -882,64 +858,6 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     });
   }
 
-  /**
-   * FR-2.5 — machine-to-machine authentication. The tenant is read out of the key
-   * itself (see src/lib/db/apikey.ts), so the verification query runs under
-   * that tenant's RLS context rather than with platform privileges.
-   */
-  async function exchangeApiKey(apiKey: string): Promise<AuthenticatedResult> {
-    const parsed = parseApiKey(apiKey);
-    if (!parsed) {
-      throw new UnauthenticatedError('Malformed API key', 'API_KEY_MALFORMED');
-    }
-
-    const match = await withTenant(parsed.tenantId, async (db) => {
-      const candidates = await db.apiKey.findMany({
-        where: { prefix: parsed.prefix, revokedAt: null },
-        select: {
-          id: true,
-          userId: true,
-          hashedKey: true,
-          expiresAt: true,
-          user: { select: { id: true, email: true, status: true } },
-        },
-      });
-
-      return candidates.find((candidate) => verifyApiKey(apiKey, candidate.hashedKey)) ?? null;
-    });
-
-    if (!match) {
-      throw new UnauthenticatedError('Invalid API key', 'API_KEY_INVALID');
-    }
-    if (match.expiresAt && match.expiresAt.getTime() <= Date.now()) {
-      throw new UnauthenticatedError('API key expired', 'API_KEY_EXPIRED');
-    }
-    if (match.user.status !== 'active') {
-      throw new ForbiddenError('Account is not active', 'ACCOUNT_INACTIVE');
-    }
-
-    await withTenant(parsed.tenantId, (db) =>
-      db.apiKey.update({ where: { id: match.id }, data: { lastUsedAt: new Date() } }),
-    );
-
-    // No refresh token: an API key is exchanged for a short-lived access token only.
-    const { accessToken, session } = await mintAccess({
-      tenantId: parsed.tenantId,
-      userId: match.userId,
-      email: match.user.email,
-      amr: 'apikey',
-      apiKeyId: match.id,
-    });
-
-    return {
-      accessToken,
-      refreshToken: null,
-      accessMaxAgeSeconds: deps.accessMaxAgeSeconds,
-      refreshMaxAgeSeconds: deps.refreshMaxAgeSeconds,
-      session,
-    };
-  }
-
   /** FR-1.4 — switching workspaces issues a new tenant-scoped session. */
   async function switchTenant(
     principal: AuthPrincipal,
@@ -1044,7 +962,6 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     const actorLabel = `${input.fullName} <${invite.email}>`;
 
     const createdUserId = await withTenant(invite.tenantId, async (db) => {
-      await db.$queryRaw`SELECT id FROM invites WHERE id=${invite.id}::uuid FOR UPDATE`;
       const current = await db.invite.findUnique({ where: { id: invite.id } });
       if (!current || current.tokenHash !== parsed.tokenHash) throw new NotFoundError('Invitation');
       if (current.acceptedAt)
@@ -1181,7 +1098,6 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     logout,
     logoutAll,
     changePassword,
-    exchangeApiKey,
     switchTenant,
     acceptInvite,
     loginWithTenant,

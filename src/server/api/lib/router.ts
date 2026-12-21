@@ -45,7 +45,10 @@ export interface RateLimitConfig {
 }
 
 export type RouteHook = (request: ApiRequest, reply: ApiReply) => unknown | Promise<unknown>;
-export type PreValidationHook = (request: ApiRequest, reply: ApiReply) => unknown | Promise<unknown>;
+export type PreValidationHook = (
+  request: ApiRequest,
+  reply: ApiReply,
+) => unknown | Promise<unknown>;
 export type OnSendHook = (
   request: ApiRequest,
   reply: ApiReply,
@@ -988,11 +991,7 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
     applyCorsHeaders(origin, reply.headers);
     for (const sc of reply.setCookies) reply.headers.append('set-cookie', sc);
 
-    if (
-      method === 'HEAD' ||
-      reply.statusCode === 204 ||
-      reply.statusCode === 304
-    ) {
+    if (method === 'HEAD' || reply.statusCode === 204 || reply.statusCode === 304) {
       if (reply.payload instanceof Readable) reply.payload.destroy();
       return new Response(null, { status: reply.statusCode, headers: reply.headers });
     }
@@ -1065,7 +1064,7 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
       headers.set(
         'access-control-allow-headers',
         webRequest.headers.get('access-control-request-headers') ??
-          'content-type, authorization, x-request-id, stripe-signature, last-event-id',
+          'content-type, authorization, x-request-id, last-event-id',
       );
       return new Response(null, { status: 204, headers });
     }
@@ -1075,8 +1074,7 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
       headerRecord[key.toLowerCase()] = value;
     });
     const requestIdHeader = webRequest.headers.get('x-request-id');
-    const reqId =
-      requestIdHeader && requestIdHeader.length > 0 ? requestIdHeader : randomUUID();
+    const reqId = requestIdHeader && requestIdHeader.length > 0 ? requestIdHeader : randomUUID();
 
     const forwardedFor = webRequest.headers.get('x-forwarded-for');
     const ip =
