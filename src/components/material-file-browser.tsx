@@ -1,7 +1,7 @@
-'use client';
-import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+"use client";
+import Link from "next/link";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Folder,
   FolderOpen,
@@ -17,40 +17,46 @@ import {
   Plus,
   Layers,
   Files,
-} from 'lucide-react';
-import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
-import { useListQuery } from '../lib/use-list-query';
-import { folderPath, folderLabel, isFolderWithin, orderFolders } from '../lib/material-folders';
-import { useMaterialFolders } from './material-folders';
-import { LibraryModelPreview } from './library-model-preview';
+} from "lucide-react";
+import { apiFetch, API_PUBLIC_BASE } from "../lib/api";
+import { useListQuery } from "../lib/use-list-query";
+import {
+  folderPath,
+  folderLabel,
+  isFolderWithin,
+  orderFolders,
+} from "../lib/material-folders";
+import { useMaterialFolders } from "./material-folders";
+import { LibraryModelPreview } from "./library-model-preview";
+import { LoadingState } from "./orbit-loader";
 export interface MaterialFile {
   id: string;
   title: string;
-  kind: 'lesson' | 'source';
+  kind: "lesson" | "source";
   mime: string;
   status: string;
   modifiedAt: string;
   folderIds: string[];
 }
 type Edit =
-  | { action: 'new' | 'rename' | 'move-folder' | 'delete-folder'; id?: string }
-  | { action: 'move' | 'add'; items: MaterialFile[] };
+  | { action: "new" | "rename" | "move-folder" | "delete-folder"; id?: string }
+  | { action: "move" | "add"; items: MaterialFile[] };
 export function MaterialFileBrowser({
-  initialKind = 'all',
+  initialKind = "all",
   actions,
   onOpenModel,
   extraFilters,
-  publication = 'all',
+  publication = "all",
   selection,
   onSelection,
   renderSource,
   emptyAction,
 }: {
-  initialKind?: 'all' | 'lesson' | 'source' | 'model';
+  initialKind?: "all" | "lesson" | "source" | "model";
   actions?: ReactNode;
   onOpenModel?: (id: string) => void;
   extraFilters?: ReactNode;
-  publication?: 'all' | 'drafts' | 'published';
+  publication?: "all" | "drafts" | "published";
   selection?: string[];
   onSelection?: (ids: string[]) => void;
   renderSource?: (file: MaterialFile) => ReactNode;
@@ -61,24 +67,26 @@ export function MaterialFileBrowser({
     { params, update } = useListQuery();
   const folders = orderFolders(view.data?.folders ?? []),
     active =
-      view.selected.length === 1 ? folders.find((f) => f.id === view.selected[0]) : undefined;
-  const unfiled = params.get('unfiled') === 'true',
-    query = params.get('q') ?? '',
-    page = Math.max(1, Number(params.get('page')) || 1);
+      view.selected.length === 1
+        ? folders.find((f) => f.id === view.selected[0])
+        : undefined;
+  const unfiled = params.get("unfiled") === "true",
+    query = params.get("q") ?? "",
+    page = Math.max(1, Number(params.get("page")) || 1);
   const kind =
-    initialKind !== 'all'
+    initialKind !== "all"
       ? initialKind
-      : ['all', 'lesson', 'source', 'model'].includes(params.get('kind') ?? '')
-        ? params.get('kind')!
+      : ["all", "lesson", "source", "model"].includes(params.get("kind") ?? "")
+        ? params.get("kind")!
         : initialKind;
   const [navOpen, setNavOpen] = useState(false);
   const [localSelected, setLocalSelected] = useState<string[]>([]),
     [edit, setEdit] = useState<Edit | null>(null),
-    [name, setName] = useState(''),
-    [destination, setDestination] = useState(''),
+    [name, setName] = useState(""),
+    [destination, setDestination] = useState(""),
     [destinations, setDestinations] = useState<string[]>([]),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+    [error, setError] = useState("");
   const selected = selection ?? localSelected;
   const setSelected = (ids: string[]) =>
     onSelection ? onSelection(ids.slice(0, 20)) : setLocalSelected(ids);
@@ -86,10 +94,18 @@ export function MaterialFileBrowser({
     browserRoot = useRef<HTMLElement>(null),
     returnFocus = useRef<HTMLElement | null>(null);
   const data = useQuery({
-    queryKey: ['material-files', kind, view.selected.join(','), unfiled, query, page, publication],
+    queryKey: [
+      "material-files",
+      kind,
+      view.selected.join(","),
+      unfiled,
+      query,
+      page,
+      publication,
+    ],
     queryFn: () =>
       apiFetch<{ items: MaterialFile[]; total: number; page: number }>(
-        `/learning/materials?${new URLSearchParams({ kind, folders: view.selected.join(','), unfiled: String(unfiled), q: query, publication, page: String(page) })}`,
+        `/learning/materials?${new URLSearchParams({ kind, folders: view.selected.join(","), unfiled: String(unfiled), q: query, publication, page: String(page) })}`,
       ),
   });
   useEffect(() => {
@@ -98,96 +114,113 @@ export function MaterialFileBrowser({
   }, [data.data?.total, page, update]);
   useEffect(() => {
     if (!onSelection) setLocalSelected([]);
-  }, [kind, view.selected.join(','), unfiled, query, page, publication]);
+  }, [kind, view.selected.join(","), unfiled, query, page, publication]);
   useEffect(() => {
     if (edit) {
       dialog.current?.showModal();
-      if (edit.action === 'new' || edit.action === 'rename')
-        dialog.current?.querySelector<HTMLInputElement>('input:not([type=checkbox])')?.focus();
+      if (edit.action === "new" || edit.action === "rename")
+        dialog.current
+          ?.querySelector<HTMLInputElement>("input:not([type=checkbox])")
+          ?.focus();
     } else if (dialog.current?.open) dialog.current.close();
   }, [edit]);
   const navigate = (id?: string, loose = false) => {
     window.history.pushState(
       null,
-      '',
+      "",
       (() => {
         const u = new URL(location.href);
-        u.searchParams.delete('page');
-        u.searchParams.delete('q');
-        if (id) u.searchParams.set('folders', id);
-        else u.searchParams.delete('folders');
-        if (loose) u.searchParams.set('unfiled', 'true');
-        else u.searchParams.delete('unfiled');
+        u.searchParams.delete("page");
+        u.searchParams.delete("q");
+        if (id) u.searchParams.set("folders", id);
+        else u.searchParams.delete("folders");
+        if (loose) u.searchParams.set("unfiled", "true");
+        else u.searchParams.delete("unfiled");
         return u.pathname + u.search;
       })(),
     );
   };
   const refresh = async () => {
     await Promise.all([
-      client.invalidateQueries({ queryKey: ['material-folders'] }),
-      client.invalidateQueries({ queryKey: ['material-files'] }),
-      client.invalidateQueries({ queryKey: ['agent-threads'] }),
+      client.invalidateQueries({ queryKey: ["material-folders"] }),
+      client.invalidateQueries({ queryKey: ["material-files"] }),
+      client.invalidateQueries({ queryKey: ["agent-threads"] }),
     ]);
   };
   const close = () => {
     setEdit(null);
     requestAnimationFrame(() => {
       if (returnFocus.current?.isConnected) returnFocus.current.focus();
-      else document.querySelector<HTMLInputElement>('.file-search input')?.focus();
+      else
+        document.querySelector<HTMLInputElement>(".file-search input")?.focus();
     });
   };
   function open(edit: Edit) {
     const focused = document.activeElement as HTMLElement;
     returnFocus.current =
-      focused.closest('details')?.querySelector<HTMLElement>('summary') ?? focused;
+      focused.closest("details")?.querySelector<HTMLElement>("summary") ??
+      focused;
     browserRoot.current
-      ?.querySelectorAll<HTMLDetailsElement>('.file-folder-menu[open]')
+      ?.querySelectorAll<HTMLDetailsElement>(".file-folder-menu[open]")
       .forEach((menu) => {
         menu.open = false;
       });
-    setName('id' in edit ? (folders.find((f) => f.id === edit.id)?.title ?? '') : '');
-    setDestination(active?.id ?? '');
+    setName(
+      "id" in edit ? (folders.find((f) => f.id === edit.id)?.title ?? "") : "",
+    );
+    setDestination(active?.id ?? "");
     setDestinations(active ? [active.id] : []);
-    setError('');
+    setError("");
     setEdit(edit);
   }
   const locationLabel =
-    initialKind === 'model'
-      ? 'All assets'
-      : initialKind === 'source'
-        ? 'All sources'
-        : initialKind === 'lesson'
-          ? 'All lessons'
-          : 'All files';
+    initialKind === "model"
+      ? "All assets"
+      : initialKind === "source"
+        ? "All sources"
+        : initialKind === "lesson"
+          ? "All lessons"
+          : "All files";
   const files = data.data?.items ?? [],
     chosen = files.filter((f) => selected.includes(f.id));
-  const children = folders.filter((f) => (f.parentId ?? null) === (active?.id ?? null));
+  const children = folders.filter(
+    (f) => (f.parentId ?? null) === (active?.id ?? null),
+  );
   const folderMenu = (id: string) => (
     <details className="file-folder-menu" data-menu>
-      <summary aria-label={`Actions for ${folders.find((f) => f.id === id)?.title}`}>
+      <summary
+        aria-label={`Actions for ${folders.find((f) => f.id === id)?.title}`}
+      >
         <MoreHorizontal size={16} />
       </summary>
       <div>
-        <button type="button" onClick={() => open({ action: 'rename', id })}>
+        <button type="button" onClick={() => open({ action: "rename", id })}>
           Rename
         </button>
         <button
           type="button"
           onClick={() => {
-            open({ action: 'move-folder', id });
-            setDestination(folders.find((f) => f.id === id)?.parentId ?? '');
+            open({ action: "move-folder", id });
+            setDestination(folders.find((f) => f.id === id)?.parentId ?? "");
           }}
         >
           Move folder…
         </button>
-        <button type="button" onClick={() => open({ action: 'delete-folder', id })}>
+        <button
+          type="button"
+          onClick={() => open({ action: "delete-folder", id })}
+        >
           Remove folder…
         </button>
       </div>
     </details>
   );
   return (
-    <section ref={browserRoot} className="file-browser" aria-label="Files and folders">
+    <section
+      ref={browserRoot}
+      className="file-browser"
+      aria-label="Files and folders"
+    >
       <button
         className="file-navigation-toggle"
         type="button"
@@ -198,12 +231,14 @@ export function MaterialFileBrowser({
         Browse folders
       </button>
       <aside
-        className={`file-navigation${navOpen ? ' is-open' : ''}`}
+        className={`file-navigation${navOpen ? " is-open" : ""}`}
         aria-label="Folder navigation"
       >
         <button
           type="button"
-          className={!active && !unfiled && !view.selected.length ? 'is-current' : ''}
+          className={
+            !active && !unfiled && !view.selected.length ? "is-current" : ""
+          }
           onClick={() => navigate()}
         >
           <Files size={17} />
@@ -211,7 +246,7 @@ export function MaterialFileBrowser({
         </button>
         <button
           type="button"
-          className={unfiled ? 'is-current' : ''}
+          className={unfiled ? "is-current" : ""}
           onClick={() => navigate(undefined, true)}
         >
           <Layers size={17} />
@@ -220,26 +255,35 @@ export function MaterialFileBrowser({
         <div className="file-navigation-label">
           <span>Folders</span>
         </div>
-        {view.isPending && <p role="status">Loading folders…</p>}
+        {view.isPending && <LoadingState label="Loading folders…" />}
         {folders.map((f) => (
           <div
             className="file-folder-navigation-row"
             key={f.id}
-            style={{ paddingLeft: Math.min(folderPath(folders, f.id).length - 1, 5) * 12 }}
+            style={{
+              paddingLeft:
+                Math.min(folderPath(folders, f.id).length - 1, 5) * 12,
+            }}
           >
             <button
               type="button"
-              className={active?.id === f.id ? 'is-current' : ''}
-              aria-current={active?.id === f.id ? 'location' : undefined}
+              className={active?.id === f.id ? "is-current" : ""}
+              aria-current={active?.id === f.id ? "location" : undefined}
               onClick={() => navigate(f.id)}
             >
-              {active?.id === f.id ? <FolderOpen size={16} /> : <Folder size={16} />}
+              {active?.id === f.id ? (
+                <FolderOpen size={16} />
+              ) : (
+                <Folder size={16} />
+              )}
               <span>{f.title}</span>
             </button>
             {folderMenu(f.id)}
           </div>
         ))}
-        {!view.isPending && !folders.length && !view.error && <p>Your folders will appear here.</p>}
+        {!view.isPending && !folders.length && !view.error && (
+          <p>Your folders will appear here.</p>
+        )}
       </aside>
       <div className="file-main">
         <header className="file-browser-heading">
@@ -274,7 +318,7 @@ export function MaterialFileBrowser({
             <button
               type="button"
               className="file-new-folder"
-              onClick={() => open({ action: 'new' })}
+              onClick={() => open({ action: "new" })}
             >
               <FolderPlus size={16} />
               New folder
@@ -289,14 +333,21 @@ export function MaterialFileBrowser({
             <input
               value={query}
               maxLength={200}
-              placeholder={active ? `Search in ${active.title}` : 'Search your files'}
-              onChange={(e) => update({ q: e.target.value || null, page: null })}
+              placeholder={
+                active ? `Search in ${active.title}` : "Search your files"
+              }
+              onChange={(e) =>
+                update({ q: e.target.value || null, page: null })
+              }
             />
           </label>
-          {initialKind === 'all' && (
+          {initialKind === "all" && (
             <label>
               <span className="sr-only">File type</span>
-              <select value={kind} onChange={(e) => update({ kind: e.target.value, page: null })}>
+              <select
+                value={kind}
+                onChange={(e) => update({ kind: e.target.value, page: null })}
+              >
                 <option value="all">All types</option>
                 <option value="lesson">Lessons</option>
                 <option value="model">3D models</option>
@@ -320,7 +371,10 @@ export function MaterialFileBrowser({
           </div>
         )}
         {!unfiled && view.selected.length < 2 && children.length > 0 && (
-          <div className="file-folder-grid" aria-label="Folders in this location">
+          <div
+            className="file-folder-grid"
+            aria-label="Folders in this location"
+          >
             {children.map((f) => (
               <div className="file-folder-tile" key={f.id}>
                 <button type="button" onClick={() => navigate(f.id)}>
@@ -328,8 +382,10 @@ export function MaterialFileBrowser({
                   <span>
                     <strong>{f.title}</strong>
                     <small>
-                      {f.items.length} {f.items.length === 1 ? 'item' : 'items'}
-                      {f._count?.children ? ` · ${f._count.children} subfolders` : ''}
+                      {f.items.length} {f.items.length === 1 ? "item" : "items"}
+                      {f._count?.children
+                        ? ` · ${f._count.children} subfolders`
+                        : ""}
                     </small>
                   </span>
                 </button>
@@ -341,17 +397,28 @@ export function MaterialFileBrowser({
         {chosen.length > 0 && (
           <div className="file-selection-bar">
             <span>
-              {chosen.length} selected{selected.length > chosen.length ? ' on this page' : ''}
+              {chosen.length} selected
+              {selected.length > chosen.length ? " on this page" : ""}
             </span>
-            <button type="button" onClick={() => open({ action: 'move', items: chosen })}>
+            <button
+              type="button"
+              onClick={() => open({ action: "move", items: chosen })}
+            >
               <MoveRight size={15} />
               Move…
             </button>
-            <button type="button" onClick={() => open({ action: 'add', items: chosen })}>
+            <button
+              type="button"
+              onClick={() => open({ action: "add", items: chosen })}
+            >
               <Plus size={15} />
               Add to folders…
             </button>
-            <button type="button" onClick={() => setSelected([])} aria-label="Clear file selection">
+            <button
+              type="button"
+              onClick={() => setSelected([])}
+              aria-label="Clear file selection"
+            >
               <X size={16} />
             </button>
           </div>
@@ -366,36 +433,40 @@ export function MaterialFileBrowser({
             <FolderOpen size={30} strokeWidth={1.4} />
             <h3>
               {query
-                ? initialKind === 'lesson'
-                  ? 'No lessons match this view'
-                  : 'No files match your search'
+                ? initialKind === "lesson"
+                  ? "No lessons match this view"
+                  : "No files match your search"
                 : active
                   ? children.length
-                    ? 'No files in this folder'
-                    : 'This folder is empty'
-                  : 'No files in this view'}
+                    ? "No files in this folder"
+                    : "This folder is empty"
+                  : "No files in this view"}
             </h3>
             <p>
               {active
-                ? 'Move or add files here, or create new material in this folder.'
-                : 'Try another location or file type, or add your first material.'}
+                ? "Move or add files here, or create new material in this folder."
+                : "Try another location or file type, or add your first material."}
             </p>
-            {(query || (initialKind === 'all' && kind !== 'all') || unfiled) && (
+            {(query ||
+              (initialKind === "all" && kind !== "all") ||
+              unfiled) && (
               <button
                 type="button"
-                onClick={() => update({ q: null, kind: null, page: null, unfiled: null })}
+                onClick={() =>
+                  update({ q: null, kind: null, page: null, unfiled: null })
+                }
               >
                 Clear filters
               </button>
             )}
             {emptyAction ??
-              (initialKind === 'model' ? (
+              (initialKind === "model" ? (
                 <Link href="/console/models">
                   Find a 3D model <ArrowRight size={14} />
                 </Link>
               ) : (
                 <Link
-                  href={`/console/learn/create${active ? `?folders=${active.id}` : ''}`}
+                  href={`/console/learn/create${active ? `?folders=${active.id}` : ""}`}
                 >
                   Create lesson <ArrowRight size={14} />
                 </Link>
@@ -411,7 +482,10 @@ export function MaterialFileBrowser({
                     <input
                       type="checkbox"
                       aria-label="Select all files on this page"
-                      checked={files.length > 0 && files.every((f) => selected.includes(f.id))}
+                      checked={
+                        files.length > 0 &&
+                        files.every((f) => selected.includes(f.id))
+                      }
                       onChange={(e) =>
                         setSelected(
                           e.target.checked
@@ -419,11 +493,16 @@ export function MaterialFileBrowser({
                                 ...new Set([
                                   ...selected,
                                   ...files
-                                    .filter((f) => !onSelection || f.status === 'ready')
+                                    .filter(
+                                      (f) =>
+                                        !onSelection || f.status === "ready",
+                                    )
                                     .map((f) => f.id),
                                 ]),
                               ]
-                            : selected.filter((id) => !files.some((f) => f.id === id)),
+                            : selected.filter(
+                                (id) => !files.some((f) => f.id === id),
+                              ),
                         )
                       }
                     />
@@ -436,31 +515,35 @@ export function MaterialFileBrowser({
               </thead>
               <tbody>
                 {files.map((f) => {
-                  const model = f.mime === 'model/gltf-binary',
+                  const model = f.mime === "model/gltf-binary",
                     type =
-                      f.kind === 'lesson'
-                        ? 'Lesson'
+                      f.kind === "lesson"
+                        ? "Lesson"
                         : model
-                          ? '3D model'
-                          : f.mime.startsWith('image/')
-                            ? 'Image'
-                            : 'Document';
+                          ? "3D model"
+                          : f.mime.startsWith("image/")
+                            ? "Image"
+                            : "Document";
                   const href =
-                    f.kind === 'lesson'
+                    f.kind === "lesson"
                       ? `/console/learn/drafts/${f.id}`
                       : model
                         ? `/console/learn/library/${f.id}`
                         : `${API_PUBLIC_BASE}/learning/sources/${f.id}/file`;
                   return (
-                    <tr key={f.id} className={selected.includes(f.id) ? 'is-selected' : ''}>
+                    <tr
+                      key={f.id}
+                      className={selected.includes(f.id) ? "is-selected" : ""}
+                    >
                       <td>
                         <input
                           type="checkbox"
                           aria-label={`Select ${f.title}`}
                           disabled={
                             !!onSelection &&
-                            (f.status !== 'ready' ||
-                              (!selected.includes(f.id) && selected.length >= 20))
+                            (f.status !== "ready" ||
+                              (!selected.includes(f.id) &&
+                                selected.length >= 20))
                           }
                           checked={selected.includes(f.id)}
                           onChange={(e) =>
@@ -482,7 +565,7 @@ export function MaterialFileBrowser({
                                 modelUrl={`${API_PUBLIC_BASE}/learning/library/${f.id}/file`}
                               />
                             </span>
-                          ) : type === 'Image' ? (
+                          ) : type === "Image" ? (
                             <img
                               className="file-image-preview"
                               src={`${API_PUBLIC_BASE}/learning/sources/${f.id}/file`}
@@ -494,19 +577,22 @@ export function MaterialFileBrowser({
                           )}
                           <span>
                             {model && onOpenModel ? (
-                              <button type="button" onClick={() => onOpenModel(f.id)}>
+                              <button
+                                type="button"
+                                onClick={() => onOpenModel(f.id)}
+                              >
                                 {f.title}
                               </button>
                             ) : (
                               <Link href={href}>{f.title}</Link>
                             )}
-                            {f.kind === 'source' && renderSource?.(f)}
-                            {f.status !== 'ready' && (
+                            {f.kind === "source" && renderSource?.(f)}
+                            {f.status !== "ready" && (
                               <small>
-                                {f.status === 'failed'
-                                  ? 'Needs attention'
-                                  : f.status === 'extracting'
-                                    ? 'Preparing file'
+                                {f.status === "failed"
+                                  ? "Needs attention"
+                                  : f.status === "extracting"
+                                    ? "Preparing file"
                                     : f.status}
                               </small>
                             )}
@@ -516,15 +602,17 @@ export function MaterialFileBrowser({
                       <td>{type}</td>
                       <td>
                         {f.folderIds.length
-                          ? f.folderIds.map((id) => folderLabel(folders, id) || 'Folder').join(', ')
-                          : 'Unfiled'}
+                          ? f.folderIds
+                              .map((id) => folderLabel(folders, id) || "Folder")
+                              .join(", ")
+                          : "Unfiled"}
                       </td>
                       <td>
                         <time dateTime={f.modifiedAt}>
-                          {new Intl.DateTimeFormat('en', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
+                          {new Intl.DateTimeFormat("en", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
                           }).format(new Date(f.modifiedAt))}
                         </time>
                       </td>
@@ -538,7 +626,8 @@ export function MaterialFileBrowser({
         {!!data.data && data.data.total > 50 && (
           <footer className="file-pagination">
             <span>
-              {(page - 1) * 50 + 1}–{Math.min(page * 50, data.data.total)} of {data.data.total}
+              {(page - 1) * 50 + 1}–{Math.min(page * 50, data.data.total)} of{" "}
+              {data.data.total}
             </span>
             <button
               type="button"
@@ -576,44 +665,54 @@ export function MaterialFileBrowser({
             onSubmit={async (e) => {
               e.preventDefault();
               setBusy(true);
-              setError('');
+              setError("");
               try {
-                if (edit.action === 'new') {
-                  const r = await apiFetch<{ folder: { id: string } }>('/learning/folders', {
-                    method: 'POST',
-                    body: {
-                      title: name,
-                      parentId: destination || null,
-                      kind: initialKind === 'all' ? 'lesson' : initialKind,
+                if (edit.action === "new") {
+                  const r = await apiFetch<{ folder: { id: string } }>(
+                    "/learning/folders",
+                    {
+                      method: "POST",
+                      body: {
+                        title: name,
+                        parentId: destination || null,
+                        kind: initialKind === "all" ? "lesson" : initialKind,
+                      },
                     },
-                  });
+                  );
                   await refresh();
                   navigate(r.folder.id);
-                } else if (edit.action === 'rename')
+                } else if (edit.action === "rename")
                   await apiFetch(`/learning/folders/${edit.id}`, {
-                    method: 'PATCH',
+                    method: "PATCH",
                     body: { title: name },
                   });
-                else if (edit.action === 'move-folder')
+                else if (edit.action === "move-folder")
                   await apiFetch(`/learning/folders/${edit.id}`, {
-                    method: 'PATCH',
+                    method: "PATCH",
                     body: { parentId: destination || null },
                   });
-                else if (edit.action === 'delete-folder') {
+                else if (edit.action === "delete-folder") {
                   await fetchRemoveFolder(edit.id!);
                   if (active?.id === edit.id) navigate();
-                } else if ('items' in edit)
-                  await apiFetch('/learning/folders/organize', {
-                    method: 'POST',
+                } else if ("items" in edit)
+                  await apiFetch("/learning/folders/organize", {
+                    method: "POST",
                     body: {
-                      items: edit.items.map((f) => ({ kind: f.kind, itemId: f.id })),
+                      items: edit.items.map((f) => ({
+                        kind: f.kind,
+                        itemId: f.id,
+                      })),
                       folderIds:
-                        edit.action === 'add' ? destinations : destination ? [destination] : [],
+                        edit.action === "add"
+                          ? destinations
+                          : destination
+                            ? [destination]
+                            : [],
                       operation: edit.action,
                     },
                   });
                 await refresh();
-                if ('items' in edit) setSelected([]);
+                if ("items" in edit) setSelected([]);
                 close();
               } catch (e) {
                 setError((e as Error).message);
@@ -624,17 +723,17 @@ export function MaterialFileBrowser({
           >
             <header>
               <h2 id="file-action-title">
-                {edit.action === 'new'
-                  ? 'New folder'
-                  : edit.action === 'rename'
-                    ? 'Rename folder'
-                    : edit.action === 'move-folder'
-                      ? 'Move folder'
-                      : edit.action === 'delete-folder'
-                        ? 'Remove folder'
-                        : edit.action === 'move'
-                          ? 'Move selected files'
-                          : 'Add files to folders'}
+                {edit.action === "new"
+                  ? "New folder"
+                  : edit.action === "rename"
+                    ? "Rename folder"
+                    : edit.action === "move-folder"
+                      ? "Move folder"
+                      : edit.action === "delete-folder"
+                        ? "Remove folder"
+                        : edit.action === "move"
+                          ? "Move selected files"
+                          : "Add files to folders"}
               </h2>
               <button
                 type="button"
@@ -645,7 +744,7 @@ export function MaterialFileBrowser({
                 <X size={18} />
               </button>
             </header>
-            {(edit.action === 'new' || edit.action === 'rename') && (
+            {(edit.action === "new" || edit.action === "rename") && (
               <label>
                 Folder name
                 <input
@@ -657,12 +756,12 @@ export function MaterialFileBrowser({
                 />
               </label>
             )}
-            {edit.action === 'delete-folder' ? (
+            {edit.action === "delete-folder" ? (
               <p>
-                Remove “{folders.find((f) => f.id === edit.id)?.title}”? Files are kept. Subfolders
-                and conversations return to the top level.
+                Remove “{folders.find((f) => f.id === edit.id)?.title}”? Files
+                are kept. Subfolders and conversations return to the top level.
               </p>
-            ) : edit.action === 'add' ? (
+            ) : edit.action === "add" ? (
               <fieldset>
                 <legend>Choose one or more folders</legend>
                 {folders.map((f) => (
@@ -683,15 +782,21 @@ export function MaterialFileBrowser({
                 ))}
               </fieldset>
             ) : (
-              edit.action !== 'rename' && (
+              edit.action !== "rename" && (
                 <label>
                   Location
-                  <select value={destination} onChange={(e) => setDestination(e.target.value)}>
-                    <option value="">{edit.action === 'move' ? 'Unfiled' : 'Top level'}</option>
+                  <select
+                    value={destination}
+                    onChange={(e) => setDestination(e.target.value)}
+                  >
+                    <option value="">
+                      {edit.action === "move" ? "Unfiled" : "Top level"}
+                    </option>
                     {folders
                       .filter(
                         (f) =>
-                          edit.action !== 'move-folder' || !isFolderWithin(folders, f.id, edit.id!),
+                          edit.action !== "move-folder" ||
+                          !isFolderWithin(folders, f.id, edit.id!),
                       )
                       .map((f) => (
                         <option key={f.id} value={f.id}>
@@ -702,10 +807,10 @@ export function MaterialFileBrowser({
                 </label>
               )
             )}
-            {edit.action === 'move' && (
+            {edit.action === "move" && (
               <p>
-                Moves these files out of their current folders. Use Add to folders to keep existing
-                locations.
+                Moves these files out of their current folders. Use Add to
+                folders to keep existing locations.
               </p>
             )}
             {error && (
@@ -721,21 +826,22 @@ export function MaterialFileBrowser({
                 className="file-confirm"
                 disabled={
                   busy ||
-                  ((edit.action === 'new' || edit.action === 'rename') && !name.trim()) ||
-                  (edit.action === 'add' && !destinations.length)
+                  ((edit.action === "new" || edit.action === "rename") &&
+                    !name.trim()) ||
+                  (edit.action === "add" && !destinations.length)
                 }
               >
                 {busy
-                  ? 'Saving…'
-                  : edit.action === 'delete-folder'
-                    ? 'Remove folder'
-                    : edit.action === 'new'
-                      ? 'Create folder'
-                      : edit.action === 'rename'
-                        ? 'Save name'
-                        : edit.action === 'add'
-                          ? 'Add to folders'
-                          : 'Move'}
+                  ? "Saving…"
+                  : edit.action === "delete-folder"
+                    ? "Remove folder"
+                    : edit.action === "new"
+                      ? "Create folder"
+                      : edit.action === "rename"
+                        ? "Save name"
+                        : edit.action === "add"
+                          ? "Add to folders"
+                          : "Move"}
               </button>
             </footer>
           </form>
@@ -745,5 +851,5 @@ export function MaterialFileBrowser({
   );
 }
 async function fetchRemoveFolder(id: string) {
-  await apiFetch(`/learning/folders/${id}`, { method: 'DELETE' });
+  await apiFetch(`/learning/folders/${id}`, { method: "DELETE" });
 }

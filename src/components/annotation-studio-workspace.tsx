@@ -1,20 +1,21 @@
-'use client';
-import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, Box, Boxes, Check, ExternalLink } from 'lucide-react';
-import type { AnnotationStudioDocument } from '@/lib/types';
-import { AnnotationStudioFrame } from './annotation-studio-frame';
-import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
-import { uploadStudioModel } from '../lib/annotation-studio';
-import { Notice, action } from './learning-ui';
+"use client";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Box, Boxes, Check, ExternalLink } from "lucide-react";
+import type { AnnotationStudioDocument } from "@/lib/types";
+import { AnnotationStudioFrame } from "./annotation-studio-frame";
+import { apiFetch, API_PUBLIC_BASE } from "../lib/api";
+import { uploadStudioModel } from "../lib/annotation-studio";
+import { Notice, action } from "./learning-ui";
+import { LoadingState } from "./orbit-loader";
 type Saved = { revision: number; document: AnnotationStudioDocument | null };
 export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
   const router = useRouter(),
-    [status, setStatus] = useState('Your studio is private'),
-    [error, setError] = useState(''),
-    [savedId, setSavedId] = useState(modelId ?? ''),
+    [status, setStatus] = useState("Your studio is private"),
+    [error, setError] = useState(""),
+    [savedId, setSavedId] = useState(modelId ?? ""),
     [creating, setCreating] = useState(false);
   const queue = useRef(Promise.resolve()),
     revisions = useRef(new Map<string, number>()),
@@ -25,26 +26,26 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
     const warn = (event: BeforeUnloadEvent) => {
       if (unsaved.current) {
         event.preventDefault();
-        event.returnValue = '';
+        event.returnValue = "";
       }
     };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
   }, []);
   const outstanding = useRef(0),
-    lastSave = useRef(''),
+    lastSave = useRef(""),
     pendingSave = useRef<{
       document: AnnotationStudioDocument;
       model: Blob;
       newModel: boolean;
     } | null>(null);
   const studio = useQuery({
-    queryKey: ['annotation-studio', modelId],
+    queryKey: ["annotation-studio", modelId],
     enabled: !!modelId,
     queryFn: () => apiFetch<Saved>(`/learning/library/${modelId}/studio`),
   });
   const modelInfo = useQuery({
-    queryKey: ['annotation-studio-model', modelId],
+    queryKey: ["annotation-studio-model", modelId],
     enabled: !!modelId,
     queryFn: () =>
       apiFetch<{ item: { title: string } }>(
@@ -52,36 +53,47 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
       ),
   });
   const models = useQuery({
-    queryKey: ['learning-library'],
+    queryKey: ["learning-library"],
     enabled: !modelId && !creating,
     queryFn: () =>
-      apiFetch<{ models: { id: string; title: string; metadata: { studioRevision?: number } }[] }>(
-        '/learning/library',
-      ),
+      apiFetch<{
+        models: {
+          id: string;
+          title: string;
+          metadata: { studioRevision?: number };
+        }[];
+      }>("/learning/library"),
   });
-  async function save(document: AnnotationStudioDocument, model: Blob, newModel: boolean) {
+  async function save(
+    document: AnnotationStudioDocument,
+    model: Blob,
+    newModel: boolean,
+  ) {
     pendingSave.current = { document, model, newModel };
     const signature = JSON.stringify(document, (key, value) =>
-      ['updatedAt', 'updated_at'].includes(key) ? undefined : value,
+      ["updatedAt", "updated_at"].includes(key) ? undefined : value,
     );
     if (signature === lastSave.current) return;
     lastSave.current = signature;
     outstanding.current++;
     unsaved.current = true;
-    setStatus('Saving to your workspace…');
-    setError('');
+    setStatus("Saving to your workspace…");
+    setError("");
     queue.current = queue.current.then(async () => {
       if (blocked.current) return;
       try {
-        let id = modelIds.current.get(document.id) ?? (!newModel ? modelId : undefined);
+        let id =
+          modelIds.current.get(document.id) ??
+          (!newModel ? modelId : undefined);
         if (!id) {
           id = (await uploadStudioModel(model, document)).id;
           modelIds.current.set(document.id, id);
         }
         const revision =
-          revisions.current.get(id) ?? (id === modelId ? (studio.data?.revision ?? 0) : 0);
+          revisions.current.get(id) ??
+          (id === modelId ? (studio.data?.revision ?? 0) : 0);
         const result = await apiFetch<Saved>(`/learning/library/${id}/studio`, {
-          method: 'PUT',
+          method: "PUT",
           body: { revision, document },
         });
         revisions.current.set(id, result.revision);
@@ -89,25 +101,31 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
         outstanding.current--;
         unsaved.current = outstanding.current > 0;
         setStatus(
-          unsaved.current ? 'Saving to your workspace…' : 'Saved to your private workspace',
+          unsaved.current
+            ? "Saving to your workspace…"
+            : "Saved to your private workspace",
         );
       } catch (e) {
         blocked.current = true;
-        setStatus('Not saved');
+        setStatus("Not saved");
         setError(
           (e as Error).message +
-            ' Download the lesson inside the studio to keep a backup, then reopen before editing further.',
+            " Download the lesson inside the studio to keep a backup, then reopen before editing further.",
         );
       }
     });
     await queue.current;
   }
   return (
-    <div className={`studio-workspace${modelId || creating ? ' is-editing' : ''}`}>
+    <div
+      className={`studio-workspace${modelId || creating ? " is-editing" : ""}`}
+    >
       <header className="studio-workspace-header">
-        <Link href={modelId ? '/console/learn/studio' : '/console/learn/library'}>
+        <Link
+          href={modelId ? "/console/learn/studio" : "/console/learn/library"}
+        >
           <ArrowLeft size={16} />
-          {modelId ? 'All studio models' : 'Model library'}
+          {modelId ? "All studio models" : "Model library"}
         </Link>
         <div>
           <strong>Annotation Studio</strong>
@@ -132,7 +150,7 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
               onClick={() => {
                 const pending = pendingSave.current!;
                 blocked.current = false;
-                lastSave.current = '';
+                lastSave.current = "";
                 outstanding.current = 0;
                 void save(pending.document, pending.model, pending.newModel);
               }}
@@ -148,8 +166,9 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
             <div>
               <h1>Make a 3D model teachable</h1>
               <p>
-                Add clear labels, explanations, visual effects and quick practice. Then attach the
-                annotated model to a lesson so learners can explore it in Study and Present.
+                Add clear labels, explanations, visual effects and quick
+                practice. Then attach the annotated model to a lesson so
+                learners can explore it in Study and Present.
               </p>
             </div>
             <button className={action} onClick={() => setCreating(true)}>
@@ -184,14 +203,17 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
             <p>Choose a model to add or update its annotations.</p>
           </div>
           {models.isPending ? (
-            <p role="status">Loading your models…</p>
+            <LoadingState label="Loading your models…" />
           ) : models.error ? (
             <Notice error>{models.error.message}</Notice>
           ) : !models.data?.models.length ? (
             <div className="studio-empty">
               <Boxes size={22} aria-hidden="true" />
               <strong>No 3D models yet</strong>
-              <p>Import a model to add interactive labels and explanations for a lesson.</p>
+              <p>
+                Import a model to add interactive labels and explanations for a
+                lesson.
+              </p>
               <button className={action} onClick={() => setCreating(true)}>
                 Import your first model
               </button>
@@ -199,7 +221,10 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
           ) : (
             <div className="studio-model-grid">
               {models.data.models.map((m) => (
-                <Link key={m.id} href={`/console/learn/library/${m.id}/annotate`}>
+                <Link
+                  key={m.id}
+                  href={`/console/learn/library/${m.id}/annotate`}
+                >
                   <span className="studio-model-preview">
                     <img
                       src={`${API_PUBLIC_BASE}/learning/library/${m.id}/thumbnail`}
@@ -214,8 +239,8 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
                   <strong>{m.title}</strong>
                   <span>
                     {m.metadata.studioRevision
-                      ? 'Continue editing annotations'
-                      : 'Add labels and a quiz'}{' '}
+                      ? "Continue editing annotations"
+                      : "Add labels and a quiz"}{" "}
                     →
                   </span>
                 </Link>
@@ -226,17 +251,28 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
       ) : studio.error ? (
         <Notice error>{studio.error.message}</Notice>
       ) : modelId && studio.isPending ? (
-        <p role="status">Opening your saved studio…</p>
+        <LoadingState label="Opening your saved studio…" />
       ) : (
         <AnnotationStudioFrame
-          title={studio.data?.document?.scene.title ?? modelInfo.data?.item.title ?? '3D lesson'}
+          title={
+            studio.data?.document?.scene.title ??
+            modelInfo.data?.item.title ??
+            "3D lesson"
+          }
           document={studio.data?.document}
-          modelUrl={modelId ? `${API_PUBLIC_BASE}/learning/library/${modelId}/file` : undefined}
+          modelUrl={
+            modelId
+              ? `${API_PUBLIC_BASE}/learning/library/${modelId}/file`
+              : undefined
+          }
           onChange={(...args) => void save(...args)}
           onClose={() => {
             if (!unsaved.current && creating) setCreating(false);
-            else if (!unsaved.current) router.push('/console/learn/studio');
-            else setError('Wait for the workspace save, or download a backup before leaving.');
+            else if (!unsaved.current) router.push("/console/learn/studio");
+            else
+              setError(
+                "Wait for the workspace save, or download a backup before leaving.",
+              );
           }}
         />
       )}

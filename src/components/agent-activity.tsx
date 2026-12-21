@@ -1,10 +1,17 @@
-'use client';
-import { Check, ChevronDown, CircleAlert, LoaderCircle, Sparkles, Square } from 'lucide-react';
-import { useEffect, useState } from 'react';
+"use client";
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  Sparkles,
+  Square,
+} from "lucide-react";
+import { OrbitMark } from "./orbit-loader";
+import { useEffect, useState } from "react";
 export interface AgentActivityStep {
   id: string;
   label: string;
-  status: 'working' | 'complete' | 'failed';
+  status: "working" | "complete" | "failed";
   detail?: string;
   updatedAt?: string;
 }
@@ -13,7 +20,7 @@ function formatElapsed(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const min = Math.floor(totalSec / 60);
   const sec = totalSec % 60;
-  return `${min}:${String(sec).padStart(2, '0')}`;
+  return `${min}:${String(sec).padStart(2, "0")}`;
 }
 
 export function AgentActivity({
@@ -27,19 +34,25 @@ export function AgentActivity({
 }) {
   const displaySteps = steps.filter(
     (step) =>
-      !step.id.startsWith('usage-') &&
+      !step.id.startsWith("usage-") &&
       !(
-        ['tool-create_lesson', 'tool-revise_lesson'].includes(step.id) &&
-        steps.some((s) => s.id === 'write')
+        ["tool-create_lesson", "tool-revise_lesson"].includes(step.id) &&
+        steps.some((s) => s.id === "write")
       ) &&
-      !(step.id === 'tool-generate_image' && steps.some((s) => s.id === 'image')),
+      !(
+        step.id === "tool-generate_image" && steps.some((s) => s.id === "image")
+      ),
   );
-  const working = [...steps].reverse().find((s) => s.status === 'working'),
-    complete = status === 'completed',
-    failed = status === 'failed';
-  const active = !['completed', 'failed', 'cancelled', 'awaiting_approval', 'expired'].includes(
-    status,
-  );
+  const working = [...steps].reverse().find((s) => s.status === "working"),
+    complete = status === "completed",
+    failed = status === "failed";
+  const active = ![
+    "completed",
+    "failed",
+    "cancelled",
+    "awaiting_approval",
+    "expired",
+  ].includes(status);
   const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
   const expanded =
     userExpanded !== null ? userExpanded : active && displaySteps.length > 0;
@@ -55,7 +68,7 @@ export function AgentActivity({
   const firstStepTime = steps.find((s) => s.updatedAt)?.updatedAt;
   const originMs = firstStepTime ? Date.parse(firstStepTime) : startedAt;
   const elapsedMs = Math.max(0, now - originMs);
-  const doneCount = displaySteps.filter((s) => s.status === 'complete').length;
+  const doneCount = displaySteps.filter((s) => s.status === "complete").length;
   const totalCount = Math.max(displaySteps.length, 1);
   const progressPct = complete
     ? 100
@@ -63,32 +76,32 @@ export function AgentActivity({
   const activeModels = [
     ...new Set(
       steps
-        .filter((s) => s.id.startsWith('usage-') && s.detail)
-        .map((s) => s.detail!.split('·')[1]?.trim())
+        .filter((s) => s.id.startsWith("usage-") && s.detail)
+        .map((s) => s.detail!.split("·")[1]?.trim())
         .filter(Boolean),
     ),
   ];
 
   const title =
-    status === 'awaiting_approval'
-      ? 'Waiting for your approval'
-      : status === 'expired'
-        ? 'Approval expired'
-        : status === 'cancelled'
-          ? 'Generation stopped'
+    status === "awaiting_approval"
+      ? "Waiting for your approval"
+      : status === "expired"
+        ? "Approval expired"
+        : status === "cancelled"
+          ? "Generation stopped"
           : failed
-            ? 'The agent needs your attention'
+            ? "The agent needs your attention"
             : complete
-              ? 'Ready for your review'
-              : working?.id === 'tool-respond' || !working
-                ? 'Thinking'
+              ? "Ready for your review"
+              : working?.id === "tool-respond" || !working
+                ? "Thinking"
                 : working.label;
   return (
     <section
       className={
-        'agent-activity ai-run-progress ' +
-        (compact ? 'is-compact ' : '') +
-        (active && displaySteps.length > 0 ? 'is-live ' : '')
+        "agent-activity ai-run-progress " +
+        (compact ? "is-compact " : "") +
+        (active && displaySteps.length > 0 ? "is-live " : "")
       }
       aria-label="Agent activity"
     >
@@ -97,40 +110,48 @@ export function AgentActivity({
         aria-expanded={expanded}
         onClick={() => setUserExpanded(!expanded)}
       >
-        <span className={'agent-activity-symbol ' + (failed ? 'has-error' : '')}>
+        <span
+          className={"agent-activity-symbol " + (failed ? "has-error" : "")}
+        >
           {failed ? (
             <CircleAlert size={18} />
-          ) : status === 'cancelled' ? (
+          ) : status === "cancelled" ? (
             <Square size={18} />
           ) : complete ? (
             <Check size={18} />
           ) : (
-            <LoaderCircle size={18} className={active ? 'animate-spin' : ''} />
+            <OrbitMark
+              size={22}
+              tempo={active ? "work" : "wait"}
+              intro={false}
+            />
           )}
         </span>
         <span>
           <strong>{title}</strong>
           {!compact && (
             <small>
-              {status === 'cancelled'
-                ? 'Your saved inputs remain available'
+              {status === "cancelled"
+                ? "Your saved inputs remain available"
                 : complete
-                  ? 'Your work is saved'
+                  ? "Your work is saved"
                   : failed
-                    ? 'Your request and material are saved'
-                    : status === 'awaiting_approval'
-                      ? 'Review the generation approval above to continue'
-                      : 'Working with your request and selected material'}
+                    ? "Your request and material are saved"
+                    : status === "awaiting_approval"
+                      ? "Review the generation approval above to continue"
+                      : "Working with your request and selected material"}
             </small>
           )}
         </span>
         {active && displaySteps.length > 0 && (
           <span className="lc-activity-live-meta" aria-hidden="true">
-            <span>{doneCount}/{displaySteps.length}</span>
+            <span>
+              {doneCount}/{displaySteps.length}
+            </span>
             <time>{formatElapsed(elapsedMs)}</time>
           </span>
         )}
-        <ChevronDown className={expanded ? 'is-expanded' : ''} size={16} />
+        <ChevronDown className={expanded ? "is-expanded" : ""} size={16} />
       </button>
       {active && displaySteps.length > 0 && (
         <div className="lc-activity-bar" aria-hidden="true">
@@ -155,40 +176,40 @@ export function AgentActivity({
               ? displaySteps
               : [
                   {
-                    id: 'queued',
+                    id: "queued",
                     label: failed
-                      ? 'Your request could not finish'
+                      ? "Your request could not finish"
                       : complete
-                        ? 'Your work is ready'
-                        : 'Request received',
+                        ? "Your work is ready"
+                        : "Request received",
                     status: failed
-                      ? ('failed' as const)
+                      ? ("failed" as const)
                       : complete
-                        ? ('complete' as const)
-                        : ('working' as const),
+                        ? ("complete" as const)
+                        : ("working" as const),
                   },
                 ]
             ).map((raw) => {
               const step = {
                 ...raw,
                 status:
-                  status === 'cancelled' && raw.status === 'working'
-                    ? 'cancelled'
-                    : failed && raw.status === 'working'
-                      ? 'failed'
+                  status === "cancelled" && raw.status === "working"
+                    ? "cancelled"
+                    : failed && raw.status === "working"
+                      ? "failed"
                       : raw.status,
               };
               return (
                 <li className={step.status} key={step.id}>
                   <span>
-                    {step.status === 'complete' ? (
+                    {step.status === "complete" ? (
                       <Check size={13} />
-                    ) : step.status === 'failed' ? (
+                    ) : step.status === "failed" ? (
                       <CircleAlert size={13} />
-                    ) : step.status === 'cancelled' ? (
+                    ) : step.status === "cancelled" ? (
                       <Square size={13} />
                     ) : (
-                      <LoaderCircle className="animate-spin" size={13} />
+                      <OrbitMark size={15} intro={false} />
                     )}
                   </span>
                   <div>
@@ -201,11 +222,11 @@ export function AgentActivity({
           </ol>
         </>
       )}
-      {expanded && steps.some((s) => s.id.startsWith('usage-')) && (
+      {expanded && steps.some((s) => s.id.startsWith("usage-")) && (
         <details className="ai-execution-details">
           <summary>Model usage</summary>
           {steps
-            .filter((s) => s.id.startsWith('usage-'))
+            .filter((s) => s.id.startsWith("usage-"))
             .map((s) => (
               <p key={s.id}>{s.detail}</p>
             ))}

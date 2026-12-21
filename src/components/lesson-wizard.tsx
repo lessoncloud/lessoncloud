@@ -1,4 +1,4 @@
-'use client';
+"use client";
 /**
  * Creating a lesson is a conversation with LessonCloud.
  *
@@ -11,7 +11,7 @@
  * Built from the console's own pieces — `Button`, hairline cards, the 40px control, Plus Jakarta and
  * the brand token — so it reads as part of LessonCloud.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUp,
   Box,
@@ -27,7 +27,6 @@ import {
   X,
   FileText,
   History,
-  LoaderCircle,
   Minus,
   MonitorPlay,
   Pause,
@@ -36,11 +35,18 @@ import {
   RotateCcw,
   Search,
   SquarePen,
-} from 'lucide-react';
-import dynamic from 'next/dynamic';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+} from "lucide-react";
+import { OrbitMark } from "./orbit-loader";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   CLASS_CHOICES,
@@ -60,40 +66,62 @@ import {
   type LessonTurnStage,
   type OutlineSection,
   type WizardModel,
-} from '@/lib/types';
+} from "@/lib/types";
 
-import { API_PUBLIC_BASE, apiFetch, apiUploadLearningFile } from '../lib/api';
-import { cn } from '../lib/cn';
-import type { AgentActivityStep } from './agent-activity';
-import { BrandLogo } from './brand-logo';
-import { LessonSectionVisual } from './lesson-section-visual';
-import { Button, buttonVariants } from './ui/button';
-import { ErrorNote, Skeleton } from './ui/feedback';
+import { API_PUBLIC_BASE, apiFetch, apiUploadLearningFile } from "../lib/api";
+import { cn } from "../lib/cn";
+import type { AgentActivityStep } from "./agent-activity";
+import { BrandLogo } from "./brand-logo";
+import { LessonSectionVisual } from "./lesson-section-visual";
+import { Button, buttonVariants } from "./ui/button";
+import { ErrorNote, Skeleton } from "./ui/feedback";
 
 const AnnotationStudioFrame = dynamic(
-  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
-  { ssr: false, loading: () => <Skeleton className="aspect-[16/10] w-full rounded-card" /> },
+  () =>
+    import("./annotation-studio-frame").then((m) => m.AnnotationStudioFrame),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="aspect-[16/10] w-full rounded-card" />,
+  },
 );
 
-type Format = 'presentation' | 'document';
+type Format = "presentation" | "document";
 
 const EXAMPLES = [
-  'Photosynthesis for class 7',
-  'How blood flows through the heart',
-  'Gear trains for 2nd year mechanical, 45 min',
+  "Photosynthesis for class 7",
+  "How blood flows through the heart",
+  "Gear trains for 2nd year mechanical, 45 min",
 ];
-const LANGUAGE_LABEL: Record<LessonLanguage, string> = { en: 'English', hi: 'Hindi', or: 'Odia' };
-const FORMAT_LABEL: Record<Format, string> = { presentation: 'Slides', document: 'Document' };
+const LANGUAGE_LABEL: Record<LessonLanguage, string> = {
+  en: "English",
+  hi: "Hindi",
+  or: "Odia",
+};
+const FORMAT_LABEL: Record<Format, string> = {
+  presentation: "Slides",
+  document: "Document",
+};
 const MAX_MODELS = 4;
 
 /** One colour per section role, wherever the role appears. */
-const ROLE_TONE: Record<LessonSectionRole, { text: string; tint: string; dot: string }> = {
-  hook: { text: 'text-[#c2410c]', tint: 'bg-[#fff1e6]', dot: 'bg-[#ea580c]' },
-  explore: { text: 'text-brand', tint: 'bg-heat-8', dot: 'bg-brand' },
-  flipped: { text: 'text-[#0f766e]', tint: 'bg-[#e3f5f2]', dot: 'bg-[#0f766e]' },
-  check: { text: 'text-[#7e22ce]', tint: 'bg-[#f4ebff]', dot: 'bg-[#7e22ce]' },
+const ROLE_TONE: Record<
+  LessonSectionRole,
+  { text: string; tint: string; dot: string }
+> = {
+  hook: { text: "text-[#c2410c]", tint: "bg-[#fff1e6]", dot: "bg-[#ea580c]" },
+  explore: { text: "text-brand", tint: "bg-heat-8", dot: "bg-brand" },
+  flipped: {
+    text: "text-[#0f766e]",
+    tint: "bg-[#e3f5f2]",
+    dot: "bg-[#0f766e]",
+  },
+  check: { text: "text-[#7e22ce]", tint: "bg-[#f4ebff]", dot: "bg-[#7e22ce]" },
 };
-const NEUTRAL_TONE = { text: 'text-ink-dim', tint: 'bg-surface-raised', dot: 'bg-ink-faint' };
+const NEUTRAL_TONE = {
+  text: "text-ink-dim",
+  tint: "bg-surface-raised",
+  dot: "bg-ink-faint",
+};
 
 interface PickerItem {
   reference: string;
@@ -121,21 +149,21 @@ interface Task {
 /** Words worth searching the model libraries for: the topic, not the class or the verbs. */
 export function modelSearchTerms(prompt: string) {
   const stop = new Set(
-    'a an and the of for to in on with how it its is are what why teach teaching explain lesson about class grade year std students learners minutes minute min hour hindi odia english flows through using into from by 1st 2nd 3rd 4th first second third ug pg engineering mechanical'.split(
-      ' ',
+    "a an and the of for to in on with how it its is are what why teach teaching explain lesson about class grade year std students learners minutes minute min hour hindi odia english flows through using into from by 1st 2nd 3rd 4th first second third ug pg engineering mechanical".split(
+      " ",
     ),
   );
   return prompt
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)
     .filter((word) => word.length > 2 && !stop.has(word) && !/^\d+$/.test(word))
     .slice(0, 3)
-    .join(' ');
+    .join(" ");
 }
 
 function licenceFlags(license: string | null | undefined) {
-  const text = (license ?? '').toUpperCase();
+  const text = (license ?? "").toUpperCase();
   return {
     noDerivatives: /\bND\b|NO ?DERIV/.test(text),
     nonCommercial: /\bNC\b|NON-?COMMERCIAL/.test(text),
@@ -143,24 +171,33 @@ function licenceFlags(license: string | null | undefined) {
 }
 
 function sourceLabel(model: WizardModel) {
-  return model.source === 'sketchfab'
-    ? 'Sketchfab'
-    : model.source === 'workspace'
-      ? 'Workspace'
-      : 'Model Library';
+  return model.source === "sketchfab"
+    ? "Sketchfab"
+    : model.source === "workspace"
+      ? "Workspace"
+      : "Model Library";
 }
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const listOf = (items: string[]) =>
   items.length <= 1
-    ? (items[0] ?? '')
-    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+    ? (items[0] ?? "")
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
 /* ——— Shared pieces ——————————————————————————————————————————————————————————————— */
 
-function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
+function FieldLabel({
+  children,
+  htmlFor,
+}: {
+  children: ReactNode;
+  htmlFor?: string;
+}) {
   return htmlFor ? (
-    <label htmlFor={htmlFor} className="mb-2 block text-[13px] font-semibold text-ink">
+    <label
+      htmlFor={htmlFor}
+      className="mb-2 block text-[13px] font-semibold text-ink"
+    >
       {children}
     </label>
   ) : (
@@ -185,10 +222,10 @@ function Choice({
       aria-checked={selected}
       onClick={onClick}
       className={cn(
-        'h-9 rounded-control border px-3.5 text-[14px] transition-colors duration-150 ease-standard focus-visible:!outline-none focus-visible:ring-[3px] focus-visible:ring-heat-12',
+        "h-9 rounded-control border px-3.5 text-[14px] transition-colors duration-150 ease-standard focus-visible:!outline-none focus-visible:ring-[3px] focus-visible:ring-heat-12",
         selected
-          ? 'border-brand bg-heat-8 font-semibold text-brand'
-          : 'border-hairline-strong bg-surface text-ink hover:border-ink-faint',
+          ? "border-brand bg-heat-8 font-semibold text-brand"
+          : "border-hairline-strong bg-surface text-ink hover:border-ink-faint",
       )}
     >
       {children}
@@ -196,12 +233,18 @@ function Choice({
   );
 }
 
-function RoleTag({ role, children }: { role?: LessonSectionRole; children: ReactNode }) {
+function RoleTag({
+  role,
+  children,
+}: {
+  role?: LessonSectionRole;
+  children: ReactNode;
+}) {
   const tone = role ? ROLE_TONE[role] : NEUTRAL_TONE;
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-[5px] px-1.5 py-0.5 text-[12px] font-semibold',
+        "inline-flex items-center rounded-[5px] px-1.5 py-0.5 text-[12px] font-semibold",
         tone.text,
         tone.tint,
       )}
@@ -212,11 +255,17 @@ function RoleTag({ role, children }: { role?: LessonSectionRole; children: React
 }
 
 /** The card an agent turn carries: hairline, white, the console's 12px radius. */
-function TurnCard({ children, className }: { children: ReactNode; className?: string }) {
+function TurnCard({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div
       className={cn(
-        'mt-3 overflow-hidden rounded-card border border-hairline bg-surface shadow-panel',
+        "mt-3 overflow-hidden rounded-card border border-hairline bg-surface shadow-panel",
         className,
       )}
     >
@@ -259,7 +308,7 @@ function Composer({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
+    el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }, [value]);
   const ready = value.trim().length >= 2 && !disabled;
@@ -270,17 +319,20 @@ function Composer({
         if (ready) onSubmit();
       }}
       className={cn(
-        'rounded-surface border border-hairline-strong bg-surface shadow-panel transition-[border-color,box-shadow] duration-150 ease-standard focus-within:border-brand focus-within:ring-[3px] focus-within:ring-heat-12',
-        disabled && 'opacity-70',
+        "rounded-surface border border-hairline-strong bg-surface shadow-panel transition-[border-color,box-shadow] duration-150 ease-standard focus-within:border-brand focus-within:ring-[3px] focus-within:ring-heat-12",
+        disabled && "opacity-70",
       )}
     >
       {attachments}
-      <label className="sr-only" htmlFor={large ? 'lesson-prompt' : 'lesson-reply'}>
+      <label
+        className="sr-only"
+        htmlFor={large ? "lesson-prompt" : "lesson-reply"}
+      >
         {placeholder}
       </label>
       <textarea
         ref={ref}
-        id={large ? 'lesson-prompt' : 'lesson-reply'}
+        id={large ? "lesson-prompt" : "lesson-reply"}
         value={value}
         rows={large ? 3 : 1}
         maxLength={1000}
@@ -289,14 +341,16 @@ function Composer({
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             if (ready) onSubmit();
           }
         }}
         className={cn(
-          'block w-full resize-none bg-transparent px-4 text-ink placeholder:text-ink-faint focus:outline-none focus-visible:!outline-none focus-visible:!shadow-none',
-          large ? 'pt-4 text-[16px] leading-relaxed' : 'pt-3 text-[15px] leading-relaxed',
+          "block w-full resize-none bg-transparent px-4 text-ink placeholder:text-ink-faint focus:outline-none focus-visible:!outline-none focus-visible:!shadow-none",
+          large
+            ? "pt-4 text-[16px] leading-relaxed"
+            : "pt-3 text-[15px] leading-relaxed",
         )}
       />
       <div className="flex items-center gap-2 px-2.5 pb-2.5 pt-1">
@@ -329,13 +383,13 @@ function FormatMenu({
     const close = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
   }, [open]);
   const options: [Format | null, string, string][] = [
-    [null, 'Decide for me', 'Slides, unless you ask for a handout'],
-    ['presentation', 'Slides', 'Projected in class, with notes and a timer'],
-    ['document', 'Document', 'A handout students read on their own'],
+    [null, "Decide for me", "Slides, unless you ask for a handout"],
+    ["presentation", "Slides", "Projected in class, with notes and a timer"],
+    ["document", "Document", "A handout students read on their own"],
   ];
   return (
     <div ref={ref} className="relative">
@@ -346,12 +400,12 @@ function FormatMenu({
         onClick={() => setOpen((o) => !o)}
         className="inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-semibold text-ink-dim transition-colors duration-150 ease-standard hover:bg-veil-6 hover:text-ink"
       >
-        {value === 'document' ? (
+        {value === "document" ? (
           <FileText size={15} aria-hidden />
         ) : (
           <MonitorPlay size={15} aria-hidden />
         )}
-        {value ? FORMAT_LABEL[value] : 'Format'}
+        {value ? FORMAT_LABEL[value] : "Format"}
         <ChevronDown size={14} aria-hidden />
       </button>
       {open ? (
@@ -376,8 +430,12 @@ function FormatMenu({
                   {value === id ? <Check size={15} strokeWidth={2.5} /> : null}
                 </span>
                 <span>
-                  <span className="block text-[14px] font-semibold text-ink">{label}</span>
-                  <span className="block text-[12.5px] text-ink-dim">{hint}</span>
+                  <span className="block text-[14px] font-semibold text-ink">
+                    {label}
+                  </span>
+                  <span className="block text-[12.5px] text-ink-dim">
+                    {hint}
+                  </span>
                 </span>
               </button>
             </li>
@@ -391,14 +449,25 @@ function FormatMenu({
 /* ——— The conversation ————————————————————————————————————————————————————————————— */
 
 type Entry =
-  | { id: string; kind: 'user'; text: string }
-  | { id: string; kind: 'agent'; text: string }
-  | { id: string; kind: 'activity'; label: string; done: boolean; failed?: boolean }
-  | { id: string; kind: 'details'; fields: BriefField[]; open: boolean }
-  | { id: string; kind: 'models'; terms: string; open: boolean }
-  | { id: string; kind: 'outline'; open: boolean }
-  | { id: string; kind: 'build'; taskId: string; revision?: boolean }
-  | { id: string; kind: 'error'; text: string; retry?: 'turn' | 'outline' | 'build' };
+  | { id: string; kind: "user"; text: string }
+  | { id: string; kind: "agent"; text: string }
+  | {
+      id: string;
+      kind: "activity";
+      label: string;
+      done: boolean;
+      failed?: boolean;
+    }
+  | { id: string; kind: "details"; fields: BriefField[]; open: boolean }
+  | { id: string; kind: "models"; terms: string; open: boolean }
+  | { id: string; kind: "outline"; open: boolean }
+  | { id: string; kind: "build"; taskId: string; revision?: boolean }
+  | {
+      id: string;
+      kind: "error";
+      text: string;
+      retry?: "turn" | "outline" | "build";
+    };
 
 interface SourceRef {
   id: string;
@@ -412,7 +481,7 @@ interface Session {
   sources: SourceRef[];
   outline: LessonOutline | null;
   baseline: OutlineSection[] | null;
-  outlineMode: 'ai' | 'template' | null;
+  outlineMode: "ai" | "template" | null;
   planId: string;
 }
 const EMPTY: Session = {
@@ -423,7 +492,7 @@ const EMPTY: Session = {
   outline: null,
   baseline: null,
   outlineMode: null,
-  planId: '',
+  planId: "",
 };
 const SESSION_RE = /^[a-f0-9-]{36}$/i;
 
@@ -432,11 +501,15 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 function stageOf(session: Session): LessonTurnStage {
   const open = [...session.entries]
     .reverse()
-    .find((e) => (e.kind === 'details' || e.kind === 'models' || e.kind === 'outline') && e.open);
-  if (open?.kind === 'details') return 'details';
-  if (open?.kind === 'models') return 'models';
-  if (open?.kind === 'outline' || session.outline) return 'outline';
-  return session.brief ? 'details' : 'start';
+    .find(
+      (e) =>
+        (e.kind === "details" || e.kind === "models" || e.kind === "outline") &&
+        e.open,
+    );
+  if (open?.kind === "details") return "details";
+  if (open?.kind === "models") return "models";
+  if (open?.kind === "outline" || session.outline) return "outline";
+  return session.brief ? "details" : "start";
 }
 
 /**
@@ -451,24 +524,29 @@ function stageOf(session: Session): LessonTurnStage {
  * change") that never arrived.
  */
 export function resume(session: Session): { session: Session; unsent: string } {
-  const isCard = (e: Entry) => e.kind === 'details' || e.kind === 'models' || e.kind === 'outline';
+  const isCard = (e: Entry) =>
+    e.kind === "details" || e.kind === "models" || e.kind === "outline";
   const last = session.entries.at(-1);
   const interrupted =
-    (last?.kind === 'activity' && !last.done) ||
-    (last?.kind === 'user' && !session.entries.some((e) => e.kind === 'build'));
-  const entries = session.entries.filter((e) => e.kind !== 'activity' || e.done);
-  if (!interrupted) return { session: { ...session, entries }, unsent: '' };
+    (last?.kind === "activity" && !last.done) ||
+    (last?.kind === "user" && !session.entries.some((e) => e.kind === "build"));
+  const entries = session.entries.filter(
+    (e) => e.kind !== "activity" || e.done,
+  );
+  if (!interrupted) return { session: { ...session, entries }, unsent: "" };
   let cut = entries.length - 1;
-  while (cut >= 0 && entries[cut]!.kind !== 'user') cut -= 1;
-  if (cut < 0) return { session: { ...session, entries }, unsent: '' };
-  const said = entries[cut] as Extract<Entry, { kind: 'user' }>;
+  while (cut >= 0 && entries[cut]!.kind !== "user") cut -= 1;
+  if (cut < 0) return { session: { ...session, entries }, unsent: "" };
+  const said = entries[cut] as Extract<Entry, { kind: "user" }>;
   const kept = entries.slice(0, cut);
   let at = kept.length - 1;
   while (at >= 0 && !isCard(kept[at]!)) at -= 1;
   return {
     session: {
       ...session,
-      entries: kept.map((e, i) => (i === at ? ({ ...e, open: true } as Entry) : e)),
+      entries: kept.map((e, i) =>
+        i === at ? ({ ...e, open: true } as Entry) : e,
+      ),
     },
     unsent: said.text,
   };
@@ -479,17 +557,20 @@ export function resume(session: Session): { session: Session; unsent: string } {
  * one) and, when it was a change to a finished lesson, the change that was asked for, so it is
  * re-sent as that change rather than rebuilt from scratch.
  */
-export function buildToRetry(entries: readonly Entry[]): { failed: string | null; asked: string } {
+export function buildToRetry(entries: readonly Entry[]): {
+  failed: string | null;
+  asked: string;
+} {
   let at = entries.length - 1;
-  while (at >= 0 && entries[at]!.kind !== 'build') at -= 1;
-  if (at < 0) return { failed: null, asked: '' };
-  const card = entries[at] as Extract<Entry, { kind: 'build' }>;
-  if (!card.revision) return { failed: card.id, asked: '' };
+  while (at >= 0 && entries[at]!.kind !== "build") at -= 1;
+  if (at < 0) return { failed: null, asked: "" };
+  const card = entries[at] as Extract<Entry, { kind: "build" }>;
+  if (!card.revision) return { failed: card.id, asked: "" };
   for (let i = at - 1; i >= 0; i -= 1) {
     const e = entries[i]!;
-    if (e.kind === 'user') return { failed: card.id, asked: e.text };
+    if (e.kind === "user") return { failed: card.id, asked: e.text };
   }
-  return { failed: card.id, asked: '' };
+  return { failed: card.id, asked: "" };
 }
 
 const briefLine = (brief: LessonBrief) =>
@@ -500,25 +581,25 @@ const briefLine = (brief: LessonBrief) =>
     brief.format ? FORMAT_LABEL[brief.format] : null,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(" · ");
 
 export function LessonWizard() {
   const router = useRouter();
   const [session, setSession] = useState<Session>(EMPTY);
   const [restored, setRestored] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState("");
   const [format, setFormat] = useState<Format | null>(null);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<'chat' | 'lesson'>('chat');
-  const [threadId, setThreadId] = useState('');
+  const [view, setView] = useState<"chat" | "lesson">("chat");
+  const [threadId, setThreadId] = useState("");
   const [history, setHistory] = useState(false);
-  const [attach, setAttach] = useState<'models' | 'sources' | null>(null);
-  const [loadError, setLoadError] = useState('');
-  const thread = useRef('');
+  const [attach, setAttach] = useState<"models" | "sources" | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const thread = useRef("");
   thread.current = threadId;
-  const lastMessage = useRef('');
+  const lastMessage = useRef("");
   const sending = useRef(false);
-  const confirmKey = useRef('');
+  const confirmKey = useRef("");
   const bottom = useRef<HTMLDivElement>(null);
   // Always the latest session, for async steps that outlive a render.
   const live = useRef(session);
@@ -526,7 +607,7 @@ export function LessonWizard() {
 
   /** Opens a saved conversation from history (or `?session=`), picking up where it stopped. */
   const open = useCallback(async (id: string) => {
-    setLoadError('');
+    setLoadError("");
     try {
       const saved = await apiFetch<{ id: string; session: Session }>(
         `/learning/lesson-wizard/sessions/${id}`,
@@ -536,8 +617,8 @@ export function LessonWizard() {
       setSession(next);
       if (unsent) setDraft(unsent);
       setThreadId(saved.id);
-      setView('chat');
-      confirmKey.current = '';
+      setView("chat");
+      confirmKey.current = "";
     } catch (error) {
       setLoadError((error as Error).message);
     }
@@ -547,18 +628,19 @@ export function LessonWizard() {
   // carries over.
   useEffect(() => {
     const q = new URLSearchParams(location.search);
-    const lesson = q.get('lesson');
-    const saved = q.get('session');
-    const start = sessionStorage.getItem('void-start-prompt');
+    const lesson = q.get("lesson");
+    const saved = q.get("session");
+    const start = sessionStorage.getItem("void-start-prompt");
     if (start) {
       setDraft(start.slice(0, 600));
-      sessionStorage.removeItem('void-start-prompt');
+      sessionStorage.removeItem("void-start-prompt");
     }
     if (lesson && SESSION_RE.test(lesson)) {
       setSession({ ...EMPTY, planId: lesson });
-      setView('lesson');
+      setView("lesson");
       setRestored(true);
-    } else if (saved && SESSION_RE.test(saved)) void open(saved).finally(() => setRestored(true));
+    } else if (saved && SESSION_RE.test(saved))
+      void open(saved).finally(() => setRestored(true));
     else setRestored(true);
   }, [open]);
 
@@ -566,10 +648,28 @@ export function LessonWizard() {
   useEffect(() => {
     if (!restored || !threadId || !session.entries.length) return;
     const id = setTimeout(() => {
-      const { entries, brief, chosen, sources, outline, baseline, outlineMode, planId } = session;
+      const {
+        entries,
+        brief,
+        chosen,
+        sources,
+        outline,
+        baseline,
+        outlineMode,
+        planId,
+      } = session;
       void apiFetch(`/learning/lesson-wizard/sessions/${threadId}`, {
-        method: 'PUT',
-        body: { entries, brief, chosen, sources, outline, baseline, outlineMode, planId },
+        method: "PUT",
+        body: {
+          entries,
+          brief,
+          chosen,
+          sources,
+          outline,
+          baseline,
+          outlineMode,
+          planId,
+        },
       }).catch(() => undefined);
     }, 600);
     return () => clearTimeout(id);
@@ -578,21 +678,44 @@ export function LessonWizard() {
   /** The conversation's thread, created with the first message. */
   async function ensureThread() {
     if (thread.current) return thread.current;
-    const { entries, brief, chosen, sources, outline, baseline, outlineMode, planId } =
-      live.current;
-    const created = await apiFetch<{ id: string }>('/learning/lesson-wizard/sessions', {
-      method: 'POST',
-      body: { entries, brief, chosen, sources, outline, baseline, outlineMode, planId },
-    });
+    const {
+      entries,
+      brief,
+      chosen,
+      sources,
+      outline,
+      baseline,
+      outlineMode,
+      planId,
+    } = live.current;
+    const created = await apiFetch<{ id: string }>(
+      "/learning/lesson-wizard/sessions",
+      {
+        method: "POST",
+        body: {
+          entries,
+          brief,
+          chosen,
+          sources,
+          outline,
+          baseline,
+          outlineMode,
+          planId,
+        },
+      },
+    );
     thread.current = created.id;
     setThreadId(created.id);
-    router.replace(`/console/learn/create?session=${created.id}`, { scroll: false });
+    router.replace(`/console/learn/create?session=${created.id}`, {
+      scroll: false,
+    });
     return created.id;
   }
 
   const entryCount = session.entries.length;
   useEffect(() => {
-    if (entryCount) bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (entryCount)
+      bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [entryCount]);
 
   const update = useCallback((change: (s: Session) => Session) => {
@@ -607,27 +730,29 @@ export function LessonWizard() {
   const patch = (id: string, change: Partial<Entry>) =>
     update((s) => ({
       ...s,
-      entries: s.entries.map((e) => (e.id === id ? ({ ...e, ...change } as Entry) : e)),
+      entries: s.entries.map((e) =>
+        e.id === id ? ({ ...e, ...change } as Entry) : e,
+      ),
     }));
   /** Only the newest question is live; earlier cards fold into the answer the teacher gave. */
   const closeCards = () =>
     update((s) => ({
       ...s,
       entries: s.entries
-        .filter((e) => e.kind !== 'error')
+        .filter((e) => e.kind !== "error")
         .map((e) =>
-          e.kind === 'details' || e.kind === 'models' || e.kind === 'outline'
+          e.kind === "details" || e.kind === "models" || e.kind === "outline"
             ? { ...e, open: false }
             : e,
         ),
     }));
-  const fail = (error: unknown, retry: 'turn' | 'outline' | 'build') =>
-    push({ id: uid(), kind: 'error', text: (error as Error).message, retry });
+  const fail = (error: unknown, retry: "turn" | "outline" | "build") =>
+    push({ id: uid(), kind: "error", text: (error as Error).message, retry });
 
   function offerModels(brief: LessonBrief, terms: string) {
     push({
       id: uid(),
-      kind: 'models',
+      kind: "models",
       terms: terms || modelSearchTerms(brief.topic),
       open: true,
     });
@@ -640,17 +765,20 @@ export function LessonWizard() {
     lastMessage.current = message;
     const before = live.current;
     const stage = stageOf(before);
-    setDraft('');
+    setDraft("");
     setBusy(true);
-    const first = stage === 'start';
-    const brief = first && format && before.brief ? { ...before.brief, format } : before.brief;
+    const first = stage === "start";
+    const brief =
+      first && format && before.brief
+        ? { ...before.brief, format }
+        : before.brief;
     const reading = uid();
     push(
-      { id: uid(), kind: 'user', text: message },
+      { id: uid(), kind: "user", text: message },
       {
         id: reading,
-        kind: 'activity',
-        label: first ? 'Reading your request' : 'Thinking',
+        kind: "activity",
+        label: first ? "Reading your request" : "Thinking",
         done: false,
       },
     );
@@ -658,46 +786,57 @@ export function LessonWizard() {
       await ensureThread();
       // After the lesson is built, the conversation carries on with the agent on the same thread.
       if (live.current.planId) {
-        update((s) => ({ ...s, entries: s.entries.filter((e) => e.id !== reading) }));
+        update((s) => ({
+          ...s,
+          entries: s.entries.filter((e) => e.id !== reading),
+        }));
         await revise(message);
         return;
       }
-      const turn = await apiFetch<LessonTurn>('/learning/lesson-wizard/turn', {
-        method: 'POST',
+      const turn = await apiFetch<LessonTurn>("/learning/lesson-wizard/turn", {
+        method: "POST",
         body: { message, stage, ...(brief ? { brief } : {}) },
       });
       const nextBrief: LessonBrief =
-        first && format && !turn.brief.format ? { ...turn.brief, format } : turn.brief;
+        first && format && !turn.brief.format
+          ? { ...turn.brief, format }
+          : turn.brief;
       update((s) => ({
         ...s,
         brief: nextBrief,
         entries: s.entries.filter((e) => e.id !== reading),
       }));
-      if (turn.action !== 'reply') closeCards();
+      if (turn.action !== "reply") closeCards();
       const attached =
-        turn.action === 'find_models' &&
+        turn.action === "find_models" &&
         live.current.chosen.length > 0 &&
-        !live.current.entries.some((e) => e.kind === 'models');
+        !live.current.entries.some((e) => e.kind === "models");
       push({
         id: uid(),
-        kind: 'agent',
+        kind: "agent",
         text: attached
           ? `${nextBrief.topic} for ${nextBrief.audience}, ${nextBrief.minutes} minutes, built around ${listOf(live.current.chosen.map((m) => m.title))}.`
           : turn.reply,
       });
-      if (turn.action === 'ask')
-        push({ id: uid(), kind: 'details', fields: [...turn.ask], open: true });
-      else if (turn.action === 'find_models') {
+      if (turn.action === "ask")
+        push({ id: uid(), kind: "details", fields: [...turn.ask], open: true });
+      else if (turn.action === "find_models") {
         // Models the teacher attached are the ones to teach with; ask only if they want more.
         if (attached) await planOutline(nextBrief);
         else offerModels(nextBrief, turn.searchTerms);
-      } else if (turn.action === 'draft_outline') await planOutline(nextBrief);
-      else if (turn.action === 'revise_outline')
-        await planOutline(nextBrief, live.current.outline ? message : undefined);
-      else if (turn.action === 'build') await build();
+      } else if (turn.action === "draft_outline") await planOutline(nextBrief);
+      else if (turn.action === "revise_outline")
+        await planOutline(
+          nextBrief,
+          live.current.outline ? message : undefined,
+        );
+      else if (turn.action === "build") await build();
     } catch (error) {
-      update((s) => ({ ...s, entries: s.entries.filter((e) => e.id !== reading) }));
-      fail(error, 'turn');
+      update((s) => ({
+        ...s,
+        entries: s.entries.filter((e) => e.id !== reading),
+      }));
+      fail(error, "turn");
     } finally {
       sending.current = false;
       setBusy(false);
@@ -707,7 +846,11 @@ export function LessonWizard() {
   async function planOutline(brief: LessonBrief, feedback?: string) {
     const s = live.current;
     if (!s.chosen.length) {
-      push({ id: uid(), kind: 'agent', text: 'Pick at least one 3D model first.' });
+      push({
+        id: uid(),
+        kind: "agent",
+        text: "Pick at least one 3D model first.",
+      });
       offerModels(brief, modelSearchTerms(brief.topic));
       return;
     }
@@ -715,34 +858,39 @@ export function LessonWizard() {
     const activity = uid();
     push({
       id: activity,
-      kind: 'activity',
+      kind: "activity",
       label: feedback
-        ? 'Reworking the outline'
+        ? "Reworking the outline"
         : `Planning a ${minutes}-minute class for ${brief.audience}`,
       done: false,
     });
     setBusy(true);
     try {
-      const result = await apiFetch<{ outline: LessonOutline; mode: 'ai' | 'template' }>(
-        '/learning/lesson-wizard/outline',
-        {
-          method: 'POST',
-          body: {
-            prompt: brief.topic.slice(0, 600),
-            format: brief.format ?? 'presentation',
-            audience: brief.audience,
-            minutes,
-            language: brief.language ?? 'en',
-            models: s.chosen.map((m) => ({ reference: m.reference, title: m.title.slice(0, 200) })),
-            ...(s.sources.length ? { sourceIds: s.sources.map((source) => source.id) } : {}),
-            ...(feedback && s.outline ? { feedback, previous: s.outline } : {}),
-          },
+      const result = await apiFetch<{
+        outline: LessonOutline;
+        mode: "ai" | "template";
+      }>("/learning/lesson-wizard/outline", {
+        method: "POST",
+        body: {
+          prompt: brief.topic.slice(0, 600),
+          format: brief.format ?? "presentation",
+          audience: brief.audience,
+          minutes,
+          language: brief.language ?? "en",
+          models: s.chosen.map((m) => ({
+            reference: m.reference,
+            title: m.title.slice(0, 200),
+          })),
+          ...(s.sources.length
+            ? { sourceIds: s.sources.map((source) => source.id) }
+            : {}),
+          ...(feedback && s.outline ? { feedback, previous: s.outline } : {}),
         },
-      );
-      confirmKey.current = '';
+      });
+      confirmKey.current = "";
       closeCards();
       patch(activity, {
-        label: `${feedback ? 'Reworked' : 'Planned'} a ${minutes}-minute class · ${result.outline.sections.length} sections`,
+        label: `${feedback ? "Reworked" : "Planned"} a ${minutes}-minute class · ${result.outline.sections.length} sections`,
         done: true,
       });
       update((x) => ({
@@ -754,13 +902,17 @@ export function LessonWizard() {
       if (!feedback)
         push({
           id: uid(),
-          kind: 'agent',
-          text: 'Here’s how I’d run it. Change any section’s time, or tell me what to change.',
+          kind: "agent",
+          text: "Here’s how I’d run it. Change any section’s time, or tell me what to change.",
         });
-      push({ id: uid(), kind: 'outline', open: true });
+      push({ id: uid(), kind: "outline", open: true });
     } catch (error) {
-      patch(activity, { label: 'Couldn’t plan the class', done: true, failed: true });
-      fail(error, 'outline');
+      patch(activity, {
+        label: "Couldn’t plan the class",
+        done: true,
+        failed: true,
+      });
+      fail(error, "outline");
     } finally {
       setBusy(false);
     }
@@ -769,9 +921,9 @@ export function LessonWizard() {
   /** The agent thread behind the conversation, for its current revision. */
   async function agentThread() {
     const id = await ensureThread();
-    const { thread } = await apiFetch<{ thread: { id: string; revision: number } }>(
-      `/learning/agent/threads/${id}`,
-    );
+    const { thread } = await apiFetch<{
+      thread: { id: string; revision: number };
+    }>(`/learning/agent/threads/${id}`);
     return thread;
   }
 
@@ -779,22 +931,25 @@ export function LessonWizard() {
   async function revise(message: string) {
     const s = live.current;
     const thread = await agentThread();
-    const r = await apiFetch<{ taskId: string }>(`/learning/agent/threads/${thread.id}/messages`, {
-      method: 'POST',
-      body: {
-        eventKey: crypto.randomUUID(),
-        revision: thread.revision,
-        mode: 'act',
-        message,
-        planId: s.planId,
-        visualPreference: 'model',
-        illustrations: 'off',
-        durationMinutes: s.brief?.minutes ?? 40,
-        ...(s.brief?.audience ? { audience: s.brief.audience } : {}),
-        sourceIds: s.sources.map((source) => source.id),
+    const r = await apiFetch<{ taskId: string }>(
+      `/learning/agent/threads/${thread.id}/messages`,
+      {
+        method: "POST",
+        body: {
+          eventKey: crypto.randomUUID(),
+          revision: thread.revision,
+          mode: "act",
+          message,
+          planId: s.planId,
+          visualPreference: "model",
+          illustrations: "off",
+          durationMinutes: s.brief?.minutes ?? 40,
+          ...(s.brief?.audience ? { audience: s.brief.audience } : {}),
+          sourceIds: s.sources.map((source) => source.id),
+        },
       },
-    });
-    push({ id: uid(), kind: 'build', taskId: r.taskId, revision: true });
+    );
+    push({ id: uid(), kind: "build", taskId: r.taskId, revision: true });
   }
 
   async function build() {
@@ -805,96 +960,114 @@ export function LessonWizard() {
     setBusy(true);
     try {
       const thread = await agentThread();
-      const library = chosen.filter((m) => m.source !== 'sketchfab');
+      const library = chosen.filter((m) => m.source !== "sketchfab");
       const primary = library[0]?.reference;
-      const language = brief.language ?? 'en';
+      const language = brief.language ?? "en";
       confirmKey.current ||= crypto.randomUUID();
       const r = await apiFetch<{ taskId: string }>(
         `/learning/agent/threads/${thread.id}/messages`,
         {
-          method: 'POST',
+          method: "POST",
           body: {
             eventKey: confirmKey.current,
             revision: thread.revision,
-            mode: 'act',
+            mode: "act",
             message:
               `Create the lesson “${outline.title}” for ${brief.audience} (${minutes} minutes, ${LANGUAGE_LABEL[language]}) from the confirmed timed outline. Request: ${brief.topic}`.slice(
                 0,
                 4000,
               ),
-            visualPreference: 'model',
-            illustrations: 'off',
+            visualPreference: "model",
+            illustrations: "off",
             durationMinutes: minutes,
             audience: brief.audience,
             sourceIds: s.sources.map((source) => source.id),
             ...(library.length
-              ? { additionalModels: library.map((m) => ({ reference: m.reference })) }
+              ? {
+                  additionalModels: library.map((m) => ({
+                    reference: m.reference,
+                  })),
+                }
               : {}),
-            ...(primary?.startsWith('private:') ? { privateModelId: primary.slice(8) } : {}),
-            ...(primary?.startsWith('asset:') ? { assetId: primary.slice(6) } : {}),
+            ...(primary?.startsWith("private:")
+              ? { privateModelId: primary.slice(8) }
+              : {}),
+            ...(primary?.startsWith("asset:")
+              ? { assetId: primary.slice(6) }
+              : {}),
             outline: {
               ...outline,
-              format: brief.format ?? 'presentation',
+              format: brief.format ?? "presentation",
               language,
-              models: chosen.map((m) => ({ reference: m.reference, title: m.title.slice(0, 200) })),
+              models: chosen.map((m) => ({
+                reference: m.reference,
+                title: m.title.slice(0, 200),
+              })),
             },
           },
         },
       );
       closeCards();
-      push({ id: uid(), kind: 'build', taskId: r.taskId });
+      push({ id: uid(), kind: "build", taskId: r.taskId });
     } catch (error) {
-      fail(error, 'build');
+      fail(error, "build");
     } finally {
       setBusy(false);
     }
   }
 
-  function retry(kind: 'turn' | 'outline' | 'build') {
-    update((s) => ({ ...s, entries: s.entries.filter((e) => e.kind !== 'error') }));
+  function retry(kind: "turn" | "outline" | "build") {
+    update((s) => ({
+      ...s,
+      entries: s.entries.filter((e) => e.kind !== "error"),
+    }));
     const brief = live.current.brief;
-    if (kind === 'turn') {
+    if (kind === "turn") {
       // The failed message is already in the thread; send it again without repeating it.
       update((s) => {
-        const at = s.entries.map((e) => e.kind).lastIndexOf('user');
+        const at = s.entries.map((e) => e.kind).lastIndexOf("user");
         return { ...s, entries: at >= 0 ? s.entries.slice(0, at) : s.entries };
       });
       void send(lastMessage.current);
-    } else if (kind === 'outline' && brief) void planOutline(brief);
-    else if (kind === 'build') {
+    } else if (kind === "outline" && brief) void planOutline(brief);
+    else if (kind === "build") {
       // A retry is a new request. Reusing the idempotency key would hand back the same failed
       // task, so "Try again" looked like it did nothing. The failed card makes way for the new one.
-      confirmKey.current = '';
+      confirmKey.current = "";
       const { failed, asked } = buildToRetry(live.current.entries);
-      if (failed) update((s) => ({ ...s, entries: s.entries.filter((e) => e.id !== failed) }));
+      if (failed)
+        update((s) => ({
+          ...s,
+          entries: s.entries.filter((e) => e.id !== failed),
+        }));
       if (asked) {
         setBusy(true);
         void revise(asked)
-          .catch((error) => fail(error, 'build'))
+          .catch((error) => fail(error, "build"))
           .finally(() => setBusy(false));
       } else void build();
     }
   }
 
   function submitDetails(
-    values: Pick<LessonBrief, 'audience' | 'minutes' | 'language' | 'format'>,
+    values: Pick<LessonBrief, "audience" | "minutes" | "language" | "format">,
   ) {
     const s = live.current;
     if (!s.brief) return;
     const brief: LessonBrief = { ...s.brief, ...values };
     closeCards();
     update((x) => ({ ...x, brief }));
-    push({ id: uid(), kind: 'user', text: briefLine(brief) });
+    push({ id: uid(), kind: "user", text: briefLine(brief) });
     if (s.outline) {
       void planOutline(
         brief,
-        `Now for ${brief.audience}, ${brief.minutes} minutes, in ${LANGUAGE_LABEL[brief.language ?? 'en']}, as ${brief.format === 'document' ? 'a document' : 'slides'}.`,
+        `Now for ${brief.audience}, ${brief.minutes} minutes, in ${LANGUAGE_LABEL[brief.language ?? "en"]}, as ${brief.format === "document" ? "a document" : "slides"}.`,
       );
       return;
     }
     push({
       id: uid(),
-      kind: 'agent',
+      kind: "agent",
       text: `${brief.topic} for ${brief.audience}, ${brief.minutes} minutes. These 3D models fit the topic; I’ve picked the top two.`,
     });
     offerModels(brief, modelSearchTerms(brief.topic));
@@ -906,46 +1079,52 @@ export function LessonWizard() {
     closeCards();
     push({
       id: uid(),
-      kind: 'user',
+      kind: "user",
       text: `Use ${listOf(s.chosen.map((m) => m.title))}`,
     });
-    void planOutline(s.brief, s.outline ? 'Use the newly chosen 3D models.' : undefined);
+    void planOutline(
+      s.brief,
+      s.outline ? "Use the newly chosen 3D models." : undefined,
+    );
   }
 
   function editDetails() {
     if (busy) return;
     closeCards();
     push(
-      { id: uid(), kind: 'agent', text: 'Change whatever you need.' },
+      { id: uid(), kind: "agent", text: "Change whatever you need." },
       {
         id: uid(),
-        kind: 'details',
-        fields: ['audience', 'minutes', 'language', 'format'],
+        kind: "details",
+        fields: ["audience", "minutes", "language", "format"],
         open: true,
       },
     );
   }
 
   function startOver() {
-    confirmKey.current = '';
+    confirmKey.current = "";
     setSession(EMPTY);
     live.current = EMPTY;
-    thread.current = '';
-    setThreadId('');
-    setDraft('');
+    thread.current = "";
+    setThreadId("");
+    setDraft("");
     setFormat(null);
-    setView('chat');
+    setView("chat");
     setHistory(false);
-    if (location.search) router.replace('/console/learn/create', { scroll: false });
+    if (location.search)
+      router.replace("/console/learn/create", { scroll: false });
   }
 
   function openFromHistory(item: LessonSessionSummary) {
     setHistory(false);
-    if (item.kind === 'chat') {
+    if (item.kind === "chat") {
       router.push(`/console/learn/create?chat=1&thread=${item.id}`);
       return;
     }
-    router.replace(`/console/learn/create?session=${item.id}`, { scroll: false });
+    router.replace(`/console/learn/create?session=${item.id}`, {
+      scroll: false,
+    });
     void open(item.id);
   }
 
@@ -955,17 +1134,25 @@ export function LessonWizard() {
       sources={session.sources}
       locked={busy || !!session.planId}
       onRemoveModel={(reference) =>
-        update((s) => ({ ...s, chosen: s.chosen.filter((m) => m.reference !== reference) }))
+        update((s) => ({
+          ...s,
+          chosen: s.chosen.filter((m) => m.reference !== reference),
+        }))
       }
       onRemoveSource={(id) =>
-        update((s) => ({ ...s, sources: s.sources.filter((source) => source.id !== id) }))
+        update((s) => ({
+          ...s,
+          sources: s.sources.filter((source) => source.id !== id),
+        }))
       }
     />
   );
   const attachButton = (
     <AttachMenu
       disabled={
-        busy || !!session.planId || session.entries.some((e) => e.kind === 'build' && !e.revision)
+        busy ||
+        !!session.planId ||
+        session.entries.some((e) => e.kind === "build" && !e.revision)
       }
       onPick={setAttach}
     />
@@ -996,7 +1183,7 @@ export function LessonWizard() {
 
   if (!restored) return <div className="min-h-[calc(100dvh-58px)] bg-deeper" />;
 
-  if (view === 'lesson' && session.planId)
+  if (view === "lesson" && session.planId)
     return (
       <div className="min-h-[calc(100dvh-58px)] bg-deeper">
         <div className="mx-auto max-w-[1400px] px-[clamp(16px,3vw,40px)] py-8">
@@ -1005,10 +1192,12 @@ export function LessonWizard() {
             hasOutline={session.entries.length > 0}
             onEditOutline={() =>
               session.entries.length
-                ? setView('chat')
+                ? setView("chat")
                 : router.push(`/console/learn/drafts/${session.planId}`)
             }
-            onOpenEditor={() => router.push(`/console/learn/drafts/${session.planId}`)}
+            onOpenEditor={() =>
+              router.push(`/console/learn/drafts/${session.planId}`)
+            }
           />
         </div>
       </div>
@@ -1039,22 +1228,24 @@ export function LessonWizard() {
     );
 
   const stage = stageOf(session);
-  const lastBuild = [...session.entries].reverse().find((e) => e.kind === 'build');
+  const lastBuild = [...session.entries]
+    .reverse()
+    .find((e) => e.kind === "build");
   const writing = !!lastBuild && !session.planId;
-  const building = session.entries.some((e) => e.kind === 'build');
+  const building = session.entries.some((e) => e.kind === "build");
   const placeholder = session.planId
-    ? 'Ask for a change to the lesson, e.g. “add two more quiz questions”'
+    ? "Ask for a change to the lesson, e.g. “add two more quiz questions”"
     : writing
-      ? 'The lesson is being written…'
+      ? "The lesson is being written…"
       : busy
-        ? 'One moment…'
-        : stage === 'details'
-          ? 'Or just type it, e.g. “Class 9, 45 minutes”'
-          : stage === 'models'
-            ? 'Ask for different models, e.g. “one with labelled parts”'
-            : stage === 'outline'
-              ? 'Ask for a change, e.g. “add a 5-minute recap” or “make it 45 minutes”'
-              : 'Reply to LessonCloud';
+        ? "One moment…"
+        : stage === "details"
+          ? "Or just type it, e.g. “Class 9, 45 minutes”"
+          : stage === "models"
+            ? "Ask for different models, e.g. “one with labelled parts”"
+            : stage === "outline"
+              ? "Ask for a change, e.g. “add a 5-minute recap” or “make it 45 minutes”"
+              : "Reply to LessonCloud";
 
   return (
     <div className="flex min-h-[calc(100dvh-58px)] flex-col bg-deeper">
@@ -1062,7 +1253,7 @@ export function LessonWizard() {
         <div className="mx-auto flex max-w-[800px] items-center gap-3 px-[clamp(16px,3vw,32px)] py-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-semibold text-ink">
-              {session.outline?.title ?? session.brief?.topic ?? 'New lesson'}
+              {session.outline?.title ?? session.brief?.topic ?? "New lesson"}
             </p>
             {session.brief ? (
               <button
@@ -1075,10 +1266,10 @@ export function LessonWizard() {
                   {session.brief.audience
                     ? briefLine({
                         ...session.brief,
-                        language: session.brief.language ?? 'en',
-                        format: session.brief.format ?? 'presentation',
+                        language: session.brief.language ?? "en",
+                        format: session.brief.format ?? "presentation",
                       })
-                    : 'Class and length to come'}
+                    : "Class and length to come"}
                 </span>
                 <span className="shrink-0 font-semibold text-brand opacity-0 transition-opacity group-hover:opacity-100">
                   Change
@@ -1095,7 +1286,12 @@ export function LessonWizard() {
             <History size={15} aria-hidden />
             History
           </Button>
-          <Button variant="ghost" size="sm" className="text-ink-dim" onClick={startOver}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-ink-dim"
+            onClick={startOver}
+          >
             <SquarePen size={15} aria-hidden />
             New lesson
           </Button>
@@ -1103,17 +1299,22 @@ export function LessonWizard() {
       </header>
 
       <div className="mx-auto w-full max-w-[800px] flex-1 px-[clamp(16px,3vw,32px)] pb-6 pt-8">
-        <ol className="space-y-6" aria-label="Conversation with LessonCloud" aria-live="polite">
+        <ol
+          className="space-y-6"
+          aria-label="Conversation with LessonCloud"
+          aria-live="polite"
+        >
           {session.entries.map((entry, i) => {
             const agentStart =
-              entry.kind !== 'user' && (i === 0 || session.entries[i - 1]!.kind === 'user');
+              entry.kind !== "user" &&
+              (i === 0 || session.entries[i - 1]!.kind === "user");
             return (
               <li
                 key={entry.id}
                 className={cn(
-                  entry.kind !== 'user' && !agentStart && '!mt-3',
-                  entry.kind !== 'user' && 'pl-9',
-                  'relative',
+                  entry.kind !== "user" && !agentStart && "!mt-3",
+                  entry.kind !== "user" && "pl-9",
+                  "relative",
                 )}
               >
                 {agentStart ? (
@@ -1121,7 +1322,9 @@ export function LessonWizard() {
                     <BrandLogo size={24} className="rounded-[7px]" />
                   </span>
                 ) : null}
-                {agentStart ? <span className="sr-only">LessonCloud:</span> : null}
+                {agentStart ? (
+                  <span className="sr-only">LessonCloud:</span>
+                ) : null}
                 <EntryView
                   entry={entry}
                   session={session}
@@ -1131,15 +1334,17 @@ export function LessonWizard() {
                   onModels={submitModels}
                   onOutline={(outline) => update((s) => ({ ...s, outline }))}
                   onBuild={() => {
-                    push({ id: uid(), kind: 'user', text: 'Build the lesson' });
+                    push({ id: uid(), kind: "user", text: "Build the lesson" });
                     void build();
                   }}
                   onReopenOutline={() => patch(entry.id, { open: true })}
                   onRetry={retry}
                   onReady={(planId) => update((s) => ({ ...s, planId }))}
                   onStartOver={startOver}
-                  onOpenLesson={() => setView('lesson')}
-                  onOpenEditor={(planId) => router.push(`/console/learn/drafts/${planId}`)}
+                  onOpenLesson={() => setView("lesson")}
+                  onOpenEditor={(planId) =>
+                    router.push(`/console/learn/drafts/${planId}`)
+                  }
                 />
               </li>
             );
@@ -1168,27 +1373,35 @@ export function LessonWizard() {
 
 /* ——— Before the first message —————————————————————————————————————————————————————— */
 
-const STATUS_LABEL: Record<NonNullable<LessonSessionSummary['status']>, string> = {
-  started: 'In progress',
-  outline: 'Outline ready',
-  building: 'Writing',
-  ready: 'Lesson ready',
+const STATUS_LABEL: Record<
+  NonNullable<LessonSessionSummary["status"]>,
+  string
+> = {
+  started: "In progress",
+  outline: "Outline ready",
+  building: "Writing",
+  ready: "Lesson ready",
 };
 
 const when = (iso: string) => {
   const date = new Date(iso);
   const days = Math.floor((Date.now() - date.getTime()) / 86_400_000);
   if (days < 1 && new Date().getDate() === date.getDate())
-    return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  if (days < 7) return date.toLocaleDateString(undefined, { weekday: 'short' });
-  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return date.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  if (days < 7) return date.toLocaleDateString(undefined, { weekday: "short" });
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 };
 
 function useSessions() {
   return useQuery({
-    queryKey: ['lesson-sessions'],
+    queryKey: ["lesson-sessions"],
     queryFn: () =>
-      apiFetch<{ sessions: LessonSessionSummary[] }>('/learning/lesson-wizard/sessions'),
+      apiFetch<{ sessions: LessonSessionSummary[] }>(
+        "/learning/lesson-wizard/sessions",
+      ),
     staleTime: 10_000,
   });
 }
@@ -1216,12 +1429,17 @@ function Home({
 }) {
   const sessions = useSessions();
   const recent = (sessions.data?.sessions ?? [])
-    .filter((item) => item.kind === 'lesson')
+    .filter((item) => item.kind === "lesson")
     .slice(0, 4);
   return (
     <div className="relative min-h-[calc(100dvh-58px)] bg-deeper">
       <div className="absolute right-[clamp(16px,3vw,32px)] top-4">
-        <Button variant="ghost" size="sm" className="text-ink-dim" onClick={onHistory}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-ink-dim"
+          onClick={onHistory}
+        >
           <History size={15} aria-hidden />
           History
         </Button>
@@ -1231,8 +1449,8 @@ function Home({
           What are we teaching today?
         </h1>
         <p className="mt-2.5 text-center text-[15px] text-ink-dim">
-          Describe the lesson in your own words. Attach your own 3D models or notes if you have
-          them.
+          Describe the lesson in your own words. Attach your own 3D models or
+          notes if you have them.
         </p>
         {loadError ? <ErrorNote className="mt-6" message={loadError} /> : null}
         <div className="mt-8">
@@ -1263,7 +1481,10 @@ function Home({
         {recent.length ? (
           <section className="mt-16" aria-labelledby="recent-sessions">
             <div className="flex items-baseline justify-between">
-              <h2 id="recent-sessions" className="text-[13px] font-semibold text-ink-dim">
+              <h2
+                id="recent-sessions"
+                className="text-[13px] font-semibold text-ink-dim"
+              >
                 Continue where you left off
               </h2>
               <button
@@ -1287,15 +1508,22 @@ function Home({
                         {item.title}
                       </span>
                       <span className="block truncate text-[12.5px] text-ink-dim">
-                        {[item.status ? STATUS_LABEL[item.status] : '', item.detail]
+                        {[
+                          item.status ? STATUS_LABEL[item.status] : "",
+                          item.detail,
+                        ]
                           .filter(Boolean)
-                          .join(' · ')}
+                          .join(" · ")}
                       </span>
                     </span>
                     <span className="shrink-0 text-[12.5px] text-ink-faint">
                       {when(item.updatedAt)}
                     </span>
-                    <ChevronRight size={16} className="shrink-0 text-ink-faint" aria-hidden />
+                    <ChevronRight
+                      size={16}
+                      className="shrink-0 text-ink-faint"
+                      aria-hidden
+                    />
                   </button>
                 </li>
               ))}
@@ -1303,7 +1531,7 @@ function Home({
           </section>
         ) : null}
         <p className="mt-8 text-center text-[13px] text-ink-faint">
-          Prefer to write it yourself?{' '}
+          Prefer to write it yourself?{" "}
           <Link
             href="/console/learn/create?manual=1"
             className="font-semibold text-ink-dim underline decoration-hairline-strong underline-offset-4 hover:text-ink"
@@ -1330,26 +1558,26 @@ function HistoryPanel({
   onDeleted: (id: string) => void;
 }) {
   const sessions = useSessions();
-  const [query, setQuery] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [error, setError] = useState('');
+  const [query, setQuery] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   const items = (sessions.data?.sessions ?? []).filter((item) =>
     item.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const groups: [string, LessonSessionSummary[]][] = [
-    ['Lessons', items.filter((item) => item.kind === 'lesson')],
-    ['Agent chats', items.filter((item) => item.kind === 'chat')],
+    ["Lessons", items.filter((item) => item.kind === "lesson")],
+    ["Agent chats", items.filter((item) => item.kind === "chat")],
   ];
   async function remove(id: string) {
-    setError('');
+    setError("");
     try {
-      await apiFetch(`/learning/agent/threads/${id}`, { method: 'DELETE' });
-      setConfirm('');
+      await apiFetch(`/learning/agent/threads/${id}`, { method: "DELETE" });
+      setConfirm("");
       onDeleted(id);
       await sessions.refetch();
     } catch (e) {
@@ -1368,7 +1596,10 @@ function HistoryPanel({
         className="absolute inset-y-0 right-0 flex w-full max-w-[400px] flex-col border-l border-hairline bg-surface shadow-float"
       >
         <header className="flex items-center gap-2 border-b border-hairline px-5 py-4">
-          <h2 id="history-title" className="mr-auto text-[16px] font-bold text-ink">
+          <h2
+            id="history-title"
+            className="mr-auto text-[16px] font-bold text-ink"
+          >
             History
           </h2>
           <Button
@@ -1406,16 +1637,23 @@ function HistoryPanel({
               ))}
             </div>
           ) : sessions.error ? (
-            <ErrorNote className="mx-2" message={(sessions.error as Error).message} />
+            <ErrorNote
+              className="mx-2"
+              message={(sessions.error as Error).message}
+            />
           ) : items.length === 0 ? (
             <p className="px-2 py-6 text-center text-[14px] text-ink-dim">
-              {query ? 'Nothing matches that.' : 'Your lesson conversations will show up here.'}
+              {query
+                ? "Nothing matches that."
+                : "Your lesson conversations will show up here."}
             </p>
           ) : (
             groups.map(([label, list]) =>
               list.length ? (
                 <section key={label} className="mb-4" aria-label={label}>
-                  <h3 className="px-2 pb-1.5 text-[12px] font-semibold text-ink-faint">{label}</h3>
+                  <h3 className="px-2 pb-1.5 text-[12px] font-semibold text-ink-faint">
+                    {label}
+                  </h3>
                   <ul>
                     {list.map((item) => (
                       <li key={item.id} className="group relative">
@@ -1428,7 +1666,7 @@ function HistoryPanel({
                               variant="ghost"
                               size="sm"
                               className="text-ink-dim"
-                              onClick={() => setConfirm('')}
+                              onClick={() => setConfirm("")}
                             >
                               Keep
                             </Button>
@@ -1446,10 +1684,13 @@ function HistoryPanel({
                             <button
                               type="button"
                               onClick={() => onOpen(item)}
-                              aria-current={item.id === current ? 'true' : undefined}
+                              aria-current={
+                                item.id === current ? "true" : undefined
+                              }
                               className={cn(
-                                'block w-full rounded-control px-2.5 py-2 pr-10 text-left transition-colors duration-150 ease-standard hover:bg-veil-4',
-                                item.id === current && 'bg-heat-8 hover:bg-heat-8',
+                                "block w-full rounded-control px-2.5 py-2 pr-10 text-left transition-colors duration-150 ease-standard hover:bg-veil-4",
+                                item.id === current &&
+                                  "bg-heat-8 hover:bg-heat-8",
                               )}
                             >
                               <span className="block truncate text-[14px] font-semibold text-ink">
@@ -1457,16 +1698,16 @@ function HistoryPanel({
                               </span>
                               <span className="block truncate text-[12.5px] text-ink-dim">
                                 {[
-                                  item.kind === 'chat'
-                                    ? 'Opens in the lesson agent'
+                                  item.kind === "chat"
+                                    ? "Opens in the lesson agent"
                                     : item.status
                                       ? STATUS_LABEL[item.status]
-                                      : '',
+                                      : "",
                                   item.detail,
                                   when(item.updatedAt),
                                 ]
                                   .filter(Boolean)
-                                  .join(' · ')}
+                                  .join(" · ")}
                               </span>
                             </button>
                             <button
@@ -1500,7 +1741,7 @@ function AttachMenu({
   onPick,
 }: {
   disabled: boolean;
-  onPick: (tab: 'models' | 'sources') => void;
+  onPick: (tab: "models" | "sources") => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -1509,12 +1750,16 @@ function AttachMenu({
     const close = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
   }, [open]);
-  const options: ['models' | 'sources', string, string][] = [
-    ['models', 'Your 3D models', 'From your Model Library or workspace'],
-    ['sources', 'Reference material', 'Notes, a textbook chapter, slides or a link'],
+  const options: ["models" | "sources", string, string][] = [
+    ["models", "Your 3D models", "From your Model Library or workspace"],
+    [
+      "sources",
+      "Reference material",
+      "Notes, a textbook chapter, slides or a link",
+    ],
   ];
   return (
     <div ref={ref} className="relative">
@@ -1546,11 +1791,19 @@ function AttachMenu({
                 className="flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left hover:bg-veil-4"
               >
                 <span className="mt-0.5 text-ink-dim">
-                  {id === 'models' ? <Box size={15} /> : <Paperclip size={15} />}
+                  {id === "models" ? (
+                    <Box size={15} />
+                  ) : (
+                    <Paperclip size={15} />
+                  )}
                 </span>
                 <span>
-                  <span className="block text-[14px] font-semibold text-ink">{label}</span>
-                  <span className="block text-[12.5px] text-ink-dim">{hint}</span>
+                  <span className="block text-[14px] font-semibold text-ink">
+                    {label}
+                  </span>
+                  <span className="block text-[12.5px] text-ink-dim">
+                    {hint}
+                  </span>
                 </span>
               </button>
             </li>
@@ -1576,7 +1829,12 @@ function Attachments({
   onRemoveSource: (id: string) => void;
 }) {
   if (!models.length && !sources.length) return null;
-  const chip = (key: string, icon: ReactNode, label: string, remove: () => void) => (
+  const chip = (
+    key: string,
+    icon: ReactNode,
+    label: string,
+    remove: () => void,
+  ) => (
     <li
       key={key}
       className="inline-flex max-w-[240px] items-center gap-1.5 rounded-control border border-hairline bg-[#fbfbfc] py-1 pl-2 pr-1 text-[12.5px] text-ink"
@@ -1598,10 +1856,14 @@ function Attachments({
   return (
     <ul className="flex flex-wrap gap-1.5 px-3 pt-3" aria-label="Attached">
       {models.map((m) =>
-        chip(m.reference, <Box size={13} />, m.title, () => onRemoveModel(m.reference)),
+        chip(m.reference, <Box size={13} />, m.title, () =>
+          onRemoveModel(m.reference),
+        ),
       )}
       {sources.map((source) =>
-        chip(source.id, <Paperclip size={13} />, source.title, () => onRemoveSource(source.id)),
+        chip(source.id, <Paperclip size={13} />, source.title, () =>
+          onRemoveSource(source.id),
+        ),
       )}
     </ul>
   );
@@ -1625,8 +1887,8 @@ function AttachDialog({
   onSources,
   onClose,
 }: {
-  tab: 'models' | 'sources';
-  onTab: (tab: 'models' | 'sources') => void;
+  tab: "models" | "sources";
+  onTab: (tab: "models" | "sources") => void;
   models: WizardModel[];
   sources: SourceRef[];
   onModels: (models: WizardModel[]) => void;
@@ -1634,9 +1896,9 @@ function AttachDialog({
   onClose: () => void;
 }) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
     <div
@@ -1650,7 +1912,10 @@ function AttachDialog({
         className="flex max-h-[min(640px,88dvh)] w-full max-w-[640px] flex-col overflow-hidden rounded-surface border border-hairline bg-surface shadow-float"
       >
         <header className="flex items-center gap-2 px-5 pt-4">
-          <h2 id="attach-title" className="mr-auto text-[17px] font-bold text-ink">
+          <h2
+            id="attach-title"
+            className="mr-auto text-[17px] font-bold text-ink"
+          >
             Attach
           </h2>
           <Button
@@ -1670,8 +1935,8 @@ function AttachDialog({
         >
           {(
             [
-              ['models', 'Your 3D models'],
-              ['sources', 'Reference material'],
+              ["models", "Your 3D models"],
+              ["sources", "Reference material"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -1681,28 +1946,28 @@ function AttachDialog({
               aria-selected={tab === id}
               onClick={() => onTab(id)}
               className={cn(
-                '-mb-px border-b-2 py-3 text-[14px] font-semibold transition-colors duration-150 ease-standard',
+                "-mb-px border-b-2 py-3 text-[14px] font-semibold transition-colors duration-150 ease-standard",
                 tab === id
-                  ? 'border-brand text-ink'
-                  : 'border-transparent text-ink-dim hover:text-ink',
+                  ? "border-brand text-ink"
+                  : "border-transparent text-ink-dim hover:text-ink",
               )}
             >
               {label}
-              {id === 'models' && models.length ? ` · ${models.length}` : ''}
-              {id === 'sources' && sources.length ? ` · ${sources.length}` : ''}
+              {id === "models" && models.length ? ` · ${models.length}` : ""}
+              {id === "sources" && sources.length ? ` · ${sources.length}` : ""}
             </button>
           ))}
         </div>
-        {tab === 'models' ? (
+        {tab === "models" ? (
           <LibraryModels chosen={models} onChange={onModels} />
         ) : (
           <ReferencePicker chosen={sources} onChange={onSources} />
         )}
         <footer className="flex items-center gap-3 border-t border-hairline bg-[#fbfbfc] px-5 py-3">
           <p className="mr-auto text-[13px] text-ink-dim">
-            {tab === 'models'
+            {tab === "models"
               ? `${models.length} of ${MAX_MODELS} models. Each gets its own explore section.`
-              : 'The outline and the lesson follow what you attach.'}
+              : "The outline and the lesson follow what you attach."}
           </p>
           <Button variant="primary" onClick={onClose}>
             Done
@@ -1720,35 +1985,41 @@ function LibraryModels({
   chosen: WizardModel[];
   onChange: (models: WizardModel[]) => void;
 }) {
-  const [query, setQuery] = useState('');
-  const [term, setTerm] = useState('');
+  const [query, setQuery] = useState("");
+  const [term, setTerm] = useState("");
   useEffect(() => {
     const id = setTimeout(() => setTerm(query.trim()), 300);
     return () => clearTimeout(id);
   }, [query]);
   const results = useQuery({
-    queryKey: ['attach-models', term],
+    queryKey: ["attach-models", term],
     queryFn: async () => {
       const q = encodeURIComponent(term);
       const [mine, workspace] = await Promise.allSettled([
-        apiFetch<{ items: PickerItem[] }>(`/learning/model-picker?source=private&q=${q}`),
-        apiFetch<{ items: PickerItem[] }>(`/learning/model-picker?source=workspace&q=${q}`),
+        apiFetch<{ items: PickerItem[] }>(
+          `/learning/model-picker?source=private&q=${q}`,
+        ),
+        apiFetch<{ items: PickerItem[] }>(
+          `/learning/model-picker?source=workspace&q=${q}`,
+        ),
       ]);
       return [
-        ...(mine.status === 'fulfilled' ? mine.value.items : []).map((m): WizardModel => ({
-          reference: m.reference,
-          title: m.title,
-          source: 'library',
-          hotspots: m.hotspots ?? 0,
-          thumbnailUrl: m.thumbnailUrl?.startsWith('/api/v1')
-            ? m.thumbnailUrl.replace('/api/v1', API_PUBLIC_BASE)
-            : (m.thumbnailUrl ?? null),
-        })),
-        ...(workspace.status === 'fulfilled' ? workspace.value.items : []).map(
+        ...(mine.status === "fulfilled" ? mine.value.items : []).map(
           (m): WizardModel => ({
             reference: m.reference,
             title: m.title,
-            source: 'workspace',
+            source: "library",
+            hotspots: m.hotspots ?? 0,
+            thumbnailUrl: m.thumbnailUrl?.startsWith("/api/v1")
+              ? m.thumbnailUrl.replace("/api/v1", API_PUBLIC_BASE)
+              : (m.thumbnailUrl ?? null),
+          }),
+        ),
+        ...(workspace.status === "fulfilled" ? workspace.value.items : []).map(
+          (m): WizardModel => ({
+            reference: m.reference,
+            title: m.title,
+            source: "workspace",
             hotspots: m.hotspots ?? 0,
             thumbnailUrl: m.thumbnailUrl,
             license: m.license ?? undefined,
@@ -1759,7 +2030,8 @@ function LibraryModels({
     },
     staleTime: 30_000,
   });
-  const isChosen = (m: WizardModel) => chosen.some((c) => c.reference === m.reference);
+  const isChosen = (m: WizardModel) =>
+    chosen.some((c) => c.reference === m.reference);
   const toggle = (m: WizardModel) =>
     onChange(
       isChosen(m)
@@ -1788,7 +2060,9 @@ function LibraryModels({
         </div>
         <Link
           href="/console/learn/library"
-          className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' text-ink'}
+          className={
+            buttonVariants({ variant: "outline", size: "sm" }) + " text-ink"
+          }
         >
           <Upload size={14} aria-hidden />
           Upload a model
@@ -1814,10 +2088,10 @@ function LibraryModels({
                     disabled={!selected && chosen.length >= MAX_MODELS}
                     onClick={() => toggle(m)}
                     className={cn(
-                      'block w-full overflow-hidden rounded-control border bg-surface text-left transition-[border-color,box-shadow] duration-150 ease-standard disabled:cursor-not-allowed disabled:!opacity-50',
+                      "block w-full overflow-hidden rounded-control border bg-surface text-left transition-[border-color,box-shadow] duration-150 ease-standard disabled:cursor-not-allowed disabled:!opacity-50",
                       selected
-                        ? 'border-brand ring-1 ring-brand'
-                        : 'border-hairline hover:border-hairline-strong',
+                        ? "border-brand ring-1 ring-brand"
+                        : "border-hairline hover:border-hairline-strong",
                     )}
                   >
                     <span className="relative block aspect-[4/3] bg-surface-raised">
@@ -1836,10 +2110,10 @@ function LibraryModels({
                       <span
                         aria-hidden
                         className={cn(
-                          'absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-[5px] border-[1.5px]',
+                          "absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-[5px] border-[1.5px]",
                           selected
-                            ? 'border-brand bg-brand text-white'
-                            : 'border-white bg-white/80',
+                            ? "border-brand bg-brand text-white"
+                            : "border-white bg-white/80",
                         )}
                       >
                         {selected ? <Check size={12} strokeWidth={3} /> : null}
@@ -1850,7 +2124,8 @@ function LibraryModels({
                         {m.title}
                       </span>
                       <span className="block truncate text-[12px] text-ink-dim">
-                        {sourceLabel(m)} · {m.hotspots} hotspot{m.hotspots === 1 ? '' : 's'}
+                        {sourceLabel(m)} · {m.hotspots} hotspot
+                        {m.hotspots === 1 ? "" : "s"}
                       </span>
                     </span>
                   </button>
@@ -1860,8 +2135,11 @@ function LibraryModels({
       </ul>
       {results.data && results.data.length === 0 ? (
         <p className="px-5 pb-5 text-[14px] text-ink-dim">
-          {term ? `None of your models match “${term}”.` : 'You haven’t added any 3D models yet.'}{' '}
-          Upload one in your Library, or I’ll suggest models from Sketchfab as we go.
+          {term
+            ? `None of your models match “${term}”.`
+            : "You haven’t added any 3D models yet."}{" "}
+          Upload one in your Library, or I’ll suggest models from Sketchfab as
+          we go.
         </p>
       ) : null}
     </div>
@@ -1876,14 +2154,16 @@ function ReferencePicker({
   onChange: (sources: SourceRef[]) => void;
 }) {
   const list = useQuery({
-    queryKey: ['learning-sources'],
-    queryFn: () => apiFetch<{ sources: SourceRow[] }>('/learning/sources'),
+    queryKey: ["learning-sources"],
+    queryFn: () => apiFetch<{ sources: SourceRow[] }>("/learning/sources"),
     refetchInterval: (q) =>
-      q.state.data?.sources.some((source) => source.status === 'extracting') ? 3000 : false,
+      q.state.data?.sources.some((source) => source.status === "extracting")
+        ? 3000
+        : false,
   });
-  const [link, setLink] = useState('');
-  const [working, setWorking] = useState('');
-  const [error, setError] = useState('');
+  const [link, setLink] = useState("");
+  const [working, setWorking] = useState("");
+  const [error, setError] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const isChosen = (id: string) => chosen.some((c) => c.id === id);
   // A link is named by its address until its page is read; keep the chips in step with the
@@ -1901,58 +2181,69 @@ function ReferencePicker({
     if (changed) onChange(next);
   }, [list.data, chosen, onChange]);
   const add = (source: SourceRef) =>
-    onChange(isChosen(source.id) || chosen.length >= 20 ? chosen : [...chosen, source]);
+    onChange(
+      isChosen(source.id) || chosen.length >= 20 ? chosen : [...chosen, source],
+    );
   const toggle = (source: SourceRow) =>
     isChosen(source.id)
       ? onChange(chosen.filter((c) => c.id !== source.id))
       : add({ id: source.id, title: source.title.slice(0, 300) });
 
   async function upload(files: File[]) {
-    setError('');
+    setError("");
     for (const f of files) {
       setWorking(`Uploading ${f.name}…`);
       try {
-        if (f.size > 10 * 1024 * 1024) throw new Error('Files can be up to 10 MB.');
-        const r = await apiUploadLearningFile<{ source: { id: string; title?: string } }>({
-          intentPath: '/learning/sources/upload-intent',
-          completePath: '/learning/sources/complete-upload',
-          multipartPath: '/learning/sources/upload',
+        if (f.size > 10 * 1024 * 1024)
+          throw new Error("Files can be up to 10 MB.");
+        const r = await apiUploadLearningFile<{
+          source: { id: string; title?: string };
+        }>({
+          intentPath: "/learning/sources/upload-intent",
+          completePath: "/learning/sources/complete-upload",
+          multipartPath: "/learning/sources/upload",
           file: f,
           fileName: f.name,
-          mime: f.type || 'application/octet-stream',
+          mime: f.type || "application/octet-stream",
         });
-        add({ id: r.source.id, title: (r.source.title ?? f.name).slice(0, 300) });
+        add({
+          id: r.source.id,
+          title: (r.source.title ?? f.name).slice(0, 300),
+        });
       } catch (e) {
         setError(`${f.name}: ${(e as Error).message}`);
       }
     }
-    setWorking('');
+    setWorking("");
     await list.refetch();
   }
 
   async function addLink() {
-    setError('');
-    setWorking('Reading the page…');
+    setError("");
+    setWorking("Reading the page…");
     try {
-      const r = await apiFetch<{ results: { url: string; sourceId?: string; error?: string }[] }>(
-        '/learning/sources/links',
-        { method: 'POST', body: { urls: [link.trim()] } },
-      );
+      const r = await apiFetch<{
+        results: { url: string; sourceId?: string; error?: string }[];
+      }>("/learning/sources/links", {
+        method: "POST",
+        body: { urls: [link.trim()] },
+      });
       const first = r.results[0];
-      if (!first?.sourceId) throw new Error(first?.error ?? 'That link couldn’t be added.');
+      if (!first?.sourceId)
+        throw new Error(first?.error ?? "That link couldn’t be added.");
       add({
         id: first.sourceId,
         title: (() => {
           const url = new URL(link.trim());
-          return (url.hostname + url.pathname).replace(/\/$/, '').slice(0, 300);
+          return (url.hostname + url.pathname).replace(/\/$/, "").slice(0, 300);
         })(),
       });
-      setLink('');
+      setLink("");
       await list.refetch();
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setWorking('');
+      setWorking("");
     }
   }
 
@@ -1968,7 +2259,7 @@ function ReferencePicker({
           accept=".pdf,.docx,.pptx,.txt,.md,image/*,application/pdf"
           onChange={(e) => {
             const files = [...(e.currentTarget.files ?? [])];
-            e.currentTarget.value = '';
+            e.currentTarget.value = "";
             if (files.length) void upload(files);
           }}
         />
@@ -2016,7 +2307,7 @@ function ReferencePicker({
       </div>
       {working ? (
         <p className="flex items-center gap-2 px-5 pb-2 text-[13px] text-ink-dim">
-          <LoaderCircle size={14} className="animate-spin text-brand" aria-hidden />
+          <OrbitMark size={18} intro={false} />
           {working}
         </p>
       ) : null}
@@ -2030,7 +2321,7 @@ function ReferencePicker({
             ))
           : rows.map((source) => {
               const selected = isChosen(source.id);
-              const failed = source.status === 'failed';
+              const failed = source.status === "failed";
               return (
                 <li key={source.id}>
                   <button
@@ -2044,16 +2335,20 @@ function ReferencePicker({
                     <span
                       aria-hidden
                       className={cn(
-                        'grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px] border-[1.5px]',
+                        "grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px] border-[1.5px]",
                         selected
-                          ? 'border-brand bg-brand text-white'
-                          : 'border-hairline-strong bg-surface',
+                          ? "border-brand bg-brand text-white"
+                          : "border-hairline-strong bg-surface",
                       )}
                     >
                       {selected ? <Check size={12} strokeWidth={3} /> : null}
                     </span>
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-surface-raised text-ink-dim">
-                      {source.mime === 'text/html' ? <Link2 size={14} /> : <FileText size={14} />}
+                      {source.mime === "text/html" ? (
+                        <Link2 size={14} />
+                      ) : (
+                        <FileText size={14} />
+                      )}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-semibold text-ink">
@@ -2061,9 +2356,9 @@ function ReferencePicker({
                       </span>
                       <span className="block truncate text-[12.5px] text-ink-dim">
                         {failed
-                          ? source.error || 'Couldn’t be read'
-                          : source.status === 'extracting'
-                            ? 'Preparing…'
+                          ? source.error || "Couldn’t be read"
+                          : source.status === "extracting"
+                            ? "Preparing…"
                             : `Added ${when(source.createdAt)}`}
                       </span>
                     </span>
@@ -2073,8 +2368,8 @@ function ReferencePicker({
             })}
         {list.data && rows.length === 0 ? (
           <li className="px-2 py-6 text-center text-[14px] text-ink-dim">
-            Upload notes, a chapter or slides, or paste a link. The outline and the lesson will
-            follow them.
+            Upload notes, a chapter or slides, or paste a link. The outline and
+            the lesson will follow them.
           </li>
         ) : null}
       </ul>
@@ -2104,22 +2399,25 @@ function EntryView({
   entry: Entry;
   session: Session;
   busy: boolean;
-  onDetails: (values: Pick<LessonBrief, 'audience' | 'minutes' | 'language' | 'format'>) => void;
+  onDetails: (
+    values: Pick<LessonBrief, "audience" | "minutes" | "language" | "format">,
+  ) => void;
   onChosen: (models: WizardModel[]) => void;
   onModels: () => void;
   onOutline: (outline: LessonOutline) => void;
   onBuild: () => void;
   onReopenOutline: () => void;
-  onRetry: (kind: 'turn' | 'outline' | 'build') => void;
+  onRetry: (kind: "turn" | "outline" | "build") => void;
   onReady: (planId: string) => void;
   onOpenLesson: () => void;
   onOpenEditor: (planId: string) => void;
 }) {
   const latest =
-    entry.kind === 'outline' &&
-    entry.id === [...session.entries].reverse().find((e) => e.kind === 'outline')?.id;
+    entry.kind === "outline" &&
+    entry.id ===
+      [...session.entries].reverse().find((e) => e.kind === "outline")?.id;
   switch (entry.kind) {
-    case 'user':
+    case "user":
       return (
         <div className="flex justify-end">
           <p className="max-w-[85%] whitespace-pre-wrap rounded-[14px] rounded-br-[4px] bg-[#e8e8ee] px-4 py-2.5 text-[15px] leading-relaxed text-ink">
@@ -2127,25 +2425,40 @@ function EntryView({
           </p>
         </div>
       );
-    case 'agent':
-      return <p className="text-[15px] leading-relaxed text-ink">{entry.text}</p>;
-    case 'activity':
+    case "agent":
+      return (
+        <p className="text-[15px] leading-relaxed text-ink">{entry.text}</p>
+      );
+    case "activity":
       return (
         <p className="flex items-center gap-2 text-[13.5px] text-ink-dim">
           {entry.failed ? (
-            <CircleAlert size={15} className="text-state-rejected" aria-hidden />
+            <CircleAlert
+              size={15}
+              className="text-state-rejected"
+              aria-hidden
+            />
           ) : entry.done ? (
-            <Check size={15} strokeWidth={2.5} className="text-state-approved" aria-hidden />
+            <Check
+              size={15}
+              strokeWidth={2.5}
+              className="text-state-approved"
+              aria-hidden
+            />
           ) : (
-            <LoaderCircle size={15} className="animate-spin text-brand" aria-hidden />
+            <OrbitMark size={17} intro={false} />
           )}
-          <span className={entry.done ? '' : 'lc-shimmer'}>{entry.label}</span>
+          <span className={entry.done ? "" : "lc-shimmer"}>{entry.label}</span>
         </p>
       );
-    case 'error':
+    case "error":
       return (
         <div className="flex flex-wrap items-center gap-3 rounded-card border border-[#f3c9c9] bg-[#fdf3f3] px-4 py-3 text-[14px] text-ink">
-          <CircleAlert size={16} className="shrink-0 text-state-rejected" aria-hidden />
+          <CircleAlert
+            size={16}
+            className="shrink-0 text-state-rejected"
+            aria-hidden
+          />
           <span className="min-w-0 flex-1">{entry.text}</span>
           {entry.retry ? (
             <Button
@@ -2160,11 +2473,15 @@ function EntryView({
           ) : null}
         </div>
       );
-    case 'details':
+    case "details":
       return entry.open && session.brief ? (
-        <DetailsCard fields={entry.fields} brief={session.brief} onSubmit={onDetails} />
+        <DetailsCard
+          fields={entry.fields}
+          brief={session.brief}
+          onSubmit={onDetails}
+        />
       ) : null;
-    case 'models':
+    case "models":
       return entry.open && session.brief ? (
         <ModelPicker
           terms={entry.terms}
@@ -2175,7 +2492,7 @@ function EntryView({
           onSubmit={onModels}
         />
       ) : null;
-    case 'outline':
+    case "outline":
       return session.outline && session.brief ? (
         entry.open ? (
           <OutlineCard
@@ -2192,26 +2509,32 @@ function EntryView({
           <button
             type="button"
             onClick={onReopenOutline}
-            disabled={busy || session.entries.some((e) => e.kind === 'build')}
+            disabled={busy || session.entries.some((e) => e.kind === "build")}
             className="flex items-center gap-2 rounded-control border border-hairline bg-surface px-3 py-2 text-[13px] text-ink-dim hover:text-ink disabled:pointer-events-none"
           >
             <span className="font-semibold text-ink">Timed outline</span>
-            {session.outline.sections.length} sections · {session.brief.minutes} min
+            {session.outline.sections.length} sections · {session.brief.minutes}{" "}
+            min
           </button>
         ) : (
-          <p className="text-[13px] text-ink-faint">Earlier outline, replaced below</p>
+          <p className="text-[13px] text-ink-faint">
+            Earlier outline, replaced below
+          </p>
         )
       ) : null;
-    case 'build':
+    case "build":
       return (
         <BuildCard
           taskId={entry.taskId}
           revision={!!entry.revision}
-          latest={entry.id === [...session.entries].reverse().find((e) => e.kind === 'build')?.id}
+          latest={
+            entry.id ===
+            [...session.entries].reverse().find((e) => e.kind === "build")?.id
+          }
           onStartOver={onStartOver}
-          title={session.outline?.title ?? 'Your lesson'}
-          meta={session.brief ? briefLine(session.brief) : ''}
-          onRetry={() => onRetry('build')}
+          title={session.outline?.title ?? "Your lesson"}
+          meta={session.brief ? briefLine(session.brief) : ""}
+          onRetry={() => onRetry("build")}
           onReady={onReady}
           onOpen={onOpenLesson}
           onOpenEditor={onOpenEditor}
@@ -2229,24 +2552,32 @@ function DetailsCard({
 }: {
   fields: BriefField[];
   brief: LessonBrief;
-  onSubmit: (values: Pick<LessonBrief, 'audience' | 'minutes' | 'language' | 'format'>) => void;
+  onSubmit: (
+    values: Pick<LessonBrief, "audience" | "minutes" | "language" | "format">,
+  ) => void;
 }) {
-  const [audience, setAudience] = useState(brief.audience ?? '');
+  const [audience, setAudience] = useState(brief.audience ?? "");
   const [other, setOther] = useState(
     brief.audience && !CLASS_CHOICES.includes(brief.audience as never),
   );
   const [minutes, setMinutes] = useState(brief.minutes ?? 40);
-  const [language, setLanguage] = useState<LessonLanguage>(brief.language ?? 'en');
-  const [format, setFormat] = useState<Format>(brief.format ?? 'presentation');
+  const [language, setLanguage] = useState<LessonLanguage>(
+    brief.language ?? "en",
+  );
+  const [format, setFormat] = useState<Format>(brief.format ?? "presentation");
   const ask = new Set(fields);
   const ready = audience.trim().length >= 2;
   return (
     <TurnCard>
       <div className="space-y-5 px-5 py-5">
-        {ask.has('audience') ? (
+        {ask.has("audience") ? (
           <div>
             <FieldLabel>Class or year</FieldLabel>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Class or year">
+            <div
+              className="flex flex-wrap gap-2"
+              role="radiogroup"
+              aria-label="Class or year"
+            >
               {CLASS_CHOICES.map((choice) => (
                 <Choice
                   key={choice}
@@ -2263,7 +2594,8 @@ function DetailsCard({
                 selected={!!other}
                 onClick={() => {
                   setOther(true);
-                  if (CLASS_CHOICES.includes(audience as never)) setAudience('');
+                  if (CLASS_CHOICES.includes(audience as never))
+                    setAudience("");
                 }}
               >
                 Other
@@ -2283,10 +2615,14 @@ function DetailsCard({
           </div>
         ) : null}
         <div className="flex flex-wrap gap-x-10 gap-y-5">
-          {ask.has('minutes') ? (
+          {ask.has("minutes") ? (
             <div>
               <FieldLabel>Class length</FieldLabel>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Class length">
+              <div
+                className="flex flex-wrap gap-2"
+                role="radiogroup"
+                aria-label="Class length"
+              >
                 {[...new Set([...LENGTH_CHOICES, minutes])]
                   .sort((a, b) => a - b)
                   .map((value) => (
@@ -2301,7 +2637,7 @@ function DetailsCard({
               </div>
             </div>
           ) : null}
-          {ask.has('language') ? (
+          {ask.has("language") ? (
             <div>
               <FieldLabel>Teaching language</FieldLabel>
               <div
@@ -2321,12 +2657,20 @@ function DetailsCard({
               </div>
             </div>
           ) : null}
-          {ask.has('format') ? (
+          {ask.has("format") ? (
             <div>
               <FieldLabel>Format</FieldLabel>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Format">
-                {(['presentation', 'document'] as const).map((id) => (
-                  <Choice key={id} selected={format === id} onClick={() => setFormat(id)}>
+              <div
+                className="flex flex-wrap gap-2"
+                role="radiogroup"
+                aria-label="Format"
+              >
+                {(["presentation", "document"] as const).map((id) => (
+                  <Choice
+                    key={id}
+                    selected={format === id}
+                    onClick={() => setFormat(id)}
+                  >
                     {FORMAT_LABEL[id]}
                   </Choice>
                 ))}
@@ -2337,9 +2681,9 @@ function DetailsCard({
       </div>
       <CardFooter>
         <p className="mr-auto text-[13px] text-ink-dim">
-          {ask.has('audience')
-            ? 'I’ll match the depth, words and examples to them.'
-            : 'You can change these later.'}
+          {ask.has("audience")
+            ? "I’ll match the depth, words and examples to them."
+            : "You can change these later."}
         </p>
         <Button
           variant="primary"
@@ -2348,8 +2692,12 @@ function DetailsCard({
             onSubmit({
               audience: audience.trim(),
               minutes,
-              language: ask.has('language') ? language : (brief.language ?? 'en'),
-              format: ask.has('format') ? format : (brief.format ?? 'presentation'),
+              language: ask.has("language")
+                ? language
+                : (brief.language ?? "en"),
+              format: ask.has("format")
+                ? format
+                : (brief.format ?? "presentation"),
             })
           }
         >
@@ -2377,7 +2725,7 @@ function ModelPicker({
   busy: boolean;
   onSubmit: () => void;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
   const [term, setTerm] = useState(terms);
   const seeded = useRef(chosen.length > 0);
   useEffect(() => {
@@ -2387,42 +2735,52 @@ function ModelPicker({
   }, [query, terms]);
 
   const results = useQuery({
-    queryKey: ['wizard-models', term],
+    queryKey: ["wizard-models", term],
     queryFn: async () => {
       const q = encodeURIComponent(term);
       const [mine, workspace, sketchfab] = await Promise.allSettled([
-        apiFetch<{ items: PickerItem[] }>(`/learning/model-picker?source=private&q=${q}`),
-        apiFetch<{ items: PickerItem[] }>(`/learning/model-picker?source=workspace&q=${q}`),
+        apiFetch<{ items: PickerItem[] }>(
+          `/learning/model-picker?source=private&q=${q}`,
+        ),
+        apiFetch<{ items: PickerItem[] }>(
+          `/learning/model-picker?source=workspace&q=${q}`,
+        ),
         term
-          ? apiFetch<{ models: SketchfabItem[] }>(`/tools/sketchfab/find?q=${q}`)
+          ? apiFetch<{ models: SketchfabItem[] }>(
+              `/tools/sketchfab/find?q=${q}`,
+            )
           : Promise.resolve({ models: [] as SketchfabItem[] }),
       ]);
       const library: WizardModel[] = [
-        ...(mine.status === 'fulfilled' ? mine.value.items : []).map((m) => ({
+        ...(mine.status === "fulfilled" ? mine.value.items : []).map((m) => ({
           reference: m.reference,
           title: m.title,
-          source: 'library' as const,
+          source: "library" as const,
           hotspots: m.hotspots ?? 0,
-          thumbnailUrl: m.thumbnailUrl?.startsWith('/api/v1')
-            ? m.thumbnailUrl.replace('/api/v1', API_PUBLIC_BASE)
+          thumbnailUrl: m.thumbnailUrl?.startsWith("/api/v1")
+            ? m.thumbnailUrl.replace("/api/v1", API_PUBLIC_BASE)
             : (m.thumbnailUrl ?? null),
         })),
-        ...(workspace.status === 'fulfilled' ? workspace.value.items : []).map((m) => ({
-          reference: m.reference,
-          title: m.title,
-          source: 'workspace' as const,
-          hotspots: m.hotspots ?? 0,
-          thumbnailUrl: m.thumbnailUrl,
-          license: m.license ?? undefined,
-          ...licenceFlags(m.license),
-        })),
+        ...(workspace.status === "fulfilled" ? workspace.value.items : []).map(
+          (m) => ({
+            reference: m.reference,
+            title: m.title,
+            source: "workspace" as const,
+            hotspots: m.hotspots ?? 0,
+            thumbnailUrl: m.thumbnailUrl,
+            license: m.license ?? undefined,
+            ...licenceFlags(m.license),
+          }),
+        ),
       ];
-      const remote: WizardModel[] = (sketchfab.status === 'fulfilled' ? sketchfab.value.models : [])
+      const remote: WizardModel[] = (
+        sketchfab.status === "fulfilled" ? sketchfab.value.models : []
+      )
         .filter((m) => m.aiUseAllowed)
         .map((m) => ({
           reference: `sketchfab:${m.uid}`,
           title: m.name,
-          source: 'sketchfab' as const,
+          source: "sketchfab" as const,
           hotspots: 0,
           thumbnailUrl: m.thumbnail,
           author: m.author,
@@ -2436,14 +2794,18 @@ function ModelPicker({
       const relevance = (title: string) => {
         const own = title.toLowerCase().split(/[^a-z0-9]+/);
         return words.filter((w) =>
-          own.some((o) => o === w || o === `${w}s` || o === `${w}es` || `${o}s` === w),
+          own.some(
+            (o) => o === w || o === `${w}s` || o === `${w}es` || `${o}s` === w,
+          ),
         ).length;
       };
       const scored = remote
         .map((m, order) => ({ m, order, score: relevance(m.title) }))
         .sort((a, b) => b.score - a.score || a.order - b.order);
       const ranked = [
-        ...library.sort((a, b) => b.hotspots - a.hotspots).map((m) => ({ m, fits: true })),
+        ...library
+          .sort((a, b) => b.hotspots - a.hotspots)
+          .map((m) => ({ m, fits: true })),
         ...scored.map(({ m, score }) => ({ m, fits: score > 0 })),
       ];
       let picks = 0;
@@ -2453,7 +2815,7 @@ function ModelPicker({
           if (suggested) picks += 1;
           return { ...m, suggested };
         }),
-        sketchfabUnavailable: sketchfab.status === 'rejected',
+        sketchfabUnavailable: sketchfab.status === "rejected",
       };
     },
     staleTime: 60_000,
@@ -2466,7 +2828,8 @@ function ModelPicker({
     onChange(results.data.models.filter((m) => m.suggested));
   }, [results.data, onChange]);
 
-  const isChosen = (m: WizardModel) => chosen.some((c) => c.reference === m.reference);
+  const isChosen = (m: WizardModel) =>
+    chosen.some((c) => c.reference === m.reference);
   const toggle = (m: WizardModel) =>
     onChange(
       isChosen(m)
@@ -2476,7 +2839,9 @@ function ModelPicker({
           : [...chosen, m],
     );
   const visible = [
-    ...chosen.filter((c) => !results.data?.models.some((m) => m.reference === c.reference)),
+    ...chosen.filter(
+      (c) => !results.data?.models.some((m) => m.reference === c.reference),
+    ),
     ...(results.data?.models ?? []),
   ];
 
@@ -2496,7 +2861,7 @@ function ModelPicker({
           <input
             id="model-search"
             value={query}
-            placeholder={`Search, e.g. ${terms || lower(topic).split(' ').slice(0, 2).join(' ')}`}
+            placeholder={`Search, e.g. ${terms || lower(topic).split(" ").slice(0, 2).join(" ")}`}
             onChange={(e) => setQuery(e.target.value)}
             className="h-8 w-full rounded-control border border-hairline-strong bg-surface pl-8 pr-3 text-[13px] text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-brand focus:outline-none focus-visible:!outline-none focus-visible:ring-[3px] focus-visible:ring-heat-12"
           />
@@ -2508,7 +2873,10 @@ function ModelPicker({
       >
         {results.isLoading
           ? [0, 1, 2, 3].map((i) => (
-              <li key={i} className="overflow-hidden rounded-control border border-hairline">
+              <li
+                key={i}
+                className="overflow-hidden rounded-control border border-hairline"
+              >
                 <Skeleton className="aspect-[4/3] w-full rounded-none" />
                 <div className="space-y-1.5 px-3 py-2.5">
                   <Skeleton className="h-3.5 w-3/4" />
@@ -2528,10 +2896,10 @@ function ModelPicker({
                     onClick={() => toggle(m)}
                     title={m.license ? `${m.title} — ${m.license}` : m.title}
                     className={cn(
-                      'block h-full w-full overflow-hidden rounded-control border bg-surface text-left transition-[border-color,box-shadow] duration-150 ease-standard disabled:cursor-not-allowed disabled:!opacity-50',
+                      "block h-full w-full overflow-hidden rounded-control border bg-surface text-left transition-[border-color,box-shadow] duration-150 ease-standard disabled:cursor-not-allowed disabled:!opacity-50",
                       selected
-                        ? 'border-brand ring-1 ring-brand'
-                        : 'border-hairline hover:border-hairline-strong',
+                        ? "border-brand ring-1 ring-brand"
+                        : "border-hairline hover:border-hairline-strong",
                     )}
                   >
                     <span className="relative block aspect-[4/3] bg-surface-raised">
@@ -2551,10 +2919,10 @@ function ModelPicker({
                       <span
                         aria-hidden
                         className={cn(
-                          'absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-[5px] border-[1.5px]',
+                          "absolute right-2 top-2 grid h-5 w-5 place-items-center rounded-[5px] border-[1.5px]",
                           selected
-                            ? 'border-brand bg-brand text-white'
-                            : 'border-white bg-white/80',
+                            ? "border-brand bg-brand text-white"
+                            : "border-white bg-white/80",
                         )}
                       >
                         {selected ? <Check size={12} strokeWidth={3} /> : null}
@@ -2565,12 +2933,12 @@ function ModelPicker({
                         {m.title}
                       </span>
                       <span className="mt-0.5 block truncate text-[12px] text-ink-dim">
-                        {sourceLabel(m)} ·{' '}
-                        {m.source === 'sketchfab'
+                        {sourceLabel(m)} ·{" "}
+                        {m.source === "sketchfab"
                           ? m.noDerivatives
-                            ? 'view only'
-                            : (m.author ?? 'credited')
-                          : `${m.hotspots} hotspot${m.hotspots === 1 ? '' : 's'}`}
+                            ? "view only"
+                            : (m.author ?? "credited")
+                          : `${m.hotspots} hotspot${m.hotspots === 1 ? "" : "s"}`}
                       </span>
                     </span>
                   </button>
@@ -2580,7 +2948,7 @@ function ModelPicker({
       </ul>
       {results.data && visible.length === 0 ? (
         <p className="px-5 pb-4 text-[14px] text-ink-dim">
-          Nothing matches “{term}”. Try a simpler word, or{' '}
+          Nothing matches “{term}”. Try a simpler word, or{" "}
           <Link
             href="/console/learn/library"
             className="font-semibold text-brand underline-offset-4 hover:underline"
@@ -2598,10 +2966,14 @@ function ModelPicker({
       <CardFooter>
         <p className="mr-auto text-[13px] text-ink-dim">
           {chosen.length === 0
-            ? 'Pick at least one. Each gets its own explore section.'
+            ? "Pick at least one. Each gets its own explore section."
             : `${chosen.length} of ${MAX_MODELS} picked · each gets its own explore section`}
         </p>
-        <Button variant="primary" disabled={chosen.length === 0 || busy} onClick={onSubmit}>
+        <Button
+          variant="primary"
+          disabled={chosen.length === 0 || busy}
+          onClick={onSubmit}
+        >
           Plan the class
         </Button>
       </CardFooter>
@@ -2624,7 +2996,7 @@ function OutlineCard({
   outline: LessonOutline;
   baseline: OutlineSection[] | null;
   minutes: number;
-  mode: 'ai' | 'template' | null;
+  mode: "ai" | "template" | null;
   models: WizardModel[];
   busy: boolean;
   onChange: (outline: LessonOutline) => void;
@@ -2642,26 +3014,32 @@ function OutlineCard({
     onChange({
       ...outline,
       sections: outline.sections.map((s, i) =>
-        i === index ? { ...s, minutes: Math.max(1, Math.min(180, s.minutes + delta)) } : s,
+        i === index
+          ? { ...s, minutes: Math.max(1, Math.min(180, s.minutes + delta)) }
+          : s,
       ),
     });
   const modelTitle = (reference: string | null) =>
     models.find((m) => m.reference === reference)?.title;
-  const changed = !!baseline && baseline.some((b, i) => b.minutes !== outline.sections[i]?.minutes);
+  const changed =
+    !!baseline &&
+    baseline.some((b, i) => b.minutes !== outline.sections[i]?.minutes);
 
   return (
     <TurnCard>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-hairline px-5 py-3.5">
-        <p className="mr-auto text-[15px] font-semibold text-ink">{outline.title}</p>
+        <p className="mr-auto text-[15px] font-semibold text-ink">
+          {outline.title}
+        </p>
         <p
           aria-live="polite"
           className={cn(
-            'text-[13px] font-semibold tabular-nums',
+            "text-[13px] font-semibold tabular-nums",
             total === minutes
-              ? 'text-state-approved'
+              ? "text-state-approved"
               : total > minutes
-                ? 'text-state-rejected'
-                : 'text-state-pending',
+                ? "text-state-rejected"
+                : "text-state-pending",
           )}
         >
           {total === minutes
@@ -2682,35 +3060,39 @@ function OutlineCard({
             >
               <span className="pt-[18px] text-[14px] font-semibold tabular-nums leading-tight text-ink">
                 {times[i]![0]}–{times[i]![1]}
-                <span className="block text-[11.5px] font-normal text-ink-faint">min</span>
+                <span className="block text-[11.5px] font-normal text-ink-faint">
+                  min
+                </span>
               </span>
               <span aria-hidden className="relative">
                 <span
                   className={cn(
-                    'absolute left-1/2 w-px -translate-x-1/2 bg-hairline-strong',
-                    i === 0 ? 'top-[26px]' : 'top-0',
-                    last ? 'h-[26px]' : 'bottom-0',
+                    "absolute left-1/2 w-px -translate-x-1/2 bg-hairline-strong",
+                    i === 0 ? "top-[26px]" : "top-0",
+                    last ? "h-[26px]" : "bottom-0",
                   )}
                 />
                 <span
                   className={cn(
-                    'absolute left-1/2 top-[21px] h-2.5 w-2.5 -translate-x-1/2 rounded-full ring-4 ring-surface',
+                    "absolute left-1/2 top-[21px] h-2.5 w-2.5 -translate-x-1/2 rounded-full ring-4 ring-surface",
                     tone.dot,
                   )}
                 />
               </span>
               <div
                 className={cn(
-                  'flex flex-wrap items-center gap-x-5 gap-y-2.5 py-4',
-                  !last && 'border-b border-hairline',
+                  "flex flex-wrap items-center gap-x-5 gap-y-2.5 py-4",
+                  !last && "border-b border-hairline",
                 )}
               >
                 <div className="min-w-0 flex-1 basis-[260px]">
                   <div className="flex flex-wrap gap-1.5">
-                    <RoleTag role={section.role}>{ROLE_LABELS[section.role]}</RoleTag>
+                    <RoleTag role={section.role}>
+                      {ROLE_LABELS[section.role]}
+                    </RoleTag>
                     {section.modelReference ? (
                       <span className="inline-flex max-w-full items-center truncate rounded-[5px] bg-[#161b2e] px-1.5 py-0.5 text-[12px] font-semibold text-white">
-                        3D · {modelTitle(section.modelReference) ?? 'model'}
+                        3D · {modelTitle(section.modelReference) ?? "model"}
                       </span>
                     ) : null}
                   </div>
@@ -2755,16 +3137,18 @@ function OutlineCard({
           );
         })}
       </ol>
-      {mode === 'template' || ruleProblems.length ? (
+      {mode === "template" || ruleProblems.length ? (
         <div className="space-y-1 px-5 pb-4">
-          {mode === 'template' ? (
+          {mode === "template" ? (
             <p className="text-[12.5px] text-ink-faint">
-              Planned from LessonCloud’s standard hook, explore, teach-back and check shape. The
-              lesson itself is still written for your topic.
+              Planned from LessonCloud’s standard hook, explore, teach-back and
+              check shape. The lesson itself is still written for your topic.
             </p>
           ) : null}
           {ruleProblems.length ? (
-            <p className="text-[13px] text-state-rejected">{ruleProblems.join(' ')}</p>
+            <p className="text-[13px] text-state-rejected">
+              {ruleProblems.join(" ")}
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -2791,7 +3175,11 @@ function OutlineCard({
         <p className="mr-auto hidden text-[13px] text-ink-faint sm:block">
           Nothing is written until you build.
         </p>
-        <Button variant="primary" disabled={problems.length > 0 || busy} onClick={onConfirm}>
+        <Button
+          variant="primary"
+          disabled={problems.length > 0 || busy}
+          onClick={onConfirm}
+        >
           Build the lesson
         </Button>
       </CardFooter>
@@ -2826,51 +3214,59 @@ function BuildCard({
   onOpenEditor: (planId: string) => void;
 }) {
   const task = useQuery({
-    queryKey: ['wizard-task', taskId],
+    queryKey: ["wizard-task", taskId],
     queryFn: () => apiFetch<{ task: Task }>(`/learning/tasks/${taskId}`),
     refetchInterval: (q) =>
-      ['completed', 'failed', 'cancelled', 'expired'].includes(q.state.data?.task.status ?? '')
+      ["completed", "failed", "cancelled", "expired"].includes(
+        q.state.data?.task.status ?? "",
+      )
         ? false
         : 2500,
   });
   const t = task.data?.task;
-  const planId = t?.status === 'completed' ? t.result?.planId : undefined;
-  const reported = useRef('');
+  const planId = t?.status === "completed" ? t.result?.planId : undefined;
+  const reported = useRef("");
   useEffect(() => {
     if (!planId || reported.current === planId) return;
     reported.current = planId;
     onReady(planId);
   }, [planId, onReady]);
-  const failed = ['failed', 'cancelled', 'expired'].includes(t?.status ?? '');
+  const failed = ["failed", "cancelled", "expired"].includes(t?.status ?? "");
   const steps = (t?.progress ?? []).filter(
-    (s) => !s.id.startsWith('usage-') && s.label && s.id !== 'route',
+    (s) => !s.id.startsWith("usage-") && s.label && s.id !== "route",
   );
-  const queued = !t || t.status === 'queued';
+  const queued = !t || t.status === "queued";
 
   if (planId)
     return (
       <TurnCard>
         <div className="flex flex-wrap items-center gap-4 px-5 py-4">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-[#e7f6ee] text-state-approved">
-            <Check size={20} strokeWidth={2.5} aria-hidden />
-          </span>
+          <OrbitMark size={44} settled className="shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-semibold text-ink">
-              {revision ? 'Lesson updated' : title}
+              {revision ? "Lesson updated" : title}
             </p>
             <p className="text-[13px] text-ink-dim">
               {revision
-                ? 'Saved to Teaching materials. Ask for another change, or open it.'
+                ? "Saved to Teaching materials. Ask for another change, or open it."
                 : `Ready to teach · saved to Teaching materials · ${meta}`}
             </p>
           </div>
           <div className="flex gap-2">
             {latest ? (
-              <Button variant="ghost" className="text-ink-dim" onClick={onStartOver}>
+              <Button
+                variant="ghost"
+                className="text-ink-dim"
+                onClick={onStartOver}
+              >
                 New lesson
               </Button>
             ) : null}
-            <Button variant="outline" className="text-ink" onClick={() => onOpenEditor(planId)}>
+            <Button
+              variant="outline"
+              className="text-ink"
+              onClick={() => onOpenEditor(planId)}
+            >
               Edit
             </Button>
             <Button variant="primary" onClick={onOpen}>
@@ -2881,47 +3277,79 @@ function BuildCard({
       </TurnCard>
     );
 
-  if (failed || (t?.status === 'completed' && !planId))
+  if (failed || (t?.status === "completed" && !planId))
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-card border border-[#f3c9c9] bg-[#fdf3f3] px-4 py-3 text-[14px] text-ink">
-        <CircleAlert size={16} className="shrink-0 text-state-rejected" aria-hidden />
+        <CircleAlert
+          size={16}
+          className="shrink-0 text-state-rejected"
+          aria-hidden
+        />
         <span className="min-w-0 flex-1">
-          {t?.error || t?.result?.message || 'The lesson wasn’t written.'} Your outline is kept.
+          {t?.error || t?.result?.message || "The lesson wasn’t written."} Your
+          outline is kept.
         </span>
-        <Button variant="outline" size="sm" className="text-ink" onClick={onRetry}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-ink"
+          onClick={onRetry}
+        >
           Try again
         </Button>
       </div>
     );
 
+  const doneSteps = steps.filter((s) => s.status === "complete").length;
   return (
     <div>
-      <p className="flex items-center gap-2 text-[13.5px] text-ink-dim">
-        <LoaderCircle size={15} className="animate-spin text-brand" aria-hidden />
-        <span className="lc-shimmer">
-          {queued
-            ? 'Waiting for a free writer…'
-            : revision
-              ? 'Updating the lesson'
-              : 'Writing the lesson'}
-        </span>
-      </p>
+      <div className="flex items-center gap-3 text-[13.5px] text-ink-dim">
+        {/* Slow orbit while the job waits in the queue for Leo; brisk once Leo is writing. The
+            ring fills as Leo reports finished steps. */}
+        <OrbitMark
+          size={44}
+          tempo={queued ? "wait" : "work"}
+          progress={steps.length ? doneSteps / steps.length : undefined}
+        />
+        <div role="status" aria-live="polite">
+          <p className="lc-shimmer text-[14px] font-medium text-ink">
+            {queued
+              ? "Queued for Leo, the lesson writer…"
+              : revision
+                ? "Updating the lesson"
+                : "Writing the lesson"}
+          </p>
+          {steps.length ? (
+            <p className="text-[12.5px] text-ink-faint">
+              {doneSteps} of {steps.length} steps done
+            </p>
+          ) : null}
+        </div>
+      </div>
       {steps.length ? (
         <ol className="ml-[7px] mt-2.5 space-y-2 border-l border-hairline-strong pl-4">
           {steps.map((step) => (
             <li key={step.id} className="flex items-start gap-2 text-[13.5px]">
               <span className="mt-[3px] shrink-0" aria-hidden>
-                {step.status === 'complete' ? (
-                  <Check size={13} strokeWidth={2.5} className="text-state-approved" />
-                ) : step.status === 'failed' ? (
+                {step.status === "complete" ? (
+                  <Check
+                    size={13}
+                    strokeWidth={2.5}
+                    className="text-state-approved"
+                  />
+                ) : step.status === "failed" ? (
                   <CircleAlert size={13} className="text-state-rejected" />
                 ) : (
-                  <LoaderCircle size={13} className="animate-spin text-brand" />
+                  <OrbitMark size={15} intro={false} />
                 )}
               </span>
-              <span className={step.status === 'working' ? 'text-ink' : 'text-ink-dim'}>
+              <span
+                className={
+                  step.status === "working" ? "text-ink" : "text-ink-dim"
+                }
+              >
                 {step.label}
-                {step.detail && step.status === 'working' ? (
+                {step.detail && step.status === "working" ? (
                   <span className="text-ink-faint"> · {step.detail}</span>
                 ) : null}
               </span>
@@ -2930,7 +3358,8 @@ function BuildCard({
         </ol>
       ) : null}
       <p className="mt-3 text-[12.5px] text-ink-faint">
-        Usually a minute or two. You can leave; it will be in Teaching materials.
+        Usually a minute or two. You can leave; it will be in Teaching
+        materials.
       </p>
     </div>
   );
@@ -2938,12 +3367,13 @@ function BuildCard({
 
 /* ——— The interactive lesson ————————————————————————————————————————————————————— */
 
-type Section = LessonPlan['sections'][number];
+type Section = LessonPlan["sections"][number];
 
 function sectionModelUrl(section: Section) {
   const v = section.visual;
-  if (v?.kind === 'private') return `${API_PUBLIC_BASE}/learning/library/${v.sourceId}/file`;
-  if (v?.kind === 'asset') return `${API_PUBLIC_BASE}/content/${v.media.cid}`;
+  if (v?.kind === "private")
+    return `${API_PUBLIC_BASE}/learning/library/${v.sourceId}/file`;
+  if (v?.kind === "asset") return `${API_PUBLIC_BASE}/content/${v.media.cid}`;
   return undefined;
 }
 
@@ -2951,23 +3381,27 @@ function sectionModelUrl(section: Section) {
  * Older lessons attach one model to the whole plan; show it on their exploration sections, as the
  * lesson player does.
  */
-function withSectionModels(plan: LessonPlan | undefined): LessonPlan | undefined {
+function withSectionModels(
+  plan: LessonPlan | undefined,
+): LessonPlan | undefined {
   if (!plan?.privateModelId) return plan;
   const visual = {
-    kind: 'private' as const,
+    kind: "private" as const,
     sourceId: plan.privateModelId,
     title: (plan.attribution || plan.title).slice(0, 200),
   };
   return {
     ...plan,
     sections: plan.sections.map((s) =>
-      !s.visual && s.kind === 'exploration' ? { ...s, visual } : s,
+      !s.visual && s.kind === "exploration" ? { ...s, visual } : s,
     ),
   };
 }
 
-const kindLabel = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1);
-const sectionLabel = (s: Section) => (s.role ? ROLE_LABELS[s.role] : kindLabel(s.kind));
+const kindLabel = (kind: string) =>
+  kind.charAt(0).toUpperCase() + kind.slice(1);
+const sectionLabel = (s: Section) =>
+  s.role ? ROLE_LABELS[s.role] : kindLabel(s.kind);
 
 function LessonView({
   planId,
@@ -2981,19 +3415,19 @@ function LessonView({
   onOpenEditor: () => void;
 }) {
   const plan = useQuery({
-    queryKey: ['lesson-plan', planId],
+    queryKey: ["lesson-plan", planId],
     queryFn: () =>
-      apiFetch<{ plan: { id: string; revision: number; definition: LessonPlan } }>(
-        `/learning/lesson-plans/${planId}`,
-      ),
+      apiFetch<{
+        plan: { id: string; revision: number; definition: LessonPlan };
+      }>(`/learning/lesson-plans/${planId}`),
   });
   const [format, setFormat] = useState<Format | null>(null);
   const [index, setIndex] = useState(0);
   const [saving, setSaving] = useState(false);
   const [presenting, setPresenting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const def = withSectionModels(plan.data?.plan.definition);
-  const view: Format = format ?? def?.format ?? 'presentation';
+  const view: Format = format ?? def?.format ?? "presentation";
   if (plan.isLoading)
     return (
       <div className="space-y-4" role="status" aria-label="Opening your lesson">
@@ -3005,25 +3439,32 @@ function LessonView({
   if (!def)
     return (
       <ErrorNote
-        message={(plan.error as Error | null)?.message ?? 'The lesson could not be opened.'}
+        message={
+          (plan.error as Error | null)?.message ??
+          "The lesson could not be opened."
+        }
       />
     );
   const times = outlineTimes(def.sections);
   const section = def.sections[Math.min(index, def.sections.length - 1)]!;
   const models = new Set(
     def.sections
-      .map((s) => (s.visual && s.visual.kind !== 'none' ? JSON.stringify(s.visual) : ''))
+      .map((s) =>
+        s.visual && s.visual.kind !== "none" ? JSON.stringify(s.visual) : "",
+      )
       .filter(Boolean),
   ).size;
-  const language = (def.language && LANGUAGE_LABEL[def.language as LessonLanguage]) || 'English';
+  const language =
+    (def.language && LANGUAGE_LABEL[def.language as LessonLanguage]) ||
+    "English";
 
   async function present() {
     setPresenting(true);
-    setError('');
+    setError("");
     try {
       const r = await apiFetch<{ release: { id: string; tenantId: string } }>(
         `/learning/lesson-plans/${planId}/study`,
-        { method: 'POST', body: {} },
+        { method: "POST", body: {} },
       );
       window.location.assign(
         `/console/learn/lessons/${r.release.id}?tenant=${r.release.tenantId}&present=true&section=${section.id}`,
@@ -3044,7 +3485,7 @@ function LessonView({
             className="inline-flex items-center gap-0.5 text-[14px] font-semibold text-brand hover:underline"
           >
             <ChevronLeft size={16} aria-hidden />
-            {hasOutline ? 'Back to the conversation' : 'Edit lesson'}
+            {hasOutline ? "Back to the conversation" : "Edit lesson"}
           </button>
           <h1 className="mt-2 text-[26px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[30px]">
             {def.title}
@@ -3054,10 +3495,10 @@ function LessonView({
               def.audience,
               `${def.durationMinutes}-minute`,
               language,
-              models ? `${models} 3D model${models === 1 ? '' : 's'}` : '',
+              models ? `${models} 3D model${models === 1 ? "" : "s"}` : "",
             ]
               .filter(Boolean)
-              .join(' · ')}
+              .join(" · ")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -3066,7 +3507,7 @@ function LessonView({
             role="radiogroup"
             aria-label="Format"
           >
-            {(['presentation', 'document'] as const).map((f) => (
+            {(["presentation", "document"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
@@ -3074,11 +3515,13 @@ function LessonView({
                 aria-checked={view === f}
                 onClick={() => setFormat(f)}
                 className={cn(
-                  'h-9 rounded-control px-4 text-[14px] font-semibold transition-colors duration-150 ease-standard',
-                  view === f ? 'bg-surface text-ink shadow-panel' : 'text-ink-dim hover:text-ink',
+                  "h-9 rounded-control px-4 text-[14px] font-semibold transition-colors duration-150 ease-standard",
+                  view === f
+                    ? "bg-surface text-ink shadow-panel"
+                    : "text-ink-dim hover:text-ink",
                 )}
               >
-                {f === 'presentation' ? 'Presentation' : 'Document'}
+                {f === "presentation" ? "Presentation" : "Document"}
               </button>
             ))}
           </div>
@@ -3090,8 +3533,13 @@ function LessonView({
           >
             Save to Asset Library
           </Button>
-          <Button variant="primary" size="lg" disabled={presenting} onClick={() => void present()}>
-            {presenting ? 'Opening…' : 'Present in class'}
+          <Button
+            variant="primary"
+            size="lg"
+            disabled={presenting}
+            onClick={() => void present()}
+          >
+            {presenting ? "Opening…" : "Present in class"}
           </Button>
         </div>
       </header>
@@ -3105,7 +3553,7 @@ function LessonView({
         />
       ) : null}
 
-      {view === 'presentation' ? (
+      {view === "presentation" ? (
         <div className="mt-6 grid items-start gap-5 xl:grid-cols-[232px_minmax(0,1fr)_288px]">
           <nav
             aria-label="Sections"
@@ -3117,16 +3565,18 @@ function LessonView({
                 <button
                   key={s.id}
                   type="button"
-                  aria-current={i === index ? 'true' : undefined}
+                  aria-current={i === index ? "true" : undefined}
                   onClick={() => setIndex(i)}
                   className={cn(
-                    'min-w-[200px] rounded-card border bg-surface px-4 py-3 text-left transition-colors duration-150 ease-standard xl:min-w-0',
+                    "min-w-[200px] rounded-card border bg-surface px-4 py-3 text-left transition-colors duration-150 ease-standard xl:min-w-0",
                     i === index
-                      ? 'border-brand ring-1 ring-brand'
-                      : 'border-hairline hover:border-hairline-strong',
+                      ? "border-brand ring-1 ring-brand"
+                      : "border-hairline hover:border-hairline-strong",
                   )}
                 >
-                  <span className={cn('block text-[12px] font-semibold', tone.text)}>
+                  <span
+                    className={cn("block text-[12px] font-semibold", tone.text)}
+                  >
                     {times[i]![0]}–{times[i]![1]} min · {sectionLabel(s)}
                   </span>
                   <span className="mt-0.5 block text-[14px] font-semibold leading-snug text-ink">
@@ -3140,7 +3590,8 @@ function LessonView({
           <article className="min-w-0 rounded-surface border border-hairline bg-surface p-5 sm:p-7">
             <div className="flex items-center justify-between gap-3">
               <RoleTag role={section.role}>
-                {sectionLabel(section)} · {times[index]![0]}–{times[index]![1]} min
+                {sectionLabel(section)} · {times[index]![0]}–{times[index]![1]}{" "}
+                min
               </RoleTag>
               <span className="text-[13px] text-ink-dim">
                 Slide {index + 1} of {def.sections.length}
@@ -3170,7 +3621,11 @@ function LessonView({
               >
                 Next <ChevronRight size={16} aria-hidden />
               </Button>
-              <Button variant="ghost" className="ml-auto" onClick={onOpenEditor}>
+              <Button
+                variant="ghost"
+                className="ml-auto"
+                onClick={onOpenEditor}
+              >
                 Edit this lesson
               </Button>
             </div>
@@ -3188,7 +3643,9 @@ function LessonView({
               <h2 className="mt-3 text-[22px] font-bold leading-tight tracking-[-0.015em] text-ink">
                 {s.title}
               </h2>
-              {s.visual && s.visual.kind !== 'none' ? <SectionStage section={s} /> : null}
+              {s.visual && s.visual.kind !== "none" ? (
+                <SectionStage section={s} />
+              ) : null}
               <p className="mt-4 whitespace-pre-line text-[16px] leading-relaxed text-ink">
                 {s.body}
               </p>
@@ -3210,16 +3667,21 @@ function SectionStage({ section }: { section: Section }) {
             title={section.title}
             document={section.annotationStudio}
             modelUrl={url}
-            modelFormat={section.visual?.kind === 'asset' ? section.visual.media.format : 'glb'}
+            modelFormat={
+              section.visual?.kind === "asset"
+                ? section.visual.media.format
+                : "glb"
+            }
             mode="play"
           />
         </div>
         <p className="mt-2 text-[13px] text-ink-dim">
-          Tap a numbered point to open its note. Drag or use the buttons to turn the model.
+          Tap a numbered point to open its note. Drag or use the buttons to turn
+          the model.
         </p>
       </div>
     );
-  if (section.visual && section.visual.kind !== 'none')
+  if (section.visual && section.visual.kind !== "none")
     return (
       <div className="wizard-stage mt-5 overflow-hidden rounded-card">
         <LessonSectionVisual visual={section.visual} />
@@ -3239,14 +3701,16 @@ function TeacherNotes({ section }: { section: Section }) {
   useEffect(() => {
     if (left === 0) setRunning(false);
   }, [left]);
-  const mm = String(Math.floor(left / 60)).padStart(2, '0');
-  const ss = String(left % 60).padStart(2, '0');
+  const mm = String(Math.floor(left / 60)).padStart(2, "0");
+  const ss = String(left % 60).padStart(2, "0");
   const studio = section.annotationStudio;
   const asks = [...(studio?.annotations ?? [])]
     .sort((a, b) => a.order_index - b.order_index)
     .map((a) => {
       const all = studio!.translations.filter((t) => t.annotation_id === a.id);
-      const t = all.find((x) => x.language_code === studio!.scene.default_language) ?? all[0];
+      const t =
+        all.find((x) => x.language_code === studio!.scene.default_language) ??
+        all[0];
       return t?.ask ? { title: t.title || a.label, ask: t.ask } : null;
     })
     .filter((x): x is { title: string; ask: string } => !!x);
@@ -3255,20 +3719,24 @@ function TeacherNotes({ section }: { section: Section }) {
       aria-label="Teacher notes"
       className="rounded-surface border border-hairline bg-surface p-5 xl:sticky xl:top-6"
     >
-      <p className="text-[12px] font-bold tracking-[0.08em] text-ink-dim">TEACHER NOTES</p>
+      <p className="text-[12px] font-bold tracking-[0.08em] text-ink-dim">
+        TEACHER NOTES
+      </p>
       <div className="mt-3 flex items-end justify-between gap-3">
         <div>
           <p
             className={cn(
-              'text-[40px] font-bold leading-none tabular-nums tracking-[-0.02em]',
-              left === 0 ? 'text-state-rejected' : 'text-ink',
+              "text-[40px] font-bold leading-none tabular-nums tracking-[-0.02em]",
+              left === 0 ? "text-state-rejected" : "text-ink",
             )}
             aria-live="off"
           >
             {mm}:{ss}
           </p>
           <p className="mt-2 text-[13px] text-ink-dim">
-            {left === 0 ? 'Time’s up for this section' : 'Time for this section'}
+            {left === 0
+              ? "Time’s up for this section"
+              : "Time for this section"}
           </p>
         </div>
         <div className="flex gap-1.5">
@@ -3276,7 +3744,7 @@ function TeacherNotes({ section }: { section: Section }) {
             variant="outline"
             size="icon"
             className="text-ink"
-            aria-label={running ? 'Pause timer' : 'Start timer'}
+            aria-label={running ? "Pause timer" : "Start timer"}
             onClick={() => setRunning(!running)}
           >
             {running ? <Pause size={15} /> : <Play size={15} />}
@@ -3296,11 +3764,14 @@ function TeacherNotes({ section }: { section: Section }) {
         </div>
       </div>
       <p className="mt-5 whitespace-pre-line text-[15px] leading-relaxed text-ink">
-        {section.notes || 'No notes for this section yet. Add them in the lesson editor.'}
+        {section.notes ||
+          "No notes for this section yet. Add them in the lesson editor."}
       </p>
       {asks.length > 0 ? (
         <div className="mt-5 border-t border-hairline pt-4">
-          <p className="text-[12px] font-bold tracking-[0.08em] text-ink-dim">ASK THE CLASS</p>
+          <p className="text-[12px] font-bold tracking-[0.08em] text-ink-dim">
+            ASK THE CLASS
+          </p>
           <ol className="mt-2 space-y-3">
             {asks.map((a, i) => (
               <li key={i} className="flex gap-2.5 text-[14px] leading-relaxed">
@@ -3308,7 +3779,7 @@ function TeacherNotes({ section }: { section: Section }) {
                   {i + 1}
                 </span>
                 <span>
-                  <span className="font-semibold text-ink">{a.title}.</span>{' '}
+                  <span className="font-semibold text-ink">{a.title}.</span>{" "}
                   <span className="text-ink-dim">{a.ask}</span>
                 </span>
               </li>
@@ -3332,20 +3803,24 @@ function SaveDialog({
   onEdit: () => void;
 }) {
   const [review, setReview] = useState<Record<string, boolean>>({});
-  const [visibility, setVisibility] = useState<'private' | 'institution'>('institution');
+  const [visibility, setVisibility] = useState<"private" | "institution">(
+    "institution",
+  );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [done, setDone] = useState<{ id: string; tenantId: string } | null>(null);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<{ id: string; tenantId: string } | null>(
+    null,
+  );
   const checks = [
-    ['facts', 'I’ve read the facts and explanations'],
-    ['answers', 'I’ve checked every quiz answer'],
-    ['mappings', 'I’ve opened the 3D models and their hotspots'],
-    ['rights', 'I’m allowed to share these materials'],
+    ["facts", "I’ve read the facts and explanations"],
+    ["answers", "I’ve checked every quiz answer"],
+    ["mappings", "I’ve opened the 3D models and their hotspots"],
+    ["rights", "I’m allowed to share these materials"],
   ] as const;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
     <div
@@ -3358,23 +3833,26 @@ function SaveDialog({
         aria-labelledby="wizard-save-title"
         className="w-full max-w-[500px] rounded-surface border border-hairline bg-surface p-6 shadow-float sm:p-7"
       >
-        <h2 id="wizard-save-title" className="text-[20px] font-bold tracking-[-0.015em] text-ink">
+        <h2
+          id="wizard-save-title"
+          className="text-[20px] font-bold tracking-[-0.015em] text-ink"
+        >
           Save to Asset Library
         </h2>
         {done ? (
           <>
             <p className="mt-3 text-[15px] leading-relaxed text-ink-dim">
-              Saved.{' '}
-              {visibility === 'institution'
-                ? 'Teachers in your institution can now find and teach it.'
-                : 'It’s in your library and only you can see it.'}
+              Saved.{" "}
+              {visibility === "institution"
+                ? "Teachers in your institution can now find and teach it."
+                : "It’s in your library and only you can see it."}
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <Button variant="outline" className="text-ink" onClick={onClose}>
                 Close
               </Button>
               <Link
-                className={buttonVariants({ variant: 'primary' })}
+                className={buttonVariants({ variant: "primary" })}
                 href={`/console/learn/lessons/${done.id}?tenant=${done.tenantId}`}
               >
                 Open saved lesson
@@ -3384,24 +3862,34 @@ function SaveDialog({
         ) : (
           <>
             <p className="mt-2 text-[14px] leading-relaxed text-ink-dim">
-              This saves a fixed copy. Edits you make later stay in your draft until you save again.
+              This saves a fixed copy. Edits you make later stay in your draft
+              until you save again.
             </p>
             <FieldLabel>
               <span className="mt-5 block">Who can use it</span>
             </FieldLabel>
-            <div className="flex gap-2" role="radiogroup" aria-label="Who can use it">
+            <div
+              className="flex gap-2"
+              role="radiogroup"
+              aria-label="Who can use it"
+            >
               <Choice
-                selected={visibility === 'institution'}
-                onClick={() => setVisibility('institution')}
+                selected={visibility === "institution"}
+                onClick={() => setVisibility("institution")}
               >
                 My institution
               </Choice>
-              <Choice selected={visibility === 'private'} onClick={() => setVisibility('private')}>
+              <Choice
+                selected={visibility === "private"}
+                onClick={() => setVisibility("private")}
+              >
                 Only me
               </Choice>
             </div>
             <fieldset className="mt-5">
-              <legend className="mb-1 text-[14px] font-semibold text-ink">Before you save</legend>
+              <legend className="mb-1 text-[14px] font-semibold text-ink">
+                Before you save
+              </legend>
               {checks.map(([key, label]) => (
                 <label
                   key={key}
@@ -3411,7 +3899,9 @@ function SaveDialog({
                     type="checkbox"
                     className="h-4 w-4 accent-[var(--fc-heat)]"
                     checked={!!review[key]}
-                    onChange={(e) => setReview({ ...review, [key]: e.target.checked })}
+                    onChange={(e) =>
+                      setReview({ ...review, [key]: e.target.checked })
+                    }
                   />
                   {label}
                 </label>
@@ -3422,7 +3912,11 @@ function SaveDialog({
               <Button variant="ghost" onClick={onEdit}>
                 Review in editor
               </Button>
-              <Button variant="outline" className="ml-auto text-ink" onClick={onClose}>
+              <Button
+                variant="outline"
+                className="ml-auto text-ink"
+                onClick={onClose}
+              >
                 Cancel
               </Button>
               <Button
@@ -3430,19 +3924,23 @@ function SaveDialog({
                 disabled={busy || !checks.every(([k]) => review[k])}
                 onClick={async () => {
                   setBusy(true);
-                  setError('');
+                  setError("");
                   try {
-                    const r = await apiFetch<{ release: { id: string; tenantId: string } }>(
-                      `/learning/lesson-plans/${planId}/publish`,
-                      {
-                        method: 'POST',
-                        body: {
-                          revision,
-                          visibility,
-                          review: { facts: true, answers: true, mappings: true, rights: true },
+                    const r = await apiFetch<{
+                      release: { id: string; tenantId: string };
+                    }>(`/learning/lesson-plans/${planId}/publish`, {
+                      method: "POST",
+                      body: {
+                        revision,
+                        visibility,
+                        review: {
+                          facts: true,
+                          answers: true,
+                          mappings: true,
+                          rights: true,
                         },
                       },
-                    );
+                    });
                     setDone(r.release);
                   } catch (e) {
                     setError((e as Error).message);
@@ -3451,7 +3949,7 @@ function SaveDialog({
                   }
                 }}
               >
-                {busy ? 'Saving…' : 'Save'}
+                {busy ? "Saving…" : "Save"}
               </Button>
             </div>
           </>

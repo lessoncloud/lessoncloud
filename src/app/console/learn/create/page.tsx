@@ -1,10 +1,18 @@
-import dynamic from 'next/dynamic';
-import { LessonWizard } from '../../../../components/lesson-wizard';
-import { PersonalLearningAgent } from '../../../../components/personal-learning-agent';
+import dynamic from "next/dynamic";
+import { LessonWizard } from "../../../../components/lesson-wizard";
+import { PersonalLearningAgent } from "../../../../components/personal-learning-agent";
+import { LoadingState } from "@/components/orbit-loader";
 
 const LessonEditor = dynamic(
-  () => import('../../../../components/lesson-editor').then((module) => module.LessonEditor),
-  { loading: () => <p role="status">Opening lesson editor…</p> },
+  () =>
+    import("../../../../components/lesson-editor").then(
+      (module) => module.LessonEditor,
+    ),
+  {
+    loading: () => (
+      <LoadingState variant="block" label="Opening lesson editor…" />
+    ),
+  },
 );
 
 /**
@@ -19,20 +27,20 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  if (query.manual === '1') return <LessonEditor />;
+  if (query.manual === "1") return <LessonEditor />;
   const chat = [
-    'chat',
-    'thread',
-    'plan',
-    'task',
-    'attach',
-    'sources',
-    'asset',
-    'model',
-    'visualPreference',
+    "chat",
+    "thread",
+    "plan",
+    "task",
+    "attach",
+    "sources",
+    "asset",
+    "model",
+    "visualPreference",
   ];
   if (chat.some((key) => query[key])) return <PersonalLearningAgent />;
   return <LessonWizard />;
 }
 
-export const metadata = { title: 'Create lesson — LessonCloud' };
+export const metadata = { title: "Create lesson — LessonCloud" };

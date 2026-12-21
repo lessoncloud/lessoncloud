@@ -1,11 +1,12 @@
-'use client';
-import { useCallback, useRef, useState } from 'react';
-import { ChevronDown, Folder, Plus } from 'lucide-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch } from '../lib/api';
-import { useListQuery } from '../lib/use-list-query';
-import { folderLabel, orderFolders } from '../lib/material-folders';
-import { useDismissable } from '../lib/use-light-dismiss';
+"use client";
+import { useCallback, useRef, useState } from "react";
+import { ChevronDown, Folder, Plus } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiFetch } from "../lib/api";
+import { useListQuery } from "../lib/use-list-query";
+import { folderLabel, orderFolders } from "../lib/material-folders";
+import { useDismissable } from "../lib/use-light-dismiss";
+import { LoadingState } from "./orbit-loader";
 export interface MaterialFolder {
   id: string;
   title: string;
@@ -14,48 +15,62 @@ export interface MaterialFolder {
   _count?: { children?: number; threads?: number };
   items: { planId: string | null; sourceId: string | null }[];
 }
-export function useMaterialFolders(kind: 'all' | 'lesson' | 'model' | 'source' = 'all') {
+export function useMaterialFolders(
+  kind: "all" | "lesson" | "model" | "source" = "all",
+) {
   const { params, update } = useListQuery();
-  const selected = (params.get('folders') ?? '').split(',').filter(Boolean);
+  const selected = (params.get("folders") ?? "").split(",").filter(Boolean);
   const query = useQuery({
-    queryKey: ['material-folders', kind],
-    queryFn: () => apiFetch<{ folders: MaterialFolder[] }>(`/learning/folders?kind=${kind}`),
+    queryKey: ["material-folders", kind],
+    queryFn: () =>
+      apiFetch<{ folders: MaterialFolder[] }>(`/learning/folders?kind=${kind}`),
   });
   return {
     ...query,
     kind,
     selected,
-    select: (ids: string[]) => update({ folders: ids.length ? ids.join(',') : null }),
-    matches: (id: string, kind: 'lesson' | 'source') =>
+    select: (ids: string[]) =>
+      update({ folders: ids.length ? ids.join(",") : null }),
+    matches: (id: string, kind: "lesson" | "source") =>
       !selected.length ||
       !!query.data?.folders.some(
         (f) =>
           selected.includes(f.id) &&
-          f.items.some((i) => (kind === 'lesson' ? i.planId : i.sourceId) === id),
+          f.items.some(
+            (i) => (kind === "lesson" ? i.planId : i.sourceId) === id,
+          ),
       ),
   };
 }
-export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialFolders> }) {
+export function MaterialFolders({
+  view,
+}: {
+  view: ReturnType<typeof useMaterialFolders>;
+}) {
   const [creating, setCreating] = useState(false),
-    [title, setTitle] = useState(''),
-    [error, setError] = useState(''),
+    [title, setTitle] = useState(""),
+    [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const client = useQueryClient();
   return (
     <section className="material-folders" aria-label="Material folders">
       <div className="material-folder-bar">
-        <button type="button" aria-pressed={!view.selected.length} onClick={() => view.select([])}>
+        <button
+          type="button"
+          aria-pressed={!view.selected.length}
+          onClick={() => view.select([])}
+        >
           All materials
         </button>
         <details data-menu>
           <summary>
             <Folder size={15} />
             {view.selected.length
-              ? `${view.selected.length} ${view.selected.length === 1 ? 'folder' : 'folders'} selected`
-              : 'Folders'}
+              ? `${view.selected.length} ${view.selected.length === 1 ? "folder" : "folders"} selected`
+              : "Folders"}
           </summary>
           <div className="material-folder-options">
-            {view.isPending && <p role="status">Loading folders…</p>}
+            {view.isPending && <LoadingState label="Loading folders…" />}
             {view.data?.folders.map((f) => (
               <label key={f.id}>
                 <input
@@ -69,7 +84,11 @@ export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialF
                     )
                   }
                 />
-                {folderLabel(view.data?.folders ?? [], f.id, view.kind === 'all')}
+                {folderLabel(
+                  view.data?.folders ?? [],
+                  f.id,
+                  view.kind === "all",
+                )}
               </label>
             ))}
             {view.data && !view.data.folders.length && (
@@ -77,7 +96,11 @@ export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialF
             )}
           </div>
         </details>
-        <button type="button" aria-expanded={creating} onClick={() => setCreating(!creating)}>
+        <button
+          type="button"
+          aria-expanded={creating}
+          onClick={() => setCreating(!creating)}
+        >
           <Plus size={15} />
           New folder
         </button>
@@ -90,10 +113,17 @@ export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialF
               <button
                 type="button"
                 key={f.id}
-                onClick={() => view.select(view.selected.filter((id) => id !== f.id))}
+                onClick={() =>
+                  view.select(view.selected.filter((id) => id !== f.id))
+                }
                 aria-label={`Remove ${f.title} from view`}
               >
-                {folderLabel(view.data?.folders ?? [], f.id, view.kind === 'all')} ×
+                {folderLabel(
+                  view.data?.folders ?? [],
+                  f.id,
+                  view.kind === "all",
+                )}{" "}
+                ×
               </button>
             ))}
         </div>
@@ -104,16 +134,24 @@ export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialF
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
-            setError('');
+            setError("");
             try {
-              const r = await apiFetch<{ folder: MaterialFolder }>('/learning/folders', {
-                method: 'POST',
-                body: { title, kind: view.kind === 'all' ? 'lesson' : view.kind },
+              const r = await apiFetch<{ folder: MaterialFolder }>(
+                "/learning/folders",
+                {
+                  method: "POST",
+                  body: {
+                    title,
+                    kind: view.kind === "all" ? "lesson" : view.kind,
+                  },
+                },
+              );
+              await client.invalidateQueries({
+                queryKey: ["material-folders"],
               });
-              await client.invalidateQueries({ queryKey: ['material-folders'] });
-              await client.invalidateQueries({ queryKey: ['agent-threads'] });
+              await client.invalidateQueries({ queryKey: ["agent-threads"] });
               view.select([r.folder.id]);
-              setTitle('');
+              setTitle("");
               setCreating(false);
             } catch (e) {
               setError((e as Error).message);
@@ -137,7 +175,7 @@ export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialF
       )}
       {(error || view.error) && (
         <p role="alert">
-          {error || view.error?.message}{' '}
+          {error || view.error?.message}{" "}
           {view.error && (
             <button type="button" onClick={() => void view.refetch()}>
               Retry
@@ -150,18 +188,24 @@ export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialF
 }
 
 /** Lesson destination picker; visible beside the composer so folder context is easy to change. */
-export function AgentFolderPicker({ view }: { view: ReturnType<typeof useMaterialFolders> }) {
+export function AgentFolderPicker({
+  view,
+}: {
+  view: ReturnType<typeof useMaterialFolders>;
+}) {
   const [open, setOpen] = useState(false),
     [creating, setCreating] = useState(false),
-    [title, setTitle] = useState(''),
-    [error, setError] = useState(''),
+    [title, setTitle] = useState(""),
+    [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const client = useQueryClient();
   const root = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismissable(root, open, close);
   const folders = orderFolders(view.data?.folders ?? []);
-  const selectedNames = folders.filter((folder) => view.selected.includes(folder.id));
+  const selectedNames = folders.filter((folder) =>
+    view.selected.includes(folder.id),
+  );
   return (
     <div className="agent-folder-picker" ref={root}>
       <button
@@ -173,20 +217,23 @@ export function AgentFolderPicker({ view }: { view: ReturnType<typeof useMateria
       >
         <Folder size={15} aria-hidden="true" />
         <span>
-          Save lesson to{' '}
+          Save lesson to{" "}
           {selectedNames.length
             ? selectedNames.length === 1
               ? folderLabel(folders, selectedNames[0]!.id, true)
               : `${selectedNames.length} folders`
-            : 'folders'}
+            : "folders"}
         </span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open && (
-        <div id="agent-folder-picker-options" className="agent-folder-picker-menu">
+        <div
+          id="agent-folder-picker-options"
+          className="agent-folder-picker-menu"
+        >
           <p>Choose one or more folders. The lesson will appear in each one.</p>
           {view.isPending ? (
-            <p role="status">Loading folders…</p>
+            <LoadingState label="Loading folders…" />
           ) : view.error ? (
             <p role="alert">{view.error.message}</p>
           ) : folders.length ? (
@@ -217,15 +264,25 @@ export function AgentFolderPicker({ view }: { view: ReturnType<typeof useMateria
                 event.preventDefault();
                 if (!title.trim()) return;
                 setBusy(true);
-                setError('');
+                setError("");
                 try {
-                  const result = await apiFetch<{ folder: MaterialFolder }>('/learning/folders', {
-                    method: 'POST',
-                    body: { title: title.trim(), kind: view.kind === 'all' ? 'lesson' : view.kind },
+                  const result = await apiFetch<{ folder: MaterialFolder }>(
+                    "/learning/folders",
+                    {
+                      method: "POST",
+                      body: {
+                        title: title.trim(),
+                        kind: view.kind === "all" ? "lesson" : view.kind,
+                      },
+                    },
+                  );
+                  await client.invalidateQueries({
+                    queryKey: ["material-folders"],
                   });
-                  await client.invalidateQueries({ queryKey: ['material-folders'] });
-                  view.select([...view.selected, result.folder.id].slice(0, 20));
-                  setTitle('');
+                  view.select(
+                    [...view.selected, result.folder.id].slice(0, 20),
+                  );
+                  setTitle("");
                   setCreating(false);
                 } catch (cause) {
                   setError((cause as Error).message);
@@ -246,14 +303,18 @@ export function AgentFolderPicker({ view }: { view: ReturnType<typeof useMateria
                 />
               </label>
               <button type="submit" disabled={busy || !title.trim()}>
-                {busy ? 'Creating…' : 'Create folder'}
+                {busy ? "Creating…" : "Create folder"}
               </button>
               <button type="button" onClick={() => setCreating(false)}>
                 Cancel
               </button>
             </form>
           ) : (
-            <button type="button" className="agent-folder-picker-create" onClick={() => setCreating(true)}>
+            <button
+              type="button"
+              className="agent-folder-picker-create"
+              onClick={() => setCreating(true)}
+            >
               <Plus size={14} aria-hidden="true" /> New lesson folder
             </button>
           )}
@@ -264,17 +325,26 @@ export function AgentFolderPicker({ view }: { view: ReturnType<typeof useMateria
   );
 }
 export async function fileInFolders(
-  kind: 'lesson' | 'source',
+  kind: "lesson" | "source",
   itemId: string,
   folderIds: string[],
 ) {
-  await apiFetch('/learning/folders/items', { method: 'POST', body: { kind, itemId, folderIds } });
+  await apiFetch("/learning/folders/items", {
+    method: "POST",
+    body: { kind, itemId, folderIds },
+  });
 }
-export function FileFolders({ kind, itemId }: { kind: 'lesson' | 'source'; itemId: string }) {
+export function FileFolders({
+  kind,
+  itemId,
+}: {
+  kind: "lesson" | "source";
+  itemId: string;
+}) {
   const view = useMaterialFolders(),
     client = useQueryClient();
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+    [error, setError] = useState("");
   return (
     <details className="material-file-folders" data-menu>
       <summary>
@@ -285,7 +355,9 @@ export function FileFolders({ kind, itemId }: { kind: 'lesson' | 'source'; itemI
         {view.data?.folders.map((f) => {
           const selected = view
             .data!.folders.filter((f) =>
-              f.items.some((i) => (kind === 'lesson' ? i.planId : i.sourceId) === itemId),
+              f.items.some(
+                (i) => (kind === "lesson" ? i.planId : i.sourceId) === itemId,
+              ),
             )
             .map((f) => f.id);
           return (
@@ -299,10 +371,12 @@ export function FileFolders({ kind, itemId }: { kind: 'lesson' | 'source'; itemI
                     ? [...selected, f.id]
                     : selected.filter((id) => id !== f.id);
                   setBusy(true);
-                  setError('');
+                  setError("");
                   try {
                     await fileInFolders(kind, itemId, ids);
-                    await client.invalidateQueries({ queryKey: ['material-folders'] });
+                    await client.invalidateQueries({
+                      queryKey: ["material-folders"],
+                    });
                   } catch (e) {
                     setError((e as Error).message);
                   } finally {
@@ -310,11 +384,13 @@ export function FileFolders({ kind, itemId }: { kind: 'lesson' | 'source'; itemI
                   }
                 }}
               />
-              {folderLabel(view.data?.folders ?? [], f.id, view.kind === 'all')}
+              {folderLabel(view.data?.folders ?? [], f.id, view.kind === "all")}
             </label>
           );
         })}
-        {view.data && !view.data.folders.length && <p>Create a folder using New folder above.</p>}
+        {view.data && !view.data.folders.length && (
+          <p>Create a folder using New folder above.</p>
+        )}
         {view.error && <p role="alert">{view.error.message}</p>}
         {error && <p role="alert">{error}</p>}
       </div>

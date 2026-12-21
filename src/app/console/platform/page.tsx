@@ -1,9 +1,26 @@
-'use client';
-import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, useEffect } from 'react';
-import { ShieldCheck, KeyRound, Users, Building2, LockKeyhole } from 'lucide-react';
-import { apiFetch } from '../../../lib/api';
-import { LearningLayout, Notice, Panel, control, action } from '../../../components/learning-ui';
+"use client";
+import {
+  useQuery,
+  useInfiniteQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import {
+  ShieldCheck,
+  KeyRound,
+  Users,
+  Building2,
+  LockKeyhole,
+} from "lucide-react";
+import { apiFetch } from "../../../lib/api";
+import {
+  LearningLayout,
+  Notice,
+  Panel,
+  control,
+  action,
+} from "../../../components/learning-ui";
+import { LoadingState } from "@/components/orbit-loader";
 interface Access {
   granted: boolean;
   role: string | null;
@@ -27,64 +44,73 @@ interface Workspace {
 export default function PlatformPage() {
   const client = useQueryClient();
   const access = useQuery({
-    queryKey: ['platform-access'],
-    queryFn: () => apiFetch<Access>('/platform/access'),
+    queryKey: ["platform-access"],
+    queryFn: () => apiFetch<Access>("/platform/access"),
     refetchInterval: 30000,
   });
   const overview = useQuery({
-    queryKey: ['platform-overview'],
+    queryKey: ["platform-overview"],
     enabled: !!access.data?.elevated,
     retry: false,
     queryFn: () =>
       apiFetch<{
         role: string;
-        counts: { institutions: number; individuals: number; activeUsers: number };
+        counts: {
+          institutions: number;
+          individuals: number;
+          activeUsers: number;
+        };
         tenants: Workspace[];
-      }>('/platform/overview'),
+      }>("/platform/overview"),
   });
   const events = useQuery({
-    queryKey: ['platform-events'],
-    enabled: !!access.data?.elevated && access.data.role === 'PlatformAdmin',
+    queryKey: ["platform-events"],
+    enabled: !!access.data?.elevated && access.data.role === "PlatformAdmin",
     retry: false,
     queryFn: () =>
       apiFetch<{
-        events: { id: string; action: string; targetId: string | null; createdAt: string }[];
-      }>('/platform/events'),
+        events: {
+          id: string;
+          action: string;
+          targetId: string | null;
+          createdAt: string;
+        }[];
+      }>("/platform/events"),
   });
   const [person, setPerson] = useState<Person | null>(null),
-    [search, setSearch] = useState(''),
-    [term, setTerm] = useState(''),
-    [role, setRole] = useState('PlatformModerator'),
+    [search, setSearch] = useState(""),
+    [term, setTerm] = useState(""),
+    [role, setRole] = useState("PlatformModerator"),
     [revoke, setRevoke] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setTerm(search.trim()), 250);
     return () => clearTimeout(timer);
   }, [search]);
   const people = useInfiniteQuery({
-    queryKey: ['platform-users', term],
-    enabled: !!access.data?.elevated && access.data.role === 'PlatformAdmin',
+    queryKey: ["platform-users", term],
+    enabled: !!access.data?.elevated && access.data.role === "PlatformAdmin",
     retry: false,
-    initialPageParam: '',
+    initialPageParam: "",
     queryFn: ({ pageParam, signal }) =>
       apiFetch<{ users: Person[]; nextCursor: string | null }>(
-        `/platform/users?q=${encodeURIComponent(term)}${pageParam ? `&cursor=${pageParam}` : ''}`,
+        `/platform/users?q=${encodeURIComponent(term)}${pageParam ? `&cursor=${pageParam}` : ""}`,
         { signal },
       ),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
-  const [code, setCode] = useState(''),
-    [secret, setSecret] = useState(''),
-    [error, setError] = useState(''),
+  const [code, setCode] = useState(""),
+    [secret, setSecret] = useState(""),
+    [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [recoveryCodes, setRecoveryCodes] = useState<string[]>([]),
-    [reason, setReason] = useState(''),
+    [reason, setReason] = useState(""),
     [target, setTarget] = useState<Workspace | null>(null);
   async function work(fn: () => Promise<void>) {
     setBusy(true);
-    setError('');
+    setError("");
     try {
       await fn();
-      await client.invalidateQueries({ queryKey: ['platform-access'] });
+      await client.invalidateQueries({ queryKey: ["platform-access"] });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -96,17 +122,20 @@ export default function PlatformPage() {
       title="Platform administration"
       description="Manage institutions and individual accounts. This authority is separate from workspace membership."
     >
-      {access.isPending && <p role="status">Checking platform access…</p>}
+      {access.isPending && <LoadingState label="Checking platform access…" />}
       {(error || access.error || overview.error) && (
-        <Notice error>{error || access.error?.message || overview.error?.message}</Notice>
+        <Notice error>
+          {error || access.error?.message || overview.error?.message}
+        </Notice>
       )}
       {access.data && !access.data.granted && (
         <Panel>
           <LockKeyhole size={28} />
           <h2>Central access has not been granted</h2>
           <p>
-            Institution administrators manage their own institution. Central platform administration
-            requires an explicit account grant and an authenticator.
+            Institution administrators manage their own institution. Central
+            platform administration requires an explicit account grant and an
+            authenticator.
           </p>
         </Panel>
       )}
@@ -115,9 +144,11 @@ export default function PlatformPage() {
           <ShieldCheck size={28} />
           <h2>Verify your administrator identity</h2>
           <p>
-            Your account has{' '}
-            {access.data.role === 'PlatformAdmin' ? 'platform administrator' : 'moderator'} access.
-            Verification opens a 15-minute administration session.
+            Your account has{" "}
+            {access.data.role === "PlatformAdmin"
+              ? "platform administrator"
+              : "moderator"}{" "}
+            access. Verification opens a 15-minute administration session.
           </p>
           {!access.data.enrolled && !secret && (
             <button
@@ -125,9 +156,12 @@ export default function PlatformPage() {
               disabled={busy}
               onClick={() =>
                 void work(async () => {
-                  const r = await apiFetch<{ secret: string }>('/platform/mfa/enroll', {
-                    method: 'POST',
-                  });
+                  const r = await apiFetch<{ secret: string }>(
+                    "/platform/mfa/enroll",
+                    {
+                      method: "POST",
+                    },
+                  );
                   setSecret(r.secret);
                 })
               }
@@ -139,8 +173,8 @@ export default function PlatformPage() {
           {secret && (
             <div className="platform-enrollment">
               <p>
-                Add this manual setup key to your authenticator. Choose a time-based, six-digit
-                code.
+                Add this manual setup key to your authenticator. Choose a
+                time-based, six-digit code.
               </p>
               <code>{secret}</code>
               <p>Keep this key private. It is shown only during this setup.</p>
@@ -152,12 +186,12 @@ export default function PlatformPage() {
                 e.preventDefault();
                 void work(async () => {
                   const result = await apiFetch<{ recoveryCodes: string[] }>(
-                    '/platform/mfa/verify',
-                    { method: 'POST', body: { code } },
+                    "/platform/mfa/verify",
+                    { method: "POST", body: { code } },
                   );
                   setRecoveryCodes(result.recoveryCodes);
-                  setCode('');
-                  setSecret('');
+                  setCode("");
+                  setSecret("");
                 });
               }}
             >
@@ -172,7 +206,10 @@ export default function PlatformPage() {
                   required
                 />
               </label>
-              <button className={action} disabled={busy || code.trim().length < 6}>
+              <button
+                className={action}
+                disabled={busy || code.trim().length < 6}
+              >
                 Verify and open administration
               </button>
             </form>
@@ -182,17 +219,20 @@ export default function PlatformPage() {
       {!!recoveryCodes.length && (
         <Panel>
           <h2>Save your recovery codes</h2>
-          <p>Each code works once. These are shown only now. Store them somewhere private.</p>
-          <pre className="platform-recovery">{recoveryCodes.join('\n')}</pre>
+          <p>
+            Each code works once. These are shown only now. Store them somewhere
+            private.
+          </p>
+          <pre className="platform-recovery">{recoveryCodes.join("\n")}</pre>
           <button
             className={action}
             onClick={() => {
               const url = URL.createObjectURL(
-                new Blob([recoveryCodes.join('\n')], { type: 'text/plain' }),
+                new Blob([recoveryCodes.join("\n")], { type: "text/plain" }),
               );
-              const a = document.createElement('a');
+              const a = document.createElement("a");
               a.href = url;
-              a.download = 'lessoncloud-platform-recovery.txt';
+              a.download = "lessoncloud-platform-recovery.txt";
               a.click();
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             }}
@@ -232,9 +272,9 @@ export default function PlatformPage() {
               disabled={busy}
               onClick={() =>
                 void work(async () => {
-                  await apiFetch('/platform/logout', { method: 'POST' });
-                  client.removeQueries({ queryKey: ['platform-overview'] });
-                  client.removeQueries({ queryKey: ['platform-events'] });
+                  await apiFetch("/platform/logout", { method: "POST" });
+                  client.removeQueries({ queryKey: ["platform-overview"] });
+                  client.removeQueries({ queryKey: ["platform-events"] });
                 })
               }
             >
@@ -242,7 +282,8 @@ export default function PlatformPage() {
             </button>
           </div>
           <p className="text-sm text-ink-dim">
-            Private file contents and lesson documents are not included in this console.
+            Private file contents and lesson documents are not included in this
+            console.
           </p>
           <div className="platform-workspaces">
             {overview.data.tenants.map((t) => (
@@ -250,18 +291,21 @@ export default function PlatformPage() {
                 <div>
                   <h3>{t.name}</h3>
                   <p>
-                    {t.kind === 'personal' ? 'Individual' : 'Institution'} · {t.status}
+                    {t.kind === "personal" ? "Individual" : "Institution"} ·{" "}
+                    {t.status}
                   </p>
                 </div>
-                {overview.data?.role === 'PlatformAdmin' && (
+                {overview.data?.role === "PlatformAdmin" && (
                   <button
                     className={action}
                     onClick={() => {
                       setTarget(t);
-                      setReason('');
+                      setReason("");
                     }}
                   >
-                    {t.status === 'suspended' ? 'Restore workspace' : 'Suspend workspace'}
+                    {t.status === "suspended"
+                      ? "Restore workspace"
+                      : "Suspend workspace"}
                   </button>
                 )}
               </article>
@@ -270,11 +314,12 @@ export default function PlatformPage() {
           {target && (
             <Panel>
               <h3 className="font-semibold">
-                {target.status === 'suspended' ? 'Restore' : 'Suspend'} {target.name}
+                {target.status === "suspended" ? "Restore" : "Suspend"}{" "}
+                {target.name}
               </h3>
               <p>
-                Suspension blocks access for this workspace. Files and ownership records are
-                retained.
+                Suspension blocks access for this workspace. Files and ownership
+                records are retained.
               </p>
               <label className="grid gap-2">
                 Reason
@@ -292,8 +337,11 @@ export default function PlatformPage() {
                   onClick={() =>
                     void work(async () => {
                       await apiFetch(`/platform/tenants/${target.id}/status`, {
-                        method: 'PATCH',
-                        body: { suspended: target.status !== 'suspended', reason },
+                        method: "PATCH",
+                        body: {
+                          suspended: target.status !== "suspended",
+                          reason,
+                        },
                       });
                       setTarget(null);
                       await overview.refetch();
@@ -301,7 +349,8 @@ export default function PlatformPage() {
                     })
                   }
                 >
-                  Confirm {target.status === 'suspended' ? 'restore' : 'suspension'}
+                  Confirm{" "}
+                  {target.status === "suspended" ? "restore" : "suspension"}
                 </button>
                 <button className={action} onClick={() => setTarget(null)}>
                   Cancel
@@ -309,7 +358,7 @@ export default function PlatformPage() {
               </div>
             </Panel>
           )}
-          {overview.data.role === 'PlatformAdmin' && (
+          {overview.data.role === "PlatformAdmin" && (
             <section id="platform-accounts" className="space-y-5">
               <h2 className="text-xl font-semibold">Accounts and access</h2>
               <label className="grid gap-2 max-w-lg">
@@ -323,7 +372,7 @@ export default function PlatformPage() {
                   placeholder="Name or sign-in email"
                 />
               </label>
-              {people.isPending && <p role="status">Loading accounts…</p>}
+              {people.isPending && <LoadingState label="Loading accounts…" />}
               {people.error && <Notice error>{people.error.message}</Notice>}
               <div className="platform-workspaces">
                 {people.data?.pages
@@ -337,16 +386,16 @@ export default function PlatformPage() {
                         </p>
                         <p>
                           {user.status}
-                          {user.platformRole ? ` · ${user.platformRole}` : ''}
+                          {user.platformRole ? ` · ${user.platformRole}` : ""}
                         </p>
                       </div>
                       <button
                         className={action}
                         onClick={() => {
                           setPerson(user);
-                          setRole(user.platformRole ?? 'PlatformModerator');
+                          setRole(user.platformRole ?? "PlatformModerator");
                           setRevoke(false);
-                          setReason('');
+                          setReason("");
                         }}
                       >
                         Manage account
@@ -370,8 +419,9 @@ export default function PlatformPage() {
                     {person.email} · {person.tenant.name}
                   </p>
                   <p className="text-sm text-ink-dim">
-                    Central access is separate from this account’s institution role. New central
-                    administrators must enroll their own authenticator.
+                    Central access is separate from this account’s institution
+                    role. New central administrators must enroll their own
+                    authenticator.
                   </p>
                   <label className="grid gap-2">
                     Central role
@@ -380,8 +430,12 @@ export default function PlatformPage() {
                       value={role}
                       onChange={(e) => setRole(e.target.value)}
                     >
-                      <option value="PlatformModerator">Platform moderator</option>
-                      <option value="PlatformAdmin">Platform administrator</option>
+                      <option value="PlatformModerator">
+                        Platform moderator
+                      </option>
+                      <option value="PlatformAdmin">
+                        Platform administrator
+                      </option>
                     </select>
                   </label>
                   {person.platformRole && (
@@ -401,7 +455,7 @@ export default function PlatformPage() {
                       onClick={() =>
                         void work(async () => {
                           await apiFetch(`/platform/access/${person.id}`, {
-                            method: 'PUT',
+                            method: "PUT",
                             body: { role, revoked: revoke },
                           });
                           setPerson(null);
@@ -431,8 +485,8 @@ export default function PlatformPage() {
                     onClick={() =>
                       void work(async () => {
                         await apiFetch(`/platform/users/${person.id}/status`, {
-                          method: 'PATCH',
-                          body: { active: person.status !== 'active', reason },
+                          method: "PATCH",
+                          body: { active: person.status !== "active", reason },
                         });
                         setPerson(null);
                         await people.refetch();
@@ -440,7 +494,9 @@ export default function PlatformPage() {
                       })
                     }
                   >
-                    {person.status === 'active' ? 'Confirm account suspension' : 'Restore account'}
+                    {person.status === "active"
+                      ? "Confirm account suspension"
+                      : "Restore account"}
                   </button>
                 </Panel>
               )}
@@ -452,10 +508,10 @@ export default function PlatformPage() {
               <ol className="space-y-3">
                 {events.data.events.map((event) => (
                   <li key={event.id} className="text-sm">
-                    <strong>{event.action.replaceAll('.', ' ')}</strong>
+                    <strong>{event.action.replaceAll(".", " ")}</strong>
                     <p>
                       {new Date(event.createdAt).toLocaleString()}
-                      {event.targetId ? ` · ${event.targetId}` : ''}
+                      {event.targetId ? ` · ${event.targetId}` : ""}
                     </p>
                   </li>
                 ))}

@@ -1,17 +1,18 @@
-'use client';
-import { useEffect, useRef, useState } from 'react';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import Link from 'next/link';
-import { Box, Check, Search, X, ArrowUpRight } from 'lucide-react';
-import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
-import { action } from './learning-ui';
-import { LibraryModelPreview } from './library-model-preview';
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { Box, Check, Search, X, ArrowUpRight } from "lucide-react";
+import { apiFetch, API_PUBLIC_BASE } from "../lib/api";
+import { action } from "./learning-ui";
+import { LibraryModelPreview } from "./library-model-preview";
+import { LoadingState } from "./orbit-loader";
 interface Item {
   thumbnailUrl?: string | null;
   modelUrl?: string;
   reference: string;
   title: string;
-  origin: 'private' | 'workspace';
+  origin: "private" | "workspace";
   ownerLabel: string;
   license: string | null;
 }
@@ -19,7 +20,7 @@ export function ModelPicker({
   value,
   onChange,
   disabled = false,
-  label = 'Choose a model for the agent',
+  label = "Choose a model for the agent",
 }: {
   value: string;
   onChange: (reference: string) => void;
@@ -27,9 +28,9 @@ export function ModelPicker({
   label?: string;
 }) {
   const [open, setOpen] = useState(false),
-    [source, setSource] = useState<'private' | 'workspace'>('private'),
-    [search, setSearch] = useState(''),
-    [term, setTerm] = useState('');
+    [source, setSource] = useState<"private" | "workspace">("private"),
+    [search, setSearch] = useState(""),
+    [term, setTerm] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -39,13 +40,13 @@ export function ModelPicker({
   useEffect(() => {
     if (open && !dialog.current?.open) {
       dialog.current?.showModal();
-      if (window.matchMedia('(min-width: 701px) and (pointer: fine)').matches)
+      if (window.matchMedia("(min-width: 701px) and (pointer: fine)").matches)
         searchInput.current?.focus();
     }
     if (!open && dialog.current?.open) dialog.current.close();
   }, [open]);
   const selected = useQuery({
-    queryKey: ['model-picker-selected', value],
+    queryKey: ["model-picker-selected", value],
     enabled: !!value,
     retry: false,
     queryFn: ({ signal }) =>
@@ -55,12 +56,12 @@ export function ModelPicker({
       ),
   });
   const models = useInfiniteQuery({
-    queryKey: ['model-picker', source, term],
+    queryKey: ["model-picker", source, term],
     enabled: open,
-    initialPageParam: '',
+    initialPageParam: "",
     queryFn: ({ pageParam, signal }) =>
       apiFetch<{ items: Item[]; nextCursor: string | null }>(
-        `/learning/model-picker?source=${source}&q=${encodeURIComponent(term)}${pageParam ? `&cursor=${pageParam}` : ''}`,
+        `/learning/model-picker?source=${source}&q=${encodeURIComponent(term)}${pageParam ? `&cursor=${pageParam}` : ""}`,
         { signal },
       ),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -80,15 +81,24 @@ export function ModelPicker({
           <span className="model-picker-selected-preview">
             <LibraryModelPreview
               key={value}
-              src={selected.data.item.thumbnailUrl?.replace('/api/v1', API_PUBLIC_BASE)}
-              modelUrl={selected.data.item.modelUrl?.replace('/api/v1', API_PUBLIC_BASE)}
+              src={selected.data.item.thumbnailUrl?.replace(
+                "/api/v1",
+                API_PUBLIC_BASE,
+              )}
+              modelUrl={selected.data.item.modelUrl?.replace(
+                "/api/v1",
+                API_PUBLIC_BASE,
+              )}
               title={selected.data.item.title}
             />
           </span>
         ) : (
           <Box size={16} />
         )}
-        <span>{selected.data?.item.title ?? (value ? 'Selected model' : 'Choose a model')}</span>
+        <span>
+          {selected.data?.item.title ??
+            (value ? "Selected model" : "Choose a model")}
+        </span>
         <Search size={14} />
       </button>
       <dialog
@@ -127,34 +137,43 @@ export function ModelPicker({
             placeholder="Search by model name…"
           />
         </div>
-        <div className="model-picker-tabs" role="group" aria-label="Model source">
+        <div
+          className="model-picker-tabs"
+          role="group"
+          aria-label="Model source"
+        >
           <button
             className={action}
             type="button"
-            aria-pressed={source === 'private'}
-            onClick={() => setSource('private')}
+            aria-pressed={source === "private"}
+            onClick={() => setSource("private")}
           >
             My private models
           </button>
           <button
             className={action}
             type="button"
-            aria-pressed={source === 'workspace'}
-            onClick={() => setSource('workspace')}
+            aria-pressed={source === "workspace"}
+            onClick={() => setSource("workspace")}
           >
             Workspace models
           </button>
         </div>
         {selected.error && value && (
           <p role="status">
-            The previous model is unavailable in this workspace. Choose another or remove it.
+            The previous model is unavailable in this workspace. Choose another
+            or remove it.
           </p>
         )}
-        {models.isPending && <p role="status">Finding your models…</p>}
+        {models.isPending && <LoadingState label="Finding your models…" />}
         {models.error && (
           <p role="alert">
-            Models could not load.{' '}
-            <button className={action} type="button" onClick={() => void models.refetch()}>
+            Models could not load.{" "}
+            <button
+              className={action}
+              type="button"
+              onClick={() => void models.refetch()}
+            >
               Try again
             </button>
           </p>
@@ -162,13 +181,13 @@ export function ModelPicker({
         {!models.isPending && !models.error && items.length === 0 && (
           <div className="model-picker-empty">
             <Box size={32} />
-            <h3>{term ? 'No matching models' : 'No models here yet'}</h3>
+            <h3>{term ? "No matching models" : "No models here yet"}</h3>
             <p>
               {term
-                ? 'Try another name or model source.'
-                : source === 'private'
-                  ? 'Add a model to your library or find one on Sketchfab.'
-                  : 'Workspace models appear here after review and approval.'}
+                ? "Try another name or model source."
+                : source === "private"
+                  ? "Add a model to your library or find one on Sketchfab."
+                  : "Workspace models appear here after review and approval."}
             </p>
           </div>
         )}
@@ -185,14 +204,16 @@ export function ModelPicker({
             >
               <LibraryModelPreview
                 key={item.reference}
-                src={item.thumbnailUrl?.replace('/api/v1', API_PUBLIC_BASE)}
-                modelUrl={item.modelUrl?.replace('/api/v1', API_PUBLIC_BASE)}
+                src={item.thumbnailUrl?.replace("/api/v1", API_PUBLIC_BASE)}
+                modelUrl={item.modelUrl?.replace("/api/v1", API_PUBLIC_BASE)}
                 title={item.title}
               />
               <strong>{item.title}</strong>
               <span>{item.ownerLabel}</span>
               {item.license && <small>{item.license}</small>}
-              {value === item.reference && <Check size={18} aria-label="Selected" />}
+              {value === item.reference && (
+                <Check size={18} aria-label="Selected" />
+              )}
             </button>
           ))}
         </div>
@@ -203,7 +224,7 @@ export function ModelPicker({
             disabled={models.isFetchingNextPage}
             onClick={() => void models.fetchNextPage()}
           >
-            {models.isFetchingNextPage ? 'Loading…' : 'Load more models'}
+            {models.isFetchingNextPage ? "Loading…" : "Load more models"}
           </button>
         )}
         <footer>
@@ -218,7 +239,7 @@ export function ModelPicker({
               className={action}
               type="button"
               onClick={() => {
-                onChange('');
+                onChange("");
                 setOpen(false);
               }}
             >

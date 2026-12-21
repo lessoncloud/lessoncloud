@@ -1,5 +1,6 @@
-'use client';
-import { useClientReady } from '../../lib/use-client-ready';
+"use client";
+import { useClientReady } from "../../lib/use-client-ready";
+import { LoadingState } from "@/components/orbit-loader";
 
 /**
  * Sign-in (FR-2.1, FR-2.2, FR-1.4).
@@ -18,18 +19,18 @@ import { useClientReady } from '../../lib/use-client-ready';
  *
  * Local demo accounts are opt-in and hidden in production; new accounts start with an empty form.
  */
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
-import { ApiRequestError, apiFetch, refreshSession } from '../../lib/api';
-import { rememberMemberships, type Membership } from '../../lib/session';
-import { Wordmark } from '../../components/market-shell';
-import { BrandLogo } from '../../components/brand-logo';
-import { Avatar } from '../../components/ui/avatar';
+import { ApiRequestError, apiFetch, refreshSession } from "../../lib/api";
+import { rememberMemberships, type Membership } from "../../lib/session";
+import { Wordmark } from "../../components/market-shell";
+import { BrandLogo } from "../../components/brand-logo";
+import { Avatar } from "../../components/ui/avatar";
 
-import { ErrorNote } from '../../components/ui/feedback';
+import { ErrorNote } from "../../components/ui/feedback";
 
 interface LoginResponse {
   readonly user?: { readonly tenants: readonly Membership[] };
@@ -40,19 +41,23 @@ interface LoginResponse {
 /** Seeded local accounts. The server passes them only outside production, so they never ship. */
 export interface DemoAccounts {
   readonly password: string;
-  readonly accounts: readonly { readonly email: string; readonly role: string }[];
+  readonly accounts: readonly {
+    readonly email: string;
+    readonly role: string;
+  }[];
 }
 
 const GOOGLE_ERRORS: Readonly<Record<string, string>> = {
-  GOOGLE_CANCELLED: 'Google sign-in was cancelled.',
-  GOOGLE_BAD_CALLBACK: 'Google did not finish the sign-in. Start it again from this page.',
+  GOOGLE_CANCELLED: "Google sign-in was cancelled.",
+  GOOGLE_BAD_CALLBACK:
+    "Google did not finish the sign-in. Start it again from this page.",
   GOOGLE_STATE_MISMATCH:
-    'That Google sign-in did not start on this site, or it expired. Try again.',
+    "That Google sign-in did not start on this site, or it expired. Try again.",
   GOOGLE_CODE_REJECTED:
-    'Google rejected the sign-in. The redirect URI in Google Cloud must match this site exactly.',
-  GOOGLE_PROFILE_FAILED: 'Google did not return a profile.',
-  GOOGLE_EMAIL_UNVERIFIED: 'That Google account has no verified email address.',
-  GOOGLE_NOT_CONFIGURED: 'Google sign-in is not configured on this server.',
+    "Google rejected the sign-in. The redirect URI in Google Cloud must match this site exactly.",
+  GOOGLE_PROFILE_FAILED: "Google did not return a profile.",
+  GOOGLE_EMAIL_UNVERIFIED: "That Google account has no verified email address.",
+  GOOGLE_NOT_CONFIGURED: "Google sign-in is not configured on this server.",
 };
 
 export function LoginForm({
@@ -71,10 +76,12 @@ export function LoginForm({
   const router = useRouter();
   const queryClient = useQueryClient();
   const ready = useClientReady();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [tenants, setTenants] = useState<readonly Membership[] | null>(null);
-  const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+  const [error, setError] = useState<{ message: string; code?: string } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(resume);
   useEffect(() => {
@@ -85,7 +92,7 @@ export function LoginForm({
         if (await refreshSession()) {
           // Verify the new cookie before navigating, preventing a redirect loop
           // if browser cookie settings reject it. No token reaches client storage.
-          await apiFetch('/auth/me', { skipRefresh: true });
+          await apiFetch("/auth/me", { skipRefresh: true });
           if (active) window.location.replace(next);
           return;
         }
@@ -105,10 +112,10 @@ export function LoginForm({
       return;
     }
     if (result.user?.tenants) rememberMemberships(result.user.tenants);
-    await queryClient.cancelQueries({ queryKey: ['session'] });
+    await queryClient.cancelQueries({ queryKey: ["session"] });
     await queryClient.fetchQuery({
-      queryKey: ['session'],
-      queryFn: () => apiFetch('/auth/me'),
+      queryKey: ["session"],
+      queryFn: () => apiFetch("/auth/me"),
       staleTime: 0,
     });
     router.replace(next);
@@ -120,8 +127,8 @@ export function LoginForm({
     setError(null);
 
     try {
-      const result = await apiFetch<LoginResponse>('/auth/login', {
-        method: 'POST',
+      const result = await apiFetch<LoginResponse>("/auth/login", {
+        method: "POST",
         body: { email, password, ...(tenantId ? { tenantId } : {}) },
       });
       await finishLogin(result);
@@ -135,15 +142,29 @@ export function LoginForm({
 
   if (restoring)
     return (
-      <main id="main" className="grid min-h-screen place-content-center gap-4 p-6 text-center">
-        <p role="status">Restoring your session…</p>
-        <Link href={`/login?next=${encodeURIComponent(next)}`}>Continue to sign in</Link>
+      <main
+        id="main"
+        className="grid min-h-screen place-content-center gap-4 p-6 text-center"
+      >
+        <LoadingState label="Restoring your session…" />
+        <Link href={`/login?next=${encodeURIComponent(next)}`}>
+          Continue to sign in
+        </Link>
       </main>
     );
   return (
-    <main id="main" className="agent-workspace agent-onboarding learning-signin">
-      <section className="learning-signin-story" aria-label="Welcome to LessonCloud">
-        <Link href="/" className="inline-flex items-center gap-2.5 text-xl font-semibold">
+    <main
+      id="main"
+      className="agent-workspace agent-onboarding learning-signin"
+    >
+      <section
+        className="learning-signin-story"
+        aria-label="Welcome to LessonCloud"
+      >
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2.5 text-xl font-semibold"
+        >
           <BrandLogo variant="dark" size={30} />
           <span>LessonCloud</span>
         </Link>
@@ -154,9 +175,16 @@ export function LoginForm({
             <br />
             Make it a lesson.
           </h2>
-          <p>Your agent, interactive models and lessons—together in one space.</p>
+          <p>
+            Your agent, interactive models and lessons—together in one space.
+          </p>
         </div>
-        <img src="/illustrations/learning-world.svg" alt="" width="1440" height="520" />
+        <img
+          src="/illustrations/learning-world.svg"
+          alt=""
+          width="1440"
+          height="520"
+        />
       </section>
       {/* Right: the form. */}
       <section className="flex items-center justify-center px-6 lg:px-12">
@@ -180,7 +208,8 @@ export function LoginForm({
                     Choose a workspace
                   </h2>
                   <p className="text-[12px] tracking-[0.01em] text-ink-faint mt-1.5">
-                    {email} belongs to {tenants.length}. You can switch later from the header.
+                    {email} belongs to {tenants.length}. You can switch later
+                    from the header.
                   </p>
                 </div>
 
@@ -199,7 +228,7 @@ export function LoginForm({
                           {tenant.name}
                         </b>
                         <span className="block truncate font-mono text-[11px] text-ink-faint">
-                          {tenant.roles.join(' / ')}
+                          {tenant.roles.join(" / ")}
                         </span>
                       </span>
                     </button>
@@ -234,7 +263,10 @@ export function LoginForm({
 
                 {errorCode ? (
                   <ErrorNote
-                    message={GOOGLE_ERRORS[errorCode] ?? 'Google sign-in did not complete.'}
+                    message={
+                      GOOGLE_ERRORS[errorCode] ??
+                      "Google sign-in did not complete."
+                    }
                     code={errorCode}
                   />
                 ) : null}
@@ -257,7 +289,9 @@ export function LoginForm({
                 ) : null}
 
                 <label className="block">
-                  <span className="text-[12px] tracking-[0.01em] text-ink-faint">Email</span>
+                  <span className="text-[12px] tracking-[0.01em] text-ink-faint">
+                    Email
+                  </span>
                   <input
                     disabled={!ready || busy}
                     className="h-10 w-full rounded-control border border-hairline bg-surface px-3 text-[15px] text-ink transition-colors duration-150 ease-standard hover:border-hairline-strong focus:border-brand focus:outline-none mt-1.5"
@@ -270,7 +304,9 @@ export function LoginForm({
                 </label>
 
                 <label className="block">
-                  <span className="text-[12px] tracking-[0.01em] text-ink-faint">Password</span>
+                  <span className="text-[12px] tracking-[0.01em] text-ink-faint">
+                    Password
+                  </span>
                   <input
                     disabled={!ready || busy}
                     className="h-10 w-full rounded-control border border-hairline bg-surface px-3 text-[15px] text-ink transition-colors duration-150 ease-standard hover:border-hairline-strong focus:border-brand focus:outline-none mt-1.5"
@@ -286,7 +322,9 @@ export function LoginForm({
                   <ErrorNote
                     message={error.message}
                     code={error.code}
-                    hint={demo ? `Seed passwords are ${demo.password}.` : undefined}
+                    hint={
+                      demo ? `Seed passwords are ${demo.password}.` : undefined
+                    }
                   />
                 ) : null}
 
@@ -295,10 +333,10 @@ export function LoginForm({
                   type="submit"
                   disabled={busy || !ready}
                 >
-                  {busy ? 'Signing in…' : 'Sign in'}
+                  {busy ? "Signing in…" : "Sign in"}
                 </button>
                 <p className="text-center text-sm text-ink-dim">
-                  New here?{' '}
+                  New here?{" "}
                   <Link
                     className="font-medium text-ink underline underline-offset-4"
                     href={`/learn/signup?next=${encodeURIComponent(next)}`}
@@ -313,7 +351,9 @@ export function LoginForm({
           {demo && (
             <details className="lesson-options mt-5">
               <summary>Local demo accounts</summary>
-              <div className="text-[12px] tracking-[0.01em] text-ink-faint">Demo accounts</div>
+              <div className="text-[12px] tracking-[0.01em] text-ink-faint">
+                Demo accounts
+              </div>
               <ul className="mt-3 flex flex-col gap-1">
                 {demo.accounts.map((account) => (
                   <li key={account.email}>
@@ -338,7 +378,8 @@ export function LoginForm({
                 ))}
               </ul>
               <p className="text-[12px] tracking-[0.01em] text-ink-faint mt-3 leading-relaxed">
-                Selecting an account fills the form. The password is {demo.password}.
+                Selecting an account fills the form. The password is{" "}
+                {demo.password}.
               </p>
             </details>
           )}

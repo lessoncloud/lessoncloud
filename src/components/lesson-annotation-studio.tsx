@@ -1,13 +1,14 @@
-'use client';
-import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import type { LessonPlan, AnnotationStudioDocument } from '@/lib/types';
-import { AnnotationStudioFrame } from './annotation-studio-frame';
-import { ModelPicker } from './model-picker';
-import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
-import { uploadStudioModel } from '../lib/annotation-studio';
-import { Notice } from './learning-ui';
-type Section = LessonPlan['sections'][number];
+"use client";
+import { useQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import type { LessonPlan, AnnotationStudioDocument } from "@/lib/types";
+import { AnnotationStudioFrame } from "./annotation-studio-frame";
+import { ModelPicker } from "./model-picker";
+import { apiFetch, API_PUBLIC_BASE } from "../lib/api";
+import { uploadStudioModel } from "../lib/annotation-studio";
+import { Notice } from "./learning-ui";
+import { LoadingState } from "./orbit-loader";
+type Section = LessonPlan["sections"][number];
 export function LessonAnnotationStudio({
   section,
   plan,
@@ -20,28 +21,28 @@ export function LessonAnnotationStudio({
   const visual = section.visual,
     scene = section.activity?.scene;
   const privateId = visual
-    ? visual.kind === 'private'
+    ? visual.kind === "private"
       ? visual.sourceId
       : undefined
-    : scene?.kind === 'model'
+    : scene?.kind === "model"
       ? scene.privateModelId
       : plan.privateModelId;
   const asset = visual
-    ? visual.kind === 'asset'
+    ? visual.kind === "asset"
       ? visual
       : undefined
-    : scene?.kind === 'model' && scene.assetId && scene.media
-      ? { kind: 'asset' as const, assetId: scene.assetId, media: scene.media }
+    : scene?.kind === "model" && scene.assetId && scene.media
+      ? { kind: "asset" as const, assetId: scene.assetId, media: scene.media }
       : undefined;
   const snapshot = useQuery({
-    queryKey: ['annotation-studio', privateId],
+    queryKey: ["annotation-studio", privateId],
     enabled: !!privateId && !section.annotationStudio,
     queryFn: () =>
       apiFetch<{ document: AnnotationStudioDocument | null }>(
         `/learning/library/${privateId}/studio`,
       ),
   });
-  const [error, setError] = useState(''),
+  const [error, setError] = useState(""),
     pending = useRef(Promise.resolve()),
     modelIds = useRef(new Map<string, string>()),
     latest = useRef(section),
@@ -53,15 +54,21 @@ export function LessonAnnotationStudio({
     : asset
       ? `${API_PUBLIC_BASE}/content/${asset.media.cid}`
       : undefined;
-  const locked = section.activity?.steps.some((s) => s.kind === 'identify' || s.kind === 'operate');
+  const locked = section.activity?.steps.some(
+    (s) => s.kind === "identify" || s.kind === "operate",
+  );
   return (
-    <section className="lesson-annotation-studio" aria-label="Lesson annotation studio">
+    <section
+      className="lesson-annotation-studio"
+      aria-label="Lesson annotation studio"
+    >
       <header>
         <div>
           <h2>{section.title}</h2>
           <p>
-            Add guided labels and practice here. Learners can explore the same 3D annotations in
-            Study and Present; everything stays attached to this lesson section.
+            Add guided labels and practice here. Learners can explore the same
+            3D annotations in Study and Present; everything stays attached to
+            this lesson section.
           </p>
         </div>
       </header>
@@ -69,8 +76,8 @@ export function LessonAnnotationStudio({
       {!url ? (
         <>
           <p>
-            Choose an editable model from your library. Sketchfab embeds cannot be edited; download
-            and import a model you have permission to use.
+            Choose an editable model from your library. Sketchfab embeds cannot
+            be edited; download and import a model you have permission to use.
           </p>
           <ModelPicker
             label="Model to annotate"
@@ -78,15 +85,19 @@ export function LessonAnnotationStudio({
             onChange={async (ref) => {
               if (!ref) return;
               try {
-                const [kind, id] = ref.split(':');
-                if (kind === 'private') {
+                const [kind, id] = ref.split(":");
+                if (kind === "private") {
                   const { item } = await apiFetch<{ item: { title: string } }>(
                     `/learning/model-picker/selected?reference=${encodeURIComponent(ref)}`,
                   );
                   onChange({
                     ...section,
                     annotationStudio: undefined,
-                    visual: { kind: 'private', sourceId: id!, title: item.title },
+                    visual: {
+                      kind: "private",
+                      sourceId: id!,
+                      title: item.title,
+                    },
                   });
                 } else {
                   const { asset } = await apiFetch<{
@@ -103,7 +114,7 @@ export function LessonAnnotationStudio({
                     ...section,
                     annotationStudio: undefined,
                     visual: {
-                      kind: 'asset',
+                      kind: "asset",
                       assetId: asset.id,
                       media: {
                         versionId: asset.versionId,
@@ -122,7 +133,7 @@ export function LessonAnnotationStudio({
           />
         </>
       ) : privateId && snapshot.isPending && !section.annotationStudio ? (
-        <p role="status">Loading your model annotations…</p>
+        <LoadingState label="Loading your model annotations…" />
       ) : snapshot.error ? (
         <Notice error>{snapshot.error.message}</Notice>
       ) : (
@@ -131,7 +142,7 @@ export function LessonAnnotationStudio({
           title={section.title}
           document={section.annotationStudio ?? snapshot.data?.document}
           modelUrl={url}
-          modelFormat={privateId ? 'glb' : asset?.media.format}
+          modelFormat={privateId ? "glb" : asset?.media.format}
           onChange={(document, model, newModel) => {
             pending.current = pending.current.then(async () => {
               try {
@@ -139,17 +150,25 @@ export function LessonAnnotationStudio({
                 if (newModel) {
                   if (locked)
                     throw Error(
-                      'This section checks specific model parts. Keep its original model while editing annotations.',
+                      "This section checks specific model parts. Keep its original model while editing annotations.",
                     );
                   let id = modelIds.current.get(document.id);
                   if (!id) {
                     id = (await uploadStudioModel(model, document)).id;
                     modelIds.current.set(document.id, id);
                   }
-                  nextVisual = { kind: 'private', sourceId: id, title: document.scene.title };
+                  nextVisual = {
+                    kind: "private",
+                    sourceId: id,
+                    title: document.scene.title,
+                  };
                 } else if (!nextVisual)
                   nextVisual = privateId
-                    ? { kind: 'private', sourceId: privateId, title: section.title }
+                    ? {
+                        kind: "private",
+                        sourceId: privateId,
+                        title: section.title,
+                      }
                     : asset;
                 // Inline graded model activities already carry their own model. The studio stays with that binding.
                 callback.current({
@@ -157,7 +176,7 @@ export function LessonAnnotationStudio({
                   annotationStudio: document,
                   ...(!locked ? { visual: nextVisual } : {}),
                 });
-                setError('');
+                setError("");
               } catch (e) {
                 setError((e as Error).message);
               }

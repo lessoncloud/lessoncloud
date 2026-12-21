@@ -129,14 +129,15 @@ function libpqSsl(url: string): string {
   if (!u.searchParams.has('sslmode')) u.searchParams.set('sslmode', 'require');
   return u.toString();
 }
-let pgConnected: Promise<void> | undefined;
+const connectPg = () => pgClient.connect();
+let pgConnected: ReturnType<typeof connectPg> | undefined;
 const pg = {
   async $queryRawUnsafe<T = unknown>(sql: string, ...params: unknown[]): Promise<T> {
-    await (pgConnected ??= pgClient.connect());
+    await (pgConnected ??= connectPg());
     return (await pgClient.query(sql, params)).rows as T;
   },
   async $executeRawUnsafe(sql: string, ...params: unknown[]): Promise<number> {
-    await (pgConnected ??= pgClient.connect());
+    await (pgConnected ??= connectPg());
     return (await pgClient.query(sql, params)).rowCount ?? 0;
   },
   async $disconnect(): Promise<void> {

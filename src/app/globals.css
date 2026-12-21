@@ -1795,3 +1795,14 @@ input[type='checkbox'] {
   text-transform: uppercase;
   color: #c2410c;
 }
+
+/* Orbit loader (src/components/orbit-loader.tsx): the LessonCloud mark as the loading indicator. */
+.lc-loading-inline { display:inline-flex; align-items:center; gap:10px; margin:0; color:var(--vs-fg-dim, #6b7280); font-size:14px; }
+.lc-loading { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; color:var(--vs-fg-dim, #6b7280); }
+.lc-loading-block { min-height:220px; padding:24px; }
+.lc-loading-page { min-height:min(70vh, 640px); padding:48px 24px; }
+.lc-loading-label { margin:6px 0 0; font-size:15px; font-weight:600; color:var(--vs-fg, #111827); }
+.lc-loading-page .lc-loading-label { font-size:17px; }
+.lc-loading-hint { margin:0; max-width:34ch; font-size:13px; line-height:1.5; animation:lc-loading-hint 3.2s ease both; }
+@keyframes lc-loading-hint { 0% { opacity:0; transform:translateY(4px); } 12%,88% { opacity:1; transform:none; } 100% { opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .lc-loading-hint { animation:none; } }
