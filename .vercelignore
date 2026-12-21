@@ -21,3 +21,4 @@ contracts/.contracts-state.json
 **/*.log
 **/*.dump
 **/*.tsbuildinfo
+/cpanel-api

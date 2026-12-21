@@ -35,7 +35,7 @@
     "dev:next": "next dev --port 3000",
     "build": "prisma generate && NODE_ENV=production next build",
     "postinstall": "prisma generate",
-    "start": "NODE_ENV=production next start --port 3000",
+    "start": "NODE_ENV=production next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
@@ -50,6 +50,8 @@
     "assets:thumbnails": "node scripts/render-thumbnails.mjs",
     "ui:classes": "node scripts/check-classes-resolve.mjs",
     "ai:check": "tsx scripts/check-text-ai.mts",
+    "db:gateway:check": "tsx scripts/check-db-gateway.mts",
+    "db:migrate:mysql": "tsx scripts/migrate-supabase-to-mysql.mts",
     "learning:dev": "pnpm inngest:dev",
     "storage:migrate-assets": "tsx scripts/migrate-asset-storage.mts",
     "deploy:check": "node scripts/check-deployment.mjs"
@@ -57,7 +59,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",
     "@aws-sdk/s3-request-presigner": "^3.1178.0",
-    "@inngest/agent-kit": "^0.13.2",
+    "@inngest/agent-kit": "~0.12.1",
     "@prisma/client": "^6.1.0",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

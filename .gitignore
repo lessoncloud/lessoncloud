@@ -87,3 +87,6 @@ apps/web/.next-removal*/
 !.env.production.example
 .vercel
 .env*
+
+# cPanel database API: real passwords and key hashes live only on the server
+cpanel-api/private/config.php

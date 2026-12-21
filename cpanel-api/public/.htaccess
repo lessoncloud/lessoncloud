@@ -1,0 +1,15 @@
+# LessonCloud database gateway
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Refuse plain HTTP: the gateway carries database traffic.
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ - [F]
+</IfModule>
+
+# Only index.php may be executed or read here.
+<FilesMatch "^(?!index\.php$).+$">
+  Require all denied
+</FilesMatch>

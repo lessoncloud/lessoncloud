@@ -28,8 +28,8 @@ importers:
         specifier: ^3.1178.0
         version: 3.1193.0
       '@inngest/agent-kit':
-        specifier: ^0.13.2
-        version: 0.13.2(inngest@4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
+        specifier: ~0.12.1
+        version: 0.12.1(inngest@4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)
       '@prisma/client':
         specifier: ^6.1.0
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
@@ -1076,11 +1076,20 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@inngest/agent-kit@0.12.1':
+    resolution: {integrity: sha512-qAaqb+4hals779pyFBHdcrld+tThtiY5KMY3vBUWMe6CAgbdTlllVxfuSeWMiyJhMkN0jmVF7+Ry2QOk/oZrSA==}
+    peerDependencies:
+      inngest: '>=3.39.0'
+      zod: '>=3.22 <4'
+
   '@inngest/agent-kit@0.13.2':
     resolution: {integrity: sha512-STcA/4mwolWzHVH8RHGC84hUZIzaaxDjUB7tSE8nPEPwnm0sc2OC+TT6UzilADhoZ77sSrqGW1ovrdXivRu+xg==}
     peerDependencies:
       inngest: '>=3.43.1'
       zod: '>=4 <5'
+
+  '@inngest/ai@0.1.2':
+    resolution: {integrity: sha512-79Ez/2142GU5Fo44fMxo8rW6PaeVvIFnYqePdEeGTiymTGMMmcsAtrMTfnvq4AnMorFnrtTh6rr6P9xlSdhPJA==}
 
   '@inngest/ai@0.1.6':
     resolution: {integrity: sha512-4hIvD87LnMFSphkbSToB1EkE9epktyZU2xUj6OFCCj/bn379KfbZbhWcCJEyso0P9Ux4vsNTxiSu9E7JSI9HCQ==}
@@ -5260,6 +5269,21 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
+  '@inngest/agent-kit@0.12.1(inngest@4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
+    dependencies:
+      '@dmitryrechkin/json-schema-to-zod': 1.0.1
+      '@inngest/ai': 0.1.2
+      '@modelcontextprotocol/sdk': 1.32.2(zod@3.25.76)
+      eventsource: 3.0.7
+      express: 4.22.3
+      inngest: 4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76)
+      xxhashjs: 0.2.2
+      zod: 3.25.76
+      zod-to-json-schema: 3.25.2(zod@3.25.76)
+    transitivePeerDependencies:
+      - '@cfworker/json-schema'
+      - supports-color
+
   '@inngest/agent-kit@0.13.2(inngest@4.27.0(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(express@5.3.0)(fastify@5.12.8)(hono@4.13.22)(next@15.5.29(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(zod@3.25.76))(zod@3.25.76)':
     dependencies:
       '@dmitryrechkin/json-schema-to-zod': 1.0.1
@@ -5273,6 +5297,11 @@ snapshots:
     transitivePeerDependencies:
       - '@cfworker/json-schema'
       - supports-color
+
+  '@inngest/ai@0.1.2':
+    dependencies:
+      '@types/node': 22.20.5
+      typescript: 5.9.3
 
   '@inngest/ai@0.1.6':
     dependencies:
