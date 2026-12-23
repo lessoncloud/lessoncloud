@@ -29,9 +29,22 @@ export function PublicLearningLesson({ id }: { id: string }) {
       <div className="mx-auto max-w-6xl space-y-6 rounded-2xl bg-white p-6 sm:p-10">
         <nav className="flex gap-5 text-sm">
           <Link href="/learn">LessonCloud</Link>
-          <Link href="/learn/discover">Public lessons</Link>
+          <Link href="/learn/discover?tab=lessons">Explore lessons</Link>
         </nav>
-        {q.error && <Notice error>{q.error.message}</Notice>}
+        {q.isPending && <p role="status">Loading lesson…</p>}
+        {!q.isPending && !s && (
+          <section className="space-y-4">
+            <h1 className="text-2xl font-semibold">Lesson unavailable</h1>
+            <Notice error>
+              {q.error && 'status' in q.error && q.error.status === 404
+                ? 'Check the link or ask the author for a new one.'
+                : 'We couldn’t open this lesson. Try again or explore other lessons.'}
+            </Notice>
+            <button className={action} disabled={q.isFetching} onClick={() => void q.refetch()}>
+              {q.isFetching ? 'Trying again…' : 'Try again'}
+            </button>
+          </section>
+        )}
         {d && s && (
           <>
             <header className="space-y-3">

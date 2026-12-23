@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { LessonDialog } from './lesson-dialog';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -8,6 +9,7 @@ import {
   ArrowUpRight,
   Activity,
   Bell,
+  PackagePlus,
   BookOpen,
   CircleHelp,
   Compass,
@@ -32,7 +34,7 @@ import { useMenuLightDismiss } from '../lib/use-light-dismiss';
 import { useSession } from '../lib/session';
 import { useClientReady } from '../lib/use-client-ready';
 import { useLearningProfile } from '../lib/learning-profile';
-import { Avatar } from './ui/avatar';
+import { Avatar, initialsOf } from './ui/avatar';
 import { BrandLogo } from './brand-logo';
 import type { Permission } from '@lessoncloud/types';
 const groups = [
@@ -43,21 +45,16 @@ const groups = [
       { href: '/console/learn', label: 'My lessons', icon: BookOpen },
       { href: '/console/learn/library', label: 'Library', icon: FolderOpen },
       { href: '/console/learn/sources', label: 'My sources', icon: GraduationCap },
-      { href: '/console/learn/studio', label: 'Annotation Studio', icon: Boxes },
-      { href: '/console/admin', label: 'Admin', icon: LayoutGrid },
+      { href: '/console/learn/discover', label: 'Discover lessons', icon: Compass },
     ],
   },
   {
-    title: 'Explore & learn',
+    title: '3DPlayground',
     items: [
-      { href: '/console/learn/discover', label: 'Discover lessons', icon: Compass },
-      { href: '/console/models', label: 'Find a model', icon: Boxes },
+      { href: '/console/learn/studio/create', label: 'Create Experience', icon: PackagePlus },
+      { href: '/console/models', label: '3DExperiences', icon: Boxes },
       { href: '/console/learn/progress', label: 'My progress', icon: Activity },
     ],
-  },
-  {
-    title: 'Manage',
-    items: [{ href: '/console/learn/settings', label: 'Settings', icon: Settings }],
   },
 ];
 export function AgentWorkspaceShell({
@@ -80,6 +77,8 @@ export function AgentWorkspaceShell({
     { session, memberships, switchTenant, signOut, can } = useSession(),
     [open, setOpen] = useState(false),
     [error, setError] = useState('');
+  const [creator, setCreator] = useState<'open' | 'closed' | null>(null);
+  useEffect(() => setCreator(null), [livePath, liveSearch]);
   const profile = useLearningProfile();
   useMenuLightDismiss();
   const platform = useQuery({
@@ -147,6 +146,11 @@ export function AgentWorkspaceShell({
     screen.addEventListener('change', closeOnDesktop);
     return () => screen.removeEventListener('change', closeOnDesktop);
   }, []);
+  const settings = {
+    href: '/console/learn/settings',
+    label: 'Settings',
+    permission: 'catalog:view',
+  } as const;
   const assetItems: { href: string; label: string; icon: typeof Boxes; permission: Permission }[] =
     [
       {
@@ -157,13 +161,6 @@ export function AgentWorkspaceShell({
       },
       { href: '/console/audit', label: 'Audit', icon: History, permission: 'audit:view' },
       { href: '/console/admin', label: 'Team', icon: Users, permission: 'tenant:manage-users' },
-
-      {
-        href: '/console/learn/settings',
-        label: 'Settings',
-        icon: Settings,
-        permission: 'catalog:view',
-      },
     ];
   const assetPage = !pathname.startsWith('/console/learn') && pathname !== '/console/models';
   const navGroups = assetPage
@@ -201,10 +198,11 @@ export function AgentWorkspaceShell({
     [
       ...learningGroups.flatMap((g) => g.items),
       ...assetItems,
-      { href: '/console/models', label: 'Find a model' },
+      settings,
+      { href: '/console/models', label: '3DExperiences' },
     ].find((i) => i.href === pathname)?.label ??
-    (/^\/console\/learn\/library\/[^/]+\/annotate$/.test(pathname)
-      ? 'Annotation Studio'
+    (isWorkspaceNavItemCurrent(pathname, '', '/console/learn/studio/create')
+      ? 'Create Experience'
       : pathname.startsWith('/console/learn/library/')
         ? 'Library / Model'
         : pathname.includes('/notifications')
@@ -257,13 +255,16 @@ export function AgentWorkspaceShell({
               My lessons
             </Link>
             <Link href="/console/models" className="hover:text-brand">
-              Model Library
+              3DExperiences
             </Link>
             <Link href="/console/learn/library" className="hover:text-brand">
-              Asset Library
+              Library
             </Link>
           </nav>
-          <Link href="/console/learn/settings" aria-label="Account settings">
+          <Link
+            href="/console/learn/settings"
+            aria-label={`${initialsOf(session?.user.fullName ?? 'Learner')} account settings`}
+          >
             <Avatar name={session?.user.fullName ?? 'Learner'} />
           </Link>
         </header>
@@ -338,13 +339,15 @@ export function AgentWorkspaceShell({
               {group.title !== 'Workspace' && <h2>{group.title}</h2>}
               {group.items.map((item) => (
                 <Link
-                  onClick={() => {
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                     setOpen(false);
-                    if (item.href === '/console/admin') {
-                      localStorage.setItem('void-workspace-mode', 'assets');
-                      window.dispatchEvent(new Event('void-workspace-mode'));
+                    if ('cta' in item && item.cta) {
+                      event.preventDefault();
+                      setCreator('open');
                     }
                   }}
+                  aria-haspopup={'cta' in item && item.cta ? 'dialog' : undefined}
                   href={item.href}
                   aria-label={item.label}
                   key={item.href}
@@ -383,6 +386,33 @@ export function AgentWorkspaceShell({
             Platform administration
           </Link>
         )}
+        {(!assetPage || (!platformMode && can(settings.permission))) && (
+          <nav className="agent-nav agent-settings-nav" aria-label="Account">
+            <Link
+              href={settings.href}
+              aria-label={settings.label}
+              aria-current={pathname === settings.href ? 'page' : undefined}
+              onClick={() => setOpen(false)}
+            >
+              <Settings size={18} strokeWidth={1.5} />
+              <span>{settings.label}</span>
+            </Link>
+            {!assetPage && (
+              <Link
+                href="/console/admin"
+                aria-label="Admin"
+                onClick={() => {
+                  setOpen(false);
+                  localStorage.setItem('void-workspace-mode', 'assets');
+                  window.dispatchEvent(new Event('void-workspace-mode'));
+                }}
+              >
+                <LayoutGrid size={18} strokeWidth={1.5} />
+                <span>Admin</span>
+              </Link>
+            )}
+          </nav>
+        )}
         <div className="agent-account-card">
           <div className="agent-person">
             <Avatar name={session?.user.fullName ?? 'Learner'} />
@@ -395,8 +425,7 @@ export function AgentWorkspaceShell({
                     ? 'Administrator'
                     : profile.data.persona === 'teacher'
                       ? 'Teacher'
-                      : 'Learner'}{' '}
-                · {session?.tenant.name}
+                      : 'Learner'}
               </span>
             </div>
             <button
@@ -468,12 +497,15 @@ export function AgentWorkspaceShell({
           ref={main}
           tabIndex={-1}
           className={
-            'agent-main' + (assetPage || pathname === '/console/models' ? ' agent-asset-page' : '')
+            'agent-main' + (assetPage ? ' agent-asset-page' : '')
           }
         >
           {children}
         </main>
       </div>
+      {creator && (
+        <LessonDialog open={creator === 'open'} onDismiss={() => setCreator('closed')} />
+      )}
     </div>
   );
 }

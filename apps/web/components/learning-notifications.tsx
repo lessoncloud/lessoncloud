@@ -2,7 +2,8 @@
 import { useListQuery } from '../lib/use-list-query';
 import { useState } from 'react';
 import Link from 'next/link';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSession } from '../lib/session';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, CheckCheck, BookOpen, Users, Box, ArrowUpRight } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { formatRelative } from '../lib/format';
@@ -20,11 +21,21 @@ export function LearningNotifications() {
   const client = useQueryClient(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  const q = useQuery({
-    queryKey: ['notifications'],
-    queryFn: () =>
-      apiFetch<{ items: Item[]; unreadCount: number; total: number }>('/notifications?pageSize=50'),
+  const { session } = useSession();
+  const q = useInfiniteQuery({
+    queryKey: ['notifications', session?.tenant.id, session?.user.id, unreadOnly],
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) =>
+      apiFetch<{
+        items: Item[];
+        unreadCount: number;
+        total: number;
+        page: number;
+        totalPages: number;
+      }>(`/notifications?pageSize=20&page=${pageParam}&unreadOnly=${unreadOnly}`, { signal }),
+    getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
   });
+  const first = q.data?.pages[0];
   async function read(ids?: string[]) {
     setBusy(true);
     setError('');
@@ -37,7 +48,11 @@ export function LearningNotifications() {
       setBusy(false);
     }
   }
-  const items = q.data?.items.filter((i) => !unreadOnly || !i.readAt) ?? [];
+  const items = Array.from(
+    new Map(
+      q.data?.pages.flatMap((page) => page.items.map((item) => [item.id, item] as const)),
+    ).values(),
+  );
   return (
     <LearningLayout
       title="Notifications"
@@ -49,18 +64,21 @@ export function LearningNotifications() {
             All updates
           </button>
           <button aria-pressed={unreadOnly} onClick={() => update({ view: 'unread' })}>
-            Unread {q.data?.unreadCount ?? 0}
+            Unread {first?.unreadCount}
           </button>
         </div>
-        <button disabled={busy || !q.data?.unreadCount} onClick={() => void read()}>
+        <button disabled={busy || !first?.unreadCount} onClick={() => void read()}>
           <CheckCheck size={17} />
           Mark all read
         </button>
       </div>
       {error && <Notice error>{error}</Notice>}
-      {q.error && (
+      {q.error && !q.isFetchNextPageError && (
         <Notice error>
-          {q.error.message} <button onClick={() => void q.refetch()}>Try again</button>
+          We couldn’t refresh your updates.{' '}
+          <button className="underline" disabled={q.isFetching} onClick={() => void q.refetch()}>
+            Try again
+          </button>
         </Notice>
       )}
       {q.isPending && (
@@ -103,7 +121,11 @@ export function LearningNotifications() {
                 <time dateTime={i.createdAt}>{formatRelative(i.createdAt)}</time>
               </div>
               {!i.readAt && (
-                <button disabled={busy} onClick={() => void read([i.id])}>
+                <button
+                  aria-label={`Mark as read — ${title}`}
+                  disabled={busy}
+                  onClick={() => void read([i.id])}
+                >
                   Mark as read
                 </button>
               )}
@@ -111,8 +133,26 @@ export function LearningNotifications() {
           );
         })}
       </div>
-      {q.data && q.data.total > q.data.items.length && (
-        <p className="text-sm text-ink-dim">Showing your latest {q.data.items.length} updates.</p>
+      {q.isFetchNextPageError && (
+        <Notice error>Older updates couldn’t load. Your current list is still available.</Notice>
+      )}
+      {(q.hasNextPage || q.isFetchNextPageError) && (
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          <span role="status" className="text-sm text-ink-dim">
+            {items.length} of {first?.total} updates
+          </span>
+          <button
+            className="agent-pill"
+            disabled={q.isFetching || busy}
+            onClick={() => void q.fetchNextPage()}
+          >
+            {q.isFetchingNextPage
+              ? 'Loading…'
+              : q.isFetchNextPageError
+                ? 'Retry older updates'
+                : 'Show older updates'}
+          </button>
+        </div>
       )}
     </LearningLayout>
   );

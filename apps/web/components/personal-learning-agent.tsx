@@ -640,7 +640,7 @@ export function PersonalLearningAgent() {
           </button>
           <button
             className="agent-pill"
-            aria-label="Search conversations"
+            aria-label="History of conversations"
             aria-expanded={history}
             onClick={() => setHistory(!history)}
           >
@@ -648,7 +648,7 @@ export function PersonalLearningAgent() {
           </button>
           <button
             className="agent-pill primary"
-            aria-label="Start something new"
+            aria-label="New conversation"
             onClick={() => {
               setThreadId('');
               setModel('');
@@ -1393,8 +1393,8 @@ export function PersonalLearningAgent() {
                 aria-describedby="agent-mode-hint"
                 placeholder={
                   mode === 'plan'
-                    ? 'What would you like to plan together?'
-                    : 'Ask a question, plan a lesson, or describe what to create…'
+                    ? 'What’s your plan?'
+                    : 'Ask or create a lesson…'
                 }
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

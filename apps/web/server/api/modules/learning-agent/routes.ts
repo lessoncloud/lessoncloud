@@ -1,3 +1,4 @@
+import { mssCatalog } from '../../lib/mss-catalog';
 import { modelPickerRoutes } from './model-picker';
 import { learningFolderRoutes } from './folders';
 import { safeLearningProgress } from '../learning-hub/telemetry';
@@ -23,6 +24,9 @@ export async function learningAgentRoutes(
   const auth = { preHandler: app.authenticate };
   await learningRunRoutes(app);
   await modelPickerRoutes(app);
+  app.get('/learning/model-picker/mss', auth, async () => ({
+    items: (await mssCatalog(env)).filter(item => /^[a-f0-9]{32}$/i.test(item.uid)),
+  }));
   await learningFolderRoutes(app);
   lessonWizardRoutes(app);
   app.get('/learning/progress', auth, async (request) => {

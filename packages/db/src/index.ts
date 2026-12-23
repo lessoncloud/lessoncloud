@@ -78,3 +78,5 @@ export {
   setLearningItemFolders,
   updateLearningFolder,
 } from './learning-folders';
+
+export { ensureRole } from './roles';

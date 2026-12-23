@@ -17,6 +17,7 @@
  *
  * Demo password for every seeded user: `VoidSpace!2026`
  */
+import { ROLE_DEFINITIONS } from './roles';
 import { RoleName, TenantStatus, UserStatus } from './generated/client';
 import { platformPrisma } from './client';
 import { demoId } from './demo-ids';
@@ -118,28 +119,6 @@ const DEMO_USERS: readonly DemoUserSpec[] = [
     fullName: 'Priya Nair',
     role: RoleName.Assessor,
   },
-];
-
-/** The fixed, platform-defined role set (§3.6). */
-const ROLE_DEFINITIONS: readonly { name: RoleName; description: string }[] = [
-  {
-    name: RoleName.SuperAdmin,
-    description: 'Platform operator; manages tenants and global configuration.',
-  },
-  {
-    name: RoleName.TenantAdmin,
-    description: 'Manages one organization: users, roles, API keys and settings.',
-  },
-  {
-    name: RoleName.Creator,
-    description: 'Produces or sources 3D assets and submits them for review.',
-  },
-  {
-    name: RoleName.Assessor,
-    description: 'Reviews assets and approves, rejects or requests revisions.',
-  },
-  { name: RoleName.Developer, description: 'Consumes the REST API programmatically.' },
-  { name: RoleName.Viewer, description: 'Read-only access to the published catalogue.' },
 ];
 
 export interface SeedSummary {

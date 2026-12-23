@@ -112,12 +112,12 @@
   --vs-axis-x: #4338ca;
   --vs-axis-y: #42c366;
   --vs-axis-z: #2a6dfb;
-  --vs-draft: #8f8f8f;
+  --vs-draft: #62646d;
   --vs-pending: #806016;
-  --vs-review: #9061ff;
+  --vs-review: #7041ca;
   --vs-approved: #257448;
   --vs-published: #257448;
-  --vs-rejected: #eb3424;
+  --vs-rejected: #bd3023;
   --vs-revision: var(--fc-heat);
   --vs-select-chevron: url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2212%22%20height=%2212%22%20viewBox=%220%200%2024%2024%22%20fill=%22none%22%20stroke=%22%23737373%22%20stroke-width=%222%22%3E%3Cpath%20d=%22m6%209%206%206%206-6%22/%3E%3C/svg%3E');
   --vs-font-sans:
@@ -1871,6 +1871,11 @@ input[type='checkbox'] {
   flex: 1;
   min-height: 0;
 }
+.agent-settings-nav {
+  flex: none;
+  padding-top: 8px;
+  border-top: 1px solid #e8e8ec;
+}
 .agent-nav section {
   padding: 0 0 15px;
   margin-bottom: 16px;
@@ -1980,7 +1985,7 @@ input[type='checkbox'] {
   gap: 13px;
   padding: 0 27px;
   font-size: 12px;
-  color: #7b7c85;
+  color: #5e606e;
 }
 @media (min-width: 701px) {
   .agent-sidebar {
@@ -2321,34 +2326,6 @@ input[type='checkbox'] {
 .agent-workspace .bg-brand:not(:disabled) {
   background: var(--fc-heat);
   color: #fff;
-}
-@media (min-width: 1700px) {
-  /* Keep the workspace margins inside the viewport-height body. */
-  body:has(> .agent-workspace) {
-    display: flow-root;
-  }
-  body > .agent-workspace.agent-onboarding,
-  body > .agent-workspace.agent-onboarding.learning-signin {
-    min-height: calc(100dvh - 64px);
-  }
-  .agent-workspace {
-    margin: 32px;
-    border: 1px solid #fff;
-    border-radius: 20px;
-    min-height: calc(100dvh - 64px);
-  }
-  .agent-sidebar {
-    height: calc(100dvh - 66px);
-    top: 33px;
-  }
-  .agent-content {
-    --workspace-body-height: calc(100dvh - 127px);
-    height: calc(100dvh - 66px);
-    border-radius: 0 20px 20px 0;
-  }
-  .agent-room {
-    min-height: var(--workspace-body-height);
-  }
 }
 @media (max-width: 1000px) {
   .agent-workspace:not(.agent-sidebar-collapsed) {
@@ -2811,7 +2788,7 @@ input[type='checkbox'] {
 }
 .learning-how-steps article > span {
   font-size: 12px;
-  color: #777;
+  color: #585a68;
   display: block;
   margin-bottom: 20px;
 }
@@ -3663,6 +3640,8 @@ input[type='checkbox'] {
 }
 .learning-inbox > article > div:nth-child(2) {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .learning-inbox h2 {
   font-size: 14px;
@@ -3676,12 +3655,14 @@ input[type='checkbox'] {
 }
 .learning-inbox time {
   display: block;
-  font-size: 10px;
-  color: #757984;
+  font-size: 12px;
+  color: #62646d;
   margin-top: 9px;
 }
 .learning-inbox article > button {
-  font-size: 11px;
+  font-size: 13px;
+  color: var(--fc-heat);
+  font-weight: 600;
   min-height: 42px;
   padding: 7px 10px;
 }
@@ -3709,7 +3690,7 @@ input[type='checkbox'] {
 }
 .learning-settings-profile p {
   font-size: 13px;
-  color: #727676;
+  color: #595e68;
   margin-top: 6px;
 }
 .learning-settings-profile button {
@@ -3801,9 +3782,15 @@ input[type='checkbox'] {
     padding: 20px 0;
     gap: 12px;
   }
+  .learning-inbox > article {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr);
+    row-gap: 2px;
+  }
   .learning-inbox article > button {
-    font-size: 10px;
-    max-width: 65px;
+    grid-column: 2;
+    justify-self: start;
+    padding-inline: 0;
   }
   .learning-stage-caption {
     padding: 12px 16px;
@@ -3975,6 +3962,7 @@ input[type='checkbox'] {
   border-top: 1px solid #eee;
 }
 .public-site-footer nav {
+  font-size: 14px;
   display: flex;
   gap: 24px;
 }
@@ -4007,11 +3995,25 @@ input[type='checkbox'] {
   .public-site-header {
     padding: 20px 16px;
   }
+  .public-site-header .learning-site-nav {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
   .public-site-header .learning-site-links {
-    display: none;
+    display: flex;
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    font-size: 14px;
+  }
+  .public-site-header .learning-site-links a {
+    padding-block: 10px;
   }
   .public-site-footer {
     padding: 24px 16px;
+  }
+  .public-site-footer nav a {
+    padding-block: 10px;
   }
   .public-site-footer nav {
     flex-wrap: wrap;
@@ -8121,8 +8123,9 @@ input[type='checkbox'] {
     align-items: center;
   }
   .ai-studio .agent-compose-tools {
-    flex-wrap: nowrap;
-    gap: 2px;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 4px;
   }
   .ai-studio .agent-mode-switch button {
     min-width: 34px;
@@ -8130,7 +8133,7 @@ input[type='checkbox'] {
     min-height: 32px;
   }
   .ai-studio .agent-composer .agent-compose-tool {
-    min-height: 32px;
+    min-height: 40px;
     font-size: 12px;
     padding: 4px 6px;
   }
@@ -10474,4 +10477,103 @@ input[type='checkbox'] {
   .agent-nav a[data-cta]:hover > svg {
     transform: none;
   }
+}
+
+/* Guided creation floats above the workspace. Keep the tools within reach on long steps. */
+html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
+  overflow: hidden;
+}
+.lesson-dialog {
+  width: min(1100px, 94vw);
+  max-width: none;
+  max-height: 91dvh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / .8);
+  border-radius: 24px;
+  background: white;
+  color: #171c31;
+  box-shadow: 0 36px 110px -24px rgb(14 18 55 / .45), 0 6px 24px rgb(24 27 74 / .08);
+  overflow: hidden;
+}
+.lesson-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.lesson-dialog::backdrop {
+  background: radial-gradient(ellipse at top, rgb(61 54 134 / .2), rgb(19 24 51 / .46));
+  backdrop-filter: blur(10px) saturate(.8);
+}
+.lesson-dialog > header { flex: none; }
+.lesson-dialog #lesson-dialog-title { color: #171c31; }
+.lesson-dialog [data-lesson-body] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: min(560px, 65dvh);
+}
+.lesson-dialog-grid {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: min(560px, 65dvh);
+  background: linear-gradient(to right, #f5f5ff 248px, white 248px);
+}
+.lesson-dialog-grid > aside {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  /* Leave room for the dialog header and borders on short screens. */
+  max-height: calc(91dvh - 67px);
+  isolation: isolate;
+  padding: 26px 16px 32px;
+  background:
+    radial-gradient(ellipse 300px 120px at 110% calc(100% + 64px),
+      transparent 74%, #c7c9fb 75%, transparent 76% 85%, #d2d5ff 86%,
+      transparent 87% 97%, #dcdeff 98%, transparent 99%),
+    linear-gradient(160deg, #f1f1ff, #f7f9ff 60%, #e8e9ff);
+  border-right: 1px solid #e7e7f6;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.lesson-dialog-grid > aside > p { display: none; }
+.lesson-dialog-grid li[aria-current="step"] > button {
+  box-shadow: 0 3px 12px rgb(50 49 125 / .07), 0 0 0 1px #dedfff;
+}
+.lesson-dialog-grid li[aria-current="step"] strong { color: #4338ca; }
+.lesson-dialog-grid > section {
+  padding: clamp(24px, 3.2vw, 42px);
+  background: radial-gradient(ellipse 45% 160px at top right, #f4f3ff, transparent);
+}
+.lesson-dialog-grid > section > p:first-child {
+  display: inline-block;
+  background: #efeeff;
+  padding: 4px 11px;
+  border-radius: 99px;
+  margin-bottom: 8px;
+}
+.lesson-dialog #lesson-prompt { min-height: 130px; }
+@media (prefers-reduced-motion: no-preference) {
+  .lesson-dialog[open] { animation: lesson-enter .28s cubic-bezier(.2,.8,.2,1); }
+  .lesson-dialog[open]::backdrop { animation: lesson-dim .22s ease-out; }
+}
+@keyframes lesson-enter {
+  from { opacity: 0; transform: translateY(14px) scale(.975); }
+}
+@keyframes lesson-dim { from { opacity: 0; } }
+@media (max-width: 767px) {
+  .lesson-dialog {
+    width: 100%;
+    max-height: 96dvh;
+    margin: auto 0 0;
+    border-radius: 22px 22px 0 0;
+  }
+  .lesson-dialog-grid { display: block; background: white; }
+  .lesson-dialog-grid > aside {
+    padding: 12px 14px;
+    max-height: 36dvh;
+    background: #f5f5ff;
+  }
+  .lesson-dialog-grid > aside > div { margin: 0; }
+  .lesson-dialog-grid > aside > div:last-child { justify-content: flex-end; font-size: 12px; }
+  .lesson-dialog-grid > section { padding: 20px 18px calc(22px + env(safe-area-inset-bottom)); }
+  .lesson-dialog #lesson-prompt { min-height: 96px; }
 }

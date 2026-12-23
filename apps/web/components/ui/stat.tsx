@@ -27,7 +27,7 @@ export function StatGrid({
       className={cn(
         'grid gap-px bg-hairline',
         columns === 2 && 'grid-cols-2',
-        columns === 3 && 'grid-cols-2 md:grid-cols-3',
+        columns === 3 && 'grid-cols-1 sm:grid-cols-3',
         columns === 4 && 'grid-cols-2 md:grid-cols-4',
         className,
       )}

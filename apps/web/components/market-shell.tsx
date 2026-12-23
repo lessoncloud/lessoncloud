@@ -19,7 +19,7 @@ export function MarketHeader() {
         </Link>
         <div className="learning-site-links">
           <Link href="/#how-it-works">How it works</Link>
-          <Link href="/learn/discover">Explore lessons</Link>
+          <Link href="/learn/discover">Explore</Link>
         </div>
         <Link className="learning-outline" href="/login?next=/console/learn/create">
           Sign in
@@ -36,7 +36,7 @@ export function MarketFooter() {
         <Wordmark variant="dark" />
       </Link>
       <nav aria-label="Footer">
-        <Link href="/learn/discover">Public lessons</Link>
+        <Link href="/learn/discover?tab=lessons">Lessons</Link>
         <Link href="/login">Sign in</Link>
         <Link href="/console/learn/create">Workspace</Link>
       </nav>

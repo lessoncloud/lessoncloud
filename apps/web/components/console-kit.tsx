@@ -96,8 +96,14 @@ export function PageHead({
  * colour through. That is why the cells are opaque and the row is not: one rule for the divider instead
  * of four, and no doubled lines where two cells meet.
  */
-export function StatRow({ children }: { readonly children: React.ReactNode }) {
-  return <StatGrid columns={4}>{children}</StatGrid>;
+export function StatRow({
+  children,
+  columns = 4,
+}: {
+  readonly children: React.ReactNode;
+  columns?: 2 | 3 | 4;
+}) {
+  return <StatGrid columns={columns}>{children}</StatGrid>;
 }
 
 export function StatCell({

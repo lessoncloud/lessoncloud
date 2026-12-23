@@ -311,7 +311,7 @@ export function LoadingState({
       aria-live="polite"
       className={`lc-loading ${variant === 'page' ? 'lc-loading-page' : 'lc-loading-block'} ${className}`}
     >
-      <OrbitMark size={variant === 'page' ? 96 : 64} tempo={tempo} progress={progress} />
+      <OrbitMark size={variant === 'page' ? 96 : 64} tempo={tempo} progress={progress} intro={false} />
       <p className="lc-loading-label">{label}</p>
       {hint ? (
         <p key={hint} className="lc-loading-hint">

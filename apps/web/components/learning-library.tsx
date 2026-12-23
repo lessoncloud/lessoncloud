@@ -9,7 +9,7 @@ import type { LearningActivity } from '@lessoncloud/types';
 import { apiFetch, apiUploadLearningFile, API_PUBLIC_BASE } from '../lib/api';
 import { MaterialFileBrowser } from './material-file-browser';
 import { useMaterialFolders, fileInFolders } from './material-folders';
-import { LearningLayout, Notice, action } from './learning-ui';
+import { LoadFailure, LearningLayout, Notice, action } from './learning-ui';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
 const Visual = dynamic(() => import('./learning-visual'), {
   ssr: false,
@@ -87,7 +87,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
       hideHeading={!!studyModelId}
       description="Your 3D assets. Explore and organize the models used in your lessons."
     >
-      {(error || models.error) && (
+      {(error || (models.error && !studyModelId)) && (
         <Notice error>
           {error || models.error?.message}
           <button className="underline" onClick={() => void models.refetch()}>
@@ -95,7 +95,15 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
           </button>
         </Notice>
       )}
-      {!studyModelId ? (
+      {studyModelId && models.error ? (
+        <LoadFailure
+          resource="this model"
+          pending={models.isFetching}
+          retry={() => void models.refetch()}
+          href="/console/learn/library"
+          back="Back to library"
+        />
+      ) : !studyModelId ? (
         <>
           <MaterialFileBrowser
             initialKind="model"
@@ -151,6 +159,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
         </>
       ) : (
         <section className="library-detail" aria-label={model?.title ?? 'Model viewer'}>
+          {!model && <h1 className="sr-only">Model viewer</h1>}
           <Link className="learning-text-link" href="/console/learn/library">
             ← Back to library
           </Link>

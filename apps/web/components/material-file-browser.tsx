@@ -162,6 +162,10 @@ export function MaterialFileBrowser({
           : 'All files';
   const files = data.data?.items ?? [],
     chosen = files.filter((f) => selected.includes(f.id));
+  const selectable = files.filter((f) => !onSelection || f.status === 'ready');
+  const selectedHere = selectable.filter((f) => selected.includes(f.id)).length;
+  const atLimit = !!onSelection && selected.length >= 20;
+  const allSelected = selectable.length > 0 && selectedHere === selectable.length;
   const children = folders.filter((f) => (f.parentId ?? null) === (active?.id ?? null));
   const folderMenu = (id: string) => (
     <details className="file-folder-menu" data-menu>
@@ -290,6 +294,7 @@ export function MaterialFileBrowser({
             <Search size={16} />
             <span className="sr-only">Search files in this location</span>
             <input
+              type="search"
               value={query}
               maxLength={200}
               placeholder={active ? `Search in ${active.title}` : 'Search your files'}
@@ -310,7 +315,10 @@ export function MaterialFileBrowser({
         </div>
         {(view.error || data.error || (!edit && error)) && (
           <div className="file-error" role="alert">
-            {error || view.error?.message || data.error?.message}
+            {error ||
+              (view.error
+                ? 'We couldn’t load your folders.'
+                : 'We couldn’t load files in this location.')}
             <button
               type="button"
               onClick={() => {
@@ -340,6 +348,12 @@ export function MaterialFileBrowser({
               </div>
             ))}
           </div>
+        )}
+        {onSelection && (
+          <p role="status" className="py-2 text-sm text-ink-dim">
+            {selected.length} of 20 files selected.{' '}
+            {atLimit ? 'Deselect a file to choose another.' : 'Only ready files can be selected.'}
+          </p>
         )}
         {chosen.length > 0 && (
           <div className="file-selection-bar">
@@ -412,20 +426,21 @@ export function MaterialFileBrowser({
                   <th>
                     <input
                       type="checkbox"
-                      aria-label="Select all files on this page"
-                      checked={files.length > 0 && files.every((f) => selected.includes(f.id))}
-                      onChange={(e) =>
+                      aria-label={
+                        onSelection
+                          ? 'Select ready files on this page, up to 20 total'
+                          : 'Select all files on this page'
+                      }
+                      ref={(input) => {
+                        if (input) input.indeterminate = selectedHere > 0 && !allSelected;
+                      }}
+                      disabled={!selectable.length || (atLimit && !selectedHere)}
+                      checked={allSelected}
+                      onChange={(event) =>
                         setSelected(
-                          e.target.checked
-                            ? [
-                                ...new Set([
-                                  ...selected,
-                                  ...files
-                                    .filter((f) => !onSelection || f.status === 'ready')
-                                    .map((f) => f.id),
-                                ]),
-                              ]
-                            : selected.filter((id) => !files.some((f) => f.id === id)),
+                          event.target.checked && !atLimit
+                            ? [...new Set([...selected, ...selectable.map((f) => f.id)])]
+                            : selected.filter((id) => !selectable.some((f) => f.id === id)),
                         )
                       }
                     />

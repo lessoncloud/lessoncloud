@@ -77,8 +77,10 @@ function AuditLedger() {
         title="Audit ledger"
         meta={
           log.data
-            ? `${formatNumber(log.data.total)} entries · page ${log.data.page} of ${log.data.totalPages} · append-only, write revoked at the database`
-            : 'Querying'
+            ? `${formatNumber(log.data.total)} entries · page ${log.data.page} of ${log.data.totalPages}`
+            : log.isPending
+              ? 'Loading activity…'
+              : undefined
         }
       />
 
@@ -93,7 +95,7 @@ function AuditLedger() {
             setPage(1);
           }}
           placeholder="Filter by action, e.g. chain.license_minted"
-          count={`${log.data?.actions.length ?? 0} distinct actions recorded`}
+          count={log.data ? `${log.data.actions.length} distinct actions recorded` : undefined}
         />
 
         {log.isLoading ? <LoadingBlock label="Loading the ledger" /> : null}

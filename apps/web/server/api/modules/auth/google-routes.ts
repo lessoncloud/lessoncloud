@@ -11,7 +11,7 @@
  * exchanged, so a cross-site login-CSRF cannot complete the flow.
  */
 import { type AuthResponse, type SessionUser } from '@lessoncloud/types';
-import { z } from 'zod';
+import { workspaceSchema } from './workspace-profile';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
 import type { ApiEnv } from '../../env';
@@ -228,9 +228,6 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
   });
 }
 
-export const googleOnboardingSchema = z.object({
-  persona: z.enum(['teacher', 'learner']),
-  ageBand: z.enum(['13-17', '18+']),
-});
+export const googleOnboardingSchema = workspaceSchema;
 
 export type { OnboardingIdentity };

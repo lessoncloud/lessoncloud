@@ -71,7 +71,7 @@ export function ErrorNote({
           Failed
         </span>
         {code === undefined ? null : (
-          <span className="font-mono text-[12px] text-ink-faint">{code}</span>
+          <span className="min-w-0 break-all font-mono text-[12px] text-ink-dim">{code}</span>
         )}
       </div>
       <p className="mt-3 max-w-[62ch] text-[13.5px] leading-relaxed text-ink">{message}</p>

@@ -23,7 +23,7 @@ export default async function GoogleWorkspacePage({
   const searchParams = await pendingSearchParams;
   const next = safeNextPath(searchParams.next);
   return (
-    <main className="grid min-h-[100dvh] place-items-center bg-base p-6">
+    <main id="main" className="grid min-h-[100dvh] place-items-center bg-base p-6">
       <div className="w-full max-w-[400px] py-12">
         <div className="mb-8">
           <Link href="/" aria-label="LessonCloud — home">
@@ -35,7 +35,7 @@ export default async function GoogleWorkspacePage({
             Create your workspace
           </h1>
           <p className="mt-1.5 text-[12px] tracking-[0.01em] text-ink-faint">
-            Set up your personal teaching or learning space. For ages 13 and above.
+            Set up your personal teaching or learning space.
           </p>
           <GoogleWorkspaceForm next={next} />
         </div>

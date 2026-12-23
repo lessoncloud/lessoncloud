@@ -1,7 +1,7 @@
 'use client';
 import { useListQuery } from '../lib/use-list-query';
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { usePublicLessons } from '../lib/use-public-lessons';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Compass, ArrowUpRight, Search } from 'lucide-react';
@@ -14,20 +14,7 @@ export function LessonDiscovery() {
   const [busy, setBusy] = useState(''),
     [error, setError] = useState('');
   const router = useRouter();
-  const q = useQuery({
-    queryKey: ['public-lessons'],
-    queryFn: () =>
-      apiFetch<{
-        lessons: {
-          id: string;
-          title: string;
-          summary: string;
-          durationMinutes: number;
-          audience: string;
-          authorLabel: string;
-        }[];
-      }>('/learning/public-lessons'),
-  });
+  const q = usePublicLessons(search);
   useEffect(() => {
     const lesson = new URLSearchParams(location.search).get('lesson');
     if (lesson)
@@ -52,6 +39,8 @@ export function LessonDiscovery() {
           />
           <input
             className={control + ' w-full pl-9 font-normal placeholder:text-ink-faint'}
+            maxLength={100}
+            type="search"
             value={search}
             placeholder="e.g. photosynthesis, fractions, gear trains"
             onChange={(e) => update({ q: e.target.value })}
@@ -59,19 +48,28 @@ export function LessonDiscovery() {
         </span>
       </label>
       {error && <Notice error>{error}</Notice>}
-      {q.isPending && <ListLoading label="Finding public lessons…" />}
-      {q.error && (
+      {q.searching && <ListLoading label="Finding public lessons…" />}
+      {!q.searching && q.error && (
         <Notice error>
-          {q.error.message}{' '}
-          <button type="button" className={action} onClick={() => void q.refetch()}>
-            Try again
+          We couldn’t load the lesson list.{' '}
+          <button
+            type="button"
+            disabled={q.isFetching}
+            className={action}
+            onClick={() => void q.refetch()}
+          >
+            {q.isFetching ? 'Trying again…' : 'Try again'}
           </button>
         </Notice>
       )}
+      {!q.searching && q.data?.lessons.length === 50 && (
+        <p role="status" className="text-sm text-ink-dim">
+          Showing the first 50 lessons. Narrow your search for more specific results.
+        </p>
+      )}
       <section className="learning-lesson-grid">
-        {q.data?.lessons
-          .filter((l) => `${l.title} ${l.summary}`.toLowerCase().includes(search.toLowerCase()))
-          .map((l) => (
+        {!q.searching &&
+          q.data?.lessons.map((l) => (
             <article key={l.id} className="learning-lesson-card">
               <LessonCover title={l.title} />
               <div className="learning-lesson-card-copy">
@@ -105,34 +103,30 @@ export function LessonDiscovery() {
             </article>
           ))}
       </section>
-      {q.data &&
-        !q.error &&
-        !q.data.lessons.some((l) =>
-          `${l.title} ${l.summary}`.toLowerCase().includes(search.toLowerCase()),
-        ) && (
-          <div className="learning-empty">
-            <Compass size={38} />
-            <h2>{search ? 'No lessons match this subject' : 'No public lessons yet'}</h2>
-            <p>
-              {search.trim()
-                ? 'Try a broader subject or clear your search to see all public lessons.'
-                : 'When teachers share a lesson publicly, it appears here. Meanwhile, try a complete example or open a lesson with a code.'}
-            </p>
-            {search.trim() && (
-              <button type="button" className={action} onClick={() => update({ q: null })}>
-                Clear search
-              </button>
-            )}
-            <div className="flex flex-wrap justify-center gap-2">
-              <Link href="/console/learn" className={primaryAction}>
-                Try an interactive lesson <ArrowUpRight size={16} />
-              </Link>
-              <Link href="/console/learn/join" className={action}>
-                Open a lesson code
-              </Link>
-            </div>
+      {!q.searching && q.data && !q.error && q.data.lessons.length === 0 && (
+        <div className="learning-empty">
+          <Compass size={38} />
+          <h2>{search ? 'No lessons match this subject' : 'No public lessons yet'}</h2>
+          <p>
+            {search.trim()
+              ? 'Try a broader subject or clear your search to see all public lessons.'
+              : 'When teachers share a lesson publicly, it appears here. Meanwhile, try a complete example or open a lesson with a code.'}
+          </p>
+          {search.trim() && (
+            <button type="button" className={action} onClick={() => update({ q: null })}>
+              Clear search
+            </button>
+          )}
+          <div className="flex flex-wrap justify-center gap-2">
+            <Link href="/console/learn" className={primaryAction}>
+              Try an interactive lesson <ArrowUpRight size={16} />
+            </Link>
+            <Link href="/console/learn/join" className={action}>
+              Open a lesson code
+            </Link>
           </div>
-        )}
+        </div>
+      )}
     </LearningLayout>
   );
 }

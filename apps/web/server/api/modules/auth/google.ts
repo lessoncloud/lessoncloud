@@ -17,9 +17,10 @@
  * Graceful degradation (NFR-REL.1): with no GOOGLE_CLIENT_ID configured the routes
  * answer 503 rather than 500, and the rest of the platform is unaffected.
  */
+import type { WorkspaceInput } from './workspace-profile';
 import { randomUUID } from 'node:crypto';
 
-import { recordAudit, withPlatform, withTenant } from '@lessoncloud/db';
+import { ensureRole, recordAudit, withPlatform, withTenant } from '@lessoncloud/db';
 
 import type { ApiEnv } from '../../env';
 import { ConflictError, ServiceUnavailableError, UnauthenticatedError } from '../../lib/errors';
@@ -62,7 +63,7 @@ export interface GoogleSsoService {
   /** Creates a workspace for a first-time SSO identity (FR-1.1 via SSO). */
   completeOnboarding(
     identity: OnboardingIdentity,
-    input: { persona: 'teacher' | 'learner'; ageBand: '13-17' | '18+' },
+    input: WorkspaceInput,
     context: SessionRequestContext,
   ): Promise<AuthenticatedResult>;
 }
@@ -224,7 +225,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
   /** Creates the workspace for a brand-new SSO identity and signs them in. */
   async function completeOnboarding(
     identity: OnboardingIdentity,
-    input: { persona: 'teacher' | 'learner'; ageBand: '13-17' | '18+' },
+    input: WorkspaceInput,
     context: SessionRequestContext,
   ): Promise<AuthenticatedResult> {
     if ((await loadMemberships(identity.email)).length)
@@ -238,6 +239,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
     const tenantId = randomUUID();
     const actorLabel = `${identity.fullName} <${identity.email}>`;
 
+    const role = await ensureRole(input.persona === 'teacher' ? 'Creator' : 'Learner');
     const userId = await withTenant(tenantId, async (db) => {
       await db.tenant.create({
         data: { id: tenantId, name, slug, status: 'active', kind: 'personal' },
@@ -259,19 +261,12 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
           // No password: this account signs in with Google only.
           googleId: identity.googleId,
           ...(identity.supabaseId ? { supabaseId: identity.supabaseId } : {}),
-          learningProfile: { persona: input.persona, ageBand: input.ageBand, language: 'en' },
+          learningProfile: { persona: input.persona, classes: input.classes, subjects: input.subjects, goal: input.goal, language: 'en' },
           status: 'active',
         },
         select: { id: true },
       });
 
-      const role = await db.role.findUnique({
-        where: { name: input.persona === 'teacher' ? 'Creator' : 'Learner' },
-        select: { id: true },
-      });
-      if (!role) {
-        throw new ServiceUnavailableError('Role catalogue is missing', 'ROLES_NOT_SEEDED');
-      }
       await db.userRole.create({ data: { tenantId, userId: user.id, roleId: role.id } });
 
       await recordAudit(

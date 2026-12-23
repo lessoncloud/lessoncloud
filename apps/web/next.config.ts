@@ -12,6 +12,18 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_BUILD_DIR || '.next',
   // Development chunks have stable filenames across server restarts.
   ...(process.env.NODE_ENV === 'development' && { deploymentId: `dev-${process.pid}` }),
+  webpack(config, { dev, isServer }) {
+    // App Router internals also embed installation-specific module IDs.
+    // Keep Next's runtime and Pages Router filenames intact for hot reload.
+    if (dev && !isServer && typeof config.output.filename === 'string') {
+      const filename = config.output.filename;
+      config.output.filename = ({ chunk }: { chunk?: { name?: string } }) =>
+        chunk?.name === 'app-pages-internals' || chunk?.name?.startsWith('app/')
+          ? filename.replace('[name]', '[name]-[contenthash:12]')
+          : filename;
+    }
+    return config;
+  },
   reactStrictMode: true,
   // Keep the development launcher off full-screen learning and presentation controls.
   devIndicators: false,

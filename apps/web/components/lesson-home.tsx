@@ -290,7 +290,6 @@ export function LessonHome() {
               className="learning-example-card"
               disabled={!ready || !!busy}
               onClick={() => void example(key!)}
-              aria-label={label}
             >
               <LessonCover kind={kind as LessonVisualKind} />
               <span>

@@ -33,23 +33,23 @@ export default function NotFound() {
           <div className="relative mx-auto w-full max-w-[1200px] px-6 py-20 md:py-28">
             <div className="max-w-2xl">
               <span className="text-[12px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-                404 · Route not found
+                Error 404
               </span>
 
               <h1 className="mt-6 text-balance text-[clamp(1.875rem,3.6vw,2.75rem)] font-semibold leading-[1.08] tracking-[-0.03em] text-ink">
-                Nothing is at this address.
+                Page not found
               </h1>
 
               <p className="mt-6 max-w-[62ch] text-[16px] leading-[1.7] text-ink-dim">
-                Either the link is stale, or what it pointed at was deleted.
+                Check the address or explore the available models and lessons.
               </p>
 
               <div className="mt-9 flex flex-wrap items-center gap-3">
-                <Link href="/console" className={buttonVariants({ variant: 'primary' })}>
-                  Console overview
+                <Link href="/learn/discover" className={buttonVariants({ variant: 'primary' })}>
+                  Explore LessonCloud
                 </Link>
                 <Link href="/" className={buttonVariants({ variant: 'outline' })}>
-                  What the platform does
+                  Back to home
                 </Link>
               </div>
             </div>

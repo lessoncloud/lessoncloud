@@ -29,6 +29,7 @@ import {
 } from '@lessoncloud/types';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { workspaceQuestions } from './workspace-profile';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
 import type { ApiEnv } from '../../env';
@@ -120,7 +121,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     app.post(path, { config: { rateLimit: limits.register } }, async (request, reply) => {
       const input = parseBody(
         registerSchema.omit({ organizationName: true, organizationSlug: true }).extend({
-          ageBand: z.enum(['13-17', '18+']),
+          ...workspaceQuestions,
           persona: z.enum(['teacher', 'learner']).default('learner'),
         }),
         request.body,

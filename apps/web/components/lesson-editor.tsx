@@ -31,7 +31,7 @@ import {
 import { API_PUBLIC_BASE, apiFetch } from '../lib/api';
 import { useLearningProfile } from '../lib/learning-profile';
 import { useSession } from '../lib/session';
-import { LearningLayout, Panel, Notice, control, action } from './learning-ui';
+import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { AgentActivity, type AgentActivityStep } from './agent-activity';
 import { LessonSources } from './lesson-sources';
 import { LessonSectionEditor } from './lesson-section-editor';
@@ -755,7 +755,19 @@ export function LessonEditor({ id }: { id?: string }) {
     >
       {!draft && error && <Notice error>{error}</Notice>}
       {!draft && message && <Notice>{message}</Notice>}
-      {q.error && <Notice error>{q.error.message}</Notice>}
+      {id && !draft && !q.error && <h1 className="sr-only">Lesson editor</h1>}
+      {q.error && !draft && (
+        <LoadFailure
+          resource="this draft"
+          pending={q.isFetching}
+          retry={() => void q.refetch()}
+          href="/console/learn"
+          back="My lessons"
+        />
+      )}
+      {q.error && draft && (
+        <Notice error>Unable to refresh this draft. Your edits are still visible.</Notice>
+      )}
       {id && q.isPending && <LoadingState variant="block" label="Loading lesson draft…" />}
       {restore && (
         <Notice>

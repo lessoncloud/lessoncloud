@@ -8,7 +8,7 @@ import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { uploadStudioModel } from '../lib/annotation-studio';
-import { Notice, action } from './learning-ui';
+import { LoadFailure, Notice, action } from './learning-ui';
 import { LoadingState } from './orbit-loader';
 type Saved = {
   canShare?: boolean;
@@ -16,13 +16,19 @@ type Saved = {
   revision: number;
   document: AnnotationStudioDocument | null;
 };
-export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
+export function AnnotationStudioWorkspace({
+  modelId,
+  createExperience = false,
+}: {
+  modelId?: string;
+  createExperience?: boolean;
+}) {
   const [shared, setShared] = useState(false);
   const router = useRouter(),
     [status, setStatus] = useState('Your studio is private'),
     [error, setError] = useState(''),
     [savedId, setSavedId] = useState(modelId ?? ''),
-    [creating, setCreating] = useState(false);
+    [creating, setCreating] = useState(createExperience);
   const queue = useRef(Promise.resolve()),
     revisions = useRef(new Map<string, number>()),
     modelIds = useRef(new Map<string, string>()),
@@ -122,12 +128,12 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
   return (
     <div className={`studio-workspace${modelId || creating ? ' is-editing' : ''}`}>
       <header className="studio-workspace-header">
-        <Link href={modelId ? '/console/learn/studio' : '/console/learn/library'}>
+        <Link href={modelId || createExperience ? '/console/learn/studio' : '/console/learn/library'}>
           <ArrowLeft size={16} />
-          {modelId ? 'All studio models' : 'Model library'}
+          {modelId || createExperience ? 'Saved models' : 'Model library'}
         </Link>
         <div>
-          <strong>Annotation Studio</strong>
+          <strong>Create Experience</strong>
           <span role="status">
             <Check size={13} />
             {status}
@@ -162,7 +168,7 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
             {shared ? 'Return to private studio' : 'Edit shared hotspots'}
           </button>
         )}
-        {savedId && (
+        {savedId && (!modelId || studio.isSuccess) && (
           <Link href={`/console/learn/create?model=${savedId}`}>
             Start a lesson with this model
             <ExternalLink size={14} />
@@ -270,9 +276,18 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
           )}
         </section>
       ) : studio.error ? (
-        <Notice error>{studio.error.message}</Notice>
+        <LoadFailure
+          resource="this studio"
+          pending={studio.isFetching}
+          retry={() => void studio.refetch()}
+          href="/console/learn/studio"
+          back="Saved models"
+        />
       ) : modelId && studio.isPending ? (
-        <LoadingState label="Opening your saved studio…" />
+        <>
+          <h1 className="sr-only">Create Experience</h1>
+          <LoadingState label="Opening your saved studio…" />
+        </>
       ) : (
         <AnnotationStudioFrame
           key={String(shared)}
@@ -281,7 +296,7 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
           modelUrl={modelId ? `${API_PUBLIC_BASE}/learning/library/${modelId}/file` : undefined}
           onChange={(...args) => void save(...args)}
           onClose={() => {
-            if (!unsaved.current && creating) setCreating(false);
+            if (!unsaved.current && creating && !createExperience) setCreating(false);
             else if (!unsaved.current) router.push('/console/learn/studio');
             else setError('Wait for the workspace save, or download a backup before leaving.');
           }}

@@ -6,6 +6,7 @@
  * happen before any tenant context exists. Everything else runs inside
  * `withTenant(...)` under RLS.
  */
+import type { WorkspaceInput } from './workspace-profile';
 import { randomUUID } from 'node:crypto';
 
 /** An external identity provider. Passwords are verified locally (bcrypt) when none is set. */
@@ -23,6 +24,7 @@ import {
   hashPassword,
   recordAudit,
   verifyPassword,
+  ensureRole,
   withPlatform,
   withTenant,
 } from '@lessoncloud/db';
@@ -38,7 +40,6 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
-  ServiceUnavailableError,
   UnauthenticatedError,
 } from '../../lib/errors';
 
@@ -130,7 +131,7 @@ export interface ChangePasswordInput {
 
 export interface AuthService {
   register(
-    input: RegisterInput & { ageBand?: string },
+    input: RegisterInput & Partial<WorkspaceInput>,
     context: SessionRequestContext,
     mode?: 'learner' | 'teacher',
   ): Promise<AuthenticatedResult>;
@@ -399,7 +400,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
 
   // ------------------------------------------------------------------ register
   async function register(
-    input: RegisterInput & { ageBand?: string },
+    input: RegisterInput & Partial<WorkspaceInput>,
     context: SessionRequestContext,
     mode?: 'learner' | 'teacher',
   ): Promise<AuthenticatedResult> {
@@ -419,6 +420,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     }
 
     const tenantId = randomUUID();
+    const role = await ensureRole(mode === 'teacher' ? 'Creator' : mode === 'learner' ? 'Learner' : 'TenantAdmin');
     const identity = deps.credentials
       ? await deps.credentials.register(input.email, input.password, input.fullName)
       : undefined;
@@ -455,24 +457,11 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           ...(identity ? { supabaseId: identity.id } : {}),
           status: 'active',
           ...(mode
-            ? { learningProfile: { ageBand: input.ageBand, persona: mode, language: 'en' } }
+            ? { learningProfile: { classes: input.classes, subjects: input.subjects, goal: input.goal, persona: mode, language: 'en' } }
             : {}),
         },
         select: { id: true },
       });
-
-      const role = await db.role.findUnique({
-        where: {
-          name: mode === 'teacher' ? 'Creator' : mode === 'learner' ? 'Learner' : 'TenantAdmin',
-        },
-        select: { id: true },
-      });
-      if (!role) {
-        throw new ServiceUnavailableError(
-          'Role catalogue is missing — run `pnpm db:rls` and `pnpm db:seed`',
-          'ROLES_NOT_SEEDED',
-        );
-      }
 
       await db.userRole.create({ data: { tenantId, userId: user.id, roleId: role.id } });
 
@@ -972,6 +961,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     const passwordHash = await hashPassword(input.password);
     const actorLabel = `${input.fullName} <${invite.email}>`;
 
+    const role = await ensureRole(invite.role);
     const createdUserId = await withTenant(invite.tenantId, async (db) => {
       const current = await db.invite.findUnique({ where: { id: invite.id } });
       if (!current || current.tokenHash !== parsed.tokenHash) throw new NotFoundError('Invitation');
@@ -1004,14 +994,6 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
             },
             select: { id: true },
           });
-
-      const role = await db.role.findUnique({
-        where: { name: invite.role },
-        select: { id: true },
-      });
-      if (!role) {
-        throw new ServiceUnavailableError('Role catalogue is missing', 'ROLES_NOT_SEEDED');
-      }
 
       const alreadyHasRole = await db.userRole.findFirst({
         where: { tenantId: invite.tenantId, userId: user.id, roleId: role.id },

@@ -128,8 +128,10 @@ function TeamAdministration() {
         title="Administration"
         meta={
           tenant.data
-            ? `${tenant.data.name} · ${tenant.data.slug} · roles follow the §3.6 permission matrix`
-            : 'Querying'
+            ? `${tenant.data.name} · ${tenant.data.slug}`
+            : tenant.isPending
+              ? 'Loading workspace…'
+              : undefined
         }
       />
 
@@ -143,15 +145,18 @@ function TeamAdministration() {
         </div>
       ) : null}
 
-      <StatRow>
-        <StatCell label="Members" value={formatNumber(tenant.data?.counts.users ?? 0)} />
-        <StatCell label="Assets" value={formatNumber(tenant.data?.counts.assets ?? 0)} />
-        <StatCell
-          label="Awaiting review"
-          value={formatNumber(tenant.data?.counts.pendingReview ?? 0)}
-          tone={(tenant.data?.counts.pendingReview ?? 0) > 0 ? 'heat' : 'plain'}
-        />
-      </StatRow>
+      {tenant.error && <ErrorNote message="Workspace totals are unavailable." />}
+      {tenant.data && (
+        <StatRow columns={3}>
+          <StatCell label="Members" value={formatNumber(tenant.data?.counts.users ?? 0)} />
+          <StatCell label="Assets" value={formatNumber(tenant.data?.counts.assets ?? 0)} />
+          <StatCell
+            label="Awaiting review"
+            value={formatNumber(tenant.data?.counts.pendingReview ?? 0)}
+            tone={(tenant.data?.counts.pendingReview ?? 0) > 0 ? 'heat' : 'plain'}
+          />
+        </StatRow>
+      )}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <Panel
@@ -232,7 +237,7 @@ function TeamAdministration() {
         </Panel>
 
         <div className="space-y-5">
-          <Panel title="Workspace policy" right="FR-14.3">
+          <Panel title="Workspace policy">
             {tenant.data ? (
               <dl className="px-5 py-2">
                 {[
@@ -261,7 +266,7 @@ function TeamAdministration() {
             )}
           </Panel>
 
-          <Panel title="Invite member" right="FR-1.2">
+          <Panel title="Invite member">
             <form
               className="space-y-3 px-5 py-4"
               onSubmit={(event) => {

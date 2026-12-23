@@ -101,13 +101,6 @@ const NEUTRAL_TONE = {
   dot: 'bg-ink-faint',
 };
 
-interface PickerItem {
-  reference: string;
-  title: string;
-  thumbnailUrl?: string | null;
-  license?: string | null;
-  hotspots?: number;
-}
 interface SketchfabItem {
   uid: string;
   name: string;
@@ -148,12 +141,83 @@ function licenceFlags(license: string | null | undefined) {
   };
 }
 
-function sourceLabel(model: WizardModel) {
-  return model.source === 'sketchfab'
-    ? 'Sketchfab'
-    : model.source === 'workspace'
-      ? 'Workspace'
-      : 'Model Library';
+type Catalog = 'MSS' | 'Sketchfab';
+
+function CatalogTabs({ value, change }: { value: Catalog; change: (tab: Catalog) => void }) {
+  return (
+    <div role="group" aria-label="Model source" className="inline-flex rounded-control bg-surface-raised p-1">
+      {(['MSS', 'Sketchfab'] as const).map(tab => (
+        <button key={tab} type="button" aria-pressed={value === tab} onClick={() => change(tab)}
+          className={cn('rounded-md px-4 py-2 text-sm font-semibold transition-colors',
+            value === tab ? 'bg-surface text-brand shadow-sm' : 'text-ink-dim hover:text-ink')}>
+          {tab}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function useCatalog(tab: Catalog, term: string, suggest = false) {
+  const search = term.trim().slice(0, 120);
+  return useQuery({
+    queryKey: ['wizard-catalog', tab, tab === 'MSS' ? '' : search],
+    staleTime: 60_000,
+    queryFn: async (): Promise<WizardModel[]> => {
+      if (tab === 'MSS') {
+        const { items } = await apiFetch<{ items: { uid: string; title: string; count: number }[] }>(
+          '/learning/model-picker/mss',
+        );
+        // MSS stores these models under their original UID. Keep that identity for
+        // outline references and deduplication across both catalogs.
+        return items.map(m => ({
+          reference: 'sketchfab:' + m.uid,
+          source: 'sketchfab',
+          title: m.title,
+          hotspots: m.count,
+          thumbnailUrl: '/learn/discover/' + m.uid + '/preview',
+        }));
+      }
+      if (!search) return [];
+      const { models } = await apiFetch<{ models: SketchfabItem[] }>(
+        '/tools/sketchfab/find?q=' + encodeURIComponent(search),
+      );
+      return models.filter(m => m.aiUseAllowed).map(m => ({
+        reference: 'sketchfab:' + m.uid,
+        title: m.name,
+        source: 'sketchfab',
+        hotspots: 0,
+        thumbnailUrl: m.thumbnail,
+        author: m.author,
+        license: m.license,
+        ...licenceFlags(m.license),
+      }));
+    },
+    select: models => {
+      if (tab === 'Sketchfab') return models;
+      const tokens = search.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      const words = tokens.length > 1 ? tokens.filter(word => word !== 'human') : tokens;
+      const ranked = models.map(model => {
+        const title = model.title.toLowerCase();
+        const score = words.filter(word => suggest
+          ? title.split(/[^a-z0-9]+/).some(part => part === word || part === word + 's')
+          : title.includes(word)).length;
+        return { model, score };
+      }).sort((a,b) => b.score - a.score || b.model.hotspots - a.model.hotspots);
+      return ranked
+        .filter(({score}) => suggest || !words.length || score > 0)
+        .map(({model,score}, i) => ({ ...model, suggested: suggest && score > 0 && i < 2 }));
+    },
+  });
+}
+
+function CatalogNotice({ tab, term, failed }: { tab: Catalog; term: string; failed: boolean }) {
+  return (
+    <p className="px-5 pb-4 text-sm text-ink-dim" role="status">
+      {failed ? `Couldn’t load ${tab} models. Try the other tab or retry later.`
+        : term ? `No ${tab} models match “${term}”. Try a simpler search.`
+        : tab === 'Sketchfab' ? 'Enter a search term to find Sketchfab models.' : 'No MSS models available.'}
+    </p>
+  );
 }
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -435,7 +499,7 @@ const briefLine = (brief: LessonBrief) =>
     .filter(Boolean)
     .join(' · ');
 
-export function LessonWizard() {
+export function LessonWizard({ modal = false }: { modal?: boolean }) {
   const router = useRouter();
   const [session, setSession] = useState<Session>(EMPTY);
   const [restored, setRestored] = useState(false);
@@ -484,6 +548,10 @@ export function LessonWizard() {
   // `?lesson=` opens a lesson, `?session=` a saved conversation; a prompt typed on the console home
   // carries over.
   useEffect(() => {
+    if (modal) {
+      setRestored(true);
+      return;
+    }
     const q = new URLSearchParams(location.search);
     const lesson = q.get('lesson');
     const saved = q.get('session');
@@ -498,7 +566,7 @@ export function LessonWizard() {
       setRestored(true);
     } else if (saved && SESSION_RE.test(saved)) void open(saved).finally(() => setRestored(true));
     else setRestored(true);
-  }, [open]);
+  }, [modal, open]);
 
   // Every change is saved to the conversation's thread, so history always shows the latest state.
   useEffect(() => {
@@ -541,9 +609,7 @@ export function LessonWizard() {
     });
     thread.current = created.id;
     setThreadId(created.id);
-    router.replace(`/console/learn/create?session=${created.id}`, {
-      scroll: false,
-    });
+    if (!modal) router.replace(`/console/learn/create?session=${created.id}`, { scroll: false });
     return created.id;
   }
 
@@ -878,7 +944,7 @@ export function LessonWizard() {
     push({
       id: uid(),
       kind: 'agent',
-      text: `${brief.topic} for ${brief.audience}, ${brief.minutes} minutes. These 3D models fit the topic; I’ve picked the top two.`,
+      text: `${brief.topic} for ${brief.audience}, ${brief.minutes} minutes. Choose up to four models from MSS or Sketchfab.`,
     });
     offerModels(brief, modelSearchTerms(brief.topic));
   }
@@ -922,7 +988,7 @@ export function LessonWizard() {
     setLoadError('');
     setView('chat');
     setHistory(false);
-    if (location.search) router.replace('/console/learn/create', { scroll: false });
+    if (!modal && location.search) router.replace('/console/learn/create', { scroll: false });
   }
 
   function openFromHistory(item: LessonSessionSummary) {
@@ -931,9 +997,7 @@ export function LessonWizard() {
       router.push(`/console/learn/create?chat=1&thread=${item.id}`);
       return;
     }
-    router.replace(`/console/learn/create?session=${item.id}`, {
-      scroll: false,
-    });
+    if (!modal) router.replace(`/console/learn/create?session=${item.id}`, { scroll: false });
     void open(item.id);
   }
 
@@ -1009,8 +1073,18 @@ export function LessonWizard() {
               ? 3
               : 1);
   useEffect(() => {
-    if (restored && view === 'chat') heading.current?.focus();
-  }, [step, restored, view]);
+    if (!restored || view !== 'chat') return;
+    const title = heading.current;
+    if (modal) {
+      const body = title?.closest('[data-lesson-body]');
+      if (body) body.scrollTop = 0;
+      if (step === 1 && window.matchMedia('(pointer: fine)').matches) {
+        body?.querySelector<HTMLTextAreaElement>('#lesson-prompt')?.focus({ preventScroll: true });
+        return;
+      }
+    }
+    title?.focus({ preventScroll: modal });
+  }, [step, restored, view, modal]);
 
   async function begin() {
     if (busy || !validTopic) return;
@@ -1062,7 +1136,7 @@ export function LessonWizard() {
     }
   }
 
-  if (!restored) return <div className="min-h-[var(--workspace-body-height)] bg-deeper" />;
+  if (!restored) return modal ? null : <div className="min-h-[var(--workspace-body-height)] bg-deeper" />;
 
   if (view === 'lesson' && session.planId)
     return (
@@ -1109,11 +1183,11 @@ export function LessonWizard() {
     setFormat(null);
   };
   return (
-    <div className="mx-auto grid max-w-[1440px] items-start gap-5 px-4 py-5 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8 lg:px-10 lg:py-8">
+    <div className={modal ? "lesson-dialog-grid" : "mx-auto grid max-w-[1440px] items-start gap-5 px-4 py-5 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8 lg:px-10 lg:py-8"}>
       <aside className="min-w-0">
         <div className="mb-3 flex items-center justify-between px-2">
           <span className="text-[12px] font-bold uppercase tracking-wider text-ink-dim">
-            New lesson
+            {modal ? 'Lesson steps' : 'New lesson'}
           </span>
           <button
             disabled={busy}
@@ -1131,7 +1205,6 @@ export function LessonWizard() {
               <li key={label} aria-current={current ? 'step' : undefined}>
                 <button
                   type="button"
-                  aria-label={label}
                   disabled={busy || building || n >= step}
                   onClick={() => revisit(n)}
                   className={cn(
@@ -1151,7 +1224,7 @@ export function LessonWizard() {
                   >
                     {n < step ? <Check size={15} /> : n}
                   </span>
-                  <span className="hidden min-w-0 md:block">
+                  <span className="sr-only md:not-sr-only md:block md:min-w-0">
                     <strong className="block text-[14px] text-ink">{label}</strong>
                     <span className="block truncate text-[13px] text-ink-dim">{summaries[i]}</span>
                   </span>
@@ -1178,9 +1251,9 @@ export function LessonWizard() {
           )}
         </div>
       </aside>
-      <section className="min-w-0 rounded-surface border border-hairline bg-white p-5 sm:p-8 lg:p-10">
+      <section className={modal ? 'min-w-0' : 'min-w-0 rounded-surface border border-hairline bg-white p-5 sm:p-8 lg:p-10'}>
         <p className="text-[13px] font-bold text-brand">
-          Step {step} <span className="md:hidden">· {STEPS[step - 1]}</span>
+          Step {step}{modal && ` of ${STEPS.length}`} <span className="md:hidden">· {STEPS[step - 1]}</span>
         </p>
         <h1
           ref={heading}
@@ -1201,8 +1274,9 @@ export function LessonWizard() {
             }}
           >
             <p className="mt-2 max-w-[68ch] text-[15px] text-ink-dim">
-              Describe the topic in a line. Add the class or year if you know it and LessonCloud
-              will skip that question.
+              {modal
+                ? 'Include the class or year to skip the audience step.'
+                : 'Describe the topic in a line. Add the class or year if you know it and LessonCloud will skip that question.'}
             </p>
             <label className="mb-2 mt-6 block font-bold text-ink" htmlFor="lesson-prompt">
               Lesson prompt
@@ -1221,15 +1295,15 @@ export function LessonWizard() {
               />
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-2 text-[13px] text-ink-dim">
-              Try:
-              {EXAMPLES.map((example) => (
+              {modal ? null : 'Try:'}
+              {EXAMPLES.map((example, index) => (
                 <button
                   key={example}
                   type="button"
                   onClick={() => changePrompt(example)}
                   className="rounded-full border border-hairline bg-deeper px-3 py-2 text-left font-semibold text-ink hover:border-brand"
                 >
-                  {example}
+                  {modal ? ['Photosynthesis', 'Human heart', 'Gear trains'][index] : example}
                 </button>
               ))}
             </div>
@@ -1406,7 +1480,12 @@ function HistoryPanel({
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -1585,7 +1664,7 @@ function AttachMenu({
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
   const options: ['models' | 'sources', string, string][] = [
-    ['models', 'Your 3D models', 'From your Model Library or workspace'],
+    ['models', '3D models', 'Browse MSS or search Sketchfab'],
     ['sources', 'Reference material', 'Notes, a textbook chapter, slides or a link'],
   ];
   return (
@@ -1706,7 +1785,12 @@ function AttachDialog({
   onClose: () => void;
 }) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -1742,7 +1826,7 @@ function AttachDialog({
         >
           {(
             [
-              ['models', 'Your 3D models'],
+              ['models', '3D models'],
               ['sources', 'Reference material'],
             ] as const
           ).map(([id, label]) => (
@@ -1798,41 +1882,8 @@ function LibraryModels({
     const id = setTimeout(() => setTerm(query.trim()), 300);
     return () => clearTimeout(id);
   }, [query]);
-  const results = useQuery({
-    queryKey: ['attach-models', term],
-    queryFn: async () => {
-      const q = encodeURIComponent(term);
-      const [mine, workspace] = await Promise.allSettled([
-        apiFetch<{ items: PickerItem[] }>(`/learning/model-picker?source=private&q=${q}`),
-        apiFetch<{ items: PickerItem[] }>(`/learning/model-picker?source=workspace&q=${q}`),
-      ]);
-      return [
-        ...(mine.status === 'fulfilled' ? mine.value.items : []).map(
-          (m): WizardModel => ({
-            reference: m.reference,
-            title: m.title,
-            source: 'library',
-            hotspots: m.hotspots ?? 0,
-            thumbnailUrl: m.thumbnailUrl?.startsWith('/api/v1')
-              ? m.thumbnailUrl.replace('/api/v1', API_PUBLIC_BASE)
-              : (m.thumbnailUrl ?? null),
-          }),
-        ),
-        ...(workspace.status === 'fulfilled' ? workspace.value.items : []).map(
-          (m): WizardModel => ({
-            reference: m.reference,
-            title: m.title,
-            source: 'workspace',
-            hotspots: m.hotspots ?? 0,
-            thumbnailUrl: m.thumbnailUrl,
-            license: m.license ?? undefined,
-            ...licenceFlags(m.license),
-          }),
-        ),
-      ];
-    },
-    staleTime: 30_000,
-  });
+  const [tab, setTab] = useState<Catalog>('MSS');
+  const results = useCatalog(tab, term);
   const isChosen = (m: WizardModel) => chosen.some((c) => c.reference === m.reference);
   const toggle = (m: WizardModel) =>
     onChange(
@@ -1844,8 +1895,9 @@ function LibraryModels({
     );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 px-5 py-3">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center gap-3 px-5 py-3">
+        <CatalogTabs value={tab} change={setTab} />
+        <div className="relative min-w-40 flex-1">
           <Search
             size={15}
             aria-hidden
@@ -1853,20 +1905,13 @@ function LibraryModels({
           />
           <input
             autoFocus
-            aria-label="Search your models"
+            aria-label="Search 3D models"
             value={query}
-            placeholder="Search your models"
+            placeholder="Search 3D models"
             onChange={(e) => setQuery(e.target.value)}
             className="h-9 w-full rounded-control border border-hairline-strong bg-surface pl-8 pr-3 text-[14px] text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-brand focus:outline-none focus-visible:!outline-none focus-visible:ring-[3px] focus-visible:ring-heat-12"
           />
         </div>
-        <Link
-          href="/console/learn/library"
-          className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' text-ink'}
-        >
-          <Upload size={14} aria-hidden />
-          Upload a model
-        </Link>
       </div>
       <ul
         className="grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto px-5 pb-5 sm:grid-cols-3"
@@ -1924,8 +1969,7 @@ function LibraryModels({
                         {m.title}
                       </span>
                       <span className="block truncate text-[12px] text-ink-dim">
-                        {sourceLabel(m)} · {m.hotspots} hotspot
-                        {m.hotspots === 1 ? '' : 's'}
+                        {tab} · {tab === 'MSS' ? `${m.hotspots} hotspot${m.hotspots === 1 ? '' : 's'}` : m.author}
                       </span>
                     </span>
                   </button>
@@ -1933,11 +1977,8 @@ function LibraryModels({
               );
             })}
       </ul>
-      {results.data && results.data.length === 0 ? (
-        <p className="px-5 pb-5 text-[14px] text-ink-dim">
-          {term ? `None of your models match “${term}”.` : 'You haven’t added any 3D models yet.'}{' '}
-          Upload one in your Library, or I’ll suggest models from Sketchfab as we go.
-        </p>
+      {results.isError || results.data?.length === 0 ? (
+        <CatalogNotice tab={tab} term={term} failed={results.isError} />
       ) : null}
     </div>
   );
@@ -2468,85 +2509,14 @@ function ModelPicker({
     return () => clearTimeout(id);
   }, [query, terms]);
 
-  const results = useQuery({
-    queryKey: ['wizard-models', term],
-    queryFn: async () => {
-      const q = encodeURIComponent(term);
-      const [mine, workspace, sketchfab] = await Promise.allSettled([
-        apiFetch<{ items: PickerItem[] }>(`/learning/model-picker?source=private&q=${q}`),
-        apiFetch<{ items: PickerItem[] }>(`/learning/model-picker?source=workspace&q=${q}`),
-        term
-          ? apiFetch<{ models: SketchfabItem[] }>(`/tools/sketchfab/find?q=${q}`)
-          : Promise.resolve({ models: [] as SketchfabItem[] }),
-      ]);
-      const library: WizardModel[] = [
-        ...(mine.status === 'fulfilled' ? mine.value.items : []).map((m) => ({
-          reference: m.reference,
-          title: m.title,
-          source: 'library' as const,
-          hotspots: m.hotspots ?? 0,
-          thumbnailUrl: m.thumbnailUrl?.startsWith('/api/v1')
-            ? m.thumbnailUrl.replace('/api/v1', API_PUBLIC_BASE)
-            : (m.thumbnailUrl ?? null),
-        })),
-        ...(workspace.status === 'fulfilled' ? workspace.value.items : []).map((m) => ({
-          reference: m.reference,
-          title: m.title,
-          source: 'workspace' as const,
-          hotspots: m.hotspots ?? 0,
-          thumbnailUrl: m.thumbnailUrl,
-          license: m.license ?? undefined,
-          ...licenceFlags(m.license),
-        })),
-      ];
-      const remote: WizardModel[] = (sketchfab.status === 'fulfilled' ? sketchfab.value.models : [])
-        .filter((m) => m.aiUseAllowed)
-        .map((m) => ({
-          reference: `sketchfab:${m.uid}`,
-          title: m.name,
-          source: 'sketchfab' as const,
-          hotspots: 0,
-          thumbnailUrl: m.thumbnail,
-          author: m.author,
-          license: m.license,
-          ...licenceFlags(m.license),
-        }));
-      // Library models come first: they are ready to teach with, hotspots and all. They already
-      // matched the search on the server. A Sketchfab result is only suggested when its title names
-      // the topic: search engines happily return a totem for "eye".
-      const words = term.toLowerCase().split(/\s+/).filter(Boolean);
-      const relevance = (title: string) => {
-        const own = title.toLowerCase().split(/[^a-z0-9]+/);
-        return words.filter((w) =>
-          own.some((o) => o === w || o === `${w}s` || o === `${w}es` || `${o}s` === w),
-        ).length;
-      };
-      const scored = remote
-        .map((m, order) => ({ m, order, score: relevance(m.title) }))
-        .sort((a, b) => b.score - a.score || a.order - b.order);
-      const ranked = [
-        ...library.sort((a, b) => b.hotspots - a.hotspots).map((m) => ({ m, fits: true })),
-        ...scored.map(({ m, score }) => ({ m, fits: score > 0 })),
-      ];
-      let picks = 0;
-      return {
-        models: ranked.slice(0, 8).map(({ m, fits }) => {
-          const suggested = !!term && fits && picks < 2;
-          if (suggested) picks += 1;
-          return { ...m, suggested };
-        }),
-        sketchfabUnavailable: sketchfab.status === 'rejected',
-      };
-    },
-    staleTime: 60_000,
-  });
+  const [tab, setTab] = useState<Catalog>('MSS');
+  const results = useCatalog(tab, term, !query.trim());
 
-  // The top two suggestions are picked the first time.
   useEffect(() => {
-    if (seeded.current || !results.data) return;
+    if (seeded.current || !results.data || tab !== 'MSS' || query.trim() || term !== terms) return;
     seeded.current = true;
-    onChange(results.data.models.filter((m) => m.suggested));
-  }, [results.data, onChange]);
+    if (!chosen.length) onChange(results.data.filter(m => m.suggested));
+  }, [results.data, onChange, tab, query, term, terms, chosen.length]);
 
   const isChosen = (m: WizardModel) => chosen.some((c) => c.reference === m.reference);
   const toggle = (m: WizardModel) =>
@@ -2557,15 +2527,17 @@ function ModelPicker({
           ? chosen
           : [...chosen, m],
     );
-  const visible = [
-    ...chosen.filter((c) => !results.data?.models.some((m) => m.reference === c.reference)),
-    ...(results.data?.models ?? []),
-  ];
+  const visible = results.data ?? [];
 
   return (
     <TurnCard>
       <div className="flex flex-wrap items-center gap-3 border-b border-hairline px-5 py-3">
-        <p className="mr-auto text-[14px] font-semibold text-ink">3D models</p>
+        <div className="mr-auto">
+          <CatalogTabs value={tab} change={(next) => {
+            if (next !== tab) seeded.current = true;
+            setTab(next);
+          }} />
+        </div>
         <div className="relative w-full sm:w-[260px]">
           <Search
             size={15}
@@ -2573,7 +2545,7 @@ function ModelPicker({
             className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-faint"
           />
           <label htmlFor="model-search" className="sr-only">
-            Search Model Library and Sketchfab
+            Search {tab} models
           </label>
           <input
             id="model-search"
@@ -2584,8 +2556,13 @@ function ModelPicker({
           />
         </div>
       </div>
+      {tab === 'MSS' && !query.trim() && terms && visible.length > 0 && !visible.some(m => m.suggested) && (
+        <p className="px-5 pt-3 text-sm text-ink-dim">
+          No close MSS matches. Browse the catalog below or try Sketchfab.
+        </p>
+      )}
       <ul
-        className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 md:grid-cols-4"
+        className="grid max-h-[56vh] grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3 md:grid-cols-4"
         aria-busy={results.isLoading}
       >
         {results.isLoading
@@ -2647,11 +2624,8 @@ function ModelPicker({
                         {m.title}
                       </span>
                       <span className="mt-0.5 block truncate text-[12px] text-ink-dim">
-                        {sourceLabel(m)} ·{' '}
-                        {m.source === 'sketchfab'
-                          ? m.noDerivatives
-                            ? 'view only'
-                            : (m.author ?? 'credited')
+                        {tab} · {tab === 'Sketchfab'
+                          ? m.noDerivatives ? 'view only' : (m.author ?? 'credited')
                           : `${m.hotspots} hotspot${m.hotspots === 1 ? '' : 's'}`}
                       </span>
                     </span>
@@ -2660,22 +2634,8 @@ function ModelPicker({
               );
             })}
       </ul>
-      {results.data && visible.length === 0 ? (
-        <p className="px-5 pb-4 text-[14px] text-ink-dim">
-          Nothing matches “{term}”. Try a simpler word, or{' '}
-          <Link
-            href="/console/learn/library"
-            className="font-semibold text-brand underline-offset-4 hover:underline"
-          >
-            add a model to your library
-          </Link>
-          .
-        </p>
-      ) : null}
-      {results.data?.sketchfabUnavailable ? (
-        <p className="px-5 pb-4 text-[13px] text-ink-faint">
-          Sketchfab isn’t responding, so only your libraries are shown.
-        </p>
+      {results.isError || results.data?.length === 0 ? (
+        <CatalogNotice tab={tab} term={term} failed={results.isError} />
       ) : null}
       <CardFooter>
         <p className="mr-auto text-[13px] text-ink-dim">
@@ -3461,7 +3421,12 @@ function SaveDialog({
     ['rights', 'I’m allowed to share these materials'],
   ] as const;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);

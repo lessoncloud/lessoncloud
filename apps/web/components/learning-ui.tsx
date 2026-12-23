@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Skeleton } from './ui/feedback';
 export const control =
@@ -31,6 +32,36 @@ export function LearningLayout({
       )}
       {children}
     </div>
+  );
+}
+export function LoadFailure({
+  resource,
+  retry,
+  pending,
+  back,
+  href,
+}: {
+  resource: string;
+  retry: () => void;
+  pending: boolean;
+  back: string;
+  href: string;
+}) {
+  return (
+    <section className="mx-auto w-full max-w-lg space-y-4 p-6">
+      <h1 className="text-2xl font-semibold">Couldn’t open {resource}</h1>
+      <p role="alert" className="text-ink-dim">
+        Try again or check that you still have access.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <button className={primaryAction} disabled={pending} onClick={retry}>
+          {pending ? 'Trying again…' : 'Try again'}
+        </button>
+        <Link className={action} href={href}>
+          {back}
+        </Link>
+      </div>
+    </section>
   );
 }
 export function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {

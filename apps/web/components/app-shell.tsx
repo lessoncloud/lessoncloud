@@ -14,13 +14,13 @@ function Shell({ children, initialPath }: ShellProps) {
   const status = (error as { status?: number } | null)?.status;
   if (isLoading || status === 401)
     return (
-      <div className="workspace-session" role="status">
-        Opening your workspace…
-      </div>
+      <main id="main" className="workspace-session">
+        <p role="status">Opening your workspace…</p>
+      </main>
     );
   if (!session)
     return (
-      <div className="workspace-session">
+      <main id="main" className="workspace-session">
         <ErrorNote
           message="Your workspace could not be opened."
           hint="Check the connection and try signing in again."
@@ -28,7 +28,7 @@ function Shell({ children, initialPath }: ShellProps) {
         <a href="/login" className="agent-pill">
           Go to sign in
         </a>
-      </div>
+      </main>
     );
   return (
     <AgentWorkspaceShell

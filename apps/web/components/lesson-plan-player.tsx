@@ -30,7 +30,7 @@ import {
   type ExperienceState,
 } from '@lessoncloud/types';
 import { apiFetch, apiDownload, API_PUBLIC_BASE } from '../lib/api';
-import { LearningLayout, Panel, Notice, control, action } from './learning-ui';
+import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { LessonActivity, type LessonAction } from './lesson-activity';
 import { SketchfabWorkbench } from './sketchfab-workbench';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
@@ -257,13 +257,15 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     >
       {q.isPending && tenant && <LoadingState variant="block" label="Loading lesson…" />}
       {!tenant && <LoadingState variant="block" label="Loading lesson…" />}
+      {!def && !q.error && <h1 className="sr-only">Study lesson</h1>}
       {q.error && (
-        <Notice error>
-          {q.error.message}{' '}
-          <Link className="underline" href="/console/learn/join">
-            Open another code
-          </Link>
-        </Notice>
+        <LoadFailure
+          resource="this lesson"
+          pending={q.isFetching}
+          retry={() => void q.refetch()}
+          href="/console/learn/join"
+          back="Open another code"
+        />
       )}
       {error && (
         <Notice error>
