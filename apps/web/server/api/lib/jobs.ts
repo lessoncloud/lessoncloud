@@ -2,7 +2,7 @@
  * Background jobs (architecture: "One lesson, start to finish").
  *
  * A job is a row in the MySQL `jobs` table. The web app only writes the row and returns; Leo, the
- * orchestrator PC, claims queued rows through cpanel-api's jobs.php, runs the AI work and posts
+ * orchestrator PC, claims queued rows through cpanel/gateway/public/jobs.php, runs the AI work and posts
  * the result back. The browser polls the row. Nothing on Vercel executes a job.
  */
 import type { QueueName } from '@lessoncloud/types';

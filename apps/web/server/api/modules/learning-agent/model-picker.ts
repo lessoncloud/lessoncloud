@@ -4,11 +4,17 @@ import { z } from 'zod';
 import { NotFoundError } from '../../lib/errors';
 const uuid = z.string().uuid();
 function privatePreview(id: string, metadata: unknown) {
-  const meta = metadata as { viewsSourceId?: string; provenance?: { thumbnail?: string } } | null;
+  const meta = metadata as {
+    thumbnailLink?: unknown;
+    viewsSourceId?: string;
+    provenance?: { thumbnail?: string };
+  } | null;
   return {
-    thumbnailUrl: meta?.viewsSourceId
-      ? `/api/v1/learning/library/${id}/thumbnail?v=${encodeURIComponent(meta.viewsSourceId)}`
-      : (meta?.provenance?.thumbnail ?? null),
+    thumbnailUrl: meta?.thumbnailLink
+      ? `/api/v1/learning/library/${id}/thumbnail`
+      : meta?.viewsSourceId
+        ? `/api/v1/learning/library/${id}/thumbnail?v=${encodeURIComponent(meta.viewsSourceId)}`
+        : (meta?.provenance?.thumbnail ?? null),
     modelUrl: `/api/v1/learning/library/${id}/file`,
   };
 }

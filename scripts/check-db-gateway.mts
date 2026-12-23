@@ -56,7 +56,7 @@ for (const env of targets) {
           sql: "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '_gateway_nonces'",
         },
         {
-          sql: "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name <> '_gateway_nonces'",
+          sql: "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name <> '_gateway_nonces'",
         },
       ],
       { config: configFor(env) },

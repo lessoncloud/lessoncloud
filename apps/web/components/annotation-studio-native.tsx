@@ -1280,7 +1280,7 @@ export function AnnotationStudioNative({
       setError('');
       try {
         const response = await fetch(modelUrl, {
-          credentials: 'include',
+          credentials: 'same-origin',
           signal: controller.signal,
         });
         if (!response.ok)

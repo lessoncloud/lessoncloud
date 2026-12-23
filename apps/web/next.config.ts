@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 // One .env.local lives at the repository root; Next.js only reads its own app folder by default.
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-loadEnvConfig(repoRoot);
+loadEnvConfig(repoRoot, process.env.NODE_ENV === 'development', console, true);
 
 const nextConfig: NextConfig = {
   // Isolated verification builds must not overwrite a running dev server's output.
@@ -31,6 +31,33 @@ const nextConfig: NextConfig = {
   },
   eslint: {
     ignoreDuringBuilds: true,
+  },
+  async headers() {
+    const base = process.env.MSS_BASE_URL || process.env.MODEL_STORAGE_URL;
+    if (!base || process.env.MSS_ENABLED === 'false') return [];
+    // Origins only. Never include credentials, paths or signed URL queries in a policy.
+    const endpoints = [
+      base,
+      ...(process.env.MSS_FILE_ORIGINS ?? '').split(','),
+      process.env.S3_ENDPOINT,
+      process.env.NEXT_PUBLIC_API_BASE_URL,
+    ];
+    const origins = new Set<string>();
+    for (const endpoint of endpoints) {
+      if (!endpoint || !URL.canParse(endpoint)) continue;
+      const url = new URL(endpoint);
+      if (['https:', 'http:'].includes(url.protocol)) origins.add(url.origin);
+    }
+    const hosts = [...origins].join(' ');
+    const hotReload = process.env.NODE_ENV === 'development' ? ' ws: wss:' : '';
+    const policy = [
+      `connect-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com${hotReload}`,
+      `img-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com https://*.googleusercontent.com`,
+    ].join('; ');
+    return ['/console/:path*', '/learn/:path*'].map((source) => ({
+      source,
+      headers: [{ key: 'Content-Security-Policy', value: policy }],
+    }));
   },
   async redirects() {
     return [

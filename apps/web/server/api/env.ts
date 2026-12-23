@@ -1,3 +1,4 @@
+import { mssConfig, mssEnvironment } from './lib/mss';
 import { s3Configuration } from '@lessoncloud/storage';
 /**
  * Environment validation for the API (SRS §9.4).
@@ -28,6 +29,7 @@ const optionalString = z.preprocess(blankAsUnset, z.string().optional());
 const optionalUrl = z.preprocess(blankAsUnset, z.string().url().optional());
 
 export const envSchema = z.object({
+  ...mssEnvironment.shape,
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   /** Comma-separated allow-list for browser calls. */
   CORS_ORIGINS: z
@@ -116,6 +118,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
         'Check your .env against .env.example (SRS §9.4).',
     );
   }
+  mssConfig(parsed.data);
   if (parsed.data.NODE_ENV === 'production') {
     const errors: string[] = [];
     for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
@@ -140,6 +143,9 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     } catch {
       errors.push('S3 configuration is invalid');
     }
+    // The local-only sign-in fixture must never be reachable in a production build.
+    if (source.DEV_AUTH_BYPASS === 'true')
+      errors.push('DEV_AUTH_BYPASS must not be set in production (local development only)');
     if (errors.length) throw new Error(`[api] production configuration: ${errors.join('; ')}`);
   }
   return parsed.data;

@@ -1,3 +1,4 @@
+import { lessonCreateMode } from '@/lib/lesson-create-route';
 import dynamic from 'next/dynamic';
 import { LessonWizard } from '../../../../components/lesson-wizard';
 import { PersonalLearningAgent } from '../../../../components/personal-learning-agent';
@@ -22,19 +23,9 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  if (query.manual === '1') return <LessonEditor />;
-  const chat = [
-    'chat',
-    'thread',
-    'plan',
-    'task',
-    'attach',
-    'sources',
-    'asset',
-    'model',
-    'visualPreference',
-  ];
-  if (chat.some((key) => query[key])) return <PersonalLearningAgent />;
+  const mode = lessonCreateMode((key) => query[key]);
+  if (mode === 'manual') return <LessonEditor />;
+  if (mode === 'chat') return <PersonalLearningAgent />;
   return <LessonWizard />;
 }
 

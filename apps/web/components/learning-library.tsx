@@ -20,6 +20,7 @@ interface Model {
   title: string;
   status: string;
   metadata: {
+    mss?: { kind: string };
     size?: number;
     parts?: { key: string; name: string }[];
     stats?: { polycount: number };
@@ -36,6 +37,12 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
   const models = useQuery({
     queryKey: ['learning-library'],
     queryFn: () => apiFetch<{ models: Model[] }>('/learning/library'),
+  });
+  const usage = useQuery({
+    queryKey: ['model-storage-usage'],
+    enabled: !!models.data?.models.some((m) => m.metadata?.mss),
+    queryFn: () =>
+      apiFetch<{ count: number; logicalBytes: number }>('/learning/library/storage/usage'),
   });
   const model = models.data?.models.find((m) => m.id === studyModelId);
   const activity: LearningActivity | undefined = model
@@ -133,6 +140,12 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
             }
           />
           <p className="library-upload-hint">
+            {usage.data && (
+              <span>
+                {usage.data.count} models · {(usage.data.logicalBytes / 1048576).toFixed(1)} of 200
+                MiB used.{' '}
+              </span>
+            )}
             Models: GLB up to 50 MB. <Link href="/console/models">Find a model on Sketchfab</Link>
           </p>
         </>
@@ -168,6 +181,57 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   )}
                 </div>
                 <div className="library-heading-actions flex flex-wrap gap-2">
+                  {model.metadata.mss && (
+                    <>
+                      <button
+                        className={action}
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            const result = await apiFetch<{ model: { id: string } }>(
+                              '/learning/library/' + model.id + '/duplicate',
+                              { method: 'POST' },
+                            );
+                            await models.refetch();
+                            await usage.refetch();
+                            router.push('/console/learn/library/' + result.model.id);
+                          } catch (e) {
+                            setError((e as Error).message);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        Duplicate
+                      </button>
+                      <button
+                        className={action}
+                        disabled={busy}
+                        onClick={async () => {
+                          if (
+                            !window.confirm(
+                              'Remove this model from your library? Lessons using this copy may lose access. The stored file will remain on MSS.',
+                            )
+                          )
+                            return;
+                          setBusy(true);
+                          try {
+                            await apiFetch('/learning/library/' + model.id, { method: 'DELETE' });
+                            await models.refetch();
+                            await usage.refetch();
+                            router.push('/console/learn/library');
+                          } catch (e) {
+                            setError((e as Error).message);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </>
+                  )}
                   <Link className={action} href={`/console/learn/library/${model.id}/annotate`}>
                     Open Annotation Studio
                   </Link>

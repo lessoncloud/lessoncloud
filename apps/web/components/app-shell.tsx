@@ -1,11 +1,15 @@
 'use client';
 
+import { useClientReady } from '../lib/use-client-ready';
 import { AgentWorkspaceShell } from './agent-workspace-shell';
 import { SessionProvider, useSession } from '../lib/session';
 import type { SessionView } from '../lib/session-types';
 import { ErrorNote } from './ui/feedback';
 
-function Shell({ children }: { children: React.ReactNode }) {
+type ShellProps = { children: React.ReactNode; initialPath: string };
+
+function Shell({ children, initialPath }: ShellProps) {
+  const ready = useClientReady();
   const { session, isLoading, error } = useSession();
   const status = (error as { status?: number } | null)?.status;
   if (isLoading || status === 401)
@@ -27,7 +31,10 @@ function Shell({ children }: { children: React.ReactNode }) {
       </div>
     );
   return (
-    <AgentWorkspaceShell key={`${session.tenant.id}:${session.user.id}`}>
+    <AgentWorkspaceShell
+      key={`${session.tenant.id}:${session.user.id}`}
+      initialPath={ready ? undefined : initialPath}
+    >
       {children}
     </AgentWorkspaceShell>
   );
@@ -36,13 +43,13 @@ function Shell({ children }: { children: React.ReactNode }) {
 export function AppShell({
   children,
   initialSession,
-}: {
-  children: React.ReactNode;
+  initialPath,
+}: ShellProps & {
   initialSession?: SessionView | null;
 }) {
   return (
     <SessionProvider initialSession={initialSession} requireAuth>
-      <Shell>{children}</Shell>
+      <Shell initialPath={initialPath}>{children}</Shell>
     </SessionProvider>
   );
 }

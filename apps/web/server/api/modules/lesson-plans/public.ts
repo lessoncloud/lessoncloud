@@ -1,3 +1,4 @@
+import { redirectModel } from '../learning-agent/model-storage';
 import { sendAssetContent } from '../content/routes';
 import { sendPrivateFile } from '../../lib/private-files';
 
@@ -173,6 +174,12 @@ export async function publicLessonRoutes(
       });
     });
     if (assetAddress) return sendAssetContent(request, reply, assetAddress);
+    if (
+      source?.storagePath === 'mss:glb' &&
+      source.status === 'ready' &&
+      source.mime === 'model/gltf-binary'
+    )
+      return redirectModel(env, source, reply, request.method);
     if (
       !source?.storagePath ||
       !isLearningStoragePath(source.storagePath, env.STAGING_DIR) ||

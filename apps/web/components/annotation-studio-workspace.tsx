@@ -10,8 +10,14 @@ import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { uploadStudioModel } from '../lib/annotation-studio';
 import { Notice, action } from './learning-ui';
 import { LoadingState } from './orbit-loader';
-type Saved = { revision: number; document: AnnotationStudioDocument | null };
+type Saved = {
+  canShare?: boolean;
+  shared?: boolean;
+  revision: number;
+  document: AnnotationStudioDocument | null;
+};
 export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
+  const [shared, setShared] = useState(false);
   const router = useRouter(),
     [status, setStatus] = useState('Your studio is private'),
     [error, setError] = useState(''),
@@ -40,9 +46,10 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
       newModel: boolean;
     } | null>(null);
   const studio = useQuery({
-    queryKey: ['annotation-studio', modelId],
+    queryKey: ['annotation-studio', modelId, shared],
     enabled: !!modelId,
-    queryFn: () => apiFetch<Saved>(`/learning/library/${modelId}/studio`),
+    queryFn: () =>
+      apiFetch<Saved>(`/learning/library/${modelId}/studio${shared ? '?shared=1' : ''}`),
   });
   const modelInfo = useQuery({
     queryKey: ['annotation-studio-model', modelId],
@@ -83,18 +90,23 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
           id = (await uploadStudioModel(model, document)).id;
           modelIds.current.set(document.id, id);
         }
+        const key = shared && id === modelId ? id + ':shared' : id;
         const revision =
-          revisions.current.get(id) ?? (id === modelId ? (studio.data?.revision ?? 0) : 0);
+          revisions.current.get(key) ?? (id === modelId ? (studio.data?.revision ?? 0) : 0);
         const result = await apiFetch<Saved>(`/learning/library/${id}/studio`, {
           method: 'PUT',
-          body: { revision, document },
+          body: { revision, document, shared: shared && id === modelId },
         });
-        revisions.current.set(id, result.revision);
+        revisions.current.set(key, result.revision);
         setSavedId(id);
         outstanding.current--;
         unsaved.current = outstanding.current > 0;
         setStatus(
-          unsaved.current ? 'Saving to your workspace…' : 'Saved to your private workspace',
+          unsaved.current
+            ? 'Saving to your workspace…'
+            : result.shared
+              ? 'Shared hotspots saved'
+              : 'Saved to your private workspace',
         );
       } catch (e) {
         blocked.current = true;
@@ -121,6 +133,35 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
             {status}
           </span>
         </div>
+        {modelId && (studio.data?.canShare || shared) && (
+          <button
+            type="button"
+            onClick={() => {
+              if (unsaved.current) {
+                setError('Finish saving before switching modes.');
+                return;
+              }
+              if (
+                !shared &&
+                !window.confirm(
+                  'Edit shared hotspots? Changes to labels and translations are visible in every scene using this model. Private notes, quizzes and scene settings are not saved in shared mode.',
+                )
+              )
+                return;
+              setError('');
+              lastSave.current = '';
+              revisions.current.clear();
+              setShared(!shared);
+              setStatus(
+                shared
+                  ? 'Your studio is private'
+                  : 'Shared hotspots only · edits affect every copy',
+              );
+            }}
+          >
+            {shared ? 'Return to private studio' : 'Edit shared hotspots'}
+          </button>
+        )}
         {savedId && (
           <Link href={`/console/learn/create?model=${savedId}`}>
             Start a lesson with this model
@@ -234,6 +275,7 @@ export function AnnotationStudioWorkspace({ modelId }: { modelId?: string }) {
         <LoadingState label="Opening your saved studio…" />
       ) : (
         <AnnotationStudioFrame
+          key={String(shared)}
           title={studio.data?.document?.scene.title ?? modelInfo.data?.item.title ?? '3D lesson'}
           document={studio.data?.document}
           modelUrl={modelId ? `${API_PUBLIC_BASE}/learning/library/${modelId}/file` : undefined}

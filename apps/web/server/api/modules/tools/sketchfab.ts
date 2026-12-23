@@ -1,3 +1,5 @@
+import { modelClient, importModel } from '../learning-agent/model-storage';
+import { requirePrivateAuthor } from '../learning-hub/access';
 import { savePrivateLibraryModel } from '../learning-agent/library';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { sketchfabModelId, type SketchfabModel } from '@lessoncloud/types';
@@ -100,9 +102,9 @@ export async function sketchfabRoutes(
   };
   const configured = Boolean(
     env.SKETCHFAB_CLIENT_ID &&
-    env.SKETCHFAB_CLIENT_SECRET &&
-    env.SKETCHFAB_REDIRECT_URI &&
-    env.SKETCHFAB_WEB_ORIGIN,
+      env.SKETCHFAB_CLIENT_SECRET &&
+      env.SKETCHFAB_REDIRECT_URI &&
+      env.SKETCHFAB_WEB_ORIGIN,
   );
   for (const setting of [env.SKETCHFAB_WEB_ORIGIN, env.SKETCHFAB_REDIRECT_URI]) {
     if (!setting) continue;
@@ -259,14 +261,25 @@ export async function sketchfabRoutes(
     const result = z
       .object({ results: z.array(z.unknown()).max(48) })
       .parse(await provider(`search?${params}`));
+    const client = modelClient(env);
+    // Match platform hits to the provider's current public attribution and download flags.
+    const available = new Set<string>();
+    if (client) {
+      requirePrivateAuthor(request.principal!);
+      const platform = await client.listModels({ q: q.slice(0, 100), limit: 48 }).catch(() => null);
+      for (const item of platform?.items ?? [])
+        for (const uid of item.sketchfabUids) available.add(uid);
+    }
     return {
-      models: result.results.flatMap((raw) => {
-        try {
-          return [sketchfabModel(raw)];
-        } catch {
-          return [];
-        }
-      }),
+      models: result.results
+        .flatMap((raw) => {
+          try {
+            return [sketchfabModel(raw)];
+          } catch {
+            return [];
+          }
+        })
+        .sort((a, b) => Number(available.has(b.uid)) - Number(available.has(a.uid))),
     };
   });
   async function downloadModel(uid: string, token: string): Promise<Buffer> {
@@ -341,8 +354,9 @@ export async function sketchfabRoutes(
       const model = sketchfabModel(await provider(`models/${uid}`, token));
       if (!model.downloadable)
         throw new ForbiddenError('The author has not enabled downloads for this model.');
-      const bytes = await downloadModel(uid, token);
-      const saved = await savePrivateLibraryModel(principal, env, bytes, model.name + '.glb', {
+      requirePrivateAuthor(principal);
+      const client = modelClient(env);
+      const provenance = {
         provider: 'sketchfab',
         uid,
         url: model.url,
@@ -350,7 +364,22 @@ export async function sketchfabRoutes(
         thumbnail: model.thumbnail,
         license: model.license,
         aiUseAllowed: model.aiUseAllowed,
-      });
+      };
+      const saved = client
+        ? await importModel(
+            principal,
+            client,
+            model.name + '.glb',
+            () => downloadModel(uid, token),
+            provenance,
+          )
+        : await savePrivateLibraryModel(
+            principal,
+            env,
+            await downloadModel(uid, token),
+            model.name + '.glb',
+            provenance,
+          );
       return reply.code(201).send({ model: saved });
     },
   );

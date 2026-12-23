@@ -2,14 +2,13 @@
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   Activity,
   Bell,
   BookOpen,
-  ChevronLeft,
   CircleHelp,
   Compass,
   FolderOpen,
@@ -18,7 +17,6 @@ import {
   LogOut,
   Menu,
   X,
-  Search,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -27,6 +25,7 @@ import {
   History,
   Users,
 } from 'lucide-react';
+import { lessonCreateMode } from '../lib/lesson-create-route';
 import { isLessonPlaygroundRoute } from '../lib/lesson-playground-route';
 import { isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
 import { useMenuLightDismiss } from '../lib/use-light-dismiss';
@@ -40,7 +39,7 @@ const groups = [
   {
     title: 'Workspace',
     items: [
-      { href: '/console/learn/create', label: 'Create lesson', icon: Sparkles },
+      { href: '/console/learn/create', label: 'Create Lesson', icon: Sparkles, cta: true },
       { href: '/console/learn', label: 'My lessons', icon: BookOpen },
       { href: '/console/learn/library', label: 'Library', icon: FolderOpen },
       { href: '/console/learn/sources', label: 'My sources', icon: GraduationCap },
@@ -61,17 +60,25 @@ const groups = [
     items: [{ href: '/console/learn/settings', label: 'Settings', icon: Settings }],
   },
 ];
-export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
+export function AgentWorkspaceShell({
+  children,
+  initialPath,
+}: {
+  children: ReactNode;
+  initialPath?: string;
+}) {
   const ready = useClientReady();
-  const router = useRouter();
   const main = useRef<HTMLElement>(null);
   const previousPath = useRef<string | null>(null);
-  const pathname = usePathname(),
-    searchParams = useSearchParams(),
+  // The router can expose a different URL while hydrating. Use the server request
+  // for both initial renders, then follow the live router on client navigation.
+  const livePath = usePathname();
+  const liveSearch = useSearchParams();
+  const initial = initialPath ? new URL(initialPath, 'https://lessoncloud.invalid') : null;
+  const pathname = initial?.pathname ?? livePath,
+    searchParams = initial?.searchParams ?? liveSearch,
     { session, memberships, switchTenant, signOut, can } = useSession(),
     [open, setOpen] = useState(false),
-    [collapsed, setCollapsed] = useState(false),
-    [search, setSearch] = useState(''),
     [error, setError] = useState('');
   const profile = useLearningProfile();
   useMenuLightDismiss();
@@ -226,6 +233,50 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
     });
     return () => fade.cancel();
   }, [pathname]);
+  if (
+    pathname === '/console/learn/create' &&
+    lessonCreateMode((key) => searchParams.get(key)) === 'wizard'
+  )
+    return (
+      <div className="agent-workspace !m-0 !block !rounded-none !border-0 !bg-[#f4f6fa]">
+        <header className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-hairline bg-white px-4 py-3 sm:px-10">
+          <Link
+            className="mr-auto flex items-center gap-2 text-[18px] font-extrabold tracking-tight text-ink"
+            href="/console/learn"
+          >
+            <BrandLogo kind="mark" size={30} /> LessonCloud
+          </Link>
+          <nav
+            aria-label="Lesson navigation"
+            className="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-semibold text-ink-dim sm:order-none sm:w-auto"
+          >
+            <a href="/console/learn/create" aria-current="page" className="text-brand">
+              New lesson
+            </a>
+            <Link href="/console/learn" className="hover:text-brand">
+              My lessons
+            </Link>
+            <Link href="/console/models" className="hover:text-brand">
+              Model Library
+            </Link>
+            <Link href="/console/learn/library" className="hover:text-brand">
+              Asset Library
+            </Link>
+          </nav>
+          <Link href="/console/learn/settings" aria-label="Account settings">
+            <Avatar name={session?.user.fullName ?? 'Learner'} />
+          </Link>
+        </header>
+        <main
+          id="main"
+          ref={main}
+          tabIndex={-1}
+          className="[--workspace-body-height:calc(100dvh-61px)]"
+        >
+          {children}
+        </main>
+      </div>
+    );
   if (isLessonPlaygroundRoute(pathname))
     return (
       <div
@@ -245,7 +296,7 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
     );
   return (
     <div
-      className={'agent-workspace ' + (collapsed ? 'agent-sidebar-collapsed' : '')}
+      className="agent-workspace"
       data-input-modality="keyboard"
       onPointerDownCapture={(event) => {
         event.currentTarget.dataset.inputModality = 'pointer';
@@ -281,35 +332,10 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
         >
           <X size={20} aria-hidden="true" />
         </button>
-        <button
-          className="agent-collapse"
-          aria-expanded={!collapsed}
-          aria-controls="workspace-navigation"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          <ChevronLeft size={16} />
-        </button>
-        <form
-          className="agent-side-search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            router.push(`/console/learn?q=${encodeURIComponent(search)}`);
-          }}
-        >
-          <Search size={17} />
-          <input
-            aria-label="Search lessons"
-            placeholder="Search…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <kbd>↵</kbd>
-        </form>
         <nav aria-label="Workspace sections" className="agent-nav">
           {navGroups.map((group) => (
             <section key={group.title}>
-              <h2>{group.title}</h2>
+              {group.title !== 'Workspace' && <h2>{group.title}</h2>}
               {group.items.map((item) => (
                 <Link
                   onClick={() => {
@@ -321,8 +347,8 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
                   }}
                   href={item.href}
                   aria-label={item.label}
-                  title={collapsed ? item.label : undefined}
                   key={item.href}
+                  data-cta={'cta' in item && item.cta ? '' : undefined}
                   aria-current={
                     isWorkspaceNavItemCurrent(pathname, searchParams.toString(), item.href)
                       ? 'page'
@@ -342,7 +368,6 @@ export function AgentWorkspaceShell({ children }: { children: ReactNode }) {
               <Link
                 href="/console/learn"
                 aria-label="Learning workspace"
-                title={collapsed ? 'Learning workspace' : undefined}
                 onClick={() => setOpen(false)}
               >
                 <BookOpen size={18} strokeWidth={1.5} />

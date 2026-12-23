@@ -19,6 +19,8 @@
     "db:seed": "npm run seed -w packages/db",
     "db:gateway:check": "tsx scripts/check-db-gateway.mts",
     "db:migrate:mysql": "tsx scripts/migrate-supabase-to-mysql.mts",
+    "mss:check": "tsx scripts/check-mss.mts",
+    "mss:test": "tsx --test scripts/mss.test.mts apps/web/server/api/modules/learning-agent/model-storage.test.ts",
     "deploy:check": "node scripts/check-deployment.mjs",
     "assets:thumbnails": "npm run thumbnails -w apps/web",
     "ui:classes": "npm run classes:check -w apps/web"

@@ -22,7 +22,7 @@ export async function learningFolderRoutes(app: ApiApp) {
       kind === 'lesson'
         ? { planId: { not: null } }
         : kind === 'model'
-          ? { source: { mime: 'model/gltf-binary' } }
+          ? { source: { mime: 'model/gltf-binary', status: 'ready' } }
           : kind === 'source'
             ? {
                 source: {
@@ -227,6 +227,7 @@ export async function learningFolderRoutes(app: ApiApp) {
           FROM learning_sources s
           WHERE s.tenant_id = ${p.tenantId} AND s.owner_id = ${p.userId}
             AND ${q.publication === 'all'} AND s.mime <> 'application/x-void-model-views'
+            AND (s.mime <> 'model/gltf-binary' OR s.status = 'ready')
             AND ${q.kind === 'all' || q.kind === 'source' || q.kind === 'model'}
             AND (${q.kind !== 'model'} OR s.mime = 'model/gltf-binary')
             AND (${q.kind !== 'source'} OR s.mime <> 'model/gltf-binary')

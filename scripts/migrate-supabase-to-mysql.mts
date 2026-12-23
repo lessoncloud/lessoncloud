@@ -3,7 +3,7 @@
  *
  *   SOURCE_DATABASE_URL='postgresql://postgres:...@db.<ref>.supabase.co:5432/postgres' \
  *     npm run db:migrate:mysql --dry-run                 # read everything, write nothing
- *   ... npm run db:migrate:mysql --create-schema         # staging: create the 73 tables, then copy
+ *   ... npm run db:migrate:mysql --create-schema         # staging: create the app tables, then copy
  *   ... npm run db:migrate:mysql --env prod --create-schema --yes
  *
  * Options
@@ -215,15 +215,17 @@ async function main() {
   );
 
   // ── Target: schema ───────────────────────────────────────────────────────
+  // Older destinations may still contain retired tables. Never copy or replace those rows.
+  const schemaSql = readFileSync(resolve(import.meta.dirname, '../cpanel/database/schema.sql'), 'utf8');
+  const active = new Set(Array.from(schemaSql.matchAll(/^CREATE TABLE `(\w+)`/gm), (m) => m[1]));
+  if (!active.size) die('No app tables found in schema.sql');
   let myTables = await readMysqlColumns();
-  const appTables = [...myTables.keys()].filter((t) => !SKIP_TABLES.has(t));
+  const appTables = [...myTables.keys()].filter((t) => active.has(t));
   if (appTables.length === 0) {
     if (!createSchema && !dryRun) {
       die('MySQL has no app tables. Rerun with --create-schema to create them first.');
     }
-    const ddl = splitSqlStatements(
-      readFileSync(resolve(import.meta.dirname, '../cpanel/database/schema.sql'), 'utf8'),
-    );
+    const ddl = splitSqlStatements(schemaSql);
     if (dryRun) {
       console.log(
         `Would create the schema: ${ddl.length} statements from cpanel/database/schema.sql.`,
@@ -255,13 +257,13 @@ async function main() {
   // ── Plan ─────────────────────────────────────────────────────────────────
   // A dry run before --create-schema has nothing to compare against: assume the MySQL schema
   // mirrors Postgres, which packages/db/prisma/schema.prisma (the MySQL schema) does.
-  const schemaReady = [...myTables.keys()].some((t) => !SKIP_TABLES.has(t));
+  const schemaReady = [...myTables.keys()].some((t) => active.has(t));
   const sourceNames = [...pgTables.keys()].filter((t) => !SKIP_TABLES.has(t));
-  const skippedSource = sourceNames.filter((t) => schemaReady && !myTables.has(t));
+  const skippedSource = sourceNames.filter((t) => !active.has(t) || (schemaReady && !myTables.has(t)));
   if (skippedSource.length)
-    console.warn(`! Only in Postgres, not copied: ${skippedSource.join(', ')}`);
+    console.warn(`! Outside the target schema, not copied: ${skippedSource.join(', ')}`);
 
-  let tables = sourceNames.filter((t) => !schemaReady || myTables.has(t));
+  let tables = sourceNames.filter((t) => active.has(t) && (!schemaReady || myTables.has(t)));
   if (only) {
     const unknown = only.filter((t) => !tables.includes(t));
     if (unknown.length) die(`--only names tables that cannot be copied: ${unknown.join(', ')}`);

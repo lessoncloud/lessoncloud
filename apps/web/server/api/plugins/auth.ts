@@ -22,6 +22,7 @@ import {
 } from '@lessoncloud/types';
 
 import { ACCESS_COOKIE } from '../lib/cookies';
+import { devAuthIdentity, isLoopbackRequest, type DevAuthIdentity } from '../lib/dev-auth';
 import { ForbiddenError, UnauthenticatedError } from '../lib/errors';
 import type { ApiApp, ApiRequest } from '../lib/router';
 
@@ -160,6 +161,24 @@ export function isReadOnly(roles: readonly Role[]): boolean {
   return roles.length > 0 && roles.every((role) => READ_ONLY_API_ROLES.includes(role));
 }
 
+/** Expand a local dev fixture identity into a full principal, with no database read. */
+export function principalFromDevIdentity(identity: DevAuthIdentity): AuthPrincipal {
+  const roles = [...identity.roles];
+  return {
+    userId: identity.userId,
+    tenantId: identity.tenantId,
+    roles,
+    permissions: permissionsForRoles(roles),
+    authMethod: 'jwt',
+    isSuperAdmin: roles.includes('SuperAdmin'),
+    readOnly: isReadOnly(roles),
+    email: identity.email,
+    fullName: identity.fullName,
+    tenantName: identity.tenantName,
+    tenantSlug: identity.tenantSlug,
+  };
+}
+
 export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promise<void> {
   app.decorateRequest('principal', undefined);
 
@@ -203,6 +222,14 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
   );
 
   app.decorate('authenticate', async (request: ApiRequest) => {
+    // Local development fixture: stand in a fixed fake user without any database call. Inert unless
+    // NODE_ENV=development + DEV_AUTH_BYPASS=true, and only ever for a loopback request. See dev-auth.ts.
+    const identity = devAuthIdentity();
+    if (identity && isLoopbackRequest(request.headers)) {
+      request.principal = principalFromDevIdentity(identity);
+      return;
+    }
+
     const token = extractToken(request);
     if (!token) {
       throw new UnauthenticatedError('Authentication required', 'NO_TOKEN');
@@ -233,6 +260,11 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
   );
 
   app.decorate('optionalAuth', async (request: ApiRequest): Promise<void> => {
+    // The fixture has no token, so authenticate it explicitly when present (see authenticate above).
+    if (devAuthIdentity() && isLoopbackRequest(request.headers)) {
+      await app.authenticate(request);
+      return;
+    }
     if (!extractToken(request)) return;
     await app.authenticate(request);
   });

@@ -14,10 +14,6 @@
  *   unscoped rows.
  * - Cross-tenant work (the fixed role list) goes through the platform client,
  *   mirroring how the API resolves identity at login.
- * - Managed publisher wallets are deliberately NOT created here: a wallet
- *   address must be derived from PLATFORM_SIGNER_SEED with secp256k1 +
- *   keccak256, which belongs to the chain client in api/worker (§3.9.3/§3.9.4).
- *   The API creates a tenant's managed wallet when the tenant is created.
  *
  * Demo password for every seeded user: `VoidSpace!2026`
  */

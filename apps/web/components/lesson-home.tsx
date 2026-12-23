@@ -5,7 +5,7 @@ import { useMaterialFolders } from './material-folders';
 import { useListQuery } from '../lib/use-list-query';
 import { lessonFilter, matchesLessonFilter } from '../lib/list-query';
 import { useLearningProfile } from '../lib/learning-profile';
-import { ArrowUpRight, Sparkles, Search, BookOpen } from 'lucide-react';
+import { ArrowUpRight, Search, BookOpen } from 'lucide-react';
 import { LessonCover, type LessonVisualKind } from './lesson-cover';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -108,22 +108,6 @@ export function LessonHome() {
           : 'Create a lesson around an asset or an idea. Study it and keep what you learn.'
       }
     >
-      <div className="lesson-shelf-heading">
-        <div className="learning-inline-actions">
-          {!q.isPending && (
-            <Link
-              className="learning-primary"
-              href={`/console/learn/create${folders.selected.length ? `?folders=${folders.selected.join(',')}` : ''}`}
-            >
-              <Sparkles size={16} />
-              Create lesson
-            </Link>
-          )}
-          <Link className="learning-text-link" href="/console/learn/join">
-            Open a lesson code <ArrowUpRight size={15} />
-          </Link>
-        </div>
-      </div>
       {error && <Notice error>{error}</Notice>}
       {filter !== 'shared' && (
         <MaterialFileBrowser
@@ -227,18 +211,13 @@ export function LessonHome() {
           </h3>
           <p className="text-ink-dim">
             {filter === 'shared' && !search.trim()
-              ? 'Open a lesson code from your teacher, or explore public lessons.'
+              ? 'Lessons shared with you will appear here, or explore public lessons.'
               : 'Try a different subject or clear your filters to see all your lessons.'}
           </p>
           <div className="learning-inline-actions">
             <button type="button" className={action} onClick={clearFilters}>
               Clear filters
             </button>
-            {filter === 'shared' && (
-              <Link className={action} href="/console/learn/join">
-                Open a lesson code
-              </Link>
-            )}
           </div>
         </Panel>
       )}

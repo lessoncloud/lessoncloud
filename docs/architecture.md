@@ -22,16 +22,21 @@ The browser polls job status; results are saved against the lesson, so a refresh
 
 Done:
 
+- **Worker endpoint:** `cpanel/gateway/public/jobs.php` lets Leo claim queued jobs, report progress and post results with its own token (see the [gateway README](../cpanel/gateway/README.md#worker-endpoint-jobsphp)).
 - **Database:** MySQL through the gateway (`packages/db/src/gateway-adapter.ts`, `cpanel/gateway/`). Supabase, Postgres, RLS, Docker and the local database are gone. Tenant scoping is enforced in `packages/db/src/client.ts`.
 - **AI:** removed from the web app. The Inngest workflows, the AI library, the agent harness, the lesson mentor and the annotation-studio assistant are gone. Generation and image requests are saved as `queued` rows in `jobs` for Leo to claim; the lesson wizard drafts outlines from templates and rules.
 - **Removed features:** blockchain licensing, API keys, webhooks, IoT, digital twins, commerce, social, the public marketplace and catalog, asset moderation and publishing, the creator asset workspace.
 
 Still to move (code present, replaced by the target design later):
 
-- **File storage:** `packages/storage/src/` (S3-compatible). Target: FTP for images and packages, MSS for models.
-- **Schema:** `packages/db/prisma/schema.prisma` still has 73 tables, many empty. Target: the roughly 10 tables above.
+- **File storage:** [MSS](mss.md) handles new private GLBs and Sketchfab previews when configured. Existing local and S3 files still resolve. FTP for other images and packages is pending.
+- **Schema:** `packages/db/prisma/schema.prisma` defines 36 app tables, down from 73. The gateway nonce table is separate.
+  The PDF lists the main records. The app also queries identity and tenant permissions, model
+  versions and reviews, source collections, lesson releases, sharing, study progress, folders,
+  agent runs and admin records. Removing those tables requires migrating their callers first.
+  See the [existing database review](../cpanel/gateway/README.md#existing-73-table-installations).
 - **Multi-tenancy:** institutions and tenant-scoped tables remain. The target design has none.
-- **Not built yet:** `jobs.php` (until it exists, queued jobs are never picked up), Leo and Mig themselves, the `workers` table and heartbeats, cron, FTPS upload, MSS integration, the Tauri app.
+- **Not built yet:** Leo and Mig themselves, the `workers` table and heartbeats, cron, FTPS upload, the Tauri app.
 
 ## Code layout
 

@@ -58,7 +58,6 @@ export {
   RoleName,
   TenantStatus,
   UserStatus,
-  WalletType,
   Prisma,
 } from './generated/client';
 

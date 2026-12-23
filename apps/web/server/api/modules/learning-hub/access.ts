@@ -1,26 +1,12 @@
 import type { AuthPrincipal, LearningActivity } from '@lessoncloud/types';
-import type { TenantClient, Prisma } from '@lessoncloud/db';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
+import type { TenantClient } from '@lessoncloud/db';
+import { ForbiddenError, ValidationError } from '../../lib/errors';
 export const isTeacher = (p: AuthPrincipal) => p.permissions.includes('learning:manage');
 export function requireTeacher(p: AuthPrincipal) {
   if (!isTeacher(p))
     throw new ForbiddenError(
       'Only an authorized teacher or author can publish or assign learning content',
     );
-}
-export async function readableActivity(
-  db: TenantClient,
-  p: AuthPrincipal,
-  id: string,
-): Promise<Prisma.SimulationScenarioGetPayload<Record<string, never>>> {
-  const row = await db.simulationScenario.findFirst({
-    where: {
-      id,
-      OR: [{ createdById: p.userId }, { status: 'published', learningScope: 'workspace' }],
-    },
-  });
-  if (!row) throw new NotFoundError('Learning activity');
-  return row;
 }
 export async function validateActivitySources(
   db: TenantClient,

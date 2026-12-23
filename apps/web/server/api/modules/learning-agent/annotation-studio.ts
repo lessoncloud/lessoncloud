@@ -1,3 +1,6 @@
+import { modelClient, sourceLink } from './model-storage';
+import { sharedDocument, saveShared } from './model-annotations';
+import type { ApiEnv } from '../../env';
 import { annotationStudioDocumentSchema } from '@lessoncloud/types';
 import { withTenant, type Prisma } from '@lessoncloud/db';
 import { z } from 'zod';
@@ -6,9 +9,13 @@ import { requirePrivateAuthor } from '../learning-hub/access';
 import { ConflictError, NotFoundError } from '../../lib/errors';
 const params = z.object({ id: z.string().uuid() });
 const update = z
-  .object({ revision: z.number().int().nonnegative(), document: annotationStudioDocumentSchema })
+  .object({
+    shared: z.boolean().optional(),
+    revision: z.number().int().nonnegative(),
+    document: annotationStudioDocumentSchema,
+  })
   .strict();
-export function annotationStudioRoutes(app: ApiApp) {
+export function annotationStudioRoutes(app: ApiApp, env: ApiEnv) {
   const auth = { preHandler: app.authenticate };
   app.get('/learning/library/:id/studio', auth, async (request) => {
     const { id } = params.parse(request.params),
@@ -16,12 +23,22 @@ export function annotationStudioRoutes(app: ApiApp) {
     const model = await withTenant(p.tenantId, (db) =>
       db.learningSource.findFirst({
         where: { id, ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
-        select: { metadata: true },
+        select: { id: true, title: true, storagePath: true, metadata: true },
       }),
     );
     if (!model) throw new NotFoundError('Private model');
     const meta = (model.metadata ?? {}) as Record<string, unknown>;
-    return { revision: Number(meta.studioRevision ?? 0), document: meta.annotationStudio ?? null };
+    const client = model.storagePath === 'mss:glb' ? modelClient(env) : null;
+    if (z.object({ shared: z.string().optional() }).parse(request.query).shared === '1') {
+      requirePrivateAuthor(p);
+      if (!client) throw new NotFoundError('Shared annotations');
+      return sharedDocument(client, sourceLink(model).modelId, id, model.title);
+    }
+    return {
+      canShare: !!client,
+      revision: Number(meta.studioRevision ?? 0),
+      document: meta.annotationStudio ?? null,
+    };
   });
   app.put(
     '/learning/library/:id/studio',
@@ -38,12 +55,29 @@ export function annotationStudioRoutes(app: ApiApp) {
         if (!model) throw new NotFoundError('Private model');
         const metadata = (model.metadata ?? {}) as Record<string, unknown>,
           revision = Number(metadata.studioRevision ?? 0);
+        input.document.scene.model_url = '';
+        if (input.shared) {
+          const client = model.storagePath === 'mss:glb' ? modelClient(env) : null;
+          if (!client) throw new NotFoundError('Shared annotations');
+          const version = await saveShared(
+            client,
+            sourceLink(model).modelId,
+            input.revision,
+            input.document,
+          );
+          return { revision: version, document: input.document, shared: true };
+        }
         if (revision !== input.revision)
           throw new ConflictError(
             'This studio was updated elsewhere. Reopen it before saving your changes.',
           );
-        await db.learningSource.update({
-          where: { id },
+        const saved = await db.learningSource.updateMany({
+          where: {
+            id,
+            ownerId: p.userId,
+            status: 'ready',
+            metadata: { equals: model.metadata as Prisma.InputJsonValue },
+          },
           data: {
             metadata: {
               ...metadata,
@@ -52,6 +86,7 @@ export function annotationStudioRoutes(app: ApiApp) {
             } as Prisma.InputJsonValue,
           },
         });
+        if (!saved.count) throw new ConflictError('Model changed. Reopen the studio.');
         return { revision: revision + 1, document: input.document };
       });
     },

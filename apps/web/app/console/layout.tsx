@@ -34,5 +34,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     redirect(`/login?next=${encodeURIComponent(await intendedPath())}&resume=1`);
   }
 
-  return <AppShell initialSession={session}>{children}</AppShell>;
+  return (
+    <AppShell initialSession={session} initialPath={await intendedPath()}>
+      {children}
+    </AppShell>
+  );
 }

@@ -1,3 +1,6 @@
+import { maxBytes, modelTitle, inspectPrivateModel, assertLibraryQuota } from './model-inspection';
+export { modelTitle, inspectPrivateModel } from './model-inspection';
+import { mssRoutes, modelClient, redirectModel, importModel, startUpload } from './model-storage';
 import { annotationStudioRoutes } from './annotation-studio';
 import type { AuthPrincipal } from '@lessoncloud/types';
 import { sendPrivateFile } from '../../lib/private-files';
@@ -9,7 +12,6 @@ import {
   withTenant,
   learningStorageRoot,
   isLearningStoragePath,
-  metadataFromGlbBuffer,
   type Prisma,
 } from '@lessoncloud/db';
 import { z } from 'zod';
@@ -17,92 +19,6 @@ import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
 import { ValidationError, NotFoundError, ConflictError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
-const maxBytes = 50 * 1024 * 1024;
-interface Node {
-  name?: string;
-  mesh?: number;
-  children?: number[];
-}
-interface Glb {
-  nodes?: Node[];
-  meshes?: { name?: string; primitives?: unknown[] }[];
-  scenes?: { nodes?: number[] }[];
-  scene?: number;
-  buffers?: { uri?: string }[];
-  images?: { uri?: string }[];
-}
-export function inspectPrivateModel(bytes: Buffer) {
-  if (
-    bytes.length < 20 ||
-    bytes.readUInt32LE(0) !== 0x46546c67 ||
-    bytes.readUInt32LE(4) !== 2 ||
-    bytes.readUInt32LE(8) !== bytes.length
-  )
-    throw new ValidationError('Upload a complete GLB 2.0 model.');
-  const length = bytes.readUInt32LE(12);
-  if (
-    length > 8 * 1024 * 1024 ||
-    length + 20 > bytes.length ||
-    bytes.readUInt32LE(16) !== 0x4e4f534a
-  )
-    throw new ValidationError('The model JSON chunk is invalid or too large.');
-  let gltf: Glb;
-  try {
-    gltf = JSON.parse(bytes.subarray(20, 20 + length).toString());
-  } catch {
-    throw new ValidationError('The model JSON could not be read.');
-  }
-  if (
-    [...(gltf.buffers ?? []), ...(gltf.images ?? [])].some(
-      (x) => x.uri && !x.uri.startsWith('data:'),
-    )
-  )
-    throw new ValidationError(
-      'Use a self-contained GLB. External files and remote texture URLs are not allowed in private models.',
-    );
-  const stats = metadataFromGlbBuffer(bytes);
-  if (!stats?.vertices || !stats.polycount || stats.polycount > 2000000)
-    throw new ValidationError('Use a model with valid geometry and at most two million triangles.');
-  const parts: { key: string; name: string }[] = [],
-    visited = new Set<number>();
-  const visit = (index: number, depth = 0) => {
-    if (depth > 100 || visited.has(index)) return;
-    visited.add(index);
-    const n = gltf.nodes?.[index];
-    if (!n) return;
-    if (n.mesh !== undefined) {
-      const mesh = gltf.meshes?.[n.mesh];
-      for (const [i] of (mesh?.primitives ?? []).entries())
-        parts.push({
-          key: `mesh-${parts.length}`,
-          name:
-            (n.name ?? mesh?.name ?? `Unidentified part ${parts.length + 1}`).slice(0, 100) +
-            (i ? ` (${i + 1})` : ''),
-        });
-    }
-    for (const child of n.children ?? []) visit(child, depth + 1);
-  };
-  for (const root of gltf.scenes?.[gltf.scene ?? 0]?.nodes ?? (gltf.nodes ?? []).map((_, i) => i))
-    visit(root);
-  if (parts.length > 500)
-    throw new ValidationError('Use a model with at most 500 component meshes.');
-  return { stats, parts, labels: [], labelsReviewed: false };
-}
-async function assertLibraryQuota(p: AuthPrincipal, additionalBytes: number) {
-  await withTenant(p.tenantId, async (db) => {
-    const existing = await db.learningSource.findMany({
-      where: { ownerId: p.userId, mime: 'model/gltf-binary' },
-      select: { metadata: true },
-    });
-    const total = existing.reduce(
-      (n, s) => n + Number((s.metadata as { size?: number } | null)?.size ?? 0),
-      0,
-    );
-    if (existing.length >= 20 || total + additionalBytes > 200 * 1024 * 1024)
-      throw new ConflictError('Your private library limit is 20 models and 200 MB.');
-  });
-}
-
 async function persistPrivateLibraryModel(
   p: AuthPrincipal,
   env: Pick<ApiEnv, 'STAGING_DIR'>,
@@ -133,7 +49,7 @@ async function persistPrivateLibraryModel(
   try {
     const source = await withTenant(p.tenantId, async (db) => {
       const existing = await db.learningSource.findMany({
-        where: { ownerId: p.userId, mime: 'model/gltf-binary' },
+        where: { ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
         select: { metadata: true },
       });
       const total = existing.reduce(
@@ -170,7 +86,7 @@ async function persistPrivateLibraryModel(
 
 export async function savePrivateLibraryModel(
   p: AuthPrincipal,
-  env: Pick<ApiEnv, 'STAGING_DIR'>,
+  env: ApiEnv,
   bytes: Buffer,
   filename: string,
   provenance?: {
@@ -186,6 +102,8 @@ export async function savePrivateLibraryModel(
   requirePrivateAuthor(p);
   if (!bytes.length || bytes.length > maxBytes)
     throw new ValidationError('Use a complete model no larger than 50 MB.');
+  const client = modelClient(env);
+  if (client) return importModel(p, client, filename, async () => bytes, provenance);
   const id = randomUUID(),
     directory = join(learningStorageRoot(env.STAGING_DIR), p.tenantId, 'models');
   const path = await writeLearningFile(
@@ -197,13 +115,14 @@ export async function savePrivateLibraryModel(
   return persistPrivateLibraryModel(p, env, id, bytes, filename, path, provenance);
 }
 export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
-  annotationStudioRoutes(app);
+  annotationStudioRoutes(app, env);
+  mssRoutes(app, env);
   const auth = { preHandler: app.authenticate };
   app.get('/learning/library', auth, async (request) => ({
     models: (
       await withTenant(request.principal!.tenantId, (db) =>
         db.learningSource.findMany({
-          where: { ownerId: request.principal!.userId, mime: 'model/gltf-binary' },
+          where: { ownerId: request.principal!.userId, mime: 'model/gltf-binary', status: 'ready' },
           select: { id: true, title: true, status: true, metadata: true, createdAt: true },
           orderBy: { createdAt: 'desc' },
           take: 100,
@@ -217,7 +136,8 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
       return { ...model, metadata: lightweight };
     }),
   }));
-  app.post('/learning/library/upload-intent', auth, async (request) => {
+  app.post('/learning/library/upload-intent', auth, async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const p = request.principal!;
     requirePrivateAuthor(p);
     const input = z
@@ -230,6 +150,8 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
       .parse(request.body);
     if (!input.fileName.toLowerCase().endsWith('.glb'))
       throw new ValidationError('Choose a self-contained GLB model (maximum 50 MB).');
+    const client = modelClient(env);
+    if (client) return startUpload(p, client, input);
     await assertLibraryQuota(p, input.sizeBytes);
     if (!s3Configuration(process.env)) return { directUpload: false };
     const sourceId = randomUUID();
@@ -262,6 +184,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
       .parse(request.body);
     if (!input.fileName.toLowerCase().endsWith('.glb'))
       throw new ValidationError('Choose a self-contained GLB model (maximum 50 MB).');
+    if (modelClient(env)) throw new ConflictError('Start a new model upload.');
     const config = s3Configuration(process.env);
     if (!config) throw new ValidationError('Direct storage upload is not configured.');
     const key = `learning/${p.tenantId}/models/${input.sourceId}`;
@@ -299,6 +222,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
         where: { id, ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
       }),
     );
+    if (source?.storagePath === 'mss:glb') return redirectModel(env, source, reply, request.method);
     if (!source?.storagePath || !isLearningStoragePath(source.storagePath, env.STAGING_DIR))
       throw new NotFoundError('Private model');
     return sendPrivateFile(
@@ -314,7 +238,9 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
     const p = request.principal!,
       { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const model = await withTenant(p.tenantId, (db) =>
-      db.learningSource.findFirst({ where: { id, ownerId: p.userId, mime: 'model/gltf-binary' } }),
+      db.learningSource.findFirst({
+        where: { id, ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
+      }),
     );
     if (!model) throw new NotFoundError('Private model');
     const studioThumbnail = (model.metadata as { annotationStudio?: { thumbnail?: string } } | null)
@@ -329,6 +255,11 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
         .header('X-Content-Type-Options', 'nosniff')
         .type('image/jpeg')
         .send(Buffer.from(studioThumbnail.split(',')[1]!, 'base64'));
+    if (
+      model.storagePath === 'mss:glb' &&
+      (model.metadata as { thumbnailLink?: unknown })?.thumbnailLink
+    )
+      return redirectModel(env, model, reply, request.method, 'thumbnail');
     const viewId = (model?.metadata as { viewsSourceId?: string } | null)?.viewsSourceId;
     const views = viewId
       ? await withTenant(p.tenantId, (db) =>
@@ -396,7 +327,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
         .parse(request.body);
       const source = await withTenant(p.tenantId, (db) =>
         db.learningSource.findFirst({
-          where: { id, ownerId: p.userId, mime: 'model/gltf-binary' },
+          where: { id, ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
         }),
       );
       if (!source) throw new NotFoundError('Private model');
@@ -449,7 +380,9 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
     const p = request.principal!,
       { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const source = await withTenant(p.tenantId, (db) =>
-      db.learningSource.findFirst({ where: { id, ownerId: p.userId, mime: 'model/gltf-binary' } }),
+      db.learningSource.findFirst({
+        where: { id, ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
+      }),
     );
     if (!source) throw new NotFoundError('Private model');
     return {
@@ -467,7 +400,12 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const model = await withTenant(request.principal!.tenantId, (db) =>
       db.learningSource.findFirst({
-        where: { id, ownerId: request.principal!.userId, mime: 'model/gltf-binary' },
+        where: {
+          id,
+          ownerId: request.principal!.userId,
+          mime: 'model/gltf-binary',
+          status: 'ready',
+        },
       }),
     );
     if (!model) throw new NotFoundError('Private model');
@@ -476,15 +414,4 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
       message: 'The previous annotation editor has been removed. Saved annotations are preserved.',
     });
   });
-}
-
-/** "layers_of-the-earth (2).glb" → "Layers of the earth (2)": a readable name for an uploaded model. */
-export function modelTitle(filename: string): string {
-  const base = filename
-    .replace(/\.glb$/i, '')
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const named = base || '3D model';
-  return (named.charAt(0).toUpperCase() + named.slice(1)).slice(0, 200);
 }

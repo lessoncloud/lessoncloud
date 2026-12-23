@@ -16,7 +16,7 @@ Vercel (Next.js) --HTTPS, HMAC-signed--> cenminds.com/lessoncloud/db/index.php -
 
 | Path in repo                           | Goes to on cPanel                                                        |
 | -------------------------------------- | ------------------------------------------------------------------------ |
-| `public/index.php`, `public/.htaccess` | `public_html/cenminds.com/lessoncloud/db/`                               |
+| `public/index.php`, `public/jobs.php`, `public/.htaccess` | `public_html/cenminds.com/lessoncloud/db/`            |
 | `private/config.sample.php`            | copy to `/home/uyiye584ggwi/lessoncloud-gateway/config.php` and fill in  |
 | `private/schema.sql`                   | run once per database in phpMyAdmin (nonce table)                        |
 | `../database/schema.sql`           | run once per database in phpMyAdmin, before the nonce table (app tables) |
@@ -47,13 +47,14 @@ This cPanel account has no database-name prefix.
    document root `public_html/cenminds.com`. Then run cPanel > SSL/TLS Status > Run AutoSSL. The
    gateway refuses plain HTTP, and Vercel refuses a self-signed certificate.
    Until then the same files answer at `https://apexcareerbd.com/cenminds.com/lessoncloud/db/index.php`.
-3. **Upload.** `public/index.php` and `public/.htaccess` to `public_html/cenminds.com/lessoncloud/db/`.
+3. **Upload.** `public/index.php`, `public/jobs.php` and `public/.htaccess` to `public_html/cenminds.com/lessoncloud/db/`.
 4. **Secrets.** One per environment: `openssl rand -hex 32` on your Mac, or
    `php -r 'echo bin2hex(random_bytes(32)), "\n";'` in cPanel > Terminal. Don't reuse the ApexDevs secret.
 5. **Config.** Copy `private/config.sample.php` to `/home/uyiye584ggwi/lessoncloud-gateway/config.php`.
    Paste each environment's secret and its own user's password (`lc_app_rw` for prod,
-   `lc_stage_rw` for staging). After saving, reload File Manager and check the size is not 0 B.
-6. **Tables.** phpMyAdmin > `lc_staging` > SQL: paste `../database/schema.sql` (73 app tables),
+   `lc_stage_rw` for staging), and a separate `jobs_token` for each environment (see
+   [Worker endpoint](#worker-endpoint-jobsphp)). After saving, reload File Manager and check the size is not 0 B.
+6. **Tables.** phpMyAdmin > `lc_staging` > SQL: paste `../database/schema.sql` (36 app tables),
    then `private/schema.sql` (`_gateway_nonces`). Repeat for `lc_app` once staging works.
 7. **Vercel.** Project > Settings > Environment Variables (server only, never `NEXT_PUBLIC_`):
    - `DB_GATEWAY_URL` = `https://cenminds.com/lessoncloud/db/index.php`
@@ -125,6 +126,41 @@ Failure: `{"ok": false, "error": "<code>", ...}`
 | 403 / 405 / 413 | `https_required` / `method_not_allowed` / `body_too_large`      | Plain HTTP, not POST, body over 8 MB                                                            |
 | 500 / 503       | `gateway_not_configured` / `database_unavailable`               | Config missing or MySQL down. Safe to retry with a new nonce.                                   |
 
+## Worker endpoint (`jobs.php`)
+
+Leo (and Mig, through Leo) never gets the SQL secret. It uses `jobs.php`, which runs only four
+fixed actions on the `jobs` table and copies results onto `learning_tasks`, the row the browser polls.
+
+`POST` JSON with these headers:
+
+| Header          | Value                                         |
+| --------------- | --------------------------------------------- |
+| `X-Jobs-Env`    | `prod` or `staging`                           |
+| `Authorization` | `Bearer <jobs_token>` for that env in config  |
+
+| `action`   | Body                                                   | Does                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claim`    | `queues` (default `["learning"]`), `worker`            | Takes the oldest `queued` job, marks it `active` and counts the attempt. Returns `job: null` when there is nothing to do. For a learning task it includes `task` (`kind`, `input`, `ownerId`) and marks the task `active`. Jobs whose task was cancelled or expired are closed and skipped. |
+| `progress` | `id`, optional `progress` object, optional `events` (up to 100) | Saves `learning_tasks.progress`, appends `events` to `learning_agent_events` for `agent_turn` runs, and refreshes `updated_at` so the run isn't expired as abandoned (two hours idle). Returns `cancelled: true` if the teacher stopped it: drop the work. Send one at least every 30 minutes on long jobs. |
+| `complete` | `id`, `result` object                                  | Job `completed` with the result; the learning task gets `completed` and the same `result`.                                                                                                                         |
+| `fail`     | `id`, `error`, optional `retry: true`                  | With `retry` and attempts left: back to `queued`. Otherwise job and task `failed` with `error` (cut to 191 characters).                                                                                            |
+
+`progress`, `complete` and `fail` answer `409 job_not_active` if the job is no longer `active` (for
+example the teacher cancelled it). Other errors: `401 unknown_env` / `bad_token`, `400 invalid_*` /
+`unknown_action`, `404 job_not_found`, `500 query_failed`, `503 database_unavailable`.
+
+```sh
+curl -s https://cenminds.com/lessoncloud/db/jobs.php \
+  -H 'X-Jobs-Env: staging' -H "Authorization: Bearer $LC_JOBS_TOKEN" \
+  -d '{"action":"claim","queues":["learning"],"worker":"leo"}'
+```
+
+A claim is optimistic (`UPDATE ... WHERE status = 'queued'`), so two workers polling at once never
+get the same job. Nothing here requeues a job whose worker died mid-run; that is the cron's job (not
+built yet). Optional `jobs_db_user` / `jobs_db_password` in an env's config make `jobs.php` connect
+as a narrower MySQL user such as `lc_jobs` (it needs SELECT/UPDATE on `jobs` and `learning_tasks`
+and INSERT on `learning_agent_events`).
+
 ## Calling it from Next.js (server code only)
 
 Use `packages/db/src/db-gateway.ts`. It reads the three `DB_GATEWAY_*` variables, signs each request,
@@ -142,9 +178,18 @@ const rows = rowsToObjects<{ id: string; title: string }>(lessons!);
 
 Pass `{ transaction: true }` as the second argument to commit several statements together.
 
+## Existing 73-table installations
+
+Deploy the reduced app first. Older tables can remain in place. To clean up, back up the
+database, pause writes and run [review-retired.sql](../database/review-retired.sql) in phpMyAdmin
+on staging first (MariaDB 10.2+ or MySQL 8+). This query only reports counts. If all 37 tables
+are empty, it also prints cleanup statements in dependency order. Review them before running
+them separately while writes remain paused. If any table contains data, preserve it for review.
+The normal upgrade script never drops tables.
+
 ## Moving data from Supabase
 
-`npm run db:migrate:mysql` (`scripts/migrate-supabase-to-mysql.mts`) reads every table in Supabase's
+`npm run db:migrate:mysql` (`scripts/migrate-supabase-to-mysql.mts`) reads matching app tables in Supabase's
 `public` schema and writes it to MySQL through this gateway. Run it from your Mac with the
 `DB_GATEWAY_*` variables in `.env`.
 
@@ -160,7 +205,7 @@ Pass `{ transaction: true }` as the second argument to commit several statements
    export SOURCE_DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres'
    npm run db:migrate:mysql --dry-run
    ```
-4. **Staging.** `npm run db:migrate:mysql --create-schema` creates the 73 tables in `lc_staging` if it
+4. **Staging.** `npm run db:migrate:mysql --create-schema` creates the app tables in `lc_staging` if it
    has none, copies every table, then compares row counts. Check the app against staging.
 5. **Prod.** `npm run db:migrate:mysql --env prod --create-schema --yes` (needs `DB_GATEWAY_SECRET_PROD`).
 
@@ -198,5 +243,7 @@ working. Limits that follow from that:
 - Statements always run as real prepared statements, one per call, so a `;` can't chain a second
   query. Always pass values through `params`, never by building SQL strings.
 - A signature is valid for 60 seconds and each nonce works once, so a captured request can't be replayed.
-- `.htaccess` refuses plain HTTP and blocks every file except `index.php`.
+- `.htaccess` refuses plain HTTP and blocks every file except `index.php` and `jobs.php`.
+- The jobs token can claim and finish jobs and read task inputs in that environment, but cannot run SQL.
+  Rotate it if a worker PC is lost.
 - One HTTPS round trip per call: batch statements that belong together into one request.

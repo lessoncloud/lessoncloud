@@ -245,6 +245,47 @@ async function putPresignedFile(
  * Upload a private learning model or source document directly to S3 when configured,
  * falling back to multipart upload when running against local disk storage.
  */
+type ModelPart = { partNumber: number; url: string; headers: Record<string, string> };
+async function uploadModelParts<T>(
+  sourceId: string,
+  parts: ModelPart[],
+  partSize: number,
+  file: Blob,
+) {
+  const endpoint = '/learning/library/' + encodeURIComponent(sourceId);
+  for (const descriptor of parts) {
+    const { partNumber } = descriptor;
+    const start = (partNumber - 1) * partSize;
+    const slice = file.slice(start, start + partSize);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const part = attempt
+        ? await apiFetch<ModelPart>(endpoint + '/part', { method: 'POST', body: { partNumber } })
+        : descriptor;
+      const headers = new Headers(part.headers);
+      headers.delete('content-length');
+      const response = await fetch(part.url, {
+        method: 'PUT',
+        headers,
+        body: slice,
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store',
+      }).catch(() => null);
+      if (response?.ok) break;
+      if (attempt) throw new Error('Model upload failed. Please retry.');
+    }
+  }
+  for (let i = 0; ; i++) {
+    try {
+      return await apiFetch<T>(endpoint + '/finish', { method: 'POST' });
+    } catch (e) {
+      if (!(e instanceof ApiRequestError) || e.code !== 'MSS_VERIFYING' || i >= 3) throw e;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
+}
+
 export async function apiUploadLearningFile<T>(options: {
   intentPath: string;
   completePath: string;
@@ -255,6 +296,10 @@ export async function apiUploadLearningFile<T>(options: {
 }): Promise<T> {
   const sha256 = await sha256Hex(options.file);
   const intent = await apiFetch<{
+    backend?: 'mss';
+    result?: T;
+    parts?: ModelPart[];
+    partSize?: number;
     directUpload: boolean;
     sourceId?: string;
     uploadUrl?: string;
@@ -269,6 +314,12 @@ export async function apiUploadLearningFile<T>(options: {
     },
   });
 
+  if (intent.backend === 'mss') {
+    if (intent.result) return intent.result;
+    if (!intent.sourceId || !intent.parts?.length || !intent.partSize)
+      throw new Error('Missing model upload details');
+    return uploadModelParts<T>(intent.sourceId, intent.parts, intent.partSize, options.file);
+  }
   if (!intent.directUpload) {
     const form = new FormData();
     form.append('file', options.file, options.fileName);

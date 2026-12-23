@@ -219,7 +219,7 @@ export function fallbackOutline(input: OutlineRequest): LessonOutline {
     .replace(/^(?:teach|explain|create a lesson on|lesson on)\s+/i, '')
     .trim();
   const title = topic.charAt(0).toUpperCase() + topic.slice(1, 200);
-  const models = input.models.slice(0, 2);
+  const models = input.models;
   // Proportions from the design: 0–5 hook, 5–15 and 15–25 explore, 25–35 flipped, 35–40 check.
   const weights = [5, ...models.map(() => 20 / models.length), 10, 5];
   const minutes = splitMinutes(input.minutes, weights);

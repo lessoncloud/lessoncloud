@@ -1,22 +1,10 @@
 'use client';
-/**
- * Creating a lesson is a conversation with LessonCloud.
- *
- * The teacher describes the lesson once. LessonCloud keeps a brief and asks only what it can't
- * work out (who it's for, how long the class is), offers 3D models and a timed outline, and changes
- * any of it when the teacher taps or simply says so. What happens after each message is decided by
- * rules on the server (`/learning/lesson-wizard/turn`). Nothing is generated until the outline is
- * confirmed; the lesson is then queued as a job for Leo, which must follow that outline exactly.
- *
- * Built from the console's own pieces — `Button`, hairline cards, the 40px control, Plus Jakarta and
- * the brand token — so it reads as part of LessonCloud.
- */
+/** Six guided steps, backed by the same saved sessions as lesson revisions. */
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowUp,
   Box,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -47,6 +35,7 @@ import {
   LENGTH_CHOICES,
   LESSON_LANGUAGES,
   ROLE_LABELS,
+  mergeBrief,
   outlineProblems,
   outlineTimes,
   type BriefField,
@@ -65,7 +54,6 @@ import {
 import { API_PUBLIC_BASE, apiFetch, apiUploadLearningFile } from '../lib/api';
 import { cn } from '../lib/cn';
 import type { AgentActivityStep } from './agent-activity';
-import { BrandLogo } from './brand-logo';
 import { LessonSectionVisual } from './lesson-section-visual';
 import { Button, buttonVariants } from './ui/button';
 import { ErrorNote, Skeleton } from './ui/feedback';
@@ -82,8 +70,8 @@ type Format = 'presentation' | 'document';
 
 const EXAMPLES = [
   'Photosynthesis for class 7',
-  'How blood flows through the heart',
-  'Gear trains for 2nd year mechanical, 45 min',
+  'Teach the human heart and how blood flows through it',
+  'Gear trains for 2nd year mechanical engineering',
 ];
 const LANGUAGE_LABEL: Record<LessonLanguage, string> = {
   en: 'English',
@@ -91,7 +79,7 @@ const LANGUAGE_LABEL: Record<LessonLanguage, string> = {
   or: 'Odia',
 };
 const FORMAT_LABEL: Record<Format, string> = {
-  presentation: 'Slides',
+  presentation: 'Presentation',
   document: 'Document',
 };
 const MAX_MODELS = 4;
@@ -258,20 +246,12 @@ function Composer({
   onSubmit,
   placeholder,
   disabled,
-  large,
-  autoFocus,
-  tools,
-  attachments,
 }: {
-  attachments?: ReactNode;
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
   placeholder: string;
   disabled?: boolean;
-  large?: boolean;
-  autoFocus?: boolean;
-  tools?: ReactNode;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -292,17 +272,15 @@ function Composer({
         disabled && 'opacity-70',
       )}
     >
-      {attachments}
-      <label className="sr-only" htmlFor={large ? 'lesson-prompt' : 'lesson-reply'}>
+      <label className="sr-only" htmlFor="lesson-reply">
         {placeholder}
       </label>
       <textarea
         ref={ref}
-        id={large ? 'lesson-prompt' : 'lesson-reply'}
+        id="lesson-reply"
         value={value}
-        rows={large ? 3 : 1}
+        rows={1}
         maxLength={1000}
-        autoFocus={autoFocus}
         disabled={disabled}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
@@ -313,12 +291,11 @@ function Composer({
           }
         }}
         className={cn(
-          'block w-full resize-none bg-transparent px-4 text-ink placeholder:text-ink-faint focus:outline-none focus-visible:!outline-none focus-visible:!shadow-none',
-          large ? 'pt-4 text-[16px] leading-relaxed' : 'pt-3 text-[15px] leading-relaxed',
+          'block w-full resize-none bg-transparent px-4 text-ink placeholder:text-ink-faint',
+          'pt-3 text-[15px] leading-relaxed',
         )}
       />
       <div className="flex items-center gap-2 px-2.5 pb-2.5 pt-1">
-        {tools}
         <button
           type="submit"
           disabled={!ready}
@@ -331,82 +308,6 @@ function Composer({
     </form>
   );
 }
-
-/** "Format: Auto / Slides / Document", the one setting worth having before the first message. */
-function FormatMenu({
-  value,
-  onChange,
-}: {
-  value: Format | null;
-  onChange: (value: Format | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
-  const options: [Format | null, string, string][] = [
-    [null, 'Decide for me', 'Slides, unless you ask for a handout'],
-    ['presentation', 'Slides', 'Projected in class, with notes and a timer'],
-    ['document', 'Document', 'A handout students read on their own'],
-  ];
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-semibold text-ink-dim transition-colors duration-150 ease-standard hover:bg-veil-6 hover:text-ink"
-      >
-        {value === 'document' ? (
-          <FileText size={15} aria-hidden />
-        ) : (
-          <MonitorPlay size={15} aria-hidden />
-        )}
-        {value ? FORMAT_LABEL[value] : 'Format'}
-        <ChevronDown size={14} aria-hidden />
-      </button>
-      {open ? (
-        <ul
-          role="listbox"
-          aria-label="Format"
-          className="absolute bottom-full left-0 z-20 mb-2 w-[270px] rounded-card border border-hairline bg-surface p-1.5 shadow-float"
-        >
-          {options.map(([id, label, hint]) => (
-            <li key={label}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={value === id}
-                onClick={() => {
-                  onChange(id);
-                  setOpen(false);
-                }}
-                className="flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left hover:bg-veil-4"
-              >
-                <span className="mt-0.5 w-4 shrink-0 text-brand">
-                  {value === id ? <Check size={15} strokeWidth={2.5} /> : null}
-                </span>
-                <span>
-                  <span className="block text-[14px] font-semibold text-ink">{label}</span>
-                  <span className="block text-[12.5px] text-ink-dim">{hint}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-/* ——— The conversation ————————————————————————————————————————————————————————————— */
 
 type Entry =
   | { id: string; kind: 'user'; text: string }
@@ -551,7 +452,9 @@ export function LessonWizard() {
   const lastMessage = useRef('');
   const sending = useRef(false);
   const confirmKey = useRef('');
-  const bottom = useRef<HTMLDivElement>(null);
+  const [intro, setIntro] = useState<1 | 2 | null>(null);
+  const [prompt, setPrompt] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
   // Always the latest session, for async steps that outlive a render.
   const live = useRef(session);
   live.current = session;
@@ -566,7 +469,10 @@ export function LessonWizard() {
       const { session: next, unsent } = resume({ ...EMPTY, ...saved.session });
       live.current = next;
       setSession(next);
-      if (unsent) setDraft(unsent);
+      setDraft(unsent);
+      setIntro(null);
+      setPrompt('');
+      setFormat(null);
       setThreadId(saved.id);
       setView('chat');
       confirmKey.current = '';
@@ -617,10 +523,9 @@ export function LessonWizard() {
   }, [session, threadId, restored]);
 
   /** The conversation's thread, created with the first message. */
-  async function ensureThread() {
+  async function ensureThread(initial = live.current) {
     if (thread.current) return thread.current;
-    const { entries, brief, chosen, sources, outline, baseline, outlineMode, planId } =
-      live.current;
+    const { entries, brief, chosen, sources, outline, baseline, outlineMode, planId } = initial;
     const created = await apiFetch<{ id: string }>('/learning/lesson-wizard/sessions', {
       method: 'POST',
       body: {
@@ -641,11 +546,6 @@ export function LessonWizard() {
     });
     return created.id;
   }
-
-  const entryCount = session.entries.length;
-  useEffect(() => {
-    if (entryCount) bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [entryCount]);
 
   const update = useCallback((change: (s: Session) => Session) => {
     setSession((s) => {
@@ -1017,6 +917,9 @@ export function LessonWizard() {
     setThreadId('');
     setDraft('');
     setFormat(null);
+    setIntro(null);
+    setPrompt('');
+    setLoadError('');
     setView('chat');
     setHistory(false);
     if (location.search) router.replace('/console/learn/create', { scroll: false });
@@ -1085,6 +988,80 @@ export function LessonWizard() {
     </>
   );
 
+  const original = session.entries.find((e) => e.kind === 'user')?.text ?? '';
+  const text = intro ? prompt : original || draft;
+  const parsed = mergeBrief(undefined, text.trim());
+  const selected =
+    format ?? (text === original ? session.brief?.format : null) ?? parsed.format ?? 'presentation';
+  const stage = stageOf(session);
+  const building = session.entries.some((e) => e.kind === 'build');
+  const step =
+    intro ??
+    (!session.entries.length
+      ? 1
+      : building
+        ? 6
+        : stage === 'outline'
+          ? 5
+          : stage === 'models'
+            ? 4
+            : session.brief
+              ? 3
+              : 1);
+  useEffect(() => {
+    if (restored && view === 'chat') heading.current?.focus();
+  }, [step, restored, view]);
+
+  async function begin() {
+    if (busy || !validTopic) return;
+    const same = text.trim() === original;
+    const base = same && session.brief ? session.brief : parsed;
+    const brief = {
+      ...base,
+      format: selected,
+      minutes: base.minutes ?? 40,
+      language: base.language ?? 'en',
+    };
+    const next: Session = {
+      ...EMPTY,
+      brief,
+      chosen: same || !original ? session.chosen : session.chosen.filter((m) => !m.suggested),
+      sources: session.sources,
+      entries: [
+        { id: uid(), kind: 'user', text: text.trim() },
+        brief.audience
+          ? { id: uid(), kind: 'models', terms: modelSearchTerms(brief.topic), open: true }
+          : { id: uid(), kind: 'details', fields: ['audience', 'minutes', 'language'], open: true },
+      ],
+    };
+    setBusy(true);
+    setLoadError('');
+    try {
+      await ensureThread(next);
+      setSession(next);
+      setFormat(null);
+      setIntro(null);
+      setDraft('');
+      confirmKey.current = '';
+    } catch (error) {
+      setLoadError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function revisit(n: number) {
+    if (busy || building) return;
+    if (n === 1 || n === 2) {
+      setPrompt(text);
+      setIntro(n);
+    } else if (n === 3) editDetails();
+    else if (n === 4 && session.brief) {
+      closeCards();
+      offerModels(session.brief, modelSearchTerms(session.brief.topic));
+    }
+  }
+
   if (!restored) return <div className="min-h-[var(--workspace-body-height)] bg-deeper" />;
 
   if (view === 'lesson' && session.planId)
@@ -1105,114 +1082,226 @@ export function LessonWizard() {
       </div>
     );
 
-  if (!session.entries.length)
-    return (
-      <>
-        <Home
-          draft={draft}
-          setDraft={setDraft}
-          format={format}
-          setFormat={setFormat}
-          onSend={send}
-          tools={
-            <>
-              {attachButton}
-              <FormatMenu value={format} onChange={setFormat} />
-            </>
-          }
-          attachments={attachments}
-          loadError={loadError}
-          onHistory={() => setHistory(true)}
-          onOpen={openFromHistory}
-        />
-        {overlays}
-      </>
-    );
-
-  const stage = stageOf(session);
-  const lastBuild = [...session.entries].reverse().find((e) => e.kind === 'build');
-  const writing = !!lastBuild && !session.planId;
-  const building = session.entries.some((e) => e.kind === 'build');
-  const placeholder = session.planId
-    ? 'Ask for a change to the lesson, e.g. “add two more quiz questions”'
-    : writing
-      ? 'The lesson is being written…'
-      : busy
-        ? 'One moment…'
-        : stage === 'details'
-          ? 'Or just type it, e.g. “Class 9, 45 minutes”'
-          : stage === 'models'
-            ? 'Ask for different models, e.g. “one with labelled parts”'
-            : stage === 'outline'
-              ? 'Ask for a change, e.g. “add a 5-minute recap” or “make it 45 minutes”'
-              : 'Reply to LessonCloud';
-
+  const details = text === original && session.brief ? session.brief : parsed;
+  const validTopic = parsed.topic.trim().length >= 3;
+  const summaries = [
+    text || 'Describe your topic',
+    FORMAT_LABEL[selected],
+    [details.audience, (details.minutes ?? 40) + ' min'].filter(Boolean).join(' · '),
+    session.chosen.length + ' selected',
+    session.outline
+      ? (details.minutes ?? 40) + ' min, ' + session.outline.sections.length + ' sections'
+      : 'Adjust section times',
+    'Slides or document with 3D',
+  ];
+  const latest = session.entries.at(-1);
+  const card = [...session.entries]
+    .reverse()
+    .find((e) => e.kind === 'build' || ('open' in e && e.open));
+  const visible = session.entries.filter(
+    (e) =>
+      e === card ||
+      (e === latest && (e.kind === 'error' || e.kind === 'activity' || e.kind === 'agent')),
+  );
+  const changePrompt = (value: string) => {
+    setPrompt(value);
+    setIntro(1);
+    setFormat(null);
+  };
   return (
-    <div className="flex min-h-[var(--workspace-body-height)] flex-col bg-deeper">
-      <header className="sticky top-0 z-10 border-b border-hairline bg-deeper">
-        <div className="mx-auto flex max-w-[800px] items-center gap-3 px-[clamp(16px,3vw,32px)] py-3">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-semibold text-ink">
-              {session.outline?.title ?? session.brief?.topic ?? 'New lesson'}
-            </p>
-            {session.brief ? (
-              <button
-                type="button"
-                onClick={editDetails}
-                disabled={busy || building}
-                className="group mt-0.5 flex max-w-full items-center gap-1 truncate text-left text-[13px] text-ink-dim hover:text-ink disabled:pointer-events-none"
-              >
-                <span className="truncate">
-                  {session.brief.audience
-                    ? briefLine({
-                        ...session.brief,
-                        language: session.brief.language ?? 'en',
-                        format: session.brief.format ?? 'presentation',
-                      })
-                    : 'Class and length to come'}
-                </span>
-                <span className="shrink-0 font-semibold text-brand opacity-0 transition-opacity group-hover:opacity-100">
-                  Change
-                </span>
-              </button>
-            ) : null}
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-ink-dim"
+    <div className="mx-auto grid max-w-[1440px] items-start gap-5 px-4 py-5 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8 lg:px-10 lg:py-8">
+      <aside className="min-w-0">
+        <div className="mb-3 flex items-center justify-between px-2">
+          <span className="text-[12px] font-bold uppercase tracking-wider text-ink-dim">
+            New lesson
+          </span>
+          <button
+            disabled={busy}
+            className="flex items-center gap-1 text-[13px] font-semibold text-ink-dim hover:text-brand"
             onClick={() => setHistory(true)}
           >
-            <History size={15} aria-hidden />
-            History
-          </Button>
-          <Button variant="ghost" size="sm" className="text-ink-dim" onClick={startOver}>
-            <SquarePen size={15} aria-hidden />
-            New lesson
-          </Button>
+            <History size={15} /> History
+          </button>
         </div>
-      </header>
-
-      <div className="mx-auto w-full max-w-[800px] flex-1 px-[clamp(16px,3vw,32px)] pb-6 pt-8">
-        <ol className="space-y-6" aria-label="Conversation with LessonCloud" aria-live="polite">
-          {session.entries.map((entry, i) => {
-            const agentStart =
-              entry.kind !== 'user' && (i === 0 || session.entries[i - 1]!.kind === 'user');
+        <ol aria-label="Lesson steps" className="grid grid-cols-6 gap-1 md:grid-cols-1 md:gap-2">
+          {STEPS.map((label, i) => {
+            const n = i + 1;
+            const current = step === n;
             return (
-              <li
-                key={entry.id}
-                className={cn(
-                  entry.kind !== 'user' && !agentStart && '!mt-3',
-                  entry.kind !== 'user' && 'pl-9',
-                  'relative',
-                )}
-              >
-                {agentStart ? (
-                  <span className="absolute left-0 top-0.5" aria-hidden>
-                    <BrandLogo size={24} className="rounded-[7px]" />
+              <li key={label} aria-current={current ? 'step' : undefined}>
+                <button
+                  type="button"
+                  aria-label={label}
+                  disabled={busy || building || n >= step}
+                  onClick={() => revisit(n)}
+                  className={cn(
+                    'flex w-full items-start justify-center gap-3 rounded-card px-1 py-2 text-left disabled:!opacity-100 enabled:hover:bg-white md:justify-start md:px-3 md:py-3',
+                    current && 'bg-white',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[13px] font-bold',
+                      current
+                        ? 'border-brand text-brand'
+                        : n < step
+                          ? 'border-brand bg-brand text-white'
+                          : 'border-hairline-strong bg-[#eef1f6] text-ink-dim',
+                    )}
+                  >
+                    {n < step ? <Check size={15} /> : n}
                   </span>
-                ) : null}
-                {agentStart ? <span className="sr-only">LessonCloud:</span> : null}
+                  <span className="hidden min-w-0 md:block">
+                    <strong className="block text-[14px] text-ink">{label}</strong>
+                    <span className="block truncate text-[13px] text-ink-dim">{summaries[i]}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-5 hidden px-3 text-[13px] leading-relaxed text-ink-dim md:block">
+          The audience step only appears when your prompt doesn’t name a class or year.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3 px-2 text-[13px] font-semibold text-ink-dim">
+          {step > 1 && (
+            <button
+              disabled={busy}
+              onClick={startOver}
+              className="flex items-center gap-1 hover:text-brand"
+            >
+              <SquarePen size={14} /> Start over
+            </button>
+          )}
+          {step === 1 && (
+            <Link href="/console/learn/create?manual=1">Start from a blank lesson</Link>
+          )}
+        </div>
+      </aside>
+      <section className="min-w-0 rounded-surface border border-hairline bg-white p-5 sm:p-8 lg:p-10">
+        <p className="text-[13px] font-bold text-brand">
+          Step {step} <span className="md:hidden">· {STEPS[step - 1]}</span>
+        </p>
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="mt-1 text-[26px] font-bold leading-tight tracking-tight text-ink focus:!outline-none focus:!shadow-none sm:text-[32px]"
+        >
+          {session.planId ? 'Your interactive lesson' : HEADINGS[step - 1]}
+        </h1>
+        {loadError && <ErrorNote className="mt-4" message={loadError} />}
+        {step === 1 ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (validTopic) {
+                setPrompt(text.trim());
+                setIntro(2);
+              }
+            }}
+          >
+            <p className="mt-2 max-w-[68ch] text-[15px] text-ink-dim">
+              Describe the topic in a line. Add the class or year if you know it and LessonCloud
+              will skip that question.
+            </p>
+            <label className="mb-2 mt-6 block font-bold text-ink" htmlFor="lesson-prompt">
+              Lesson prompt
+            </label>
+            <div className="rounded-surface border border-hairline-strong focus-within:border-brand focus-within:ring-[3px] focus-within:ring-heat-12">
+              <textarea
+                id="lesson-prompt"
+                rows={3}
+                maxLength={600}
+                required
+                minLength={3}
+                value={text}
+                onChange={(e) => changePrompt(e.target.value)}
+                placeholder="e.g. Teach the human heart and how blood flows through it"
+                className="block min-h-[112px] w-full resize-y rounded-surface bg-transparent p-4 text-[16px] text-ink"
+              />
+            </div>
+            <div className="mt-5 flex flex-wrap items-center gap-2 text-[13px] text-ink-dim">
+              Try:
+              {EXAMPLES.map((example) => (
+                <button
+                  key={example}
+                  type="button"
+                  onClick={() => changePrompt(example)}
+                  className="rounded-full border border-hairline bg-deeper px-3 py-2 text-left font-semibold text-ink hover:border-brand"
+                >
+                  {example}
+                </button>
+              ))}
+            </div>
+            {attachments}
+            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-hairline pt-5">
+              {attachButton}
+              <p aria-live="polite" className="mr-auto flex-1 text-[13px] text-ink-dim">
+                {text && !validTopic
+                  ? 'Enter a topic with at least three characters.'
+                  : parsed.audience
+                    ? parsed.audience +
+                      ' · ' +
+                      (parsed.minutes ?? 40) +
+                      ' min · ' +
+                      LANGUAGE_LABEL[parsed.language ?? 'en']
+                    : 'No class or year yet. I’ll ask who it’s for.'}
+              </p>
+              <Button type="submit" variant="primary" disabled={!validTopic}>
+                Continue
+              </Button>
+            </div>
+          </form>
+        ) : step === 2 ? (
+          <>
+            <p className="mt-2 text-ink-dim">You can switch formats after the lesson is ready.</p>
+            <div className="my-6 grid gap-4 sm:grid-cols-2">
+              {(['presentation', 'document'] as const).map((id) => {
+                const Icon = id === 'presentation' ? MonitorPlay : FileText;
+                return (
+                  <button
+                    key={id}
+                    aria-pressed={selected === id}
+                    disabled={busy}
+                    onClick={() => setFormat(id)}
+                    className={cn(
+                      'rounded-surface border p-5 text-left hover:border-brand',
+                      selected === id ? 'border-brand bg-heat-8' : 'border-hairline-strong',
+                    )}
+                  >
+                    <Icon className="mb-5 text-brand" size={28} />
+                    <strong className="block text-[17px] text-ink">{FORMAT_LABEL[id]}</strong>
+                    <span className="text-ink-dim">
+                      {id === 'presentation'
+                        ? 'Slides and teacher notes for class'
+                        : 'A reading handout for flipped classes'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex justify-between border-t border-hairline pt-5">
+              <Button variant="outline" disabled={busy} onClick={() => revisit(1)}>
+                Back
+              </Button>
+              <Button variant="primary" disabled={busy} onClick={() => void begin()}>
+                {busy ? 'Saving…' : 'Continue'}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <div className="mt-5 space-y-4">
+            {step < 6 && (
+              <div className="flex items-center gap-2 text-ink-dim">
+                <span className="mr-auto min-w-0 break-words">
+                  {details.topic} · {briefLine(details)}
+                </span>
+                {step < 5 && <div className="[&_ul]:!left-auto [&_ul]:right-0">{attachButton}</div>}
+              </div>
+            )}
+            {step < 5 && attachments}
+            {visible.map((entry) => (
+              <div key={entry.id}>
                 <EntryView
                   entry={entry}
                   session={session}
@@ -1232,26 +1321,30 @@ export function LessonWizard() {
                   onOpenLesson={() => setView('lesson')}
                   onOpenEditor={(planId) => router.push(`/console/learn/drafts/${planId}`)}
                 />
-              </li>
-            );
-          })}
-        </ol>
-        <div ref={bottom} />
-      </div>
-
-      <div className="sticky bottom-0 bg-gradient-to-t from-deeper from-70% to-transparent pt-6">
-        <div className="mx-auto max-w-[800px] px-[clamp(16px,3vw,32px)] pb-5">
-          <Composer
-            value={draft}
-            onChange={setDraft}
-            onSubmit={() => void send(draft)}
-            placeholder={placeholder}
-            disabled={busy || writing || (building && !session.planId)}
-            tools={attachButton}
-            attachments={attachments}
-          />
-        </div>
-      </div>
+              </div>
+            ))}
+            {!building && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => revisit(step === 4 && parsed.audience ? 2 : step - 1)}
+              >
+                <ChevronLeft size={15} />
+                Back
+              </Button>
+            )}
+            {(step === 5 || session.planId) && (
+              <Composer
+                value={draft}
+                onChange={setDraft}
+                onSubmit={() => void send(draft)}
+                placeholder="Ask for a change…"
+                disabled={busy}
+              />
+            )}
+          </div>
+        )}
+      </section>
       {overlays}
     </div>
   );
@@ -1287,129 +1380,15 @@ function useSessions() {
   });
 }
 
-function Home({
-  draft,
-  setDraft,
-  onSend,
-  tools,
-  attachments,
-  loadError,
-  onHistory,
-  onOpen,
-}: {
-  draft: string;
-  setDraft: (value: string) => void;
-  format: Format | null;
-  setFormat: (value: Format | null) => void;
-  onSend: (text: string) => void;
-  tools: ReactNode;
-  attachments: ReactNode;
-  loadError: string;
-  onHistory: () => void;
-  onOpen: (item: LessonSessionSummary) => void;
-}) {
-  const sessions = useSessions();
-  const recent = (sessions.data?.sessions ?? [])
-    .filter((item) => item.kind === 'lesson')
-    .slice(0, 4);
-  return (
-    <div className="relative min-h-[var(--workspace-body-height)] bg-deeper">
-      <div className="mx-auto flex max-w-[800px] justify-end px-[clamp(16px,3vw,32px)] pt-4">
-        <Button variant="ghost" size="sm" className="text-ink-dim" onClick={onHistory}>
-          <History size={15} aria-hidden />
-          History
-        </Button>
-      </div>
-      <div className="mx-auto flex w-full max-w-[800px] flex-col px-[clamp(16px,3vw,32px)] pb-12 pt-[clamp(20px,6dvh,80px)]">
-        <h1 className="text-center text-[clamp(24px,6vw,30px)] font-semibold leading-tight tracking-[-0.025em] text-ink sm:text-[34px]">
-          What are we teaching today?
-        </h1>
-        <p className="mx-auto mt-2.5 max-w-[52ch] text-balance text-center text-[15px] text-ink-dim">
-          Describe the lesson in your own words. Attach your own 3D models or notes if you have
-          them.
-        </p>
-        {loadError ? <ErrorNote className="mt-6" message={loadError} /> : null}
-        <div className="mt-8">
-          <Composer
-            large
-            value={draft}
-            onChange={setDraft}
-            onSubmit={() => onSend(draft)}
-            placeholder="e.g. The human heart and how blood flows through it, for class 8"
-            tools={tools}
-            attachments={attachments}
-          />
-        </div>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {EXAMPLES.map((example) => (
-            <button
-              key={example}
-              type="button"
-              onClick={() => setDraft(example)}
-              className="rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-[13px] text-ink-dim transition-colors duration-150 ease-standard hover:border-hairline-strong hover:text-ink"
-            >
-              {example}
-            </button>
-          ))}
-        </div>
-
-        {recent.length ? (
-          <section className="mt-10 sm:mt-12" aria-labelledby="recent-sessions">
-            <div className="flex items-baseline justify-between">
-              <h2 id="recent-sessions" className="text-[13px] font-semibold text-ink-dim">
-                Continue where you left off
-              </h2>
-              <button
-                type="button"
-                onClick={onHistory}
-                className="text-[13px] font-semibold text-ink-dim hover:text-ink"
-              >
-                All history
-              </button>
-            </div>
-            <ul className="mt-2 divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface">
-              {recent.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(item)}
-                    className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 ease-standard hover:bg-veil-4"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-semibold text-ink">
-                        {item.title}
-                      </span>
-                      <span className="block truncate text-[12.5px] text-ink-dim">
-                        {[item.status ? STATUS_LABEL[item.status] : '', item.detail]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-[12.5px] text-ink-faint">
-                      {when(item.updatedAt)}
-                    </span>
-                    <ChevronRight size={16} className="shrink-0 text-ink-faint" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-        <p className="mt-8 text-center text-[13px] text-ink-faint">
-          Prefer to write it yourself?{' '}
-          <Link
-            href="/console/learn/create?manual=1"
-            className="font-semibold text-ink-dim underline decoration-hairline-strong underline-offset-4 hover:text-ink"
-          >
-            Start from a blank lesson
-          </Link>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/* ——— History ————————————————————————————————————————————————————————————————————— */
+const STEPS = ['Prompt', 'Format', 'Audience', '3D models', 'Timed outline', 'Interactive lesson'];
+const HEADINGS = [
+  'What do you want to teach today?',
+  'How will you teach it?',
+  'Who is this lesson for?',
+  'Choose your 3D models',
+  'Review your timed outline',
+  'Creating your lesson',
+];
 
 function HistoryPanel({
   current,
@@ -1828,15 +1807,17 @@ function LibraryModels({
         apiFetch<{ items: PickerItem[] }>(`/learning/model-picker?source=workspace&q=${q}`),
       ]);
       return [
-        ...(mine.status === 'fulfilled' ? mine.value.items : []).map((m): WizardModel => ({
-          reference: m.reference,
-          title: m.title,
-          source: 'library',
-          hotspots: m.hotspots ?? 0,
-          thumbnailUrl: m.thumbnailUrl?.startsWith('/api/v1')
-            ? m.thumbnailUrl.replace('/api/v1', API_PUBLIC_BASE)
-            : (m.thumbnailUrl ?? null),
-        })),
+        ...(mine.status === 'fulfilled' ? mine.value.items : []).map(
+          (m): WizardModel => ({
+            reference: m.reference,
+            title: m.title,
+            source: 'library',
+            hotspots: m.hotspots ?? 0,
+            thumbnailUrl: m.thumbnailUrl?.startsWith('/api/v1')
+              ? m.thumbnailUrl.replace('/api/v1', API_PUBLIC_BASE)
+              : (m.thumbnailUrl ?? null),
+          }),
+        ),
         ...(workspace.status === 'fulfilled' ? workspace.value.items : []).map(
           (m): WizardModel => ({
             reference: m.reference,
@@ -2932,7 +2913,7 @@ function BuildCard({
     refetchInterval: (q) =>
       ['completed', 'failed', 'cancelled', 'expired'].includes(q.state.data?.task.status ?? '')
         ? false
-        : 2500,
+        : 2000,
   });
   const t = task.data?.task;
   const planId = t?.status === 'completed' ? t.result?.planId : undefined;
@@ -2993,6 +2974,16 @@ function BuildCard({
       </div>
     );
 
+  if (task.isError)
+    return (
+      <div role="alert">
+        <p>Couldn’t check the build status. Your lesson may still be processing.</p>
+        <Button variant="outline" onClick={() => void task.refetch()}>
+          Check again
+        </Button>
+      </div>
+    );
+
   const doneSteps = steps.filter((s) => s.status === 'complete').length;
   return (
     <div>
@@ -3041,9 +3032,23 @@ function BuildCard({
             </li>
           ))}
         </ol>
+      ) : !revision ? (
+        <ul className="mt-5 space-y-3 text-ink-dim" aria-label="Planned lesson tasks">
+          {[
+            'Writing the lesson and teacher notes',
+            'Placing the selected 3D models',
+            'Adding hotspots and annotations',
+            'Building the teach-back and quiz',
+          ].map((label) => (
+            <li key={label} className="flex items-center gap-3">
+              <span aria-hidden className="h-5 w-5 rounded-full border-2 border-hairline-strong" />
+              {label}
+            </li>
+          ))}
+        </ul>
       ) : null}
       <p className="mt-3 text-[12.5px] text-ink-faint">
-        Usually a minute or two. You can leave; it will be in Teaching materials.
+        You can leave this page and check progress in History.
       </p>
     </div>
   );

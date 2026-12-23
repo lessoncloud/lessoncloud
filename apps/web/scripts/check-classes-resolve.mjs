@@ -26,10 +26,11 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const SRC = new URL('../', import.meta.url).pathname;
+const SRC = fileURLToPath(new URL('../', import.meta.url));
 const BUILD_DIR = process.env.NEXT_BUILD_DIR || '.next';
-const CSS_DIR = new URL(`../${BUILD_DIR}/static/css/`, import.meta.url).pathname;
+const CSS_DIR = fileURLToPath(new URL(`../${BUILD_DIR}/static/css/`, import.meta.url));
 
 function walk(directory, extension) {
   const out = [];

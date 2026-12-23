@@ -2,13 +2,13 @@
 // LessonCloud — Prisma schema (SRS §5.1 "Core Entities", §5.2 "Key Relationships")
 //
 // Database: MySQL/MariaDB on cPanel, reached only through the signed PHP gateway
-// (cpanel-api/public/index.php) by the driver adapter in src/lib/db/gateway-adapter.ts.
-// Apply changes as SQL: regenerate prisma/mysql/schema.sql for new databases and add an
-// idempotent statement to prisma/mysql/upgrades.sql for existing ones.
+// (cpanel/gateway/public/index.php) by the driver adapter in packages/db/src/gateway-adapter.ts.
+// Apply changes as SQL: regenerate cpanel/database/schema.sql for new databases and add an
+// idempotent statement to cpanel/database/upgrades.sql for existing ones.
 //
 // Multi-tenancy: shared database, shared schema, one `tenant_id` column on every
 // tenant-scoped table. MySQL has no Row-Level Security; the tenant-isolation query extension
-// in src/lib/db/client.ts limits queries inside withTenant() to the current tenant.
+// in packages/db/src/client.ts limits queries inside withTenant() to the current tenant.
 //
 // Ids are CHAR(36) UUIDs, times are UTC DATETIME(3), and string lists are JSON arrays.
 // ---------------------------------------------------------------------------
@@ -50,13 +50,6 @@ enum UserStatus {
   invited
   active
   suspended
-}
-
-/// §3.9.3: a managed wallet is tenant-owned (publisher signer), a linked wallet
-/// belongs to a user (SIWE identity / license recipient).
-enum WalletType {
-  managed
-  linked
 }
 
 /// §5.1 Asset.status — the lifecycle from Figure 4.
@@ -112,35 +105,6 @@ enum JobQueue {
   skill_credential
 }
 
-/// A learner's state in a published course. Completion is derived from the
-/// linked lesson evidence; it is never a client-supplied flag.
-enum EnrollmentStatus {
-  active
-  completed
-}
-
-enum SpatialRoomStatus {
-  draft
-  live
-  archived
-}
-
-enum IoTDeviceStatus {
-  active
-  disabled
-}
-
-enum ScenarioStatus {
-  draft
-  published
-}
-
-enum FieldGuideStatus {
-  draft
-  published
-  archived
-}
-
 // ------------------------------------------------------------- tenancy & auth
 
 /// §5.1 Tenant — the root of tenant isolation.
@@ -154,10 +118,6 @@ model Tenant {
   lessonGrants LessonGrant[]
   lessonStudy LessonStudy[]
   learningSources LearningSource[]
-  learningClasses LearningClass[]
-  learningMemberships LearningClassMember[]
-  learningAssignments LearningAssignment[]
-  learningProgramUnits LearningProgramUnit[]
   learningJobs LearningTask[]
   kind String @default("organization") @db.VarChar(20)
 
@@ -172,45 +132,21 @@ model Tenant {
 
   users           User[]
   userRoles       UserRole[]
-  wallets         Wallet[]
   assets          Asset[]
   assetVersions   AssetVersion[]
   aiSuggestions   AISuggestion[]
-  apiKeys         ApiKey[]
   auditLogs       AuditLog[]
   notifications   Notification[]
   licenses        License[]
   reviewDecisions ReviewDecision[]
   reviewComments  ReviewComment[]
   invites         Invite[]
-  webhooks        Webhook[]
   jobs            Job[]
   sessions        Session[]
   settings        TenantSettings?
   lessons         Lesson[]
-  lessonAttempts  LessonAttempt[]
-  credentials     SkillCredential[]
-  courses         Course[]
-  courseLessons   CourseLesson[]
-  spatialRooms    SpatialRoom[]
-  spatialParticipants SpatialParticipant[]
-  iotDevices      IoTDevice[]
-  telemetry       DeviceTelemetry[]
-  digitalTwins    DigitalTwin[]
-  scenarios       SimulationScenario[]
-  scenarioAttempts ScenarioAttempt[]
-  fieldGuides     FieldGuide[]
-  fieldGuideRuns  FieldGuideRun[]
-  ventures        VenturePlan[]
-  enrollments     CourseEnrollment[]
 
   @@map("tenants")
-  lessonProgress LessonProgress[]
-  experienceRuns ExperienceRun[]
-  experienceEvents ExperienceEvent[]
-  orders         Order[]
-  entitlements   Entitlement[]
-  royaltyLedgers RoyaltyLedger[]
 }
 
 /// §5.1 Role — fixed, platform-defined role set (§3.6).
@@ -236,8 +172,6 @@ model User {
   lessonGrants LessonGrant[]
   lessonStudy LessonStudy[]
   learningSources LearningSource[]
-  learningClasses LearningClass[]
-  learningMemberships LearningClassMember[]
   learningJobs LearningTask[]
   learningProfile Json? @map("learning_profile")
 
@@ -262,35 +196,17 @@ model User {
   decisions        ReviewDecision[] @relation("DecisionAssessor")
   licensesApproved License[]        @relation("LicenseApprover")
   comments         ReviewComment[]
-  apiKeys          ApiKey[]
   notifications    Notification[]
   auditLogs        AuditLog[]
-  wallets          Wallet[]
   invitesSent      Invite[]         @relation("InviteSender")
   sessions         Session[]
-  lessonAttempts   LessonAttempt[]
-  credentials      SkillCredential[]
   lessonsCreated   Lesson[]         @relation("LessonAuthor")
-  coursesCreated    Course[]           @relation("CourseAuthor")
-  courseEnrollments CourseEnrollment[]
-  spatialRoomsCreated SpatialRoom[]     @relation("SpatialRoomAuthor")
-  spatialPresence   SpatialParticipant[]
-  iotDevicesCreated IoTDevice[] @relation("IoTDeviceAuthor")
-  scenariosCreated SimulationScenario[] @relation("ScenarioAuthor")
-  scenarioAttempts ScenarioAttempt[]
-  fieldGuidesCreated FieldGuide[] @relation("FieldGuideAuthor")
-  fieldGuideRuns  FieldGuideRun[]
-  venturesCreated VenturePlan[] @relation("VentureAuthor")
 
   @@index([supabaseId], map: "users_supabase_id_idx")
   @@unique([tenantId, email])
   @@index([email])
   @@index([googleId])
   @@map("users")
-  lessonProgress LessonProgress[]
-  experienceRuns ExperienceRun[]
-  orders         Order[]
-  entitlements   Entitlement[]
 }
 
 /// §5.1 UserRole — join table; one active role per user per tenant in this release.
@@ -309,28 +225,6 @@ model UserRole {
   @@unique([userId, tenantId])
   @@index([tenantId, roleId])
   @@map("user_roles")
-}
-
-/// §5.1 Wallet — tenant-owned managed signer and/or user-linked wallet (§3.9.3).
-model Wallet {
-  id              String     @id @default(uuid()) @db.Char(36)
-  tenantId        String     @map("tenant_id") @db.Char(36)
-  userId          String?    @map("user_id") @db.Char(36)
-  address         String     @db.VarChar(42)
-  type            WalletType
-  /// Derivation index under PLATFORM_SIGNER_SEED for managed wallets (§3.9.3).
-  /// The private key itself is never stored — only the derivation path.
-  derivationIndex Int?       @map("derivation_index")
-  label           String?    @db.VarChar(120)
-  createdAt       DateTime   @default(now()) @map("created_at")
-  updatedAt       DateTime   @updatedAt @map("updated_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
-
-  @@unique([tenantId, address])
-  @@index([userId])
-  @@map("wallets")
 }
 
 /// FR-1.2 / UC-07 — email invitation carrying an initial role.
@@ -368,23 +262,6 @@ model TenantSettings {
   @@map("tenant_settings")
 }
 
-/// FR-11.4 / FR-14.2 — optional per-tenant outbound webhook.
-model Webhook {
-  id        String   @id @default(uuid()) @db.Char(36)
-  tenantId  String   @map("tenant_id") @db.Char(36)
-  url       String   @db.VarChar(500)
-  secret    String   @db.VarChar(255)
-  events    Json @default("[]")   
-  isActive  Boolean  @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
-  @@index([tenantId, isActive])
-  @@map("webhooks")
-}
-
 // ---------------------------------------------------------------- asset domain
 
 /// §5.1 Asset — the asset record whose current version is reviewed and licensed.
@@ -419,9 +296,6 @@ model Asset {
   comments       ReviewComment[]
   licenses       License[]
   lessons        Lesson[]
-  spatialRooms   SpatialRoom[]
-  digitalTwins   DigitalTwin[]
-  fieldGuides    FieldGuide[]
 
   @@index([tenantId, status, createdAt])
   @@index([tenantId, creatorId])
@@ -435,7 +309,6 @@ model Asset {
 /// payload is deliberately versioned and immutable after publication: an attempt
 /// must always be gradeable against the questions the learner actually saw.
 model Lesson {
-  learningUnits LearningProgramUnit[]
   blocks Json?
 
   id            String   @id @default(uuid()) @db.Char(36)
@@ -457,421 +330,12 @@ model Lesson {
   asset Asset?        @relation(fields: [assetId], references: [id], onDelete: Cascade)
   assetVersion AssetVersion? @relation(fields: [assetVersionId], references: [id], onDelete: Restrict)
   createdBy User      @relation("LessonAuthor", fields: [createdById], references: [id], onDelete: Restrict)
-  progress LessonProgress[]
-  attempts LessonAttempt[]
-  courseLinks CourseLesson[]
-  spatialRooms SpatialRoom[]
-  scenarios SimulationScenario[]
-  fieldGuides FieldGuide[]
 
   @@index([tenantId, assetId, createdAt])
   @@index([tenantId, isPublished])
   @@map("lessons")
 }
 
-// ---------------------------------------------------------- virtual campus
-
-/// A tenant-owned program made from published, independently versioned lessons.
-/// A course has its own release lifecycle so an author can build a curriculum
-/// without exposing it to learners until its structure is complete.
-model Course {
-  units LearningProgramUnit[]
-  learningMeta Json? @map("learning_meta")
-
-  id          String   @id @default(uuid()) @db.Char(36)
-  tenantId    String   @map("tenant_id") @db.Char(36)
-  title       String   @db.VarChar(200)
-  slug        String   @db.VarChar(120)
-  description String   @db.VarChar(4000)
-  isPublished Boolean  @default(false) @map("is_published")
-  createdById String   @map("created_by_id") @db.Char(36)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdBy User @relation("CourseAuthor", fields: [createdById], references: [id], onDelete: Restrict)
-  lessons CourseLesson[]
-  enrollments CourseEnrollment[]
-
-  @@unique([tenantId, slug])
-  @@index([tenantId, isPublished, updatedAt])
-  @@map("courses")
-}
-
-/// Ordered curriculum membership. The unique course/order key prevents two
-/// lessons from silently competing for the same position in the learner flow.
-model CourseLesson {
-  id       String @id @default(uuid()) @db.Char(36)
-  tenantId String @map("tenant_id") @db.Char(36)
-  courseId String @map("course_id") @db.Char(36)
-  lessonId String @map("lesson_id") @db.Char(36)
-  position Int
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
-
-  @@unique([courseId, lessonId])
-  @@unique([courseId, position])
-  @@index([tenantId, lessonId])
-  @@map("course_lessons")
-}
-
-/// The campus enrolment record. Its completed state is written only after every
-/// ordered lesson has a passing attempt by this learner.
-model CourseEnrollment {
-  id          String           @id @default(uuid()) @db.Char(36)
-  tenantId    String           @map("tenant_id") @db.Char(36)
-  courseId    String           @map("course_id") @db.Char(36)
-  learnerId   String           @map("learner_id") @db.Char(36)
-  status      EnrollmentStatus @default(active)
-  enrolledAt  DateTime         @default(now()) @map("enrolled_at")
-  completedAt DateTime?        @map("completed_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  learner User @relation(fields: [learnerId], references: [id], onDelete: Restrict)
-
-  @@unique([courseId, learnerId])
-  @@index([tenantId, learnerId, status])
-  @@map("course_enrollments")
-}
-
-// ------------------------------------------------ spatial delivery / worlds
-
-/// A durable shared spatial context. `worldState` holds the versioned scene
-/// configuration and annotations; participants are ephemeral rows refreshed by
-/// heartbeats, allowing a web, mobile, or headset client to use the same room.
-model SpatialRoom {
-  learningState Json? @map("learning_state")
-  id          String            @id @default(uuid()) @db.Char(36)
-  tenantId    String            @map("tenant_id") @db.Char(36)
-  title       String            @db.VarChar(200)
-  status      SpatialRoomStatus @default(draft)
-  lessonId    String?           @map("lesson_id") @db.Char(36)
-  assetId     String?           @map("asset_id") @db.Char(36)
-  worldState  Json              @map("world_state")
-  createdById String            @map("created_by_id") @db.Char(36)
-  createdAt   DateTime          @default(now()) @map("created_at")
-  updatedAt   DateTime          @updatedAt @map("updated_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
-  asset Asset? @relation(fields: [assetId], references: [id], onDelete: SetNull)
-  createdBy User @relation("SpatialRoomAuthor", fields: [createdById], references: [id], onDelete: Restrict)
-  participants SpatialParticipant[]
-
-  @@index([tenantId, status, updatedAt])
-  @@map("spatial_rooms")
-}
-
-/// One current presence per user/room. `pose` is a deliberately device-neutral
-/// JSON document (position, rotation, and optional controller state) so WebXR,
-/// native clients and desktop viewers do not diverge at the persistence layer.
-model SpatialParticipant {
-  id         String   @id @default(uuid()) @db.Char(36)
-  tenantId   String   @map("tenant_id") @db.Char(36)
-  roomId     String   @map("room_id") @db.Char(36)
-  userId     String   @map("user_id") @db.Char(36)
-  pose       Json?
-  lastSeenAt DateTime @default(now()) @map("last_seen_at")
-  joinedAt   DateTime @default(now()) @map("joined_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  room SpatialRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([roomId, userId])
-  @@index([tenantId, roomId, lastSeenAt])
-  @@map("spatial_participants")
-}
-
-// -------------------------------------------------------- IoT / digital twin
-
-/// Equipment registered by a tenant. Only a SHA-256 digest of the one-time
-/// device secret is kept, making a database leak insufficient to impersonate a
-/// connected device.
-model IoTDevice {
-  id          String          @id @default(uuid()) @db.Char(36)
-  tenantId    String          @map("tenant_id") @db.Char(36)
-  label       String          @db.VarChar(160)
-  secretHash  String          @map("secret_hash") @db.VarChar(64)
-  status      IoTDeviceStatus @default(active)
-  metadata    Json?
-  lastSeenAt  DateTime?       @map("last_seen_at")
-  createdById String          @map("created_by_id") @db.Char(36)
-  createdAt   DateTime        @default(now()) @map("created_at")
-  updatedAt   DateTime        @updatedAt @map("updated_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdBy User @relation("IoTDeviceAuthor", fields: [createdById], references: [id], onDelete: Restrict)
-  telemetry DeviceTelemetry[]
-  twins DigitalTwin[]
-
-  @@index([tenantId, status, updatedAt])
-  @@map("iot_devices")
-}
-
-/// Immutable observed device payloads. Event time is supplied by equipment;
-/// received time is the authoritative server timestamp for compliance replay.
-model DeviceTelemetry {
-  id          String    @id @default(uuid()) @db.Char(36)
-  tenantId    String    @map("tenant_id") @db.Char(36)
-  deviceId    String    @map("device_id") @db.Char(36)
-  payload     Json
-  eventAt     DateTime? @map("event_at")
-  receivedAt  DateTime  @default(now()) @map("received_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  device IoTDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
-
-  @@index([tenantId, deviceId, receivedAt])
-  @@map("device_telemetry")
-}
-
-/// A digital twin binds a registered physical device to an optional approved
-/// DAM asset and stores the latest normalized state for spatial/scenario use.
-model DigitalTwin {
-  id          String   @id @default(uuid()) @db.Char(36)
-  tenantId    String   @map("tenant_id") @db.Char(36)
-  deviceId    String   @map("device_id") @db.Char(36)
-  assetId     String?  @map("asset_id") @db.Char(36)
-  label       String   @db.VarChar(160)
-  state       Json
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  device IoTDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
-  asset Asset? @relation(fields: [assetId], references: [id], onDelete: SetNull)
-  scenarios SimulationScenario[]
-
-  @@unique([tenantId, deviceId, label])
-  @@index([tenantId, updatedAt])
-  @@map("digital_twins")
-}
-
-// ------------------------------------------------ simulator / assessment
-
-/// A scored practice environment. The rubric is kept with the scenario version
-/// so every later assessment can be replayed and explained against its exact
-/// objective criteria.
-model SimulationScenario {
-  learningScope String @default("workspace") @map("learning_scope") @db.VarChar(20)
-  learningUnits LearningProgramUnit[]
-
-  id          String         @id @default(uuid()) @db.Char(36)
-  tenantId    String         @map("tenant_id") @db.Char(36)
-  title       String         @db.VarChar(200)
-  description String         @db.VarChar(4000)
-  status      ScenarioStatus @default(draft)
-  lessonId    String?        @map("lesson_id") @db.Char(36)
-  twinId      String?        @map("twin_id") @db.Char(36)
-  rubric      Json
-  experience  Json?
-  createdById String         @map("created_by_id") @db.Char(36)
-  createdAt   DateTime       @default(now()) @map("created_at")
-  updatedAt   DateTime       @updatedAt @map("updated_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
-  twin DigitalTwin? @relation(fields: [twinId], references: [id], onDelete: SetNull)
-  createdBy User @relation("ScenarioAuthor", fields: [createdById], references: [id], onDelete: Restrict)
-  attempts ScenarioAttempt[]
-  runs ExperienceRun[]
-
-  @@index([tenantId, status, updatedAt])
-  @@map("simulation_scenarios")
-}
-
-/// Immutable learner evidence for a scenario run. Score is server-derived from
-/// the stored rubric, never accepted as an input from an XR client.
-model ScenarioAttempt {
-  id          String   @id @default(uuid()) @db.Char(36)
-  tenantId    String   @map("tenant_id") @db.Char(36)
-  scenarioId  String   @map("scenario_id") @db.Char(36)
-  learnerId   String   @map("learner_id") @db.Char(36)
-  evidence    Json
-  score       Int
-  passed      Boolean
-  completedAt DateTime @default(now()) @map("completed_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  interactiveRun ExperienceRun?
-  scenario SimulationScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
-  learner User @relation(fields: [learnerId], references: [id], onDelete: Restrict)
-
-  @@index([tenantId, learnerId, completedAt])
-  @@index([tenantId, scenarioId])
-  @@map("scenario_attempts")
-}
-
-/// A resumable runtime with its own immutable scenario snapshot and ordered server events.
-model ExperienceRun {
-  id String @id @default(uuid()) @db.Char(36)
-  tenantId String @map("tenant_id") @db.Char(36)
-  scenarioId String @map("scenario_id") @db.Char(36)
-  learnerId String @map("learner_id") @db.Char(36)
-  mode String @db.VarChar(20)
-  status String @default("active") @db.VarChar(20)
-  revision Int @default(0)
-  definition Json
-  state Json
-  attemptId String? @unique @map("attempt_id") @db.Char(36)
-  startedAt DateTime @default(now()) @map("started_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  completedAt DateTime? @map("completed_at")
-  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
-  scenario SimulationScenario @relation(fields:[scenarioId], references:[id], onDelete:Cascade)
-  learner User @relation(fields:[learnerId], references:[id], onDelete:Restrict)
-  attempt ScenarioAttempt? @relation(fields:[attemptId], references:[id], onDelete:SetNull)
-  events ExperienceEvent[]
-  @@index([tenantId,learnerId,scenarioId,status])
-  @@map("experience_runs")
-}
-model ExperienceEvent {
-  id String @id @default(uuid()) @db.Char(36)
-  tenantId String @map("tenant_id") @db.Char(36)
-  runId String @map("run_id") @db.Char(36)
-  eventKey String @map("event_key") @db.Char(36)
-  sequence Int
-  stepId String @map("step_id") @db.VarChar(80)
-  action Json
-  outcome Json
-  createdAt DateTime @default(now()) @map("created_at")
-  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
-  run ExperienceRun @relation(fields:[runId], references:[id], onDelete:Cascade)
-  @@unique([runId,eventKey])
-  @@unique([runId,sequence])
-  @@index([tenantId,runId,sequence])
-  @@map("experience_events")
-}
-
-// ---------------------------------------------------------- Field IQ guides
-
-/// A portable, versioned work-instruction packet. The same packet is suitable
-/// for a QR-launched mobile browser, an AR headset, or an offline client cache.
-model FieldGuide {
-  id          String           @id @default(uuid()) @db.Char(36)
-  tenantId    String           @map("tenant_id") @db.Char(36)
-  title       String           @db.VarChar(200)
-  description String           @db.VarChar(4000)
-  status      FieldGuideStatus @default(draft)
-  lessonId    String?          @map("lesson_id") @db.Char(36)
-  assetId     String?          @map("asset_id") @db.Char(36)
-  steps       Json
-  createdById String           @map("created_by_id") @db.Char(36)
-  createdAt   DateTime         @default(now()) @map("created_at")
-  updatedAt   DateTime         @updatedAt @map("updated_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
-  asset Asset? @relation(fields: [assetId], references: [id], onDelete: SetNull)
-  createdBy User @relation("FieldGuideAuthor", fields: [createdById], references: [id], onDelete: Restrict)
-  runs FieldGuideRun[]
-
-  @@index([tenantId, status, updatedAt])
-  @@map("field_guides")
-}
-
-/// Append-only field completion record. Every completed step is server-stamped;
-/// client-reported clocks can be retained as evidence but cannot replace it.
-model FieldGuideRun {
-  id          String   @id @default(uuid()) @db.Char(36)
-  tenantId    String   @map("tenant_id") @db.Char(36)
-  guideId     String   @map("guide_id") @db.Char(36)
-  userId      String   @map("user_id") @db.Char(36)
-  completedSteps Json  @map("completed_steps")
-  device      String?  @db.VarChar(40)
-  completedAt DateTime @default(now()) @map("completed_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  guide FieldGuide @relation(fields: [guideId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
-
-  @@index([tenantId, userId, completedAt])
-  @@index([tenantId, guideId])
-  @@map("field_guide_runs")
-}
-
-/// Venture Builder workspace: structured, tenant-owned founder evidence that
-/// can be iterated without mixing speculative plans into DAM metadata.
-model VenturePlan {
-  id          String   @id @default(uuid()) @db.Char(36)
-  tenantId    String   @map("tenant_id") @db.Char(36)
-  title       String   @db.VarChar(200)
-  problem     String   @db.VarChar(4000)
-  customer    String   @db.VarChar(2000)
-  solution    String   @db.VarChar(4000)
-  nextMilestone String @map("next_milestone") @db.VarChar(1000)
-  createdById String   @map("created_by_id") @db.Char(36)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdBy User @relation("VentureAuthor", fields: [createdById], references: [id], onDelete: Restrict)
-
-  @@index([tenantId, updatedAt])
-  @@map("venture_plans")
-}
-
-model LessonAttempt {
-  id          String   @id @default(uuid()) @db.Char(36)
-  tenantId    String   @map("tenant_id") @db.Char(36)
-  lessonId    String   @map("lesson_id") @db.Char(36)
-  learnerId   String   @map("learner_id") @db.Char(36)
-  answers     Json
-  score       Int
-  passed      Boolean
-  stage       String   @db.VarChar(20)
-  completedAt DateTime @default(now()) @map("completed_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  learner User  @relation(fields: [learnerId], references: [id], onDelete: Restrict)
-  credential SkillCredential?
-
-  @@index([tenantId, learnerId, completedAt])
-  @@index([tenantId, lessonId])
-  @@map("lesson_attempts")
-}
-
-/// A portable, tamper-evident completion record. `verificationHash` is derived
-/// from the immutable attempt and used by the public verifier; it can later be
-/// anchored on-chain without changing learner-facing identifiers.
-enum CredentialMintStatus {
-  pending
-  minted
-  failed
-  skipped
-}
-
-model SkillCredential {
-  id               String   @id @default(uuid()) @db.Char(36)
-  tenantId         String   @map("tenant_id") @db.Char(36)
-  attemptId        String   @unique @map("attempt_id") @db.Char(36)
-  learnerId        String   @map("learner_id") @db.Char(36)
-  verificationHash String   @unique @map("verification_hash") @db.VarChar(64)
-  issuedAt         DateTime @default(now()) @map("issued_at")
-  /// On-chain anchoring (optional). DB hash remains the verification authority until minted.
-  mintStatus       CredentialMintStatus @default(pending) @map("mint_status")
-  tokenId          BigInt?  @map("token_id")
-  contractAddress  String?  @map("contract_address") @db.VarChar(42)
-  txHash           String?  @map("tx_hash") @db.VarChar(66)
-  mintError        String?  @map("mint_error") @db.VarChar(500)
-  mintedAt         DateTime? @map("minted_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  attempt LessonAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  learner User @relation(fields: [learnerId], references: [id], onDelete: Restrict)
-
-  @@index([tenantId, learnerId, issuedAt])
-  @@index([tenantId, mintStatus])
-  @@map("skill_credentials")
-}
-
-/// §5.1 AssetVersion — one row per upload; immutable once pinned and referenced
-/// by a review decision (FR-3.4, FR-9.4).
 model AssetVersion {
   id                    String    @id @default(uuid()) @db.Char(36)
   tenantId              String    @map("tenant_id") @db.Char(36)
@@ -1134,132 +598,11 @@ model PublicCatalogEntry {
   /// Engagement written by visitors. Relations rather than loose ids on purpose: taking an
   /// entry down deletes its likes and comments with it, so a delisted asset cannot leave an
   /// orphaned thread pointing at nothing (§3.9.2's takedown, FR-9.5).
-  likes    AssetLike[]
-  comments AssetComment[]
 
   @@index([publishedAt])
   @@index([category, publishedAt])
   @@index([tenantId])
   @@map("public_catalog_entries")
-}
-
-// ------------------------------------------------------------------ engagement
-//
-// The social layer (§6.1's Public Catalog, made social). Two things about where these
-// tables sit are deliberate and worth reading before adding a third.
-//
-// **They are outside the tenant boundary, like `public_catalog_entries`.** A visitor in one
-// workspace has to be able to like an asset belonging to another — that is what a
-// marketplace *is* — so tenant-scoped RLS would make the feature impossible rather than
-// safe. `tenant_id` here is the *actor's* workspace: attribution and abuse handling, never
-// an isolation key. The isolation this gives up is exactly the isolation the public catalog
-// already gave up, and it covers no data the public catalog does not already show: a like is
-// a count, and a comment is text the author chose to publish.
-//
-// **Nothing is written from public input without an authenticated actor.** The routes take
-// `userId` and `tenantId` from the session and never from the body, because the one thing
-// that would turn "no RLS" into a real hole is a caller who can claim to be someone else.
-
-/// One visitor's like on a published asset.
-///
-/// The unique key is `(assetId, userId)`, which is what makes the like idempotent: pressing the
-/// button twice is one row, so a double-click or a retried request cannot inflate a count. Unlike a
-/// counter column, that also means "did *I* like this" is a lookup rather than a second table.
-model AssetLike {
-  id      String   @id @default(uuid()) @db.Char(36)
-  assetId String   @map("asset_id") @db.Char(36)
-  /*
-   * The liker's workspace, named explicitly rather than `tenantId`.
-   *
-   * Everywhere else in this schema `tenant_id` IS the isolation key, so a column of that name here
-   * would read as one — and someone reaching for it as a scope would be using the *actor's* workspace
-   * as if it identified the data. It records attribution; it does not isolate anything.
-   */
-  likerTenantId String @map("liker_tenant_id") @db.Char(36)
-  userId        String @map("user_id") @db.Char(36)
-
-  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(6)
-
-  asset PublicCatalogEntry @relation(fields: [assetId], references: [assetId], onDelete: Cascade)
-
-  @@unique([assetId, userId])
-  @@index([assetId])
-  @@index([userId, createdAt])
-  @@map("asset_likes")
-}
-
-/// A comment on a published asset.
-///
-/// Hidden rather than deleted, and that is a moderation decision rather than a soft-delete habit:
-/// an author removing their own comment should leave nothing behind, but a *moderator* removing
-/// someone else's has to leave a record of having done so, or abuse handling becomes unaccountable.
-/// `hiddenAt` is what the public read filters on; the row stays for the audit trail.
-model AssetComment {
-  id       String @id @default(uuid()) @db.Char(36)
-  assetId  String @map("asset_id") @db.Char(36)
-  /// The author's workspace, named explicitly rather than `tenantId` — see the note on `AssetLike`.
-  authorTenantId String @map("author_tenant_id") @db.Char(36)
-  authorId       String @map("author_id") @db.Char(36)
-
-  /*
-   * The author's display name and workspace name, snapshotted at write time.
-   *
-   * Denormalized for exactly the reason `PublicCatalogEntry.tenantName` is: `users` is protected by
-   * tenant-scoped RLS, so a visitor in one workspace reading a comment left by another cannot join to
-   * it. Without this column the thread would have to render anonymous authors or issue a query that
-   * RLS is designed to refuse.
-   *
-   * It is a snapshot rather than a derived value, with the consequence that a rename does not
-   * retroactively rewrite old comments. That is the normal trade for a public projection, and the
-   * alternative — a name that changes under a comment someone already replied to — is worse.
-   */
-  authorName       String @map("author_name") @db.VarChar(120)
-  authorTenantName String @map("author_tenant_name") @db.VarChar(120)
-
-  body String @db.VarChar(2000)
-
-  /// Null while visible. Set by the author (self-delete) or by the asset's owning workspace.
-  hiddenAt     DateTime? @map("hidden_at") @db.DateTime(6)
-  hiddenById   String?   @map("hidden_by_id") @db.Char(36)
-  /// Why it was hidden, when a moderator did it. Shown to the author, so a removal is explained.
-  hiddenReason String?   @map("hidden_reason") @db.VarChar(200)
-
-  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(6)
-
-  asset PublicCatalogEntry @relation(fields: [assetId], references: [assetId], onDelete: Cascade)
-
-  /// Ascending with the asset, because a thread is read oldest-first.
-  @@index([assetId, createdAt])
-  @@index([authorId, createdAt])
-  @@map("asset_comments")
-}
-
-/// §5.1 APIKey — only a salted hash is persisted; the raw key is shown once
-/// at creation (NFR-SEC.7, FR-12.3).
-///
-/// The key itself carries the tenant id (`vs_<label>_<tenantHex>_<secret>`) so an
-/// incoming key can be resolved to its tenant *before* any query runs. Without
-/// that, key authentication would need a cross-tenant lookup — exactly the access
-/// §5.3 denies the platform role.
-model ApiKey {
-  id         String    @id @default(uuid()) @db.Char(36)
-  tenantId   String    @map("tenant_id") @db.Char(36)
-  userId     String    @map("user_id") @db.Char(36)
-  label      String    @db.VarChar(80)
-  /// Short public prefix used to identify a key in the UI and in logs.
-  prefix     String    @db.VarChar(64)
-  hashedKey  String    @unique @map("hashed_key") @db.VarChar(255)
-  lastUsedAt DateTime? @map("last_used_at")
-  expiresAt  DateTime? @map("expires_at")
-  revokedAt  DateTime? @map("revoked_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([prefix])
-  @@index([tenantId, revokedAt])
-  @@map("api_keys")
 }
 
 /// §5.1 Notification — backs FR-11; optionally mirrored to an outbound webhook.
@@ -1339,108 +682,6 @@ model Job {
   @@map("jobs")
 }
 
-/// Saved reading and answer state is separate from submitted assessment evidence.
-model LessonProgress {
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- lessonId String @map("lesson_id") @db.Char(36)
- learnerId String @map("learner_id") @db.Char(36)
- assetVersionId String? @map("asset_version_id") @db.Char(36)
- step Int @default(0)
- assessment Boolean @default(false)
- answers Json
- revision Int @default(1)
- updatedAt DateTime @updatedAt @map("updated_at")
- tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
- lesson Lesson @relation(fields:[lessonId],references:[id],onDelete:Cascade)
- learner User @relation(fields:[learnerId],references:[id],onDelete:Restrict)
- @@unique([tenantId,lessonId,learnerId])
- @@index([tenantId,learnerId])
- @@map("lesson_progress")
-}
-
-/// Commercial order — tenant_id is the *buyer's* workspace (RLS isolation).
-enum OrderStatus {
-  pending
-  paid
-  failed
-  refunded
-  cancelled
-}
-
-enum PaymentProvider {
-  dev
-  stripe
-}
-
-model Order {
-  id              String          @id @default(uuid()) @db.Char(36)
-  tenantId        String          @map("tenant_id") @db.Char(36)
-  buyerUserId     String          @map("buyer_user_id") @db.Char(36)
-  sellerTenantId  String          @map("seller_tenant_id") @db.Char(36)
-  assetId         String          @map("asset_id") @db.Char(36)
-  amountCents     Int             @map("amount_cents")
-  currency        String          @db.VarChar(3)
-  status          OrderStatus     @default(pending)
-  provider        PaymentProvider @default(dev)
-  providerRef     String?         @map("provider_ref") @db.VarChar(200)
-  checkoutUrl     String?         @map("checkout_url") @db.VarChar(1000)
-  paidAt          DateTime?       @map("paid_at")
-  createdAt       DateTime        @default(now()) @map("created_at")
-  updatedAt       DateTime        @updatedAt @map("updated_at")
-
-  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  buyer      User          @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
-  entitlement Entitlement?
-  royalties  RoyaltyLedger[]
-
-  @@index([tenantId, createdAt])
-  @@index([tenantId, buyerUserId])
-  @@index([assetId])
-  @@map("orders")
-}
-
-/// Download/use right for a catalog asset after a paid (or free-granted) order.
-model Entitlement {
-  id             String    @id @default(uuid()) @db.Char(36)
-  tenantId       String    @map("tenant_id") @db.Char(36)
-  userId         String    @map("user_id") @db.Char(36)
-  assetId        String    @map("asset_id") @db.Char(36)
-  orderId        String?   @unique @map("order_id") @db.Char(36)
-  sellerTenantId String    @map("seller_tenant_id") @db.Char(36)
-  grantedAt      DateTime  @default(now()) @map("granted_at")
-  revokedAt      DateTime? @map("revoked_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
-  order  Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
-
-  @@unique([tenantId, userId, assetId])
-  @@index([tenantId, assetId])
-  @@map("entitlements")
-}
-
-/// Seller-side royalty accrual for a paid order (accounting ledger, not a payout rail).
-model RoyaltyLedger {
-  id             String   @id @default(uuid()) @db.Char(36)
-  tenantId       String   @map("tenant_id") @db.Char(36)
-  orderId        String   @map("order_id") @db.Char(36)
-  assetId        String   @map("asset_id") @db.Char(36)
-  amountCents    Int      @map("amount_cents")
-  currency       String   @db.VarChar(3)
-  platformBps    Int      @default(1000) @map("platform_bps")
-  sellerCents    Int      @map("seller_cents")
-  platformCents  Int      @map("platform_cents")
-  createdAt      DateTime @default(now()) @map("created_at")
-
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@index([tenantId, createdAt])
-  @@index([orderId])
-  @@map("royalty_ledgers")
-}
-
 model LearningSource {
  folderItems LearningFolderItem[]
  id String @id @default(uuid()) @db.Char(36)
@@ -1458,65 +699,6 @@ model LearningSource {
  owner User @relation(fields:[ownerId], references:[id], onDelete:Cascade)
  @@index([tenantId,ownerId])
  @@map("learning_sources")
-}
-model LearningClass {
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- ownerId String @map("owner_id") @db.Char(36)
- title String @db.VarChar(200)
- tokenHash String? @unique @map("token_hash") @db.VarChar(64)
- tokenExpiresAt DateTime? @map("token_expires_at")
- createdAt DateTime @default(now()) @map("created_at")
- tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
- owner User @relation(fields:[ownerId], references:[id], onDelete:Restrict)
- members LearningClassMember[]
- assignments LearningAssignment[]
- @@index([tenantId,ownerId])
- @@map("learning_classes")
-}
-model LearningClassMember {
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- classId String @map("class_id") @db.Char(36)
- userId String @map("user_id") @db.Char(36)
- joinedAt DateTime @default(now()) @map("joined_at")
- tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
- classroom LearningClass @relation(fields:[classId], references:[id], onDelete:Cascade)
- user User @relation(fields:[userId], references:[id], onDelete:Cascade)
- @@unique([classId,userId])
- @@index([tenantId,userId])
- @@map("learning_class_members")
-}
-model LearningAssignment {
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- classId String @map("class_id") @db.Char(36)
- title String @db.VarChar(200)
- kind String @db.VarChar(20)
- releaseId String @map("release_id") @db.Char(36)
- dueAt DateTime? @map("due_at")
- createdAt DateTime @default(now()) @map("created_at")
- tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
- classroom LearningClass @relation(fields:[classId], references:[id], onDelete:Cascade)
- @@index([tenantId,classId])
- @@map("learning_assignments")
-}
-model LearningProgramUnit {
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- courseId String @map("course_id") @db.Char(36)
- position Int
- kind String @db.VarChar(20)
- requirement String @default("pass_assessment") @db.VarChar(30)
- lessonId String? @map("lesson_id") @db.Char(36)
- scenarioId String? @map("scenario_id") @db.Char(36)
- tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
- course Course @relation(fields:[courseId], references:[id], onDelete:Cascade)
- lesson Lesson? @relation(fields:[lessonId], references:[id], onDelete:Restrict)
- scenario SimulationScenario? @relation(fields:[scenarioId], references:[id], onDelete:Restrict)
- @@unique([courseId,position])
- @@index([tenantId,courseId])
- @@map("learning_program_units")
 }
 model LearningTask {
  id String @id @default(uuid()) @db.Char(36)
@@ -1688,9 +870,6 @@ model PublicLessonEntry {
 
 /// Private learning run metadata. Task ID remains the public run identifier.
 model LearningAgentRun {
- steps HarnessStep[]
- usage HarnessUsage[]
- outbox HarnessOutbox[]
  @@unique([id,tenantId,ownerId],map:"learning_agent_runs_owner_key")
  workflowVersion Int @default(1) @map("workflow_version")
  planVersion Int @default(0) @map("plan_version")
@@ -1773,133 +952,4 @@ model PlatformEvent {
   createdAt DateTime @default(now()) @map("created_at")
   @@index([createdAt])
   @@map("platform_events")
-}
-
-model HarnessStep {
- run LearningAgentRun @relation(fields:[runId,tenantId,ownerId],references:[id,tenantId,ownerId],onDelete:Cascade,onUpdate:NoAction)
- approvals HarnessApproval[]
- artifacts HarnessArtifact[]
- @@unique([id,runId,tenantId,ownerId],map:"harness_steps_owner_key")
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- ownerId String @map("owner_id") @db.Char(36)
- runId String @map("run_id") @db.Char(36)
- key String @db.VarChar(120)
- kind String @db.VarChar(40)
- revision Int @default(0)
- status String @default("awaiting_approval") @db.VarChar(30)
- intent Json
- manifest Json
- manifestHash String @map("manifest_hash") @db.VarChar(64)
- dependsOn Json @default("[]") @map("depends_on")
- result Json?
- error String?
- approvedAt DateTime? @map("approved_at")
- expiresAt DateTime @map("expires_at")
- leaseUntil DateTime? @map("lease_until")
- leaseToken String? @map("lease_token") @db.Char(36)
- attempts Int @default(0)
- createdAt DateTime @default(now()) @map("created_at")
- updatedAt DateTime @updatedAt @map("updated_at")
- @@unique([runId,key])
- @@index([tenantId,ownerId,status])
- @@map("harness_steps")
-}
-model HarnessApproval {
- step HarnessStep @relation(fields:[stepId,runId,tenantId,ownerId],references:[id,runId,tenantId,ownerId],onDelete:Cascade,onUpdate:NoAction)
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- ownerId String @map("owner_id") @db.Char(36)
- runId String @map("run_id") @db.Char(36)
- stepId String @map("step_id") @db.Char(36)
- revision Int
- manifestHash String @map("manifest_hash") @db.VarChar(64)
- decision String @db.VarChar(20)
- requestKey String @map("request_key") @db.Char(36)
- createdAt DateTime @default(now()) @map("created_at")
- @@unique([stepId,revision])
- @@unique([ownerId,requestKey])
- @@map("harness_approvals")
-}
-model HarnessOutbox {
- run LearningAgentRun @relation(fields:[runId,tenantId,ownerId],references:[id,tenantId,ownerId],onDelete:Cascade,onUpdate:NoAction)
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- ownerId String @map("owner_id") @db.Char(36)
- runId String @map("run_id") @db.Char(36)
- operationKey String @unique @map("operation_key") @db.VarChar(160)
- queue String @default("learning") @db.VarChar(40)
- status String @default("pending") @db.VarChar(20)
- attempts Int @default(0)
- availableAt DateTime @default(now()) @map("available_at")
- leaseUntil DateTime? @map("lease_until")
- dispatchedAt DateTime? @map("dispatched_at")
- createdAt DateTime @default(now()) @map("created_at")
- @@index([status,availableAt])
- @@map("harness_outbox")
-}
-model HarnessArtifact {
- step HarnessStep @relation(fields:[stepId,runId,tenantId,ownerId],references:[id,runId,tenantId,ownerId],onDelete:Cascade,onUpdate:NoAction)
- feedback HarnessFeedback[]
- @@unique([id,tenantId,ownerId],map:"harness_artifacts_owner_key")
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- ownerId String @map("owner_id") @db.Char(36)
- runId String @map("run_id") @db.Char(36)
- stepId String @unique @map("step_id") @db.Char(36)
- kind String @db.VarChar(40)
- referenceId String? @map("reference_id") @db.Char(36)
- result Json
- fingerprint String @db.VarChar(64)
- reviewStatus String @default("unreviewed") @map("review_status") @db.VarChar(20)
- createdAt DateTime @default(now()) @map("created_at")
- @@index([tenantId,ownerId,runId])
- @@map("harness_artifacts")
-}
-model HarnessUsage {
- run LearningAgentRun @relation(fields:[runId,tenantId,ownerId],references:[id,tenantId,ownerId],onDelete:Cascade,onUpdate:NoAction)
- expiresAt DateTime @map("expires_at")
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- ownerId String @map("owner_id") @db.Char(36)
- runId String @map("run_id") @db.Char(36)
- stepId String? @map("step_id") @db.Char(36)
- provider String @db.VarChar(40)
- model String @db.VarChar(160)
- status String @default("reserved") @db.VarChar(20)
- inputTokens Int @default(0) @map("input_tokens")
- outputTokens Int @default(0) @map("output_tokens")
- reservedTokens Int @default(0) @map("reserved_tokens")
- elapsedMs Int @default(0) @map("elapsed_ms")
- createdAt DateTime @default(now()) @map("created_at")
- @@index([tenantId,runId])
- @@map("harness_usage")
-}
-model HarnessFeedback {
- artifact HarnessArtifact @relation(fields:[artifactId,tenantId,ownerId],references:[id,tenantId,ownerId],onDelete:Cascade,onUpdate:NoAction)
- id String @id @default(uuid()) @db.Char(36)
- tenantId String @map("tenant_id") @db.Char(36)
- ownerId String @map("owner_id") @db.Char(36)
- artifactId String @map("artifact_id") @db.Char(36)
- rating Int
- reason String @default("") @db.VarChar(2000)
- correction String @default("") @db.VarChar(8000)
- consent Boolean @default(false)
- revokedAt DateTime? @map("revoked_at")
- createdAt DateTime @default(now()) @map("created_at")
- @@index([tenantId,ownerId,artifactId])
- @@map("harness_feedback")
-}
-model HarnessGovernance {
- id String @id @default(uuid()) @db.Char(36)
- kind String @db.VarChar(30)
- status String @default("draft") @db.VarChar(30)
- version Int @default(1)
- parentId String? @map("parent_id") @db.Char(36)
- actorId String @map("actor_id") @db.Char(36)
- payload Json
- createdAt DateTime @default(now()) @map("created_at")
- updatedAt DateTime @updatedAt @map("updated_at")
- @@index([kind,status,createdAt])
- @@map("harness_governance")
 }

@@ -1,3 +1,4 @@
+import { redirectModel } from '../learning-agent/model-storage';
 import {
   deleteLearningFile,
   isLearningStoragePath,
@@ -191,10 +192,12 @@ export async function learningHubRoutes(
       'image/webp':
         bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP',
     };
-    if (!(
-      signatures[mime] ??
-      (mime === 'text/plain' ? !bytes.includes(0) : bytes[0] === 80 && bytes[1] === 75)
-    )) {
+    if (
+      !(
+        signatures[mime] ??
+        (mime === 'text/plain' ? !bytes.includes(0) : bytes[0] === 80 && bytes[1] === 75)
+      )
+    ) {
       throw new ValidationError('File contents do not match the selected source format');
     }
   }
@@ -353,6 +356,12 @@ export async function learningHubRoutes(
     const source = await withTenant(p.tenantId, (db) =>
       db.learningSource.findFirst({ where: { id, ownerId: p.userId } }),
     );
+    if (
+      source?.storagePath === 'mss:glb' &&
+      source.status === 'ready' &&
+      source.mime === 'model/gltf-binary'
+    )
+      return redirectModel(env, source, reply, request.method);
     if (!source?.storagePath || !isLearningStoragePath(source.storagePath, env.STAGING_DIR))
       throw new NotFoundError('Private source');
     if (!source.mime.startsWith('image/'))
