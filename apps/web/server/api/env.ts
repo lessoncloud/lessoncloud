@@ -143,9 +143,6 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     } catch {
       errors.push('S3 configuration is invalid');
     }
-    // The local-only sign-in fixture must never be reachable in a production build.
-    if (source.DEV_AUTH_BYPASS === 'true')
-      errors.push('DEV_AUTH_BYPASS must not be set in production (local development only)');
     if (errors.length) throw new Error(`[api] production configuration: ${errors.join('; ')}`);
   }
   return parsed.data;

@@ -29,7 +29,7 @@ import {
 } from '@lessoncloud/types';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { ApiApp, ApiReply, ApiRequest } from '@/server/api/lib/router';
+import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
 import type { ApiEnv } from '../../env';
 import {
@@ -40,8 +40,6 @@ import {
   setAccessCookie,
   setRefreshCookie,
 } from '../../lib/cookies';
-import { devAuthEnabled, devAuthIdentity, isLoopbackRequest } from '../../lib/dev-auth';
-import { principalFromDevIdentity } from '../../plugins/auth';
 import { parseDurationSeconds } from '../../lib/duration';
 import { parseBody, requestContext } from '../../lib/http';
 import {
@@ -111,49 +109,6 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     return 'requiresTenantSelection' in value;
   }
 
-  /**
-   * Local development fixture (see lib/dev-auth.ts): a signed-in session for a fixed fake user,
-   * built with no database call. Only reachable on a loopback request in a `development` process
-   * with `DEV_AUTH_BYPASS=true`; returns null everywhere else.
-   */
-  function devFixtureResult(request: ApiRequest): AuthenticatedResult | null {
-    const identity = devAuthIdentity();
-    if (!identity || !isLoopbackRequest(request.headers)) return null;
-    const principal = principalFromDevIdentity(identity);
-    const session: SessionUser = {
-      id: principal.userId,
-      email: principal.email,
-      fullName: principal.fullName,
-      activeTenantId: principal.tenantId,
-      tenants: [
-        {
-          id: principal.tenantId,
-          name: principal.tenantName,
-          slug: principal.tenantSlug,
-          roles: [...principal.roles],
-        },
-      ],
-      roles: [...principal.roles],
-      permissions: [...principal.permissions],
-    };
-    const accessToken = app.signAccessToken({
-      sub: principal.userId,
-      tid: principal.tenantId,
-      roles: [...principal.roles],
-      perms: [...principal.permissions],
-      amr: 'password',
-      typ: 'access',
-      name: principal.fullName,
-    });
-    return {
-      session,
-      accessToken,
-      refreshToken: null,
-      accessMaxAgeSeconds,
-      refreshMaxAgeSeconds,
-    };
-  }
-
   // ------------------------------------------------------------------- register
   app.post('/register', { config: { rateLimit: limits.register } }, async (request, reply) => {
     const input = parseBody(registerSchema, request.body);
@@ -184,9 +139,6 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
 
   // ---------------------------------------------------------------------- login
   app.post('/login', { config: { rateLimit: limits.login } }, async (request, reply) => {
-    const fixture = devFixtureResult(request);
-    if (fixture) return completeAuth(reply, fixture);
-
     const input = parseBody(loginSchema, request.body);
     const result = await auth.login(input, requestContext(request));
 
@@ -295,21 +247,6 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     }
     const principal = request.principal;
     if (!principal) return reply.status(401).send({ code: 'UNAUTHENTICATED' });
-
-    // Local dev fixture: answer from the fixed principal without the membership database read.
-    if (devAuthEnabled() && isLoopbackRequest(request.headers)) {
-      const fixture = devFixtureResult(request)!;
-      return reply.status(200).send({
-        user: fixture.session,
-        tenant: {
-          id: principal.tenantId,
-          name: principal.tenantName,
-          slug: principal.tenantSlug,
-        },
-        authMethod: principal.authMethod,
-        readOnly: principal.readOnly,
-      });
-    }
 
     // The workspace list is read on every call rather than carried in the token: a membership added
     // or removed elsewhere must show up without waiting for the access token to expire (FR-1.4).
