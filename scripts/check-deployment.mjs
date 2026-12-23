@@ -28,7 +28,6 @@ for (const key of [
   'DB_GATEWAY_URL',
   'DB_GATEWAY_ENV',
   'DB_GATEWAY_SECRET',
-  'S3_BUCKET',
   'PUBLIC_WEB_ORIGIN',
   'CORS_ORIGINS',
   'JWT_ACCESS_SECRET',
@@ -77,6 +76,7 @@ for (const [prefix, callback] of [
     issues.push(`${prefix}: configure the complete OAuth application and callback`);
   if (!enabled) disabled.push(`${prefix} OAuth`);
 }
+if (!env.S3_BUCKET) disabled.push('S3 file uploads');
 console.log(
   JSON.stringify(
     {

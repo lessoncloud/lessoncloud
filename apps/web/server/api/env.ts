@@ -138,8 +138,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
       errors.push('PUBLIC_WEB_ORIGIN must be a public HTTPS origin');
     }
     try {
-      if (!s3Configuration(source))
-        errors.push('S3_BUCKET is required for production file storage');
+      // Without S3 the app still runs; only file uploads are unavailable.
+      s3Configuration(source);
     } catch {
       errors.push('S3 configuration is invalid');
     }
