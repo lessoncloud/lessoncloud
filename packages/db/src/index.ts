@@ -16,7 +16,6 @@ export {
   isUuid,
   TenantContextMissingError,
   type TenantClient,
-  type WithTenantOptions,
 } from './tenant';
 
 export { recordAudit, recordStatusChange, type AuditEventInput, type AuditLogRow } from './audit';

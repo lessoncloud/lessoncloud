@@ -1,4 +1,4 @@
-import { resolve, relative, isAbsolute, dirname } from 'node:path';
+import { resolve, relative, isAbsolute, dirname, sep } from 'node:path';
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { S3ObjectStore, s3Configuration, objectKey, checksum } from '@lessoncloud/storage';
 import { REPO_ROOT } from './env';
@@ -26,7 +26,7 @@ function s3Key(path: string) {
 }
 function legacyRoot(path: string, stagingDir: string) {
   const root = learningStorageRoot(stagingDir);
-  return resolve(path).startsWith(root + '/') ? root : undefined;
+  return resolve(path).startsWith(root + sep) ? root : undefined;
 }
 export function isLearningStoragePath(path: string, stagingDir: string) {
   try {

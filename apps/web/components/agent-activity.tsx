@@ -55,6 +55,8 @@ export function AgentActivity({
   const firstStepTime = steps.find((s) => s.updatedAt)?.updatedAt;
   const originMs = firstStepTime ? Date.parse(firstStepTime) : startedAt;
   const elapsedMs = Math.max(0, now - originMs);
+  // Leo normally takes a job within seconds. After a minute, say why nothing is happening.
+  const waiting = status === 'queued' && now - startedAt > 60_000;
   const doneCount = displaySteps.filter((s) => s.status === 'complete').length;
   const totalCount = Math.max(displaySteps.length, 1);
   const progressPct = complete
@@ -73,16 +75,20 @@ export function AgentActivity({
     status === 'awaiting_approval'
       ? 'Waiting for your approval'
       : status === 'expired'
-        ? 'Approval expired'
+        ? 'This request stopped before it finished'
         : status === 'cancelled'
           ? 'Generation stopped'
           : failed
             ? 'The agent needs your attention'
             : complete
               ? 'Ready for your review'
-              : working?.id === 'tool-respond' || !working
-                ? 'Thinking'
-                : working.label;
+              : status === 'queued'
+                ? waiting
+                  ? 'Waiting for the AI worker'
+                  : 'Starting'
+                : working?.id === 'tool-respond' || !working
+                  ? 'Thinking'
+                  : working.label;
   return (
     <section
       className={
@@ -110,7 +116,7 @@ export function AgentActivity({
         </span>
         <span>
           <strong>{title}</strong>
-          {!compact && (
+          {(!compact || waiting) && (
             <small>
               {status === 'cancelled'
                 ? 'Your saved inputs remain available'
@@ -120,7 +126,11 @@ export function AgentActivity({
                     ? 'Your request and material are saved'
                     : status === 'awaiting_approval'
                       ? 'Review the generation approval above to continue'
-                      : 'Working with your request and selected material'}
+                      : status === 'expired'
+                        ? 'Send it again to restart'
+                        : waiting
+                          ? 'It may be offline or busy. Your request is saved and will start on its own.'
+                          : 'Working with your request and selected material'}
             </small>
           )}
         </span>

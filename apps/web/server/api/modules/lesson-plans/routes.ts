@@ -8,7 +8,7 @@ import { lessonAnnotationRoutes } from './annotations';
 import { lessonPreview } from './preview';
 import { randomBytes } from 'node:crypto';
 
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { withTenant, learningStorageRoot } from '@lessoncloud/db';
 import {
   lessonPlanSchema,
@@ -29,7 +29,9 @@ import type { JobProducer } from '../../lib/jobs';
 import { parseBody } from '../../lib/http';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
 import { requirePrivateAuthor, requireTeacher } from '../learning-hub/access';
+import { settleFinishedTasks } from '../learning-hub/settle';
 import { enqueueLearningTask } from '../learning-hub/tasks';
+import { leoWorkspace } from '../learning-hub/workspace';
 import { advanceLearning } from '../learning-hub/runtime';
 import { starterActivity } from '../learning-hub/starters';
 import {
@@ -68,12 +70,13 @@ export async function lessonPlanRoutes(
 ) {
   lessonAnnotationRoutes(app, { env, producer });
   const auth = { preHandler: app.authenticate };
-  const enqueue = (p: AuthPrincipal, kind: string, input: unknown) =>
-    enqueueLearningTask(env, producer, p, kind, input);
+  const enqueue = (p: AuthPrincipal, kind: string, input: unknown, workspace?: unknown) =>
+    enqueueLearningTask(env, producer, p, kind, input, undefined, workspace);
   const owned = (p: AuthPrincipal, id: string) =>
     withTenant(p.tenantId, (db) => ownedPlan(db, p, id));
   app.get('/learning/lesson-plans', auth, async (request) => {
     const p = request.principal!;
+    await settleFinishedTasks(p, env.STAGING_DIR);
     const [plans, grants] = await Promise.all([
       withTenant(p.tenantId, (db) =>
         db.lessonPlan.findMany({
@@ -300,22 +303,32 @@ export async function lessonPlanRoutes(
     );
     if (sources !== new Set(input.sourceIds).size)
       throw new ValidationError('Choose ready private sources.');
+    const workspace = await leoWorkspace(p, {
+      sourceIds: input.sourceIds,
+      query: `${input.topic} ${input.instructions}`,
+      modelId: input.privateModelId,
+    });
     return reply.code(202).send({
-      task: await enqueue(p, 'plan_generate', {
-        request: input,
-        asset: asset
-          ? {
-              id: asset.id,
-              name: asset.name,
-              description: asset.description,
-              versionId: asset.currentVersion!.id,
-              cid: asset.currentVersion!.ipfsCid,
-              format: asset.currentVersion!.format,
-              polycount: asset.currentVersion!.polycount,
-              attribution: asset.currentVersion!.sourceAttribution ?? asset.name,
-            }
-          : null,
-      }),
+      task: await enqueue(
+        p,
+        'plan_generate',
+        {
+          request: input,
+          asset: asset
+            ? {
+                id: asset.id,
+                name: asset.name,
+                description: asset.description,
+                versionId: asset.currentVersion!.id,
+                cid: asset.currentVersion!.ipfsCid,
+                format: asset.currentVersion!.format,
+                polycount: asset.currentVersion!.polycount,
+                attribution: asset.currentVersion!.sourceAttribution ?? asset.name,
+              }
+            : null,
+        },
+        workspace,
+      ),
     });
   });
   app.get('/learning/lesson-plans/:id', auth, async (request) => {
@@ -431,14 +444,25 @@ export async function lessonPlanRoutes(
       !parsePlan(plan.definition).sections.some((s) => s.id === input.sectionId)
     )
       throw new ValidationError('Choose a lesson section.');
+    const draft = parsePlan(plan.definition);
+    const workspace = await leoWorkspace(p, {
+      sourceIds: draft.sourceIds,
+      query: `${draft.title} ${input.instruction}`,
+      modelId: draft.privateModelId,
+    });
     return reply.code(202).send({
-      task: await enqueue(p, 'plan_generate', {
-        planId: id,
-        baseRevision: plan.revision,
-        instruction: input.instruction,
-        sectionId: input.sectionId,
-        definition: plan.definition,
-      }),
+      task: await enqueue(
+        p,
+        'plan_generate',
+        {
+          planId: id,
+          baseRevision: plan.revision,
+          instruction: input.instruction,
+          sectionId: input.sectionId,
+          definition: plan.definition,
+        },
+        workspace,
+      ),
     });
   });
   app.post('/learning/lesson-plans/:id/apply', auth, async (request) => {
@@ -863,7 +887,7 @@ export async function lessonPlanRoutes(
     const root = resolve(learningStorageRoot(env.STAGING_DIR), p.tenantId, 'exports');
     if (
       !isLearningStoragePath(result.path, env.STAGING_DIR) ||
-      (!result.path.startsWith('s3://') && !resolve(result.path).startsWith(root + '/'))
+      (!result.path.startsWith('s3://') && !resolve(result.path).startsWith(root + sep))
     )
       throw new NotFoundError('Export file');
     reply

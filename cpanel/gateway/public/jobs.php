@@ -17,6 +17,8 @@
  * Actions:
  *   claim     { "queues": ["learning"], "worker": "leo" }
  *             -> { "ok": true, "job": null }  or  { "ok": true, "job": { id, queue, ..., "task": {...} } }
+ *             Also recovers jobs whose worker went silent for 10 minutes: send progress at least
+ *             every 5 minutes while working, even an empty one.
  *   progress  { "id", "progress"?: {...}, "events"?: [{...}] }
  *             -> { "ok": true, "cancelled": false }   (true: the teacher stopped it; drop the work)
  *   complete  { "id", "result": {...} }
@@ -31,6 +33,7 @@ declare(strict_types=1);
 const JOBS_MAX_BODY_BYTES = 4 * 1024 * 1024;
 const JOBS_MAX_EVENTS     = 100;
 const JOBS_CLAIM_TRIES    = 5;
+const JOBS_STALE_MINUTES  = 10;    // a worker silent this long has crashed or lost power
 const JOBS_ERROR_LEN      = 191;   // `error` is VARCHAR(191) on jobs and learning_tasks
 const JOBS_QUEUES         = ['learning', 'ai_enrichment', 'ipfs_pin', 'blender_optimize', 'chain_license', 'xr_publish', 'notify', 'skill_credential'];
 // Task states in which the work is still wanted. Anything else (cancelled, expired, failed) is skipped.
@@ -193,6 +196,36 @@ function finishTask(PDO $pdo, array $job, string $status, ?array $result, ?strin
     );
 }
 
+/** Gives a silent worker's jobs back to the queue, or fails them when no attempts are left. */
+function recoverStaleJobs(PDO $pdo, array $queues): void
+{
+    $in = implode(',', array_fill(0, count($queues), '?'));
+    $stale = "`status` = 'active' AND `updated_at` < UTC_TIMESTAMP(3) - INTERVAL " . JOBS_STALE_MINUTES . ' MINUTE';
+    $jobs = run(
+        $pdo,
+        "SELECT `id`, `tenant_id`, `entity_type`, `entity_id`, `attempts`, `max_attempts` FROM `jobs`
+          WHERE $stale AND `queue` IN ($in) LIMIT 20",
+        $queues
+    )->fetchAll();
+    foreach ($jobs as $job) {
+        $retry = (int)$job['attempts'] < (int)$job['max_attempts'];
+        $error = 'The AI worker stopped before it finished. Try again.';
+        $pdo->beginTransaction();
+        // Checked again here: the worker may have reported since the SELECT.
+        $won = run(
+            $pdo,
+            $retry
+                ? "UPDATE `jobs` SET `status` = 'queued', `error` = ?, `started_at` = NULL, `updated_at` = UTC_TIMESTAMP(3) WHERE `id` = ? AND $stale"
+                : "UPDATE `jobs` SET `status` = 'failed', `error` = ?, `finished_at` = UTC_TIMESTAMP(3), `updated_at` = UTC_TIMESTAMP(3) WHERE `id` = ? AND $stale",
+            [$error, $job['id']]
+        )->rowCount() === 1;
+        if ($won && !$retry) {
+            finishTask($pdo, $job, 'failed', null, $error);
+        }
+        $pdo->commit();
+    }
+}
+
 // ── Actions ────────────────────────────────────────────────────────────────
 try {
     switch ($req['action'] ?? '') {
@@ -206,6 +239,7 @@ try {
                 fail(400, 'invalid_queues', ['allowed' => JOBS_QUEUES]);
             }
             $queues = array_values(array_unique($queues));
+            recoverStaleJobs($pdo, $queues);
             $in = implode(',', array_fill(0, count($queues), '?'));
             for ($try = 0; $try < JOBS_CLAIM_TRIES; $try++) {
                 $job = run(

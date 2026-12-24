@@ -2888,6 +2888,12 @@ function BuildCard({
     (s) => !s.id.startsWith('usage-') && s.label && s.id !== 'route',
   );
   const queued = !t || t.status === 'queued';
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!queued) return setSlow(false);
+    const timer = setTimeout(() => setSlow(true), 60_000);
+    return () => clearTimeout(timer);
+  }, [queued]);
 
   if (planId)
     return (
@@ -2958,7 +2964,9 @@ function BuildCard({
         <div role="status" aria-live="polite">
           <p className="lc-shimmer text-[14px] font-medium text-ink">
             {queued
-              ? 'Queued for Leo, the lesson writer…'
+              ? slow
+                ? 'Waiting for Leo, the lesson writer. It may be offline or busy; your request is saved.'
+                : 'Queued for Leo, the lesson writer…'
               : revision
                 ? 'Updating the lesson'
                 : 'Writing the lesson'}

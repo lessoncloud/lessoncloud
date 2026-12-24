@@ -152,7 +152,9 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     queryFn: () => apiFetch<{ task: Task }>(`/learning/tasks/${taskId}`),
     enabled: !!taskId,
     refetchInterval: (q) =>
-      ['completed', 'failed'].includes(q.state.data?.task.status ?? '') ? false : 1500,
+      ['completed', 'failed', 'cancelled', 'expired'].includes(q.state.data?.task.status ?? '')
+        ? false
+        : 1500,
   });
   useEffect(() => {
     if (q.data) {
@@ -735,8 +737,10 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         <button className={action} onClick={() => void work(download)}>
                           Save export file
                         </button>
-                      ) : task.data?.task.status === 'failed' ? (
-                        task.data.task.error
+                      ) : ['failed', 'cancelled', 'expired'].includes(
+                          task.data?.task.status ?? '',
+                        ) ? (
+                        (task.data?.task.error ?? 'The file could not be created. Try again.')
                       ) : (
                         'Preparing your file in the background…'
                       )}

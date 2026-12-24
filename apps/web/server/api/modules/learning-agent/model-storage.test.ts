@@ -43,9 +43,7 @@ test('private library verifies the owner before MSS and never saves capabilities
     deleteMany: async () => ({ count: 1 }),
   };
   // Inject before the DB package is loaded in this isolated node:test process.
-  const fake = {
-    $transaction: (work: (db: unknown) => unknown) => work({ learningSource: sources }),
-  };
+  const fake = { learningSource: sources };
   Object.assign(globalThis, { __lessonCloudPrisma: fake, __lessonCloudPlatformPrisma: fake });
   const load = createRequire(import.meta.url);
   const { buildGlbFixture } = load('@lessoncloud/db') as typeof import('@lessoncloud/db');

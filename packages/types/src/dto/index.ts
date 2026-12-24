@@ -16,3 +16,5 @@ export * from './learning-evaluation';
 
 export * from './annotation-studio';
 export * from './lesson-wizard';
+
+export * from './leo';

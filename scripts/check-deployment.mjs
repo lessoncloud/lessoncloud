@@ -7,7 +7,7 @@ let file;
 try {
   file = readFileSync(filename, 'utf8');
 } catch {
-  console.error(`Missing ${filename}. Prepare it from .env.production.example.`);
+  console.error(`Missing ${filename}. Copy .env.example and fill in the production values.`);
   process.exit(1);
 }
 const env = {};

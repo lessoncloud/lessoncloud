@@ -2,7 +2,7 @@ import { REPO_ROOT } from '@lessoncloud/db/env';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, extname, join, resolve } from 'node:path';
+import { basename, extname, join, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { randomUUID } from 'node:crypto';
@@ -187,7 +187,7 @@ export class StagingStorage {
   /** True when the path lives under this staging root (defence against traversal). */
   owns(path: string): boolean {
     const resolved = resolve(path);
-    return resolved === this.root || resolved.startsWith(`${this.root}/`);
+    return resolved === this.root || resolved.startsWith(this.root + sep);
   }
 }
 

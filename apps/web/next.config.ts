@@ -29,9 +29,25 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // Trace server files from the monorepo root so the workspace packages are deployed too.
   outputFileTracingRoot: repoRoot,
-  serverExternalPackages: ['@prisma/client', 'prisma'],
+  serverExternalPackages: [
+    '@prisma/client',
+    'prisma',
+    'pdfjs-dist',
+    'pdfkit',
+    'pptxgenjs',
+    'sharp',
+  ],
   outputFileTracingIncludes: {
-    '/api/**': ['../../packages/db/src/generated/client/**/*'],
+    // Loaded by path at runtime, so tracing cannot discover them: pdf.js worker and fonts, the
+    // PDF writer's font metrics, and the Hindi and Odia fonts used in exports.
+    '/api/**': [
+      '../../packages/db/src/generated/client/**/*',
+      '../../node_modules/pdfjs-dist/standard_fonts/**/*',
+      '../../node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+      '../../node_modules/pdfkit/js/data/**/*',
+      '../../node_modules/@fontsource/noto-sans-devanagari/files/*-devanagari-?00-normal.woff',
+      '../../node_modules/@fontsource/noto-sans-oriya/files/*-oriya-?00-normal.woff',
+    ],
     '/*': ['../../packages/db/src/generated/client/**/*'],
   },
   transpilePackages: ['@lessoncloud/types', '@lessoncloud/storage', '@lessoncloud/db'],

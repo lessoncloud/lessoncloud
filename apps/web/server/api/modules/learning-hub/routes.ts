@@ -19,7 +19,8 @@ import { parseBody } from '../../lib/http';
 import type { JobProducer } from '../../lib/jobs';
 import { sendPrivateFile } from '../../lib/private-files';
 import { requirePrivateAuthor } from './access';
-import { enqueueLearningTask } from './tasks';
+import { enqueueLearningTask, taskError } from './tasks';
+import { settleTask } from './settle';
 import { safeLearningProgress } from './telemetry';
 const uuid = z.string().uuid();
 const params = z.object({ id: uuid });
@@ -87,8 +88,13 @@ export async function learningHubRoutes(
       z.object({ urls: z.array(z.string().url().max(2000)).min(1).max(20) }).strict(),
       request.body,
     );
-    const results = [];
-    for (const raw of [...new Set(urls)]) {
+    const results: {
+      url: string;
+      sourceId?: string;
+      status?: string;
+      error?: string;
+    }[] = [];
+    const importLink = async (raw: string) => {
       try {
         const url = new URL(raw);
         if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
@@ -130,9 +136,19 @@ export async function learningHubRoutes(
           );
         results.push({ url: raw, sourceId: source.id, status: task.status });
       } catch (error) {
-        results.push({ url: raw, error: (error as Error).message });
+        results.push({
+          url: raw,
+          error: taskError(error, 'This link could not be imported.'),
+        });
       }
-    }
+    };
+    // Each page may take up to 20 seconds, so read a few at a time.
+    const pending = [...new Set(urls)];
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let raw = pending.shift(); raw; raw = pending.shift()) await importLink(raw);
+      }),
+    );
     return reply.code(202).send({ results });
   });
   app.post('/learning/sources/:id/retry', auth, async (request, reply) => {
@@ -380,6 +396,9 @@ export async function learningHubRoutes(
       db.learningTask.findFirst({ where: { id, ownerId: p.userId } }),
     );
     if (!task) throw new NotFoundError('Own learning task');
-    return { task: { ...task, progress: safeLearningProgress(task.progress) } };
+    const settled = await settleTask(p, task, env.STAGING_DIR);
+    return {
+      task: { ...settled, progress: safeLearningProgress(settled.progress) },
+    };
   });
 }

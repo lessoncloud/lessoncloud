@@ -324,7 +324,11 @@ export function PersonalLearningAgent() {
     }
     // A failed image request explains itself (with a retry) in its own activity card; the
     // page-level alert and its "continue without AI" lesson fallback are for lesson turns.
-    if (task.data?.task.status === 'failed' && task.data.task.kind !== 'image_generate')
+    if (
+      task.data &&
+      ['failed', 'expired'].includes(task.data.task.status) &&
+      task.data.task.kind !== 'image_generate'
+    )
       setError(
         task.data.task.error === 'No configured text provider returned a valid response'
           ? 'The AI service could not finish this request. Your conversation and selected model are saved. Try again or continue with an editable lesson.'

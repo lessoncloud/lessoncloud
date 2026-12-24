@@ -12,7 +12,9 @@ import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
+import { settleFinishedTasks } from '../learning-hub/settle';
 import { enqueueLearningTask } from '../learning-hub/tasks';
+import { leoWorkspace } from '../learning-hub/workspace';
 import { lessonAsset } from '../lesson-plans/service';
 import { resolveAgentMode } from '@lessoncloud/types';
 const uuid = z.string().uuid(),
@@ -102,6 +104,7 @@ export async function learningAgentRoutes(
     reply.header('cache-control', 'private, no-store');
     const p = request.principal!;
     const { cursor } = z.object({ cursor: uuid.optional() }).parse(request.query);
+    if (!cursor) await settleFinishedTasks(p, env.STAGING_DIR);
     const tasks = await withTenant(p.tenantId, (db) =>
       db.learningTask.findMany({
         where: { ownerId: p.userId },
@@ -221,6 +224,7 @@ export async function learningAgentRoutes(
     reply.header('cache-control', 'private, no-store');
     const p = request.principal!,
       { id } = params.parse(request.params);
+    await settleFinishedTasks(p, env.STAGING_DIR);
     const thread = await withTenant(p.tenantId, (db) =>
       db.learningThread.findFirst({ where: { id, ownerId: p.userId } }),
     );
@@ -391,11 +395,13 @@ export async function learningAgentRoutes(
     if (thread.revision !== input.revision)
       throw new ConflictError('This conversation changed. Reload before sending.');
     if (messages.length >= 100) throw new ConflictError('Start a new conversation to continue.');
-    const sources = await withTenant(p.tenantId, (db) =>
-      db.learningSource.count({
-        where: { id: { in: input.sourceIds }, ownerId: p.userId, status: 'ready' },
-      }),
-    );
+    const sources = input.sourceIds.length
+      ? await withTenant(p.tenantId, (db) =>
+          db.learningSource.count({
+            where: { id: { in: input.sourceIds }, ownerId: p.userId, status: 'ready' },
+          }),
+        )
+      : 0;
     if (sources !== new Set(input.sourceIds).size)
       throw new ValidationError('Choose your own ready sources.');
     let asset = input.assetId ? await lessonAsset(p, input.assetId) : null;
@@ -475,6 +481,7 @@ export async function learningAgentRoutes(
         ? [thread.folderId]
         : [];
     if (
+      folderIds.length &&
       (await withTenant(p.tenantId, (db) =>
         db.learningFolder.count({ where: { id: { in: folderIds }, ownerId: p.userId } }),
       )) !== new Set(folderIds).size
@@ -615,6 +622,11 @@ export async function learningAgentRoutes(
       }
     }
 
+    const workspace = await leoWorkspace(p, {
+      sourceIds: selectedSources,
+      query: input.message,
+      library: true,
+    });
     const task = await enqueueLearningTask(
       env,
       producer,
@@ -677,6 +689,7 @@ export async function learningAgentRoutes(
           },
         });
       },
+      workspace,
     );
     return reply
       .code(202)

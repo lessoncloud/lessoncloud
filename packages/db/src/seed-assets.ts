@@ -364,7 +364,6 @@ export async function seedAsset(
         },
       });
     },
-    { timeoutMs: 60_000 },
   );
 
   return { assets: 1, auditEntries };

@@ -14,7 +14,7 @@
     "build": "npm run build -w apps/web",
     "start": "npm run start -w apps/web",
     "lint": "npm run lint -w apps/web",
-    "typecheck": "npm run typecheck -w apps/web && npm run typecheck -w packages/types && npm run typecheck -w packages/storage && npm run typecheck -w packages/db && tsc --noEmit",
+    "typecheck": "npm run typecheck -w apps/web && npm run typecheck -w apps/leo && npm run typecheck -w packages/types && npm run typecheck -w packages/storage && npm run typecheck -w packages/db && tsc --noEmit",
     "db:generate": "npm run generate -w packages/db",
     "db:seed": "npm run seed -w packages/db",
     "db:gateway:check": "tsx scripts/check-db-gateway.mts",
@@ -23,7 +23,10 @@
     "mss:test": "tsx --test scripts/mss.test.mts apps/web/server/api/modules/learning-agent/model-storage.test.ts",
     "deploy:check": "node scripts/check-deployment.mjs",
     "assets:thumbnails": "npm run thumbnails -w apps/web",
-    "ui:classes": "npm run classes:check -w apps/web"
+    "ui:classes": "npm run classes:check -w apps/web",
+    "leo": "npm run start -w apps/leo",
+    "leo:check": "npm run check -w apps/leo",
+    "leo:test": "npm run test -w apps/leo"
   },
   "devDependencies": {
     "@types/node": "^20.17.10",

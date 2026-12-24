@@ -1122,9 +1122,10 @@ input[type='checkbox'] {
    * `:focus-visible` rather than `:focus`, so a pointer click does not draw a ring on a button while
    * a keyboard tab does. Every interactive element in the product is covered by this rule whether or
    * not it came from `components/ui`, which is the point: a ring set per-component is a ring that is
-   * eventually missing from one component.
+   * eventually missing from one component. `tabindex="-1"` marks headings and panels that only code
+   * focuses, for screen readers; a ring there looks like a stray text box.
    */
-  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  :where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])):focus-visible {
     @apply outline-none ring-2 ring-brand ring-offset-2 ring-offset-base;
   }
 
@@ -7119,7 +7120,7 @@ input[type='checkbox'] {
 }
 .ai-primary {
   background: var(--fc-heat);
-  color: #231b17;
+  color: #fff;
   border: 1px solid var(--fc-heat);
 }
 .ai-primary:hover {

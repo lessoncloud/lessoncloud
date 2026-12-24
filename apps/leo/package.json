@@ -1,0 +1,16 @@
+{
+  "name": "@lessoncloud/leo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "check": "tsx src/main.ts --check",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lessoncloud/types": "*",
+    "sharp": "0.35.6",
+    "zod": "^3.24.1"
+  }
+}

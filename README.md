@@ -35,7 +35,18 @@ Packages export their TypeScript source directly; `apps/web` transpiles them. On
 
 Private files use S3-compatible storage when `S3_*` is set. Without it, lesson sources are kept on local disk in `.staging/`; uploading models needs a real bucket.
 
-The web app runs no AI. Lesson text, images and model work are queued as jobs for Leo and Mig (see [architecture](docs/architecture.md)).
+The web app runs no AI. Lesson text and images are queued as jobs for Leo (see [architecture](docs/architecture.md)). Reading documents and writing PDF or PowerPoint files needs no AI and happens in the web app.
+
+## The AI worker (Leo)
+
+Leo (`apps/leo`) runs on the PC with the models. It claims jobs through `jobs.php`, uses the local AI gateway, and posts results back. Set the `LEO_*` values from `.env.example`, then:
+
+```bash
+npm run leo:check   # tests the settings and both connections
+npm run leo         # runs until stopped
+```
+
+`LEO_JOBS_TOKEN` must equal `jobs_token` for the same environment in the server's `config.php`. While Leo is off, requests wait in the queue; the app says so after a minute, and drops them after two hours.
 
 ## Database
 
