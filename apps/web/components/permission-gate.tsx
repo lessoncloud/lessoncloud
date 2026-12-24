@@ -84,13 +84,13 @@ export function RequirePermission({
 
           <div className="mt-6 flex flex-wrap gap-2">
             <Link
-              href="/console"
+              href="/workspace/lessons"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-control border px-4 text-[14px] font-semibold transition-all duration-200 ease-standard border-brand bg-brand text-white shadow-heat hover:border-brand-warm hover:bg-brand-warm"
             >
               Back to overview
             </Link>
             <Link
-              href="/console/notifications"
+              href="/workspace/notifications"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-control border border-transparent bg-veil-8 px-4 text-[14px] font-semibold text-ink transition-all duration-200 ease-standard hover:bg-veil-12"
             >
               Your notifications

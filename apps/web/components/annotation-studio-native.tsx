@@ -1,5 +1,9 @@
 'use client';
+import type { LessonModelCache } from '../lib/lesson-model-cache';
+import { getExperience } from '../lib/experience-playback';
+import { ExperiencePlayer } from './experience-player';
 
+import { ModelLabIcon } from './studio-tools';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Bounds, OrbitControls } from '@react-three/drei';
 import {
@@ -41,7 +45,12 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { annotationStudioDocumentSchema, type AnnotationStudioDocument } from '@lessoncloud/types';
+import {
+  LESSON_LANGUAGE_CODES,
+  annotationStudioDocumentSchema,
+  type AnnotationStudioDocument,
+} from '@lessoncloud/types';
+import { ExperienceDetails } from './experience-details';
 import { BrandLogo } from './brand-logo';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -56,10 +65,11 @@ import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { unzipSync, zipSync, strToU8 } from 'fflate';
 import { practiceModels } from '../lib/annotation-studio-practice-models';
 import { AnnotationStudioGuide, type AnnotationGuideStep } from './annotation-studio-guide';
+import { LibraryModelPicker, SketchfabModelPicker } from './studio-model-picker';
+import { StudioAiLabels, type PlacedAiLabel } from './studio-ai-labels';
 
 type StudioDocument = AnnotationStudioDocument;
 type Annotation = StudioDocument['annotations'][number];
-type CreditDraft = NonNullable<StudioDocument['scene']['model_attribution']>;
 type LoadedModel = { scene: THREE.Object3D; animations: THREE.AnimationClip[] };
 type SurfaceHit = {
   position: THREE.Vector3;
@@ -74,6 +84,7 @@ type StudioProps = {
   title: string;
   mode: 'edit' | 'play';
   modelUrl?: string;
+  modelCache?: LessonModelCache;
   modelFormat: string;
   onChange?: (document: StudioDocument, model: Blob, newModel: boolean) => void;
   onClose?: () => void;
@@ -274,7 +285,10 @@ function SurfaceModel({
   autoRotate = false,
   cameraTargetKey,
   pinRefs,
-  labelDisplayMode = 'callouts',
+  labelDisplayMode = 'pins',
+  draggingId = '',
+  onDragMove,
+  onDragEnd,
 }: {
   scene: THREE.Object3D;
   animations: THREE.AnimationClip[];
@@ -299,6 +313,10 @@ function SurfaceModel({
   cameraTargetKey?: string;
   pinRefs: React.MutableRefObject<PinOverlayRefs>;
   labelDisplayMode?: LabelDisplayMode;
+  /** A label being dragged across the model, as in the 3D Playground editor. */
+  draggingId?: string;
+  onDragMove?: (hit: SurfaceHit) => void;
+  onDragEnd?: () => void;
 }) {
   const mixer = useMemo(() => new THREE.AnimationMixer(scene), [scene]);
   const effect = selectedId ? annotation.find((item) => item.id === selectedId) : undefined;
@@ -467,6 +485,44 @@ function SurfaceModel({
     pointerDownPos.current = { x: event.clientX, y: event.clientY };
   };
 
+  // Releasing the pointer anywhere, on or off the model, ends a drag.
+  useEffect(() => {
+    if (!draggingId || !onDragEnd) return;
+    const end = () => onDragEnd();
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, [draggingId, onDragEnd]);
+
+  const surfaceHit = (event: {
+    point: THREE.Vector3;
+    face?: THREE.Face | null;
+    object: THREE.Object3D;
+  }): SurfaceHit => ({
+    position: event.point.clone(),
+    localPosition: event.object.worldToLocal(event.point.clone()),
+    normal: event.face?.normal
+      ? event.face.normal
+          .clone()
+          .applyMatrix3(new THREE.Matrix3().getNormalMatrix(event.object.matrixWorld))
+          .normalize()
+      : new THREE.Vector3(0, 1, 0),
+    path: meshPath(event.object),
+  });
+
+  const handleDrag = (event: {
+    stopPropagation: () => void;
+    point: THREE.Vector3;
+    face?: THREE.Face | null;
+    object: THREE.Object3D;
+  }) => {
+    event.stopPropagation();
+    onDragMove?.(surfaceHit(event));
+  };
+
   const handleSurface = (event: {
     clientX: number;
     clientY: number;
@@ -482,19 +538,9 @@ function SurfaceModel({
       // User was dragging to orbit, not clicking to place a label.
       return;
     }
+    if (draggingId) return;
     event.stopPropagation();
-    const normal = event.face?.normal
-      ? event.face.normal
-          .clone()
-          .applyMatrix3(new THREE.Matrix3().getNormalMatrix(event.object.matrixWorld))
-          .normalize()
-      : new THREE.Vector3(0, 1, 0);
-    onSurface({
-      position: event.point.clone(),
-      localPosition: event.object.worldToLocal(event.point.clone()),
-      normal,
-      path: meshPath(event.object),
-    });
+    onSurface(surfaceHit(event));
   };
 
   return (
@@ -505,8 +551,13 @@ function SurfaceModel({
         intensity={keyIntensity}
       />
       <directionalLight position={[-4, 1, -3]} intensity={1.2} color="#f5bb8e" />
-      <Bounds key={cameraTargetKey} fit margin={1.45}>
-        <primitive object={scene} onPointerDown={handlePointerDown} onClick={handleSurface} />
+      <Bounds key={cameraTargetKey} fit clip margin={1.45}>
+        <primitive
+          object={scene}
+          onPointerDown={handlePointerDown}
+          onPointerMove={draggingId ? handleDrag : undefined}
+          onClick={handleSurface}
+        />
       </Bounds>
       {/* Pure 2D screen-space projection for HTML 3D callouts & SVG leader lines — zero React 19 root conflicts! */}
       {showAnnotations && annotation.length > 0 && (
@@ -523,7 +574,8 @@ function SurfaceModel({
         makeDefault
         enableDamping
         dampingFactor={0.08}
-        autoRotate={autoRotate}
+        enabled={!draggingId}
+        autoRotate={autoRotate && !draggingId}
         autoRotateSpeed={0.65}
       />
     </>
@@ -840,6 +892,8 @@ function AnnotationPinsOverlay({
   displayMode,
   pinRefs,
   onSelect,
+  onDragStart,
+  dragging = false,
   concealNames = false,
 }: {
   annotations: Annotation[];
@@ -848,6 +902,9 @@ function AnnotationPinsOverlay({
   displayMode: LabelDisplayMode;
   pinRefs: React.MutableRefObject<PinOverlayRefs>;
   onSelect: (id: string) => void;
+  /** In the editor, pressing a label's dot picks it up so it can be dragged across the model. */
+  onDragStart?: (id: string) => void;
+  dragging?: boolean;
   /** Practice questions must not show the answer on the model. */
   concealNames?: boolean;
 }) {
@@ -858,7 +915,10 @@ function AnnotationPinsOverlay({
   };
 
   return (
-    <div className={`annotation-pins-overlay is-mode-${displayMode}`} aria-label="Model labels">
+    <div
+      className={`annotation-pins-overlay is-mode-${displayMode}${onDragStart ? ' is-editable' : ''}${dragging ? ' is-dragging' : ''}`}
+      aria-label="Model labels"
+    >
       {/* Dynamic orthogonal SVG leader lines connecting surface anchor dots to callout cards */}
       <svg className="annotation-leader-svg" aria-hidden="true">
         {annotations.map((item, index) => {
@@ -923,7 +983,13 @@ function AnnotationPinsOverlay({
             onPointerLeave={() => {
               if (pinRefs.current.hoveredId === item.id) setHovered('');
             }}
-            onPointerDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              if (onDragStart && event.button === 0) {
+                event.preventDefault();
+                onDragStart(item.id);
+              }
+            }}
             onClick={(event) => {
               event.stopPropagation();
               onSelect(item.id);
@@ -980,44 +1046,15 @@ function AnnotationPinsOverlay({
 }
 
 /** Languages a teacher can add without typing a code. */
-const LESSON_LANGUAGES = [
-  'en',
-  'es',
-  'fr',
-  'de',
-  'it',
-  'pt',
-  'nl',
-  'ru',
-  'ar',
-  'hi',
-  'bn',
-  'ta',
-  'te',
-  'mr',
-  'gu',
-  'kn',
-  'ml',
-  'pa',
-  'ur',
-  'zh',
-  'ja',
-  'ko',
-  'id',
-  'ms',
-  'th',
-  'vi',
-  'tr',
-  'pl',
-  'sw',
-  'fil',
-];
+// The platform's lesson languages, shared with the lesson planner and AI writers.
+const LESSON_LANGUAGES: string[] = LESSON_LANGUAGE_CODES;
 
 export function AnnotationStudioNative({
   document: initial,
   title,
   mode,
   modelUrl,
+  modelCache,
   modelFormat,
   onChange,
   onClose,
@@ -1026,13 +1063,17 @@ export function AnnotationStudioNative({
   const [loaded, setLoaded] = useState<LoadedModel | null>(null);
   const [modelBlob, setModelBlob] = useState<Blob | null>(null);
   const [newModel, setNewModel] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!!modelUrl);
+  const [retryModel, setRetryModel] = useState(0);
+  const [received, setReceived] = useState(0);
+  const [decoding, setDecoding] = useState(false);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(initial?.annotations[0]?.id ?? '');
   const [activeTab, setActiveTab] = useState<
     'labels' | 'practice' | 'camera' | 'lighting' | 'animation'
   >('labels');
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [modelSource, setModelSource] = useState<'upload' | 'library' | 'sketchfab'>('upload');
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(initial?.scene.title ?? title);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
@@ -1048,6 +1089,7 @@ export function AnnotationStudioNative({
   const [placing, setPlacing] = useState(false);
   const [placingNew, setPlacingNew] = useState(false);
   const [newPointPinMode] = useState<'mesh' | 'world'>('mesh');
+  const [aiLabelsOpen, setAiLabelsOpen] = useState(false);
   const [learnerTab, setLearnerTab] = useState<'explore' | 'practice'>('explore');
   const [inspectorSpeaking, setInspectorSpeaking] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
@@ -1067,7 +1109,7 @@ export function AnnotationStudioNative({
   const seekSeqRef = useRef(0);
   const [toastMsg, setToastMsg] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [creditError, setCreditError] = useState('');
+
   const [cameraResetTick, setCameraResetTick] = useState(0);
   const [azDraft, setAzDraft] = useState(
     String(Math.round(initial?.scene.default_view_azimuth_deg ?? 0)),
@@ -1082,21 +1124,12 @@ export function AnnotationStudioNative({
   );
   const [animationRename, setAnimationRename] = useState<number | null>(null);
   const [annotationVisibility, setAnnotationVisibility] = useState(true);
-  const [labelDisplayMode, setLabelDisplayMode] = useState<LabelDisplayMode>('callouts');
+  // Numbered pins only, as in 3DPlayground: a pin's label shows when it is selected or hovered.
+  const labelDisplayMode: LabelDisplayMode = 'pins';
   const [autoRotate] = useState((initial?.scene.idle_rotate_seconds ?? 0) > 0);
   const [readAloud, setReadAloud] = useState(false);
   const [speechAvailable, setSpeechAvailable] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState(initial?.scene.default_language ?? 'en');
-  const [creditDraft, setCreditDraft] = useState<CreditDraft>(
-    initial?.scene.model_attribution ?? {
-      modelName: '',
-      authorName: '',
-      authorUrl: '',
-      licenseLabel: '',
-      licenseUrl: null,
-      sourceUrl: '',
-    },
-  );
   const [learnerPlaying, setLearnerPlaying] = useState(initial?.scene.autoplay_animation ?? false);
   const [undoState, setUndoState] = useState(0);
   const [redoState, setRedoState] = useState(0);
@@ -1240,25 +1273,26 @@ export function AnnotationStudioNative({
   );
 
   const load = useCallback(
-    async (blob: Blob, format: string, basePath = '', resources: ModelResources = new Map()) => {
+    async (blob: Blob, format: string, basePath = '', resources: ModelResources = new Map(), signal?: AbortSignal) => {
       setLoading(true);
       setError('');
       try {
-        if (blob.size > 50 * 1024 * 1024) throw new Error('Models must be 50 MB or smaller.');
+        if (blob.size > 200 * 1024 * 1024) throw new Error('Models must be 200 MB or smaller.');
         const parsed = await parseModel(await blob.arrayBuffer(), format, basePath, resources);
         const normalizedFormat = format.toLowerCase().replace(/^\./, '');
         let savedBlob = blob;
         if (normalizedFormat !== 'glb')
           savedBlob = await exportGlb(parsed.scene, parsed.animations);
+        if (signal?.aborted) return null;
         setLoaded(parsed);
         setModelBlob(savedBlob);
         setClipIndex(-1);
         return { ...parsed, blob: savedBlob };
       } catch (cause) {
-        setError((cause as Error).message || 'The model could not be opened.');
+        if (!signal?.aborted) setError((cause as Error).message || 'The model could not be opened.');
         return null;
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) setLoading(false);
       }
     },
     [],
@@ -1279,15 +1313,23 @@ export function AnnotationStudioNative({
       setLoading(true);
       setError('');
       try {
-        const response = await fetch(modelUrl, {
-          credentials: 'same-origin',
-          signal: controller.signal,
-        });
-        if (!response.ok)
-          throw new Error('The model could not be opened. Check access and try again.');
-        const blob = await response.blob();
+        setDecoding(false);
+        let blob: Blob;
+        if (modelCache) {
+          blob = await modelCache.watch(modelUrl, controller.signal, setReceived);
+        } else {
+          const response = await fetch(modelUrl, {
+            credentials: 'same-origin',
+            signal: controller.signal,
+          });
+          if (!response.ok)
+            throw new Error('The model could not be opened. Check access and try again.');
+          blob = await response.blob();
+        }
+        if (controller.signal.aborted) return;
+        setDecoding(true);
         const absoluteModelUrl = new URL(modelUrl, window.location.href);
-        const parsed = await load(blob, modelFormat, new URL('.', absoluteModelUrl).href);
+        const parsed = await load(blob, modelFormat, new URL('.', absoluteModelUrl).href, undefined, controller.signal);
         if (!parsed || controller.signal.aborted) return;
         if (!initial) {
           setDocument(initialDocument(title, null, parsed.animations));
@@ -1308,30 +1350,34 @@ export function AnnotationStudioNative({
         if (!controller.signal.aborted)
           setError((cause as Error).message || 'The model could not be opened.');
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) { setLoading(false); setDecoding(false); }
       }
     })();
     return () => controller.abort();
-  }, [initial, load, modelFormat, modelUrl, title]);
+  }, [initial, load, modelFormat, modelUrl, title, modelCache, retryModel]);
 
-  async function importFile(selection?: FileList | File[] | File | null) {
+  async function importFile(
+    selection?: FileList | File[] | File | null,
+    credit: StudioDocument['scene']['model_attribution'] = null,
+  ) {
     const files = selection instanceof File ? [selection] : selection ? Array.from(selection) : [];
     if (!files.length) return;
     let packageFiles = new Map<string, Blob>(files.map((file) => [file.name, file]));
-    let attribution: StudioDocument['scene']['model_attribution'] = null;
+    // A model picked from Sketchfab arrives with its credit; a Sketchfab ZIP carries its own.
+    let attribution: StudioDocument['scene']['model_attribution'] = credit;
     let importedDocument: StudioDocument | null = null;
     const archive = files.find((file) => /\.(zip|3dexperience)$/i.test(file.name));
     if (archive) {
       try {
-        if (archive.size > 50 * 1024 * 1024)
-          throw new Error('Model packages must be 50 MB or smaller.');
+        if (archive.size > 200 * 1024 * 1024)
+          throw new Error('Model packages must be 200 MB or smaller.');
         const entries = unzipSync(new Uint8Array(await archive.arrayBuffer()));
         const unpacked = Object.entries(entries).filter(
           ([path, data]) =>
             !path.endsWith('/') && !path.includes('__MACOSX/') && data.byteLength > 0,
         );
-        if (unpacked.reduce((size, [, data]) => size + data.byteLength, 0) > 150 * 1024 * 1024)
-          throw new Error('This package expands beyond the 150 MB safety limit.');
+        if (unpacked.reduce((size, [, data]) => size + data.byteLength, 0) > 600 * 1024 * 1024)
+          throw new Error('This package expands beyond the 600 MB safety limit.');
         if (archive.name.toLowerCase().endsWith('.3dexperience')) {
           const manifestBytes = entries['manifest.json'];
           const manifest =
@@ -1509,17 +1555,6 @@ export function AnnotationStudioNative({
       },
     };
     setDocument(next);
-    setCreditDraft(
-      attribution ??
-        next.scene.model_attribution ?? {
-          modelName: '',
-          authorName: '',
-          authorUrl: '',
-          licenseLabel: '',
-          licenseUrl: null,
-          sourceUrl: '',
-        },
-    );
     setNewModel(true);
     setSelectedId(next.annotations[0]?.id ?? '');
     callback.current?.(next, parsed.blob, true);
@@ -1720,20 +1755,71 @@ export function AnnotationStudioNative({
     });
   }
 
+  /** Where a label sits after moving it to a new point on the model. */
+  function movedTo(item: Annotation, hit: SurfaceHit): Partial<Annotation> {
+    const worldPin = item.pin_mode === 'world';
+    return {
+      position: { x: hit.position.x, y: hit.position.y, z: hit.position.z },
+      mesh_local_position: worldPin
+        ? null
+        : { x: hit.localPosition.x, y: hit.localPosition.y, z: hit.localPosition.z },
+      normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
+      mesh_uuid: null,
+      mesh_path: worldPin ? null : hit.path,
+      pin_mode: worldPin ? 'world' : 'mesh',
+    };
+  }
+
+  // Dragging a label: it follows the pointer over the model without saving each step, then
+  // the whole move is saved, and undone, as one change.
+  const drag = useRef<{ id: string; before: StudioDocument; latest: StudioDocument | null } | null>(
+    null,
+  );
+  const [draggingId, setDraggingId] = useState('');
+  function startDrag(id: string) {
+    if (!document || mode !== 'edit' || placing) return;
+    drag.current = { id, before: document, latest: null };
+    setSelectedId(id);
+    setDraggingId(id);
+  }
+  function dragTo(hit: SurfaceHit) {
+    const current = drag.current;
+    const base = current?.latest ?? current?.before;
+    if (!current || !base) return;
+    const next = {
+      ...base,
+      annotations: base.annotations.map((a) =>
+        a.id === current.id ? { ...a, ...movedTo(a, hit) } : a,
+      ),
+    };
+    current.latest = next;
+    write(next, false);
+  }
+  // The click that follows releasing a label must not count as a click on the model.
+  const afterDrag = useRef(false);
+  const endDrag = useCallback(() => {
+    const current = drag.current;
+    drag.current = null;
+    setDraggingId('');
+    afterDrag.current = true;
+    setTimeout(() => (afterDrag.current = false), 0);
+    if (!current) return;
+    // Pressed and released without moving: a plain click, so bring the label into view.
+    if (!current.latest) {
+      focusRef.current(current.id);
+      return;
+    }
+    history.current = [...history.current.slice(-39), current.before];
+    redo.current = [];
+    setUndoState(history.current.length);
+    setRedoState(0);
+    write(current.latest);
+  }, [write]);
+
   function addPoint(hit: SurfaceHit) {
-    if (!document) return;
+    if (!document || afterDrag.current) return;
     if (placing && !placingNew && selected) {
-      const worldPin = selected.pin_mode === 'world';
-      updateAnnotation(selected.id, {
-        position: { x: hit.position.x, y: hit.position.y, z: hit.position.z },
-        mesh_local_position: worldPin
-          ? null
-          : { x: hit.localPosition.x, y: hit.localPosition.y, z: hit.localPosition.z },
-        normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
-        mesh_uuid: null,
-        mesh_path: worldPin ? null : hit.path,
-        pin_mode: worldPin ? 'world' : 'mesh',
-      });
+      updateAnnotation(selected.id, movedTo(selected, hit));
       cancelPlacement();
       return;
     }
@@ -1758,7 +1844,7 @@ export function AnnotationStudioNative({
       color: annotationColors[document.annotations.length % annotationColors.length],
       trigger_animation_index: -1,
       loop_animation: false,
-      visual_effect: 'none' as const,
+      visual_effect: 'pulse' as const,
     };
     const translation = {
       id: newId(),
@@ -1777,6 +1863,53 @@ export function AnnotationStudioNative({
     setSelectedId(annotationId);
     cancelPlacement();
     notify('Label placed');
+  }
+
+  function addAiLabels(items: PlacedAiLabel[]) {
+    if (!document || !items.length) return;
+    const now = new Date().toISOString();
+    const start = document.annotations.length;
+    const annotations = items.map((item, offset) => ({
+      id: newId(),
+      scene_id: document.id,
+      label: item.label.slice(0, 1000),
+      position: { x: item.hit.position.x, y: item.hit.position.y, z: item.hit.position.z },
+      mesh_local_position: {
+        x: item.hit.localPosition.x,
+        y: item.hit.localPosition.y,
+        z: item.hit.localPosition.z,
+      },
+      normal: { x: item.hit.normal.x, y: item.hit.normal.y, z: item.hit.normal.z },
+      order_index: start + offset,
+      created_at: now,
+      mesh_uuid: null,
+      mesh_path: item.hit.path,
+      pin_mode: 'mesh' as const,
+      color: annotationColors[(start + offset) % annotationColors.length],
+      trigger_animation_index: -1,
+      loop_animation: false,
+      visual_effect: 'pulse' as const,
+    }));
+    const translations = items.map((item, offset) => ({
+      id: newId(),
+      annotation_id: annotations[offset]!.id,
+      language_code: document.scene.default_language,
+      title: item.title,
+      body: item.body,
+      ...(item.ask ? { ask: item.ask.slice(0, 1000) } : {}),
+      created_at: now,
+      updated_at: now,
+    }));
+    commit({
+      ...document,
+      annotations: [...document.annotations, ...annotations],
+      translations: [...document.translations, ...translations],
+    });
+    setSelectedId(annotations[0]!.id);
+    setAiLabelsOpen(false);
+    notify(
+      `${annotations.length} ${annotations.length === 1 ? 'label' : 'labels'} added. Drag any pin to fine-tune it.`,
+    );
   }
 
   function reorder(id: string, direction: -1 | 1) {
@@ -1933,30 +2066,6 @@ export function AnnotationStudioNative({
     const supported_languages = [...new Set([...document.scene.supported_languages, code])];
     commit({ ...document, scene: { ...document.scene, supported_languages } });
     setSelectedLanguage(code);
-  }
-
-  function updateCredit(field: keyof CreditDraft, value: string) {
-    const next = { ...creditDraft, [field]: value || (field === 'licenseUrl' ? null : '') };
-    if (field === 'sourceUrl' && !creditDraft.authorUrl) next.authorUrl = value;
-    setCreditDraft(next as CreditDraft);
-    const validWeb = (url: string) => {
-      try {
-        return new URL(url).protocol === 'https:';
-      } catch {
-        return false;
-      }
-    };
-    if (
-      document &&
-      next.modelName.trim() &&
-      next.authorName.trim() &&
-      next.licenseLabel.trim() &&
-      validWeb(next.authorUrl) &&
-      validWeb(next.sourceUrl) &&
-      (!next.licenseUrl || validWeb(next.licenseUrl))
-    ) {
-      commit({ ...document, scene: { ...document.scene, model_attribution: next as CreditDraft } });
-    }
   }
 
   function saveOpeningView() {
@@ -2151,11 +2260,11 @@ export function AnnotationStudioNative({
         },
         {
           key: 'details',
-          title: 'Finish lesson details and credit',
-          how: 'Add the subject, topic, description, teacher name, and model attribution so learners know what they are viewing.',
+          title: 'Name your 3D experience',
+          how: 'Give the experience a clear title and credit the model creator if required.',
           target: 'details',
           tab: 'details',
-          done: !!(document.scene.description || document.scene.category),
+          done: !!document.scene.title.trim(),
         },
         {
           key: 'play',
@@ -2325,6 +2434,8 @@ export function AnnotationStudioNative({
     }
   }
 
+  const focusRef = useRef<(id: string) => void>(() => undefined);
+  focusRef.current = focusPoint;
   function focusPoint(id: string) {
     const point = document?.annotations.find((item) => item.id === id);
     const controls = orbitRef.current;
@@ -2410,13 +2521,26 @@ export function AnnotationStudioNative({
     {
       id: 'details',
       label: 'Details',
-      title: 'Lesson details and credits',
+      title: '3D experience details',
       Icon: FileText,
       tour: 'details',
     },
   ];
   const activeRailId = detailsOpen ? 'details' : activeTab === 'practice' ? 'quiz' : activeTab;
   const saveLabel = saveStatus === 'saving' ? 'Saving changes…' : 'Saved to workspace';
+
+  const tour = useMemo(() => loaded && getExperience(loaded.scene, loaded.animations), [loaded]);
+  const [openTour, setOpenTour] = useState(false);
+  const hasActivities = ordered.length || document?.quizQuestions.length;
+  if (mode === 'play' && tour && (openTour || !hasActivities)) {
+    return (
+      <ExperiencePlayer
+        key={modelUrl}
+        experience={tour}
+        onClose={hasActivities ? () => setOpenTour(false) : onClose ? closeStudio : undefined}
+      />
+    );
+  }
 
   return (
     <div ref={studioRef} className={`annotation-native ${learningMode ? 'is-learning' : ''}`}>
@@ -2444,21 +2568,6 @@ export function AnnotationStudioNative({
       {!learningMode ? (
         <header className="studio-topbar">
           <div className="studio-topbar-left">
-            <span className="studio-brand-mark" aria-hidden="true">
-              <BrandLogo variant="dark" size={28} />
-            </span>
-            {onClose && (
-              <button
-                type="button"
-                className="studio-back-btn"
-                onClick={closeStudio}
-                title="Back to lessons"
-              >
-                <ArrowLeft size={14} />
-                <span>Done</span>
-              </button>
-            )}
-            <span className="studio-topbar-divider" aria-hidden="true" />
             {editingTitle && document ? (
               <input
                 type="text"
@@ -2466,7 +2575,7 @@ export function AnnotationStudioNative({
                 className="studio-title-input"
                 maxLength={500}
                 value={titleDraft}
-                aria-label="Lesson title"
+                aria-label="Experience title"
                 onChange={(event) => setTitleDraft(event.target.value)}
                 onBlur={commitTitleRename}
                 onKeyDown={(event) => {
@@ -2585,6 +2694,9 @@ export function AnnotationStudioNative({
             </div>
           </div>
           <nav aria-label="3D lesson modes">
+            {mode === 'play' && tour && (
+              <button type="button" onClick={() => setOpenTour(true)}>Guided tour</button>
+            )}
             <button
               type="button"
               aria-pressed={learnerTab === 'explore'}
@@ -2634,27 +2746,6 @@ export function AnnotationStudioNative({
             </div>
           )}
           <div className="annotation-learner-tools">
-            <div className="studio-label-mode-pills" role="group" aria-label="Label display style">
-              {(
-                [
-                  ['callouts', 'Callouts'],
-                  ['pins', 'Pins'],
-                  ['active', 'Focus'],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={annotationVisibility && labelDisplayMode === value}
-                  onClick={() => {
-                    setAnnotationVisibility(true);
-                    setLabelDisplayMode(value);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
             <button
               type="button"
               className="annotation-toolbar-button"
@@ -2715,7 +2806,7 @@ export function AnnotationStudioNative({
             <button
               type="button"
               className="annotation-toolbar-button"
-              aria-label="Close 3D lesson"
+              aria-label="Close Model Lab"
               onClick={closeStudio}
             >
               <X size={15} />
@@ -2727,7 +2818,10 @@ export function AnnotationStudioNative({
       {loading && (
         <div className="annotation-native-loading" role="status">
           <span />
-          Opening the 3D model…
+          {modelUrl && !decoding ? 'Downloading the 3D model…' : 'Preparing the 3D model…'}
+          {modelCache && !decoding && received > 0 && (
+            <small aria-hidden="true">{(received / 1_000_000).toFixed(1)} MB</small>
+          )}
         </div>
       )}
       {error && (
@@ -2737,8 +2831,10 @@ export function AnnotationStudioNative({
             type="button"
             onClick={() => {
               setError('');
-              if (modelUrl) window.location.reload();
-              else fileRef.current?.click();
+              if (modelUrl) {
+                modelCache?.discard(modelUrl);
+                setRetryModel((n) => n + 1);
+              } else fileRef.current?.click();
             }}
           >
             Try again
@@ -2750,7 +2846,7 @@ export function AnnotationStudioNative({
         <div className="studio-import-stage">
           <div className="studio-import-card">
             <div className="studio-import-head">
-              <h2>New lesson</h2>
+              <h2 className="flex items-center gap-2"><ModelLabIcon size={22} /> Model Lab</h2>
               {onClose && (
                 <button
                   type="button"
@@ -2762,6 +2858,37 @@ export function AnnotationStudioNative({
                 </button>
               )}
             </div>
+            <div className="studio-source-tabs" role="tablist" aria-label="Where the model comes from">
+              {(
+                [
+                  ['upload', 'Upload a file'],
+                  ['library', 'Model library'],
+                  ['sketchfab', 'Sketchfab'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={modelSource === id}
+                  className={modelSource === id ? 'is-active' : undefined}
+                  onClick={() => setModelSource(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="studio-import-body" key={modelSource}>
+            {modelSource === 'library' ? (
+              <LibraryModelPicker
+                onPick={(picked) => void importFile(picked.file, picked.credit)}
+              />
+            ) : modelSource === 'sketchfab' ? (
+              <SketchfabModelPicker
+                onPick={(picked) => void importFile(picked.file, picked.credit)}
+              />
+            ) : (
+            <>
             <div
               className="studio-dropzone"
               role="button"
@@ -2786,7 +2913,7 @@ export function AnnotationStudioNative({
                 texture files.
               </span>
               <small>
-                GLB, GLTF + files, OBJ + MTL, STL, PLY, FBX, DAE, 3MF or Sketchfab ZIP · up to 50 MB
+                GLB, GLTF + files, OBJ + MTL, STL, PLY, FBX, DAE, 3MF or Sketchfab ZIP · up to 200 MB
               </small>
             </div>
             <input
@@ -2819,6 +2946,9 @@ export function AnnotationStudioNative({
                   </button>
                 ))}
               </div>
+            </div>
+            </>
+            )}
             </div>
           </div>
         </div>
@@ -3140,12 +3270,14 @@ export function AnnotationStudioNative({
                           <p>
                             No labels yet.
                             <br />
-                            Click <strong>+ Add Label</strong> below, then click on the model.
+                            Click <strong>+ Add Label</strong> below, then click on the model,
+                            <br />
+                            or let AI write and place them for you.
                           </p>
                         </div>
                       )}
                     </div>
-                    <footer className="studio-drawer-foot">
+                    <footer className="studio-drawer-foot studio-label-foot">
                       <button
                         data-guide-target="add-label"
                         type="button"
@@ -3154,8 +3286,30 @@ export function AnnotationStudioNative({
                       >
                         <Plus size={14} /> Add Label
                       </button>
+                      <button
+                        type="button"
+                        className="studio-btn-secondary studio-btn-block"
+                        disabled={!loaded || ordered.length >= 100}
+                        onClick={() => setAiLabelsOpen(true)}
+                      >
+                        <Sparkles size={14} /> Generate with AI
+                      </button>
                     </footer>
                   </div>
+                )}
+
+                {aiLabelsOpen && loaded && (
+                  <StudioAiLabels
+                    scene={loaded.scene}
+                    modelTitle={document.scene.title}
+                    language={document.scene.default_language || 'en'}
+                    existing={ordered.map((item) => ({
+                      label: item.label,
+                      position: new THREE.Vector3(item.position.x, item.position.y, item.position.z),
+                    }))}
+                    onApply={addAiLabels}
+                    onClose={() => setAiLabelsOpen(false)}
+                  />
                 )}
 
                 {activeTab === 'animation' && (
@@ -3553,38 +3707,6 @@ export function AnnotationStudioNative({
                   </div>
                 )}
                 <div className="studio-canvas-hud">
-                  <div
-                    className="studio-label-mode-pills"
-                    role="group"
-                    aria-label="Label display style"
-                  >
-                    {(
-                      [
-                        ['callouts', 'All'],
-                        ['pins', 'Pins'],
-                        ['active', 'Focus'],
-                      ] as const
-                    ).map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        title={
-                          value === 'callouts'
-                            ? 'Show all labels with leader lines'
-                            : value === 'pins'
-                              ? 'Show compact numbered pins'
-                              : 'Show selected label only'
-                        }
-                        aria-pressed={annotationVisibility && labelDisplayMode === value}
-                        onClick={() => {
-                          setAnnotationVisibility(true);
-                          setLabelDisplayMode(value);
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
                   <button
                     type="button"
                     className="studio-hud-pill"
@@ -3633,6 +3755,10 @@ export function AnnotationStudioNative({
                     renderSceneRef.current = scene;
                     renderCameraRef.current = camera;
                   }}
+                  // A click on empty space (not a drag to turn the model) clears the selection.
+                  onPointerMissed={() => {
+                    if (!placing && !draggingId && !afterDrag.current) setSelectedId('');
+                  }}
                 >
                   <color attach="background" args={['#f5f3ef']} />
                   <SurfaceModel
@@ -3649,6 +3775,9 @@ export function AnnotationStudioNative({
                     selectedId={selectedId}
                     placing={placing}
                     readOnly={false}
+                    draggingId={draggingId}
+                    onDragMove={dragTo}
+                    onDragEnd={endDrag}
                     controlsRef={orbitRef}
                     ambientIntensity={document.scene.ambient_intensity ?? 1.25}
                     keyIntensity={document.scene.light_intensity ?? 3}
@@ -3669,6 +3798,8 @@ export function AnnotationStudioNative({
                     setSelectedId(id);
                     focusPoint(id);
                   }}
+                  onDragStart={placing ? undefined : startDrag}
+                  dragging={!!draggingId}
                 />
 
                 {guideVisible && (
@@ -3967,244 +4098,15 @@ export function AnnotationStudioNative({
             </footer>
 
             {detailsOpen && (
-              <div
-                className="studio-modal-backdrop"
-                role="dialog"
-                aria-modal="true"
-                aria-label="Lesson details"
-                onClick={(event) => {
-                  if (event.target === event.currentTarget) setDetailsOpen(false);
+              <ExperienceDetails
+                scene={document.scene}
+                onClose={() => setDetailsOpen(false)}
+                onSave={(scene) => {
+                  commit({ ...document, scene });
+                  setDetailsOpen(false);
+                  notify('Experience details saved');
                 }}
-              >
-                <div className="studio-modal-card" data-guide-target="details">
-                  <header className="studio-modal-head">
-                    <h2>Lesson details</h2>
-                    <button
-                      type="button"
-                      className="studio-ghost-icon"
-                      aria-label="Close"
-                      onClick={() => setDetailsOpen(false)}
-                    >
-                      <X size={16} />
-                    </button>
-                  </header>
-                  <div className="studio-modal-body">
-                    <label className="studio-field">
-                      <span>Lesson title</span>
-                      <input
-                        maxLength={500}
-                        value={document.scene.title}
-                        onChange={(event) =>
-                          commit({
-                            ...document,
-                            scene: { ...document.scene, title: event.target.value },
-                          })
-                        }
-                      />
-                    </label>
-                    <div className="studio-modal-grid-2">
-                      <label className="studio-field">
-                        <span>Subject</span>
-                        <input
-                          maxLength={20000}
-                          value={document.scene.category ?? ''}
-                          placeholder="e.g. Biology"
-                          onChange={(event) =>
-                            commit({
-                              ...document,
-                              scene: { ...document.scene, category: event.target.value || null },
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="studio-field">
-                        <span>Topic</span>
-                        <input
-                          maxLength={20000}
-                          value={document.scene.subcategory ?? ''}
-                          placeholder="e.g. Circulatory system"
-                          onChange={(event) =>
-                            commit({
-                              ...document,
-                              scene: { ...document.scene, subcategory: event.target.value || null },
-                            })
-                          }
-                        />
-                      </label>
-                    </div>
-                    <label className="studio-field">
-                      <span>What this lesson is about</span>
-                      <textarea
-                        rows={3}
-                        maxLength={20000}
-                        value={document.scene.description ?? ''}
-                        placeholder="One or two sentences for your students."
-                        onChange={(event) =>
-                          commit({
-                            ...document,
-                            scene: { ...document.scene, description: event.target.value || null },
-                          })
-                        }
-                      />
-                    </label>
-                    <div className="studio-modal-grid-2">
-                      <label className="studio-field">
-                        <span>Your name on this lesson</span>
-                        <input
-                          maxLength={500}
-                          value={document.author_name ?? ''}
-                          placeholder="Shown to learners"
-                          onChange={(event) =>
-                            commit({ ...document, author_name: event.target.value || null })
-                          }
-                        />
-                      </label>
-                      <label className="studio-field">
-                        <span>Viewing style</span>
-                        <select
-                          value={document.scene.viewer_mode ?? 'guided'}
-                          onChange={(event) =>
-                            commit({
-                              ...document,
-                              scene: {
-                                ...document.scene,
-                                viewer_mode: event.target.value as
-                                  'cinematic' | 'guided' | 'free' | 'present',
-                              },
-                            })
-                          }
-                        >
-                          <option value="guided">Guided tour</option>
-                          <option value="free">Free exploration</option>
-                          <option value="present">Presentation</option>
-                          <option value="cinematic">Cinematic</option>
-                        </select>
-                      </label>
-                    </div>
-                    <div className="studio-modal-divider">
-                      <strong>Credit for the model</strong>
-                      <span>
-                        Most free models ask you to credit the creator. Models from a Sketchfab .zip
-                        fill this in automatically. Students see it in Play.
-                      </span>
-                    </div>
-                    <div className="studio-modal-grid-2">
-                      <label className="studio-field">
-                        <span>Model name</span>
-                        <input
-                          value={creditDraft.modelName}
-                          onChange={(event) => updateCredit('modelName', event.target.value)}
-                          placeholder="Name of the 3D model"
-                        />
-                      </label>
-                      <label className="studio-field">
-                        <span>Creator</span>
-                        <input
-                          value={creditDraft.authorName}
-                          onChange={(event) => updateCredit('authorName', event.target.value)}
-                          placeholder="Model creator"
-                        />
-                      </label>
-                      <label className="studio-field">
-                        <span>Licence</span>
-                        <input
-                          value={creditDraft.licenseLabel}
-                          onChange={(event) => updateCredit('licenseLabel', event.target.value)}
-                          placeholder="e.g. CC BY 4.0"
-                        />
-                      </label>
-                      <label className="studio-field">
-                        <span>Where you got it (link)</span>
-                        <input
-                          type="url"
-                          value={creditDraft.sourceUrl}
-                          onChange={(event) => updateCredit('sourceUrl', event.target.value)}
-                          placeholder="https://…"
-                        />
-                      </label>
-                      <label className="studio-field">
-                        <span>Creator profile URL</span>
-                        <input
-                          type="url"
-                          value={creditDraft.authorUrl}
-                          onChange={(event) => updateCredit('authorUrl', event.target.value)}
-                          placeholder="https://…"
-                        />
-                      </label>
-                      <label className="studio-field">
-                        <span>Licence URL (optional)</span>
-                        <input
-                          type="url"
-                          value={creditDraft.licenseUrl ?? ''}
-                          onChange={(event) => updateCredit('licenseUrl', event.target.value)}
-                          placeholder="https://…"
-                        />
-                      </label>
-                    </div>
-                    {creditError && (
-                      <p className="studio-error-note" role="alert">
-                        {creditError}
-                      </p>
-                    )}
-                    {!creditError && document.scene.model_attribution && (
-                      <p className="studio-saved-note" role="status">
-                        Credit saved to this private lesson.
-                      </p>
-                    )}
-                  </div>
-                  <footer className="studio-modal-foot">
-                    <button
-                      type="button"
-                      className="studio-btn-secondary"
-                      onClick={() => {
-                        setCreditError('');
-                        setDetailsOpen(false);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      className="studio-btn-primary"
-                      onClick={() => {
-                        const anyFilled = Boolean(
-                          creditDraft.modelName.trim() ||
-                          creditDraft.authorName.trim() ||
-                          creditDraft.licenseLabel.trim() ||
-                          creditDraft.sourceUrl.trim(),
-                        );
-                        const validUrl = (url: string) => {
-                          try {
-                            return new URL(url).protocol === 'https:';
-                          } catch {
-                            return false;
-                          }
-                        };
-                        if (anyFilled) {
-                          if (
-                            !creditDraft.modelName.trim() ||
-                            !creditDraft.authorName.trim() ||
-                            !creditDraft.licenseLabel.trim() ||
-                            !validUrl(creditDraft.sourceUrl) ||
-                            !validUrl(creditDraft.authorUrl) ||
-                            (creditDraft.licenseUrl && !validUrl(creditDraft.licenseUrl))
-                          ) {
-                            setCreditError(
-                              'To save model credit, fill model name, creator, licence, and valid https:// links.',
-                            );
-                            return;
-                          }
-                        }
-                        setCreditError('');
-                        setDetailsOpen(false);
-                        notify('Lesson details saved');
-                      }}
-                    >
-                      Save details
-                    </button>
-                  </footer>
-                </div>
-              </div>
+              />
             )}
           </>
         ) : (

@@ -1,9 +1,10 @@
 'use client';
+import { savedModelsPath, savedModelPath } from '../lib/studio-paths';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Box, Boxes, Check, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Box, Boxes, ExternalLink } from 'lucide-react';
 import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
@@ -128,17 +129,14 @@ export function AnnotationStudioWorkspace({
   return (
     <div className={`studio-workspace${modelId || creating ? ' is-editing' : ''}`}>
       <header className="studio-workspace-header">
-        <Link href={modelId || createExperience ? '/console/learn/studio' : '/console/learn/library'}>
+        <Link href={modelId || createExperience ? savedModelsPath : '/workspace/library'}>
           <ArrowLeft size={16} />
           {modelId || createExperience ? 'Saved models' : 'Model library'}
         </Link>
-        <div>
-          <strong>Create Experience</strong>
-          <span role="status">
-            <Check size={13} />
-            {status}
-          </span>
-        </div>
+        {/* Save progress stays available to screen readers only. */}
+        <span role="status" className="sr-only">
+          {status}
+        </span>
         {modelId && (studio.data?.canShare || shared) && (
           <button
             type="button"
@@ -169,7 +167,7 @@ export function AnnotationStudioWorkspace({
           </button>
         )}
         {savedId && (!modelId || studio.isSuccess) && (
-          <Link href={`/console/learn/create?model=${savedId}`}>
+          <Link href={`/workspace/lesson-builder?model=${savedId}`}>
             Start a lesson with this model
             <ExternalLink size={14} />
           </Link>
@@ -251,7 +249,7 @@ export function AnnotationStudioWorkspace({
           ) : (
             <div className="studio-model-grid">
               {models.data.models.map((m) => (
-                <Link key={m.id} href={`/console/learn/library/${m.id}/annotate`}>
+                <Link key={m.id} href={savedModelPath(m.id)}>
                   <span className="studio-model-preview">
                     <img
                       src={`${API_PUBLIC_BASE}/learning/library/${m.id}/thumbnail`}
@@ -280,24 +278,24 @@ export function AnnotationStudioWorkspace({
           resource="this studio"
           pending={studio.isFetching}
           retry={() => void studio.refetch()}
-          href="/console/learn/studio"
+          href={savedModelsPath}
           back="Saved models"
         />
       ) : modelId && studio.isPending ? (
         <>
-          <h1 className="sr-only">Create Experience</h1>
+          <h1 className="sr-only">Model Lab</h1>
           <LoadingState label="Opening your saved studio…" />
         </>
       ) : (
         <AnnotationStudioFrame
           key={String(shared)}
-          title={studio.data?.document?.scene.title ?? modelInfo.data?.item.title ?? '3D lesson'}
+          title={studio.data?.document?.scene.title ?? modelInfo.data?.item.title ?? '3D Model'}
           document={studio.data?.document}
           modelUrl={modelId ? `${API_PUBLIC_BASE}/learning/library/${modelId}/file` : undefined}
           onChange={(...args) => void save(...args)}
           onClose={() => {
             if (!unsaved.current && creating && !createExperience) setCreating(false);
-            else if (!unsaved.current) router.push('/console/learn/studio');
+            else if (!unsaved.current) router.push(savedModelsPath);
             else setError('Wait for the workspace save, or download a backup before leaving.');
           }}
         />

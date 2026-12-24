@@ -56,13 +56,7 @@ export async function getServerSession(): Promise<ServerSession> {
   }
 }
 
-/**
- * The path the caller was trying to reach, so sign-in can return them there.
- *
- * Server components do not receive the pathname, and injecting it needs middleware on every
- * request. In practice `Referer` already carries it for in-app navigation — the console is only
- * ever entered by clicking a link inside the app — so this reads that and falls back to `/console`.
- */
+/** Middleware records the workspace path and query so sign-in can return to a deep link. */
 export async function intendedPath(): Promise<string> {
   return safeNextPath((await headers()).get('x-void-request-path') ?? undefined);
 }

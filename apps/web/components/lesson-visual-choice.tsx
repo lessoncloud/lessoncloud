@@ -1,4 +1,5 @@
 'use client';
+import { experienceGalleryPath } from '../lib/studio-paths';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
@@ -96,10 +97,10 @@ export function LessonVisualChoice({
             </p>
           )}
           <div className="lesson-visual-links">
-            <a target="_blank" rel="noreferrer" href="/console/learn/library">
+            <a target="_blank" rel="noreferrer" href="/workspace/library">
               Add your own model ↗
             </a>
-            <a target="_blank" rel="noreferrer" href="/console/models">
+            <a target="_blank" rel="noreferrer" href={experienceGalleryPath}>
               Find on Sketchfab ↗
             </a>
           </div>

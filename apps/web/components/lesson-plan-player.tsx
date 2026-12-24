@@ -1,11 +1,17 @@
 'use client';
+import { useLessonModels } from '../lib/use-lesson-models';
 import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
 import { type LessonLicense, type LessonLicenseType } from '@lessoncloud/types';
 import { useLearningProfile } from '../lib/learning-profile';
 import { useSession } from '../lib/session';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { lessonVisualSection } from '@lessoncloud/types';
+import {
+  chooseTemplate,
+  lessonVisualSection,
+  scaffoldDeck,
+  type PresentationTemplateId,
+} from '@lessoncloud/types';
 import { LessonJourney } from './lesson-journey';
 import { LessonAudienceQuestion } from './lesson-audience-question';
 import { LessonPresentationControls } from './lesson-presentation-controls';
@@ -34,6 +40,7 @@ import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './l
 import { LessonActivity, type LessonAction } from './lesson-activity';
 import { SketchfabWorkbench } from './sketchfab-workbench';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
+import { PresentationDeck } from './presentation-deck';
 const AnnotationStudioFrame = dynamic(
   () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
   {
@@ -86,6 +93,8 @@ export function LessonPlanPlayer({ id }: { id: string }) {
   const profile = useLearningProfile();
   const { session } = useSession();
   const [licenseType, setLicenseType] = useState<LessonLicenseType>('All-Rights-Reserved');
+  // A template the teacher picked for a section while presenting (not saved).
+  const [deckTemplate, setDeckTemplate] = useState<Record<string, PresentationTemplateId>>({});
   const [tenant, setTenant] = useState(''),
     [present, setPresent] = useState(false),
     [presenterTools, setPresenterTools] = useState(false),
@@ -224,6 +233,14 @@ export function LessonPlanPlayer({ id }: { id: string }) {
   const companionUrl = companionSection
     ? `${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${companionSection.id}`
     : undefined;
+  const nextModel = def?.sections.slice(index + 1)
+    .map((section) => lessonVisualSection(def, section))
+    .find((section) => section?.annotationStudio && section.id !== companionSection?.id);
+  const modelCache = useLessonModels(
+    [session?.user.id, tenant, id].join(':'),
+    companionSection?.annotationStudio ? companionUrl : undefined,
+    nextModel ? `${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${nextModel.id}` : undefined,
+  );
   const completed = progress?.state.completed.length ?? 0,
     done = !!def && completed === def.sections.length;
   const state = s
@@ -245,6 +262,142 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  // The section's 3D view and activity, shared by the reading layout and the slide deck.
+  const renderInteraction = () =>
+    s && def ? (
+              <div className="lesson-interaction">
+                {companionSection?.annotationStudio && (
+                  <AnnotationStudioFrame
+                    key={`studio:${companionSection.id}`}
+                    title={companionSection.title}
+                    document={companionSection.annotationStudio}
+                    modelFormat={
+                      companionSection.visual?.kind === 'asset'
+                        ? companionSection.visual.media.format
+                        : companionSection.activity?.scene.kind === 'model'
+                          ? companionSection.activity.scene.media?.format
+                          : undefined
+                    }
+                    mode="play"
+                    modelUrl={companionUrl}
+                    modelCache={modelCache}
+                  />
+                )}
+                {!companionSection?.annotationStudio && companionSection?.visual && (
+                  <LessonSectionVisual
+                    visual={companionSection.visual}
+                    sourceUrl={`${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${companionSection.id}`}
+                  />
+                )}
+                {(s.activity || companionSection?.activity) &&
+                  !(
+                    present &&
+                    s.kind === 'quiz' &&
+                    !s.activity?.steps.some(
+                      (step) => step.kind === 'identify' || step.kind === 'operate',
+                    )
+                  ) && (
+                    <LessonActivity
+                      key={`visual:${s.id}`}
+                      hideVisual={
+                        !!s.visual ||
+                        !!companionSection?.visual ||
+                        !!companionSection?.annotationStudio
+                      }
+                      presentationTarget={present ? presentationTarget : undefined}
+                      activity={s.activity ?? companionSection!.activity!}
+                      companion={
+                        s.activity?.scene.kind === 'none' &&
+                        (s.kind !== 'quiz' ||
+                          s.activity.steps.some(
+                            (step) => step.kind === 'identify' || step.kind === 'operate',
+                          ))
+                          ? companionSection?.activity
+                          : undefined
+                      }
+                      companionVisualUrl={companionUrl}
+                      state={present ? initialLessonActivityState() : state}
+                      busy={busy || !!pending.current}
+                      onAction={(a) =>
+                        void work(async () => {
+                          await event('activity', a);
+                        })
+                      }
+                      preview={!s.activity || (present && r.owner)}
+                      exploreOnly={present || !s.activity || s.kind === 'exploration'}
+                      presentation={present}
+                      visualUrl={
+                        s.activity
+                          ? `${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${s.id}`
+                          : companionUrl
+                      }
+                    />
+                  )}
+                {!companionSection?.visual && def.sketchfabUrl && s.kind === 'exploration' && (
+                  <SketchfabWorkbench compact initialLink={def.sketchfabUrl} />
+                )}
+                {present &&
+                  s.activity &&
+                  s.kind !== 'exploration' &&
+                  (s.kind === 'quiz' ? (
+                    <LessonAudienceQuestion key={`question:${s.id}`} activity={s.activity} />
+                  ) : (
+                    <dialog
+                      ref={discussionRef}
+                      className="lesson-discussion-dialog"
+                      aria-label="Discuss this section"
+                    >
+                      <header>
+                        <strong>{s.title}</strong>
+                        <button type="button" onClick={() => discussionRef.current?.close()}>
+                          Back to lesson
+                        </button>
+                      </header>
+                      <LessonAudienceQuestion key={`question:${s.id}`} activity={s.activity} />
+                    </dialog>
+                  ))}
+              </div>
+    ) : null;
+  const deckParts = (() => {
+    const doc = companionSection?.annotationStudio;
+    if (!doc) return [];
+    return [...doc.annotations]
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((a) => {
+        const t = doc.translations.find((x) => x.annotation_id === a.id);
+        return { label: t?.title || a.label, body: t?.body ?? '' };
+      })
+      .filter((x) => x.label.trim());
+  })();
+  // The section's slide deck: the one saved with the lesson, a template the teacher switched to,
+  // or, for a presentation written before templates existed, one built from the section now.
+  const deck = (() => {
+    if (!present || !s || !def) return undefined;
+    const picked = deckTemplate[s.id];
+    if (!picked && s.slides) return s.slides;
+    if (!picked && def.format !== 'presentation') return undefined;
+    const quiz = def.sections
+      .flatMap((x) => (x.kind === 'quiz' ? (x.activity?.steps ?? []) : []))
+      .find((step) => step.kind === 'choice');
+    const question =
+      quiz?.kind === 'choice' && quiz.correctIds.length === 1
+        ? {
+            question: quiz.instruction,
+            choices: quiz.choices.map((c) => c.label),
+            answer: quiz.choices.findIndex((c) => c.id === quiz.correctIds[0]),
+            explanation: quiz.explanation,
+          }
+        : undefined;
+    const template = picked ?? chooseTemplate(s.role, def.title, !!question);
+    if (!template) return undefined;
+    return scaffoldDeck(template, {
+      title: s.title,
+      body: s.body,
+      parts: deckParts.map((p) => p.label),
+      ...(question && question.answer >= 0 ? { question } : {}),
+    });
+  })();
+
   return (
     <LearningLayout
       playground={true}
@@ -263,7 +416,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
           resource="this lesson"
           pending={q.isFetching}
           retry={() => void q.refetch()}
-          href="/console/learn/join"
+          href="/workspace/join"
           back="Open another code"
         />
       )}
@@ -297,17 +450,29 @@ export function LessonPlanPlayer({ id }: { id: string }) {
         >
           <header className="playground-header">
             <div className="playground-title">
-              <Link href="/console/learn" aria-label="Back to lessons">
+              <Link href="/workspace/lessons" aria-label="Back to lessons">
                 <ArrowLeft size={18} />
               </Link>
               <div>
-                <span>{present ? 'Presenting lesson' : 'Study playground'}</span>
+                <span className="playground-eyebrow">
+                  {present ? 'Presenting lesson' : 'Study playground'}
+                  {present && !r.reviewed && (
+                    <span
+                      className="playground-draft-badge"
+                      title="Private draft · unverified teaching material"
+                    >
+                      <span aria-hidden="true" className="playground-draft-dot" />
+                      Private draft
+                      <span className="sr-only"> · unverified teaching material</span>
+                    </span>
+                  )}
+                </span>
                 <h1>{def.title}</h1>
               </div>
             </div>
             <nav className="playground-modes" aria-label="Lesson modes">
               {r.owner && r.planId && (
-                <Link href={`/console/learn/drafts/${r.planId}?section=${s.id}`}>
+                <Link href={`/workspace/drafts/${r.planId}?section=${s.id}`}>
                   <FilePenLine size={15} />
                   Create
                 </Link>
@@ -315,7 +480,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
               <a
                 aria-current={!present ? 'page' : undefined}
                 aria-label={present ? 'Switch to study' : 'Study mode'}
-                href={`/console/learn/lessons/${id}?tenant=${tenant}&section=${s.id}`}
+                href={`/workspace/lessons/${id}?tenant=${tenant}&section=${s.id}`}
               >
                 <BookOpen size={15} />
                 Study
@@ -324,7 +489,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 <a
                   aria-current={present ? 'page' : undefined}
                   aria-label="Present lesson"
-                  href={`/console/learn/lessons/${id}?tenant=${tenant}&present=true&section=${s.id}`}
+                  href={`/workspace/lessons/${id}?tenant=${tenant}&present=true&section=${s.id}`}
                 >
                   <Clapperboard size={15} />
                   Present
@@ -386,11 +551,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
               </aside>
             )}
             <div ref={stageRef} className="playground-stage lesson-reading-stage">
-              {present && !r.reviewed && (
-                <p className="presentation-draft-note">
-                  Private draft · unverified teaching material
-                </p>
-              )}
               {!present && (
                 <div className="study-section-context" role="status">
                   <span>
@@ -408,6 +568,19 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 </div>
               )}
               <section className="lesson-content" data-kind={s.kind}>
+                {deck ? (
+                  <PresentationDeck
+                    key={`deck:${s.id}:${deck.template}`}
+                    deck={deck}
+                    title={s.title}
+                    parts={deckParts}
+                    model={companionSection || s.activity ? renderInteraction() : undefined}
+                    onTemplate={(template) =>
+                      setDeckTemplate((all) => ({ ...all, [s.id]: template }))
+                    }
+                  />
+                ) : (
+                  <>
                 <header className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <p className="text-sm text-ink-dim">
@@ -467,97 +640,9 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                     )}
                   </div>
                 )}
-                <div className="lesson-interaction">
-                  {companionSection?.annotationStudio && (
-                    <AnnotationStudioFrame
-                      key={`studio:${companionSection.id}`}
-                      title={companionSection.title}
-                      document={companionSection.annotationStudio}
-                      modelFormat={
-                        companionSection.visual?.kind === 'asset'
-                          ? companionSection.visual.media.format
-                          : companionSection.activity?.scene.kind === 'model'
-                            ? companionSection.activity.scene.media?.format
-                            : undefined
-                      }
-                      mode="play"
-                      modelUrl={`${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${companionSection.id}`}
-                    />
-                  )}
-                  {!companionSection?.annotationStudio && companionSection?.visual && (
-                    <LessonSectionVisual
-                      visual={companionSection.visual}
-                      sourceUrl={`${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${companionSection.id}`}
-                    />
-                  )}
-                  {(s.activity || companionSection?.activity) &&
-                    !(
-                      present &&
-                      s.kind === 'quiz' &&
-                      !s.activity?.steps.some(
-                        (step) => step.kind === 'identify' || step.kind === 'operate',
-                      )
-                    ) && (
-                      <LessonActivity
-                        key={`visual:${s.id}`}
-                        hideVisual={
-                          !!s.visual ||
-                          !!companionSection?.visual ||
-                          !!companionSection?.annotationStudio
-                        }
-                        presentationTarget={present ? presentationTarget : undefined}
-                        activity={s.activity ?? companionSection!.activity!}
-                        companion={
-                          s.activity?.scene.kind === 'none' &&
-                          (s.kind !== 'quiz' ||
-                            s.activity.steps.some(
-                              (step) => step.kind === 'identify' || step.kind === 'operate',
-                            ))
-                            ? companionSection?.activity
-                            : undefined
-                        }
-                        companionVisualUrl={companionUrl}
-                        state={present ? initialLessonActivityState() : state}
-                        busy={busy || !!pending.current}
-                        onAction={(a) =>
-                          void work(async () => {
-                            await event('activity', a);
-                          })
-                        }
-                        preview={!s.activity || (present && r.owner)}
-                        exploreOnly={present || !s.activity || s.kind === 'exploration'}
-                        presentation={present}
-                        visualUrl={
-                          s.activity
-                            ? `${API_PUBLIC_BASE}/learning/lesson-plans/releases/${id}/visual?tenant=${tenant}&section=${s.id}`
-                            : companionUrl
-                        }
-                      />
-                    )}
-                  {!companionSection?.visual && def.sketchfabUrl && s.kind === 'exploration' && (
-                    <SketchfabWorkbench compact initialLink={def.sketchfabUrl} />
-                  )}
-                  {present &&
-                    s.activity &&
-                    s.kind !== 'exploration' &&
-                    (s.kind === 'quiz' ? (
-                      <LessonAudienceQuestion key={`question:${s.id}`} activity={s.activity} />
-                    ) : (
-                      <dialog
-                        ref={discussionRef}
-                        className="lesson-discussion-dialog"
-                        aria-label="Discuss this section"
-                      >
-                        <header>
-                          <strong>{s.title}</strong>
-                          <button type="button" onClick={() => discussionRef.current?.close()}>
-                            Back to lesson
-                          </button>
-                        </header>
-                        <LessonAudienceQuestion key={`question:${s.id}`} activity={s.activity} />
-                      </dialog>
-                    ))}
-                </div>
+                {renderInteraction()}
+                  </>
+                )}
                 {present && presenterTools && (
                   <aside className="presenter-notes" aria-label="Presenter notes">
                     <header>
@@ -665,8 +750,8 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         }
                       >
                         <option value="private">Private · explicit invitations only</option>
-                        {profile.data?.workspace.kind === 'organization' &&
-                          profile.data.persona === 'teacher' && (
+                        {profile?.workspace.kind === 'organization' &&
+                          profile.persona === 'teacher' && (
                             <option value="institution">
                               Institution-only · workspace members
                             </option>

@@ -5,25 +5,25 @@ const steps = [
   {
     title: 'Start with your agent',
     icon: MessageCircle,
-    href: '/console/learn/create',
+    href: '/workspace/lessons?create=1',
     text: 'Describe what you want to learn or teach. Add a model or your notes when useful. The agent creates a private draft and shows its work as it goes.',
   },
   {
     title: 'Make the lesson yours',
     icon: BookOpen,
-    href: '/console/learn',
+    href: '/workspace/lessons',
     text: 'Open a lesson to explore its sections and questions. Ask the agent for a change, review the proposal, then apply it. Manual editing is always available.',
   },
   {
     title: 'Bring a model',
     icon: Box,
-    href: '/console/learn/library',
+    href: '/workspace/library',
     text: 'Upload a model to your private learning library. Review component labels before using them in a lesson. Marketplace models remain subject to their licence.',
   },
   {
     title: 'Choose who can learn',
     icon: Share2,
-    href: '/console/learn',
+    href: '/workspace/lessons',
     text: 'Study privately, invite selected people, or publish for everyone. Review facts, answers, visuals and rights before publishing. Finish a lesson for a recap and export options.',
   },
 ];
@@ -55,7 +55,7 @@ export default function HelpPage() {
       <p className="text-sm text-ink-dim">
         Models and source documents start private. Your personal workspace controls which content
         you can access.{' '}
-        <Link href="/console/learn/settings" className="underline">
+        <Link href="/workspace/settings" className="underline">
           Manage your account
         </Link>
         .

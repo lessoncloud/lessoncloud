@@ -21,7 +21,7 @@ export function LessonDiscovery() {
       apiFetch<{ releaseId: string; tenantId: string }>(`/learning/public-lessons/${lesson}/open`, {
         method: 'POST',
       })
-        .then((r) => router.replace(`/console/learn/lessons/${r.releaseId}?tenant=${r.tenantId}`))
+        .then((r) => router.replace(`/workspace/lessons/${r.releaseId}?tenant=${r.tenantId}`))
         .catch((e) => setError(e.message));
   }, []);
   return (
@@ -89,7 +89,7 @@ export function LessonDiscovery() {
                       { method: 'POST' },
                     )
                       .then((r) =>
-                        router.push(`/console/learn/lessons/${r.releaseId}?tenant=${r.tenantId}`),
+                        router.push(`/workspace/lessons/${r.releaseId}?tenant=${r.tenantId}`),
                       )
                       .catch((e) => {
                         setError(e.message);
@@ -118,10 +118,10 @@ export function LessonDiscovery() {
             </button>
           )}
           <div className="flex flex-wrap justify-center gap-2">
-            <Link href="/console/learn" className={primaryAction}>
+            <Link href="/workspace/lessons" className={primaryAction}>
               Try an interactive lesson <ArrowUpRight size={16} />
             </Link>
-            <Link href="/console/learn/join" className={action}>
+            <Link href="/workspace/join" className={action}>
               Open a lesson code
             </Link>
           </div>

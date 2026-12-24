@@ -1,4 +1,5 @@
 'use client';
+import { LoadingState } from './orbit-loader';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -31,7 +32,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
           <Link href="/learn">LessonCloud</Link>
           <Link href="/learn/discover?tab=lessons">Explore lessons</Link>
         </nav>
-        {q.isPending && <p role="status">Loading lesson…</p>}
+        {q.isPending && <LoadingState variant="block" label="Loading lesson…" />}
         {!q.isPending && !s && (
           <section className="space-y-4">
             <h1 className="text-2xl font-semibold">Lesson unavailable</h1>
@@ -56,7 +57,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
               <LessonLicenseStatus license={q.data?.licensing} />
               <Link
                 className={action + ' inline-block'}
-                href={`/login?next=${encodeURIComponent(`/console/learn/discover?lesson=${id}`)}`}
+                href={`/login?next=${encodeURIComponent(`/workspace/discover?lesson=${id}`)}`}
               >
                 Sign in to practise and save progress
               </Link>

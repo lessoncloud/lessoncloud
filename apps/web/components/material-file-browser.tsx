@@ -1,4 +1,5 @@
 'use client';
+import { experienceGalleryPath } from '../lib/studio-paths';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -408,11 +409,11 @@ export function MaterialFileBrowser({
             )}
             {emptyAction ??
               (initialKind === 'model' ? (
-                <Link href="/console/models">
+                <Link href={experienceGalleryPath}>
                   Find a 3D model <ArrowRight size={14} />
                 </Link>
               ) : (
-                <Link href={`/console/learn/create${active ? `?folders=${active.id}` : ''}`}>
+                <Link href={`/workspace/lessons?create=1${active ? `&folders=${active.id}` : ''}`}>
                   Create lesson <ArrowRight size={14} />
                 </Link>
               ))}
@@ -464,9 +465,9 @@ export function MaterialFileBrowser({
                             : 'Document';
                   const href =
                     f.kind === 'lesson'
-                      ? `/console/learn/drafts/${f.id}`
+                      ? `/workspace/drafts/${f.id}`
                       : model
-                        ? `/console/learn/library/${f.id}`
+                        ? `/workspace/library/${f.id}`
                         : `${API_PUBLIC_BASE}/learning/sources/${f.id}/file`;
                   return (
                     <tr key={f.id} className={selected.includes(f.id) ? 'is-selected' : ''}>

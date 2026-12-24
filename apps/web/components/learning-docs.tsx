@@ -1,0 +1,136 @@
+import { modelLabPath, sceneBuilderPath } from '../lib/studio-paths';
+import Link from 'next/link';
+import { ModelLabIcon, SceneBuilderIcon } from './studio-tools';
+import { Command, Globe2, GraduationCap, Share2, Sparkles, Tags } from 'lucide-react';
+import { LearningLayout } from './learning-ui';
+
+const guides = [
+  {
+    id: 'lesson',
+    icon: Sparkles,
+    title: 'Create a lesson from Home',
+    steps: [
+      'Type what you want to teach on Home, for example “Photosynthesis for Class 7, 40 minutes”.',
+      'LessonCloud recognises a lesson request and opens the planner, with its steps on the left.',
+      'Choose slides or a document, confirm the class, pick 3D models and adjust the timed outline.',
+      'The lesson is written for you and saved to Teaching materials as a draft for you to review.',
+    ],
+    href: '/workspace',
+    link: 'Go to Home',
+  },
+  {
+    id: 'models',
+    icon: ModelLabIcon,
+    title: 'Prepare a 3D model',
+    steps: [
+      'Open Model Lab and upload a file, choose one from the model library, or search Sketchfab.',
+      'Add labels by clicking + Add Label, then clicking the part of the model.',
+      'Drag any pin to move it. Use undo if you change your mind.',
+    ],
+    href: modelLabPath,
+    link: 'Open Model Lab',
+  },
+  {
+    id: 'ai-labels',
+    icon: Tags,
+    title: 'Label a model with AI',
+    steps: [
+      'In the Labels panel, press Generate with AI. Add the lesson topic and class if you like.',
+      'Tick the labels you want. Each pin is placed on the part it describes.',
+      'Read AI labels before teaching: they can contain mistakes, especially outside English.',
+    ],
+    href: modelLabPath,
+    link: 'Try AI labels',
+  },
+  {
+    id: 'scenes',
+    icon: SceneBuilderIcon,
+    title: 'Build a 3D scene',
+    steps: [
+      'Open Scene Builder to arrange models into a guided experience.',
+      'Select Save to Library, then Use in lesson. Visit Experience Gallery to explore ready-made examples.',
+    ],
+    href: sceneBuilderPath,
+    link: 'Open Scene Builder',
+  },
+  {
+    id: 'sources',
+    icon: GraduationCap,
+    title: 'Use your own material',
+    steps: [
+      'Add PDFs, slides or notes under My sources.',
+      'Attach them while planning a lesson so the lesson follows your material.',
+    ],
+    href: '/workspace/sources',
+    link: 'Open My sources',
+  },
+  {
+    id: 'languages',
+    icon: Globe2,
+    title: 'Teach in another language',
+    steps: [
+      'Name the language in your request, or write it in that language, for example in Hindi.',
+      'Lessons and AI labels can be written in English, Hindi, Marathi, Telugu, Tamil, Kannada, Gujarati, Bengali, Malayalam, Punjabi, Odia, Indonesian or Malay.',
+    ],
+    href: '/workspace',
+    link: 'Start a lesson',
+  },
+  {
+    id: 'sharing',
+    icon: Share2,
+    title: 'Share with learners',
+    steps: [
+      'Open a lesson from Teaching materials and choose who can learn from it.',
+      'Review facts, answers and image rights before publishing.',
+    ],
+    href: '/workspace/lessons',
+    link: 'Open Teaching materials',
+  },
+  {
+    id: 'shortcuts',
+    icon: Command,
+    title: 'Keyboard shortcuts',
+    steps: [
+      '⌘K or Ctrl+K: search pages and your lessons from anywhere.',
+      'Enter on Home: send your request. Shift+Enter adds a new line.',
+    ],
+    href: '/workspace',
+    link: 'Back to Home',
+  },
+];
+
+export default function DocsPage() {
+  return (
+    <LearningLayout title="Docs" description="Short guides to everything you can do in LessonCloud.">
+      <nav aria-label="Guides" className="flex flex-wrap gap-2">
+        {guides.map((guide) => (
+          <a
+            key={guide.id}
+            href={`#${guide.id}`}
+            className="rounded-full border border-hairline px-3 py-1.5 text-sm text-ink-dim hover:border-brand hover:text-ink"
+          >
+            {guide.title}
+          </a>
+        ))}
+      </nav>
+      <div className="grid gap-4 md:grid-cols-2">
+        {guides.map(({ id, icon: Icon, title, steps, href, link }) => (
+          <section id={id} key={id} className="scroll-mt-20 rounded-2xl border border-hairline p-6">
+            <span className="grid size-10 place-items-center rounded-xl bg-heat-8 text-brand">
+              <Icon size={20} />
+            </span>
+            <h2 className="mt-4 text-lg font-semibold text-ink">{title}</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-ink-dim">
+              {steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <Link href={href} className="mt-4 inline-block text-sm font-semibold text-brand">
+              {link} →
+            </Link>
+          </section>
+        ))}
+      </div>
+    </LearningLayout>
+  );
+}

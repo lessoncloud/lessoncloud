@@ -12,12 +12,32 @@ import { z } from 'zod';
 
 import { lessonSectionRoles, type LessonSectionRole } from './lesson-plan';
 
+/** The languages lessons, labels and narration are offered in: 3DPlayground's platform set. */
 export const LESSON_LANGUAGES = [
-  { code: 'en', label: 'English' },
-  { code: 'hi', label: 'Hindi' },
-  { code: 'or', label: 'Odia' },
+  { code: 'en', label: 'English', native: 'English' },
+  { code: 'hi', label: 'Hindi', native: 'हिन्दी' },
+  { code: 'mr', label: 'Marathi', native: 'मराठी' },
+  { code: 'te', label: 'Telugu', native: 'తెలుగు' },
+  { code: 'ta', label: 'Tamil', native: 'தமிழ்' },
+  { code: 'kn', label: 'Kannada', native: 'ಕನ್ನಡ' },
+  { code: 'gu', label: 'Gujarati', native: 'ગુજરાતી' },
+  { code: 'bn', label: 'Bengali', native: 'বাংলা' },
+  { code: 'ml', label: 'Malayalam', native: 'മലയാളം' },
+  { code: 'pa', label: 'Punjabi', native: 'ਪੰਜਾਬੀ' },
+  { code: 'or', label: 'Odia', native: 'ଓଡ଼ିଆ' },
+  { code: 'id', label: 'Indonesian', native: 'Bahasa Indonesia' },
+  { code: 'ms', label: 'Malay', native: 'Bahasa Melayu' },
 ] as const;
 export type LessonLanguage = (typeof LESSON_LANGUAGES)[number]['code'];
+export const LESSON_LANGUAGE_CODES = LESSON_LANGUAGES.map((lang) => lang.code) as [
+  LessonLanguage,
+  ...LessonLanguage[],
+];
+export const lessonLanguageSchema = z.enum(LESSON_LANGUAGE_CODES);
+/** English name of a lesson language, e.g. "hi" → "Hindi"; English for anything unknown. */
+export function lessonLanguageName(code: string | null | undefined) {
+  return LESSON_LANGUAGES.find((lang) => lang.code === code)?.label ?? 'English';
+}
 
 export const CLASS_CHOICES = [
   'Class 6–8',
@@ -79,21 +99,49 @@ export function parseLessonPrompt(prompt: string): ParsedLessonPrompt {
       ? 60
       : undefined;
 
-  const lang = text.match(/\b(?:in|using)\s+(hindi|odia|oriya|english)\b/i)?.[1]?.toLowerCase();
-  const language: LessonLanguage | undefined =
-    lang === 'hindi'
-      ? 'hi'
-      : lang === 'odia' || lang === 'oriya'
-        ? 'or'
-        : lang === 'english'
-          ? 'en'
-          : undefined;
+  const language = detectLessonLanguage(text);
 
   return {
     ...(audience ? { audience } : {}),
     ...(minutes ? { minutes } : {}),
     ...(language ? { language } : {}),
   };
+}
+
+const LANGUAGE_WORDS: [RegExp, LessonLanguage][] = [
+  [/\b(?:in|using)\s+english\b/i, 'en'],
+  [/\b(?:in|using)\s+hindi\b|हिन्दी|हिंदी/i, 'hi'],
+  [/\b(?:in|using)\s+marathi\b|मराठी/i, 'mr'],
+  [/\b(?:in|using)\s+telugu\b/i, 'te'],
+  [/\b(?:in|using)\s+tamil\b/i, 'ta'],
+  [/\b(?:in|using)\s+kannada\b/i, 'kn'],
+  [/\b(?:in|using)\s+gujarati\b/i, 'gu'],
+  [/\b(?:in|using)\s+(?:bengali|bangla)\b/i, 'bn'],
+  [/\b(?:in|using)\s+malayalam\b/i, 'ml'],
+  [/\b(?:in|using)\s+punjabi\b/i, 'pa'],
+  [/\b(?:in|using)\s+(?:odia|oriya)\b/i, 'or'],
+  [/\b(?:in|using)\s+(?:indonesian|bahasa indonesia)\b/i, 'id'],
+  [/\b(?:in|using)\s+(?:malay|bahasa melayu)\b/i, 'ms'],
+];
+/** A prompt written in a language's own script means that language. Devanagari reads as Hindi. */
+const LANGUAGE_SCRIPTS: [RegExp, LessonLanguage][] = [
+  [/[\u0B00-\u0B7F]/, 'or'],
+  [/[\u0C00-\u0C7F]/, 'te'],
+  [/[\u0B80-\u0BFF]/, 'ta'],
+  [/[\u0C80-\u0CFF]/, 'kn'],
+  [/[\u0A80-\u0AFF]/, 'gu'],
+  [/[\u0980-\u09FF]/, 'bn'],
+  [/[\u0D00-\u0D7F]/, 'ml'],
+  [/[\u0A00-\u0A7F]/, 'pa'],
+  [/[\u0900-\u097F]/, 'hi'],
+];
+
+/** The teaching language a prompt names ("in Tamil") or is written in, if any. */
+export function detectLessonLanguage(text: string): LessonLanguage | undefined {
+  return (
+    LANGUAGE_WORDS.find(([pattern]) => pattern.test(text))?.[1] ??
+    LANGUAGE_SCRIPTS.find(([pattern]) => pattern.test(text))?.[1]
+  );
 }
 
 /** `private:<uuid>` (your library), `asset:<uuid>` (workspace) or `sketchfab:<uid>`. */
@@ -115,6 +163,22 @@ export interface WizardModel {
   /** CC "NC": fine for class, not for sale on the marketplace. */
   readonly nonCommercial?: boolean;
   readonly suggested?: boolean;
+  /** Already stored in MSS. A model picked from Sketchfab is saved there when the step is confirmed. */
+  readonly inMss?: boolean;
+  /** The catalog reference it was picked as, kept after saving to MSS gives it a new reference. */
+  readonly pickedAs?: string;
+}
+
+
+/**
+ * How many 3D models a class can hold: one per 10 minutes, from 1 up to 7. Each model gets its
+ * own explore section, so this keeps every section long enough to explore, and the outline
+ * (hook, explores, teach-back, check) within its 10 sections.
+ */
+export const MAX_LESSON_MODELS = 7;
+export function maxModelsFor(minutes: number | null | undefined): number {
+  if (!minutes) return MAX_LESSON_MODELS;
+  return Math.min(MAX_LESSON_MODELS, Math.max(1, Math.floor(minutes / 10)));
 }
 
 export const outlineRequestSchema = z
@@ -123,11 +187,11 @@ export const outlineRequestSchema = z
     format: z.enum(['presentation', 'document']),
     audience: z.string().trim().min(2).max(200),
     minutes: z.number().int().min(10).max(180),
-    language: z.enum(['en', 'hi', 'or']),
+    language: lessonLanguageSchema,
     models: z
       .array(z.object({ reference: wizardModelReference, title: z.string().max(200) }).strict())
       .min(1)
-      .max(4),
+      .max(MAX_LESSON_MODELS),
     /** The teacher's reference material (My sources); the plan draws on it. */
     sourceIds: z.array(z.string().uuid()).max(20).optional(),
     /** A change the teacher asked for in their own words, applied to `previous`. */
@@ -160,7 +224,7 @@ export type LessonOutline = z.infer<typeof lessonOutlineSchema>;
 export const confirmedOutlineSchema = lessonOutlineSchema
   .extend({
     format: z.enum(['presentation', 'document']),
-    language: z.enum(['en', 'hi', 'or']),
+    language: lessonLanguageSchema,
     models: outlineRequestSchema.shape.models,
   })
   .strict();
@@ -286,7 +350,7 @@ export const lessonBriefSchema = z
     topic: z.string().trim().min(2).max(300),
     audience: z.string().trim().min(2).max(200).nullable(),
     minutes: z.number().int().min(10).max(180).nullable(),
-    language: z.enum(['en', 'hi', 'or']).nullable(),
+    language: lessonLanguageSchema.nullable(),
     format: z.enum(['presentation', 'document']).nullable(),
   })
   .strict();
@@ -355,7 +419,7 @@ export function topicFromPrompt(prompt: string): string {
       /\b(?:in|for|of)?\s*(?:a|an)?\s*\d{2,3}\s*-?\s*(?:min|mins|minutes?)(?:\s+(?:class|lesson|period))?\b/gi,
       '',
     )
-    .replace(/\b(?:in|using)\s+(?:hindi|odia|oriya|english)\b/gi, '')
+    .replace(/\b(?:in|using)\s+(?:hindi|odia|oriya|english|marathi|telugu|tamil|kannada|gujarati|bengali|bangla|malayalam|punjabi|indonesian|malay)\b/gi, '')
     .replace(/\b(?:as|in)\s+(?:a\s+)?(?:slides?|presentation|deck|document|handout)\b/gi, '')
     .replace(/\s+([,.;:])/g, '$1')
     .replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, '')
@@ -446,7 +510,7 @@ export const lessonSessionSchema = z
       .array(
         z.object({ reference: wizardModelReference, title: z.string().max(300) }).passthrough(),
       )
-      .max(4),
+      .max(MAX_LESSON_MODELS),
     sources: z
       .array(z.object({ id: z.string().uuid(), title: z.string().max(300) }).strict())
       .max(20)

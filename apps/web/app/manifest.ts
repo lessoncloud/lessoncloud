@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'LessonCloud',
     short_name: 'LessonCloud',
-    start_url: '/console',
+    start_url: '/workspace/lessons',
     display: 'standalone',
     background_color: '#F6F7F9',
     theme_color: '#2563EB',

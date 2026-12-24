@@ -14,12 +14,13 @@ import {
   finish,
   lookup,
   publicPart,
+  readGlbHead,
   savedLink,
   uploadBytes,
   withRollback,
 } from '../../lib/mss-transfer';
 import { requirePrivateAuthor } from '../learning-hub/access';
-import { assertLibraryQuota, inspectPrivateModel, maxBytes, modelTitle } from './model-inspection';
+import { inspectPrivateModel, maxBytes, modelTitle } from './model-inspection';
 
 const mime = 'model/gltf-binary';
 const thumbnailLimit = 5 * 1024 * 1024;
@@ -33,6 +34,8 @@ type Provenance = {
   license: string;
   thumbnail?: string | null;
   aiUseAllowed?: boolean;
+  /** The model's name on Sketchfab, used as its display name in MSS. */
+  name?: string;
 };
 export function modelClient(env: ApiEnv) {
   const config = mssConfig(env);
@@ -73,11 +76,11 @@ function scope(p: Principal) {
 }
 function validateSize(size: number) {
   if (!Number.isSafeInteger(size) || size < 1 || size > maxBytes)
-    throw new ValidationError('GLB must be at most 50 MiB.');
+    throw new ValidationError('GLB must be at most 200 MB.');
 }
 async function reserve(p: Principal, id: string, title: string, size: number) {
+  // The private library has no model-count or total-size limit; each model is capped at 200 MiB.
   validateSize(size);
-  await assertLibraryQuota(p, size);
   await withTenant(p.tenantId, (db) =>
     db.learningSource.create({
       data: {
@@ -91,13 +94,6 @@ async function reserve(p: Principal, id: string, title: string, size: number) {
       },
     }),
   );
-  // Recheck after reserving to catch competing uploads across serverless instances.
-  try {
-    await assertLibraryQuota(p, 0, true);
-  } catch (error) {
-    await discard(p, id);
-    throw error;
-  }
 }
 async function discard(p: Principal, id: string) {
   await withTenant(p.tenantId, (db) =>
@@ -186,9 +182,9 @@ export async function importModel(
   filename: string,
   convert: () => Promise<Buffer>,
   provenance?: Provenance,
+  progress: (stage: 'saving' | 'finishing', fraction: number) => void = () => {},
 ) {
   requirePrivateAuthor(p);
-  await assertLibraryQuota(p, 0);
   const sceneId = randomUUID(),
     ownerId = p.userId,
     title = modelTitle(filename);
@@ -223,11 +219,19 @@ export async function importModel(
               ...(sf ? { sketchfabUid: sf.uid, displayName: title } : {}),
             },
             bytes!,
+            (fraction) => progress('saving', fraction),
           );
       links.push(mss);
+      progress('finishing', 0);
+      // A fresh file was checked in memory above. MSS's copy needs only its header and JSON,
+      // a few KB, never the whole file again.
       const geometry =
         inspected ??
-        inspectPrivateModel(await download(client, sceneId, mss, size, cached!.sha256));
+        inspectPrivateModel(
+          (await readGlbHead(client, sceneId, mss, size)) ??
+            (await download(client, sceneId, mss, size, cached!.sha256)),
+          size,
+        );
       const thumbnailLink = sf
         ? await thumbnail(client, ownerId, sceneId, sf).catch(() => undefined)
         : undefined;
@@ -260,6 +264,18 @@ const pending = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   uploadId: z.string().uuid(),
   partCount: z.number().int().positive(),
+  provenance: z
+    .object({
+      provider: z.string(),
+      uid: z.string(),
+      url: z.string(),
+      author: z.string(),
+      license: z.string(),
+      thumbnail: z.string().nullable().optional(),
+      aiUseAllowed: z.boolean().optional(),
+      name: z.string().optional(),
+    })
+    .optional(),
 });
 async function verified(
   p: Principal,
@@ -269,10 +285,31 @@ async function verified(
   link: Link,
   size: number,
   sha: string,
+  provenance?: Provenance,
+  /** The SHA-256 MSS reports for the stored file, which it checked when the upload finished. */
+  storedSha?: string,
 ) {
   return withRollback(client, [link], async () => {
-    const data = await download(client, id, link, size, sha);
-    const metadata = { ...inspectPrivateModel(data), size, sha256: sha, revision: 0, mss: link };
+    // When MSS has already confirmed the file's fingerprint, read only its header and JSON to
+    // inspect it, instead of downloading the whole model again.
+    const head =
+      storedSha === sha
+        ? await readGlbHead(client, id, link, size).catch(() => null)
+        : null;
+    const data = head ?? (await download(client, id, link, size, sha));
+    // A Sketchfab model also gets its preview picture, as the server-side import does.
+    const thumbnailLink = provenance
+      ? await thumbnail(client, p.userId, id, provenance).catch(() => undefined)
+      : undefined;
+    const metadata = {
+      ...inspectPrivateModel(data, size),
+      size,
+      sha256: sha,
+      revision: 0,
+      mss: link,
+      ...(thumbnailLink ? { thumbnailLink } : {}),
+      ...(provenance ? { provenance: { ...provenance, thumbnail: null } } : {}),
+    };
     await commit(p, id, metadata);
     return { model: { id, title, status: 'ready', metadata } };
   });
@@ -282,6 +319,7 @@ export async function startUpload(
   p: Principal,
   client: MssClient,
   input: { fileName: string; sizeBytes: number; sha256: string },
+  provenance?: Provenance,
 ) {
   requirePrivateAuthor(p);
   const sourceId = randomUUID(),
@@ -297,6 +335,8 @@ export async function startUpload(
       sha256: input.sha256,
       bytes: size,
       maxBytes,
+      // A Sketchfab model keeps its Sketchfab ID, which lists it among the 3D Experiences.
+      ...(provenance ? { sketchfabUid: provenance.uid, displayName: provenance.name ?? title } : {}),
     });
     if (upload.status === 'exists') {
       const result = await verified(
@@ -307,6 +347,8 @@ export async function startUpload(
         completedLink(upload, 'glb'),
         size,
         input.sha256,
+        provenance,
+        upload.model.sha256,
       );
       return { backend: 'mss', result };
     }
@@ -323,6 +365,7 @@ export async function startUpload(
       sha256: input.sha256,
       uploadId,
       partCount: parts.length,
+      ...(provenance ? { provenance } : {}),
     });
     await withTenant(p.tenantId, (db) =>
       db.learningSource.update({ where: { id: sourceId }, data: { metadata } }),
@@ -385,6 +428,8 @@ export function mssRoutes(app: ApiApp, env: ApiEnv) {
         completedLink(done, 'glb'),
         meta.size,
         meta.sha256,
+        meta.provenance,
+        done.model.sha256,
       );
     } catch (error) {
       if (
@@ -471,7 +516,6 @@ export function mssRoutes(app: ApiApp, env: ApiEnv) {
     const original = target.metadata as Record<string, unknown>,
       next = replacement.metadata as Record<string, unknown>;
     validateSize(Number(next.size));
-    await assertLibraryQuota(p, Number(next.size) - Number(original.size), true);
     const lock = await withTenant(p.tenantId, (db) =>
       db.learningSource.updateMany({
         where: {

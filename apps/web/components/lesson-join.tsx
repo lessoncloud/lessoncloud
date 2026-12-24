@@ -16,7 +16,7 @@ export function LessonJoin() {
         method: 'POST',
         body: { code: value.trim() },
       })
-        .then((r) => router.replace(`/console/learn/lessons/${r.releaseId}?tenant=${r.tenantId}`))
+        .then((r) => router.replace(`/workspace/lessons/${r.releaseId}?tenant=${r.tenantId}`))
         .catch((e: Error & { status?: number }) => {
           setError(
             e.status === 400 || e.status === 404 || /validation|not found|invalid/i.test(e.message)

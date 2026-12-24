@@ -36,7 +36,7 @@ The tenant gateway scopes the row. A model referenced by multiple lessons retain
 same scene. Releases check visibility before resolving the owner's source. The gateway
 does not hold transactions across HTTP calls. Pending uploads reserve capacity and
 conditional status updates serialize finalization, replacement and removal. Limit each
-library to 20 models and 200 MiB, each GLB to 50 MiB and each thumbnail to 5 MiB.
+library to 20 models and 200 MiB, each GLB to 200 MiB and each thumbnail to 5 MiB.
 Unfinished browser reservations expire after 24 hours. Signed parts can be renewed.
 A ready row has storage_path = 'mss:glb' and metadata.mss containing modelId,
 attachmentId and kind. Optional thumbnailLink and usdzLink are independent. Apply

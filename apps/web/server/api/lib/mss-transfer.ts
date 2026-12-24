@@ -8,6 +8,7 @@ import {
   type Kind,
   type Link,
   type Part,
+  type Progress,
   type Upload,
 } from './mss';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
@@ -67,7 +68,8 @@ export async function* verifiedChunks(
       redirect: 'error',
       cache: 'no-store',
       credentials: 'omit',
-      signal: AbortSignal.timeout(60000),
+      // At least a minute, and more for big files over the slow tunnel (about 100 KB/s).
+      signal: AbortSignal.timeout(Math.max(60_000, Math.ceil(size / 100))),
     }).catch(() => null);
     if (response && [401, 403].includes(response.status) && attempt === 0) {
       await response.body?.cancel();
@@ -137,6 +139,8 @@ async function poll(client: MssClient, id: string) {
   } catch (e) {
     if (e instanceof MssError && e.status === 422)
       throw new ValidationError('Verification failed. Start a fresh upload.');
+    // A slow status check means "not known yet", not failure: the caller asks again.
+    if (e instanceof MssError && e.code === 'TIMEOUT') return null;
     throw e;
   }
 }
@@ -146,11 +150,11 @@ export async function finish(
   id: string,
   sleep: (ms: number) => Promise<void> = delay,
 ) {
-  let result;
+  let result: Progress | null;
   try {
     result = await client.finalizeUpload(id);
   } catch (error) {
-    if (error instanceof MssError) {
+    if (error instanceof MssError && error.code !== 'TIMEOUT') {
       if (error.status === 409)
         throw new ConflictError(
           'Upload parts are incomplete. Finish uploading before retrying.',
@@ -163,11 +167,16 @@ export async function finish(
     // An ambiguous POST may already have succeeded. Never replay it on a network error.
     result = await poll(client, id);
   }
-  for (let i = 0; i < 6 && !('model' in result && 'attachment' in result); i++) {
+  // Keep one request short: ask for up to a minute, then report "still verifying" so the
+  // browser can ask again instead of waiting on a single long request.
+  const complete = (value: Progress | null) =>
+    !!value && 'model' in value && 'attachment' in value;
+  const deadline = Date.now() + 60_000;
+  for (let i = 0; i < 24 && !complete(result) && Date.now() < deadline; i++) {
     await sleep(Math.min(2000 * 2 ** i, 8000));
-    result = await poll(client, id);
+    result = (await poll(client, id)) ?? result;
   }
-  if (!('model' in result && 'attachment' in result))
+  if (!result || !('model' in result && 'attachment' in result))
     throw new ConflictError(
       'Verification still in progress. Check again shortly.',
       'MSS_VERIFYING',
@@ -175,10 +184,42 @@ export async function finish(
   return result;
 }
 
+/**
+ * Only the GLB's 20-byte header and its JSON chunk, read with two ranged requests: enough to
+ * inspect the model without fetching every texture and mesh over the tunnel. Returns null if
+ * MSS does not serve ranges or the header looks wrong, so the caller can fall back to a full
+ * download.
+ */
+export async function readGlbHead(client: MssClient, sceneId: string, link: Link, size: number) {
+  const url = await activeUrl(client, sceneId, link, 'GET');
+  const range = async (from: number, to: number) => {
+    const response = await fetch(url, {
+      headers: { Range: `bytes=${from}-${to}` },
+      redirect: 'error',
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (response.status !== 206) {
+      await response.body?.cancel();
+      return null;
+    }
+    return Buffer.from(await response.arrayBuffer());
+  };
+  const header = await range(0, 19);
+  if (!header || header.length !== 20) return null;
+  const json = header.readUInt32LE(12);
+  if (json <= 0 || json > 8 * 1024 * 1024 || 20 + json > size) return null;
+  const body = await range(20, 19 + json);
+  if (!body || body.length !== json) return null;
+  return Buffer.concat([header, body]);
+}
+
 export async function uploadBytes(
   client: MssClient,
   input: Omit<Upload, 'sha256' | 'bytes'>,
   data: Buffer,
+  onProgress: (fraction: number) => void = () => {},
 ) {
   const created = await client.createUpload({ ...input, sha256: digest(data), bytes: data.length });
   if (created.status === 'exists') return completedLink(created, input.kind);
@@ -190,7 +231,9 @@ export async function uploadBytes(
     parts.length !== Math.ceil(data.length / partSize)
   )
     throw new Error('Invalid MSS part layout');
-  for (const part of parts) {
+  let sent = 0,
+    next = 0;
+  async function send(part: Part) {
     const start = (part.partNumber - 1) * partSize;
     if (!Number.isSafeInteger(start) || start < 0 || start >= data.length)
       throw new Error('Invalid MSS part number');
@@ -206,12 +249,20 @@ export async function uploadBytes(
         credentials: 'omit',
         cache: 'no-store',
         redirect: 'error',
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(60_000),
       }).catch(() => null);
       if (res?.ok) break;
       if (attempt) throw new MssError(502, 'PART_FAILED', 'MSS upload failed');
     }
+    sent += bytes.length;
+    onProgress(sent / data.length);
   }
+  // Several parts at once: one connection through the tunnel is the slow part.
+  await Promise.all(
+    Array.from({ length: Math.min(4, parts.length) }, async () => {
+      while (next < parts.length) await send(parts[next++]!);
+    }),
+  );
   return completedLink(await finish(client, uploadId), input.kind);
 }
 

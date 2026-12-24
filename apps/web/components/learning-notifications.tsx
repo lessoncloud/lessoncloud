@@ -96,7 +96,7 @@ export function LearningNotifications() {
               ? 'There are no unread updates.'
               : 'Your learning and workspace updates will appear here.'}
           </p>
-          <Link href="/console/learn">
+          <Link href="/workspace/lessons">
             Explore your lessons <ArrowUpRight size={16} />
           </Link>
         </div>

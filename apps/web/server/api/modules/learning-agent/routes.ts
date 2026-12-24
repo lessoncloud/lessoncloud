@@ -1,4 +1,5 @@
 import { mssCatalog } from '../../lib/mss-catalog';
+import { MssClient, mssConfig } from '../../lib/mss';
 import { modelPickerRoutes } from './model-picker';
 import { learningFolderRoutes } from './folders';
 import { safeLearningProgress } from '../learning-hub/telemetry';
@@ -8,11 +9,13 @@ import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import { confirmedOutlineSchema, outlineProblems } from '@lessoncloud/types';
 import { lessonWizardRoutes } from './lesson-wizard';
+import { homeIntentRoutes } from './home-intent';
 import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { enqueueLearningTask } from '../learning-hub/tasks';
+import { startAgentTurn } from './agent-runner';
 import { lessonAsset } from '../lesson-plans/service';
 import { resolveAgentMode } from '@lessoncloud/types';
 const uuid = z.string().uuid(),
@@ -24,11 +27,34 @@ export async function learningAgentRoutes(
   const auth = { preHandler: app.authenticate };
   await learningRunRoutes(app);
   await modelPickerRoutes(app);
-  app.get('/learning/model-picker/mss', auth, async () => ({
-    items: (await mssCatalog(env)).filter(item => /^[a-f0-9]{32}$/i.test(item.uid)),
-  }));
+  const pickerQuery = z.object({
+    q: z.string().trim().max(100).optional(),
+    cursor: z.string().max(500).optional(),
+    limit: z.coerce.number().int().min(1).max(60).optional(),
+  });
+  app.get('/learning/model-picker/mss', auth, async (request) => {
+    const query = pickerQuery.parse(request.query);
+    // Without a page size: the whole catalogue, as before (lesson wizard, lesson home).
+    if (!query.limit)
+      return { items: (await mssCatalog(env)).filter((item) => /^[a-f0-9]{32}$/i.test(item.uid)) };
+    const config = mssConfig(env);
+    if (!config) throw new ConflictError('The model library is not set up.', 'MSS_NOT_CONFIGURED');
+    const page = await new MssClient(config).listModels({
+      q: query.q || undefined,
+      cursor: query.cursor,
+      limit: query.limit,
+    });
+    const items = [];
+    for (const model of page.items) {
+      const uid = model.sketchfabUids.find((id) => /^[a-f0-9]{32}$/i.test(id));
+      if (uid)
+        items.push({ uid, title: model.displayName?.trim() || 'Untitled model', count: model.annotationCount });
+    }
+    return { items, nextCursor: page.nextCursor || null };
+  });
   await learningFolderRoutes(app);
-  lessonWizardRoutes(app);
+  lessonWizardRoutes(app, env);
+  homeIntentRoutes(app, env);
   app.get('/learning/progress', auth, async (request) => {
     const p = request.principal!,
       grants = await withTenant(p.tenantId, (db) =>
@@ -678,6 +704,8 @@ export async function learningAgentRoutes(
         });
       },
     );
+    // The LessonCloud AI service writes it straight away, once this response is sent.
+    if (task.status === 'queued') startAgentTurn(env, p, task.id);
     return reply
       .code(202)
       .send({ taskId: task.id, threadId: id, status: task.status, mode: input.mode });

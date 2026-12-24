@@ -15,7 +15,9 @@ import {
   SearchX,
   ChevronDown,
 } from 'lucide-react';
+import { subject, subjects } from '../../../lib/model-subjects';
 import ModelCard from './model-card';
+import { ExperienceScene } from './experience-scene';
 
 export type Item = {
   uid: string;
@@ -25,32 +27,6 @@ export type Item = {
   summary?: string;
   minutes?: number;
 };
-// The public MSS listing supplies titles but no subject tags.
-const subjects = [
-  [
-    'Space',
-    /\b(mars|rockets?|planets?|solar system|astronomy|galaxy|moon|saturn|jupiter|satellite)\b/i,
-  ],
-  [
-    'Anatomy',
-    /pancreas|brain|nervous system|digestive|respiratory system|excretory|limb|heart|skeleton|human body|kidney|lungs?/i,
-  ],
-  [
-    'Biology',
-    /\bcells?\b|cellular|dna|chloroplast|blood|bacteria|virus|neuron|animal|photosynthesis|lizard|crab|spider|jellyfish|starfish|pine cone|mushroom|moss|fern|leptinotarsa|wasp|moth|butterfly|bee|hippo/i,
-  ],
-  [
-    'Physics & chemistry',
-    /atom|orbital|molecule|gravity|electric|circuit|chemical|cern|magnet|electrostatic|pendul|pendalam|battery|bulb/i,
-  ],
-  [
-    'Engineering',
-    /engine|motor|turbine|piston|train|power plant|helicopter|robot|uav|f-16|oil rig|car\b|viking line|suzuki|ak 47/i,
-  ],
-] as const;
-function subject(title: string) {
-  return subjects.find(([, pattern]) => pattern.test(title))?.[0] ?? 'Other';
-}
 const base = '/learn/discover';
 const batch = 12;
 
@@ -131,8 +107,9 @@ export default function Gallery({
             </g>
           ))}
         </svg>
+        {!lessons && <ExperienceScene />}
         <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-          {experiences ? '3DExperiences' : lessons ? 'Explore lessons' : 'Explore 3D models'}
+          {experiences ? 'Experience Gallery' : lessons ? 'Explore lessons' : 'Explore 3D models'}
         </h1>
         <p className="mx-auto mt-3 max-w-lg text-sm text-ink-dim sm:text-[16px]">
           {lessons

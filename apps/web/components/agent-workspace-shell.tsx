@@ -1,5 +1,7 @@
 'use client';
+import { modelLabPath } from '../lib/studio-paths';
 import Link from 'next/link';
+import { studioTools } from './studio-tools';
 import { LessonDialog } from './lesson-dialog';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
@@ -9,7 +11,6 @@ import {
   ArrowUpRight,
   Activity,
   Bell,
-  PackagePlus,
   BookOpen,
   CircleHelp,
   Compass,
@@ -17,43 +18,53 @@ import {
   GraduationCap,
   LayoutGrid,
   LogOut,
-  Menu,
   X,
   Settings,
   ShieldCheck,
   Sparkles,
-  Boxes,
   Building2,
   History,
   Users,
+  BookText,
+  ChevronRight,
+  House,
+  PanelLeft,
+  Search,
+  Send,
+  Presentation,
+  ArrowLeftRight,
+  Gauge,
 } from 'lucide-react';
-import { lessonCreateMode } from '../lib/lesson-create-route';
+import { WorkspaceSearch, type SearchPage } from './workspace-search';
+import { FeedbackButton } from './feedback-button';
 import { isLessonPlaygroundRoute } from '../lib/lesson-playground-route';
-import { isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
+import { createLessonPath, isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
 import { useMenuLightDismiss } from '../lib/use-light-dismiss';
 import { useSession } from '../lib/session';
 import { useClientReady } from '../lib/use-client-ready';
 import { useLearningProfile } from '../lib/learning-profile';
-import { Avatar, initialsOf } from './ui/avatar';
+import { Avatar } from './ui/avatar';
 import { BrandLogo } from './brand-logo';
 import type { Permission } from '@lessoncloud/types';
 const groups = [
   {
     title: 'Workspace',
     items: [
-      { href: '/console/learn/create', label: 'Create Lesson', icon: Sparkles, cta: true },
-      { href: '/console/learn', label: 'My lessons', icon: BookOpen },
-      { href: '/console/learn/library', label: 'Library', icon: FolderOpen },
-      { href: '/console/learn/sources', label: 'My sources', icon: GraduationCap },
-      { href: '/console/learn/discover', label: 'Discover lessons', icon: Compass },
+      { href: '/workspace', label: 'Home', icon: House },
+      { href: '/workspace/lessons', label: 'My lessons', icon: BookOpen },
+      { href: '/workspace/library', label: 'Library', icon: FolderOpen },
+      { href: '/workspace/sources', label: 'My sources', icon: GraduationCap },
+      { href: '/workspace/discover', label: 'Discover lessons', icon: Compass },
+      { href: '/workspace/templates', label: 'Slide templates', icon: Presentation },
     ],
   },
   {
-    title: '3DPlayground',
+    title: '3D Studio',
     items: [
-      { href: '/console/learn/studio/create', label: 'Create Experience', icon: PackagePlus },
-      { href: '/console/models', label: '3DExperiences', icon: Boxes },
-      { href: '/console/learn/progress', label: 'My progress', icon: Activity },
+      studioTools.model,
+      studioTools.scene,
+      studioTools.gallery,
+      { href: '/workspace/progress', label: 'My progress', icon: Activity },
     ],
   },
 ];
@@ -78,7 +89,65 @@ export function AgentWorkspaceShell({
     [open, setOpen] = useState(false),
     [error, setError] = useState('');
   const [creator, setCreator] = useState<'open' | 'closed' | null>(null);
-  useEffect(() => setCreator(null), [livePath, liveSearch]);
+  const [collapsed, setCollapsed] = useState(false);
+  const [tip, setTip] = useState<{
+    label: string;
+    group?: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  // Collapsed rail: show each icon's name beside it on hover or keyboard focus.
+  const showTip = (event: { target: EventTarget | null }) => {
+    if (!collapsed || open) return;
+    const el = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+      'a[aria-label], button[aria-label]',
+    );
+    if (!el) return setTip(null);
+    const box = el.getBoundingClientRect();
+    setTip({
+      label: el.getAttribute('aria-label') ?? '',
+      group: el.dataset.tipGroup,
+      top: box.top + box.height / 2,
+      left: box.right + 10,
+    });
+  };
+  const [searching, setSearching] = useState(false);
+  const [inviteHidden, setInviteHidden] = useState(true);
+  useEffect(() => {
+    setCollapsed(localStorage.getItem('lc-sidebar-collapsed') === '1');
+    setInviteHidden(localStorage.getItem('lc-invite-card-hidden') === '1');
+  }, []);
+  function toggleSidebar() {
+    if (window.matchMedia('(max-width: 700px)').matches) {
+      setOpen(true);
+      return;
+    }
+    setCollapsed((value) => {
+      localStorage.setItem('lc-sidebar-collapsed', value ? '0' : '1');
+      return !value;
+    });
+  }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearching((value) => !value);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  useEffect(() => setCreator(null), [livePath]);
+  useEffect(() => {
+    if (livePath === '/workspace/lessons' && liveSearch.get('create') === '1') setCreator('open');
+  }, [livePath, liveSearch]);
+  function dismissCreator() {
+    setCreator('closed');
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('create') !== '1') return;
+    for (const key of ['create', 'session', 'lesson']) url.searchParams.delete(key);
+    window.history.replaceState(null, '', url);
+  }
   const profile = useLearningProfile();
   useMenuLightDismiss();
   const platform = useQuery({
@@ -88,14 +157,22 @@ export function AgentWorkspaceShell({
       apiFetch<{ granted: boolean; elevated: boolean; role: string | null }>('/platform/access'),
     staleTime: 30000,
   });
-  const teacher = profile.data?.persona === 'teacher';
-  const platformMode = pathname.startsWith('/console/platform');
+  const unread = useQuery({
+    queryKey: ['notifications', 'unread-count', session?.tenant.id, session?.user.id],
+    enabled: !!session,
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+    queryFn: () =>
+      apiFetch<{ unreadCount: number }>('/notifications?pageSize=1&page=1&unreadOnly=true'),
+  });
+  const teacher = profile?.persona === 'teacher';
+  const platformMode = pathname.startsWith('/workspace/platform');
   const learningGroups = groups.map((group) => ({
     ...group,
     items: group.items
-      .filter((item) => item.href !== '/console/learn/progress' || (!!profile.data && !teacher))
+      .filter((item) => item.href !== '/workspace/progress' || (!!profile && !teacher))
       .map((item) =>
-        teacher && item.href === '/console/learn' ? { ...item, label: 'Teaching materials' } : item,
+        teacher && item.href === '/workspace/lessons' ? { ...item, label: 'Teaching materials' } : item,
       ),
   }));
   const aside = useRef<HTMLElement>(null),
@@ -147,43 +224,43 @@ export function AgentWorkspaceShell({
     return () => screen.removeEventListener('change', closeOnDesktop);
   }, []);
   const settings = {
-    href: '/console/learn/settings',
+    href: '/workspace/settings',
     label: 'Settings',
     permission: 'catalog:view',
   } as const;
-  const assetItems: { href: string; label: string; icon: typeof Boxes; permission: Permission }[] =
+  const assetItems: { href: string; label: string; icon: typeof LayoutGrid; permission: Permission }[] =
     [
       {
-        href: '/console/analytics',
+        href: '/workspace/analytics',
         label: 'Analytics',
         icon: LayoutGrid,
         permission: 'audit:view',
       },
-      { href: '/console/audit', label: 'Audit', icon: History, permission: 'audit:view' },
-      { href: '/console/admin', label: 'Team', icon: Users, permission: 'tenant:manage-users' },
+      { href: '/workspace/audit', label: 'Audit', icon: History, permission: 'audit:view' },
+      { href: '/workspace/admin', label: 'Team', icon: Users, permission: 'tenant:manage-users' },
     ];
-  const assetPage = !pathname.startsWith('/console/learn') && pathname !== '/console/models';
+  const assetPage = /^\/workspace\/(admin|analytics|audit|platform)(?:\/|$)/.test(pathname);
   const navGroups = assetPage
     ? platformMode
       ? [
           {
             title: 'Platform',
             items: [
-              { href: '/console/platform', label: 'Overview', icon: ShieldCheck },
+              { href: '/workspace/platform', label: 'Overview', icon: ShieldCheck },
               ...(platform.data?.elevated && platform.data.role === 'PlatformAdmin'
                 ? [
                     {
-                      href: '/console/platform#platform-workspaces',
+                      href: '/workspace/platform#platform-workspaces',
                       label: 'Workspaces',
                       icon: Building2,
                     },
                     {
-                      href: '/console/platform#platform-accounts',
+                      href: '/workspace/platform#platform-accounts',
                       label: 'Accounts and access',
                       icon: Users,
                     },
                     {
-                      href: '/console/platform#platform-audit',
+                      href: '/workspace/platform#platform-audit',
                       label: 'Platform audit',
                       icon: History,
                     },
@@ -199,17 +276,19 @@ export function AgentWorkspaceShell({
       ...learningGroups.flatMap((g) => g.items),
       ...assetItems,
       settings,
-      { href: '/console/models', label: '3DExperiences' },
+      { href: createLessonPath, label: 'Create lesson' },
     ].find((i) => i.href === pathname)?.label ??
-    (isWorkspaceNavItemCurrent(pathname, '', '/console/learn/studio/create')
-      ? 'Create Experience'
-      : pathname.startsWith('/console/learn/library/')
+    (isWorkspaceNavItemCurrent(pathname, '', modelLabPath)
+      ? studioTools.model.label
+      : pathname.startsWith('/workspace/library/')
         ? 'Library / Model'
         : pathname.includes('/notifications')
           ? 'Notifications'
           : pathname.includes('/settings')
             ? 'Settings'
-            : pathname.includes('/help')
+            : pathname.includes('/docs')
+              ? 'Docs'
+              : pathname.includes('/help')
               ? 'Help'
               : pathname.includes('/assets/')
                 ? 'Model details'
@@ -231,53 +310,6 @@ export function AgentWorkspaceShell({
     });
     return () => fade.cancel();
   }, [pathname]);
-  if (
-    pathname === '/console/learn/create' &&
-    lessonCreateMode((key) => searchParams.get(key)) === 'wizard'
-  )
-    return (
-      <div className="agent-workspace !m-0 !block !rounded-none !border-0 !bg-[#f4f6fa]">
-        <header className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-hairline bg-white px-4 py-3 sm:px-10">
-          <Link
-            className="mr-auto flex items-center gap-2 text-[18px] font-extrabold tracking-tight text-ink"
-            href="/console/learn"
-          >
-            <BrandLogo kind="mark" size={30} /> LessonCloud
-          </Link>
-          <nav
-            aria-label="Lesson navigation"
-            className="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-semibold text-ink-dim sm:order-none sm:w-auto"
-          >
-            <a href="/console/learn/create" aria-current="page" className="text-brand">
-              New lesson
-            </a>
-            <Link href="/console/learn" className="hover:text-brand">
-              My lessons
-            </Link>
-            <Link href="/console/models" className="hover:text-brand">
-              3DExperiences
-            </Link>
-            <Link href="/console/learn/library" className="hover:text-brand">
-              Library
-            </Link>
-          </nav>
-          <Link
-            href="/console/learn/settings"
-            aria-label={`${initialsOf(session?.user.fullName ?? 'Learner')} account settings`}
-          >
-            <Avatar name={session?.user.fullName ?? 'Learner'} />
-          </Link>
-        </header>
-        <main
-          id="main"
-          ref={main}
-          tabIndex={-1}
-          className="[--workspace-body-height:calc(100dvh-61px)]"
-        >
-          {children}
-        </main>
-      </div>
-    );
   if (isLessonPlaygroundRoute(pathname))
     return (
       <div
@@ -295,9 +327,36 @@ export function AgentWorkspaceShell({
         </main>
       </div>
     );
+  const section =
+    navGroups.find((group) =>
+      group.items.some((item) =>
+        isWorkspaceNavItemCurrent(pathname, searchParams.toString(), item.href),
+      ),
+    )?.title ?? (assetPage ? (platformMode ? 'Platform' : 'Admin') : 'Workspace');
+  const roleLabel = !profile
+    ? 'Loading access…'
+    : profile.workspace.kind === 'organization' && can('tenant:manage-users')
+      ? 'Administrator'
+      : profile.persona === 'teacher'
+        ? 'Teacher'
+        : 'Learner';
+  const searchPages: SearchPage[] = [
+    ...learningGroups.flatMap((group) =>
+      group.items.map((item) => ({ href: item.href, label: item.label, icon: item.icon, group: group.title, keywords: 'detail' in item ? String(item.detail) : undefined })),
+    ),
+    { href: '/workspace/notifications', label: 'Notifications', icon: Bell, group: 'Account' },
+    { href: '/workspace/help', label: 'Help and support', icon: CircleHelp, group: 'Account' },
+    { href: '/workspace/docs', label: 'Docs', icon: BookText, group: 'Account' },
+    { href: settings.href, label: 'Settings', icon: Settings, group: 'Account' },
+    ...assetItems
+      .filter((item) => can(item.permission))
+      .map((item) => ({ href: item.href, label: item.label, icon: item.icon, group: 'Admin' })),
+  ];
+  const showInvite = !assetPage && !inviteHidden && can('tenant:manage-users');
+  const closeNav = () => setOpen(false);
   return (
     <div
-      className="agent-workspace"
+      className={'agent-workspace agent-shell-v2' + (collapsed ? ' agent-sidebar-collapsed' : '')}
       data-input-modality="keyboard"
       onPointerDownCapture={(event) => {
         event.currentTarget.dataset.inputModality = 'pointer';
@@ -307,21 +366,22 @@ export function AgentWorkspaceShell({
       }}
     >
       {open && (
-        <button
-          className="agent-nav-overlay"
-          aria-label="Close navigation"
-          onClick={() => setOpen(false)}
-        />
+        <button className="agent-nav-overlay" aria-label="Close navigation" onClick={closeNav} />
       )}
       <aside
         id="workspace-navigation"
         ref={aside}
         className={'agent-sidebar ' + (open ? 'is-open' : '')}
         aria-label={assetPage ? 'Admin navigation' : 'Learning navigation'}
+        onMouseOver={showTip}
+        onFocus={showTip}
+        onMouseLeave={() => setTip(null)}
+        onBlur={() => setTip(null)}
+        onScroll={() => setTip(null)}
       >
-        <Link href="/console/learn" className="agent-brand" aria-label="LessonCloud home">
+        <Link href="/workspace" className="agent-brand" aria-label="LessonCloud home">
           <span className="agent-brand-mark">
-            <BrandLogo variant="light" size={32} />
+            <BrandLogo variant="light" size={30} />
           </span>
           <span>LessonCloud</span>
         </Link>
@@ -329,19 +389,19 @@ export function AgentWorkspaceShell({
           type="button"
           className="agent-mobile-close"
           aria-label="Close navigation"
-          onClick={() => setOpen(false)}
+          onClick={closeNav}
         >
           <X size={20} aria-hidden="true" />
         </button>
         <nav aria-label="Workspace sections" className="agent-nav">
-          {navGroups.map((group) => (
+          {navGroups.map((group, index) => (
             <section key={group.title}>
-              {group.title !== 'Workspace' && <h2>{group.title}</h2>}
+              {index > 0 && <h2>{group.title}</h2>}
               {group.items.map((item) => (
                 <Link
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    setOpen(false);
+                    closeNav();
                     if ('cta' in item && item.cta) {
                       event.preventDefault();
                       setCreator('open');
@@ -350,6 +410,8 @@ export function AgentWorkspaceShell({
                   aria-haspopup={'cta' in item && item.cta ? 'dialog' : undefined}
                   href={item.href}
                   aria-label={item.label}
+                  title={collapsed ? undefined : 'detail' in item ? String(item.detail) : undefined}
+                  data-tip-group={index > 0 ? group.title : undefined}
                   key={item.href}
                   data-cta={'cta' in item && item.cta ? '' : undefined}
                   aria-current={
@@ -365,147 +427,298 @@ export function AgentWorkspaceShell({
             </section>
           ))}
         </nav>
-        {assetPage && (
-          <nav className="agent-bottom-nav" aria-label="Quick switch">
-            <section className="agent-market-link">
-              <Link
-                href="/console/learn"
-                aria-label="Learning workspace"
-                onClick={() => setOpen(false)}
-              >
-                <BookOpen size={18} strokeWidth={1.5} />
-                <span>Learning workspace</span>
-                <ArrowUpRight size={14} />
-              </Link>
-            </section>
-          </nav>
+        {showInvite && (
+          <div className="agent-invite-card">
+            <button
+              type="button"
+              className="agent-invite-close"
+              aria-label="Hide this card"
+              onClick={() => {
+                localStorage.setItem('lc-invite-card-hidden', '1');
+                setInviteHidden(true);
+              }}
+            >
+              <X size={13} />
+            </button>
+            <span className="agent-invite-icon" aria-hidden>
+              <Send size={16} />
+            </span>
+            <strong>Invite your team</strong>
+            <p>Bring other teachers into this workspace to build and share lessons together.</p>
+            <Link href="/workspace/admin" onClick={closeNav}>
+              Invite people
+            </Link>
+          </div>
         )}
-        {platform.data?.granted && (
-          <Link className="agent-platform-link" href="/console/platform">
-            <ShieldCheck size={17} />
-            Platform administration
-          </Link>
-        )}
-        {(!assetPage || (!platformMode && can(settings.permission))) && (
-          <nav className="agent-nav agent-settings-nav" aria-label="Account">
+        <nav className="agent-nav agent-footer-nav" aria-label="Account">
+          {assetPage && (
+            <Link href="/workspace/lessons" aria-label="Learning workspace" onClick={closeNav}>
+              <BookOpen size={18} strokeWidth={1.5} />
+              <span>Learning workspace</span>
+              <ArrowUpRight size={14} className="agent-footer-out" />
+            </Link>
+          )}
+          {platform.data?.granted && (
+            <Link
+              href="/workspace/platform"
+              aria-label="Platform administration"
+              aria-current={pathname === '/workspace/platform' ? 'page' : undefined}
+              onClick={closeNav}
+            >
+              <ShieldCheck size={18} strokeWidth={1.5} />
+              <span>Platform administration</span>
+            </Link>
+          )}
+          {!assetPage && (
+            <Link
+              href="/workspace/admin"
+              aria-label="Admin"
+              onClick={() => {
+                closeNav();
+                localStorage.setItem('void-workspace-mode', 'assets');
+                window.dispatchEvent(new Event('void-workspace-mode'));
+              }}
+            >
+              <LayoutGrid size={18} strokeWidth={1.5} />
+              <span>Admin</span>
+            </Link>
+          )}
+          {(!assetPage || (!platformMode && can(settings.permission))) && (
             <Link
               href={settings.href}
               aria-label={settings.label}
               aria-current={pathname === settings.href ? 'page' : undefined}
-              onClick={() => setOpen(false)}
+              onClick={closeNav}
             >
               <Settings size={18} strokeWidth={1.5} />
               <span>{settings.label}</span>
             </Link>
-            {!assetPage && (
-              <Link
-                href="/console/admin"
-                aria-label="Admin"
-                onClick={() => {
-                  setOpen(false);
-                  localStorage.setItem('void-workspace-mode', 'assets');
-                  window.dispatchEvent(new Event('void-workspace-mode'));
-                }}
-              >
-                <LayoutGrid size={18} strokeWidth={1.5} />
-                <span>Admin</span>
-              </Link>
-            )}
-          </nav>
-        )}
-        <div className="agent-account-card">
-          <div className="agent-person">
-            <Avatar name={session?.user.fullName ?? 'Learner'} />
-            <div>
-              <strong>{session?.user.fullName}</strong>
-              <span>
-                {!profile.data
-                  ? 'Loading access…'
-                  : profile.data.workspace.kind === 'organization' && can('tenant:manage-users')
-                    ? 'Administrator'
-                    : profile.data.persona === 'teacher'
-                      ? 'Teacher'
-                      : 'Learner'}
-              </span>
-            </div>
-            <button
-              aria-label="Sign out"
-              title="Sign out"
-              onClick={() => void signOut().catch((e) => setError(e.message))}
-            >
-              <LogOut size={16} />
-            </button>
-          </div>
-          {memberships.length > 1 && (
-            <label className="agent-workspace-picker">
-              Workspace
-              <select
-                aria-label="Switch workspace"
-                value={session?.tenant.id}
-                onChange={(e) =>
-                  void switchTenant(e.target.value).catch((e) => setError(e.message))
-                }
-              >
-                {memberships.map((m) => (
-                  <option value={m.id} key={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
           )}
-          {error && <p role="alert">{error}</p>}
-        </div>
+        </nav>
       </aside>
+      {tip && collapsed && !open && (
+        <div className="agent-rail-tip" role="tooltip" style={{ top: tip.top, left: tip.left }}>
+          <strong>{tip.label}</strong>
+          {tip.group && <span>{tip.group}</span>}
+        </div>
+      )}
       <div className="agent-content" inert={open || undefined}>
         <header className="agent-topbar">
           <button
             ref={menu}
-            className="agent-mobile-menu"
-            aria-label="Open navigation"
-            aria-expanded={open}
+            type="button"
+            className="agent-sidebar-toggle"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={open || !collapsed}
             aria-controls="workspace-navigation"
             disabled={!ready}
-            onClick={() => setOpen(true)}
+            onClick={toggleSidebar}
           >
-            <Menu size={20} />
+            <PanelLeft size={18} strokeWidth={1.6} />
           </button>
-          <span className="agent-workspace-name">
-            {assetPage ? 'Admin' : (session?.tenant.name ?? 'Learning workspace')}
-          </span>
-          <span aria-hidden>/</span>
-          <strong>{selected}</strong>
+          <nav className="agent-breadcrumb" aria-label="Breadcrumb">
+            <span>{section}</span>
+            <ChevronRight size={14} aria-hidden />
+            <strong aria-current="page">{selected}</strong>
+          </nav>
+          <button
+            type="button"
+            className="agent-search-trigger"
+            onClick={() => setSearching(true)}
+            aria-haspopup="dialog"
+          >
+            <Search size={15} aria-hidden />
+            <span>Search everything…</span>
+            <kbd>⌘</kbd>
+            <kbd>K</kbd>
+          </button>
           <div className="agent-topbar-actions">
-            <Link href="/console/learn/notifications" aria-label="Notifications">
-              <Bell size={18} />
+            <button
+              type="button"
+              className="agent-icon-btn agent-search-icon"
+              aria-label="Search everything"
+              onClick={() => setSearching(true)}
+            >
+              <Search size={17} />
+            </button>
+            {!assetPage && (
+              <button
+                type="button"
+                className="agent-chip-btn agent-chip-primary"
+                aria-haspopup="dialog"
+                onClick={() => setCreator('open')}
+              >
+                <Sparkles size={15} />
+                <span>Create lesson</span>
+              </button>
+            )}
+            <Link href="/workspace/help" className="agent-icon-btn" aria-label="Help and support" title="Help">
+              <CircleHelp size={17} />
             </Link>
-            <Link href="/console/learn/help" aria-label="Help and support">
-              <CircleHelp size={18} />
+            <FeedbackButton />
+            <Link href="/workspace/docs" className="agent-icon-btn" aria-label="Docs" title="Docs">
+              <BookText size={17} />
             </Link>
+            <Link href="/workspace/library" className="agent-icon-btn" aria-label="Library" title="Library">
+              <FolderOpen size={17} />
+            </Link>
+            <Link
+              href="/workspace/notifications"
+              className="agent-icon-btn"
+              aria-label={
+                unread.data?.unreadCount
+                  ? `Notifications, ${unread.data.unreadCount} unread`
+                  : 'Notifications'
+              }
+              title="Notifications"
+            >
+              <Bell size={17} />
+              {!!unread.data?.unreadCount && <span className="agent-unread-dot" aria-hidden />}
+            </Link>
+            <details className="agent-account-menu" data-menu>
+              <summary
+                className="agent-account-trigger"
+                aria-label="Account menu"
+                title={session?.user.fullName ?? 'Account'}
+              >
+                <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} size="sm" />
+              </summary>
+              <div className="agent-account-pop acct-pop" role="menu">
+                <div className="agent-person">
+                  <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} />
+                  <div>
+                    <strong>{session?.user.fullName}</strong>
+                    <span>{session?.user.email ?? roleLabel}</span>
+                  </div>
+                </div>
+                <CreditBalance />
+                <div className="acct-card acct-ws">
+                  <div>
+                    <span className="acct-kicker">Current workspace</span>
+                    <strong>{profile?.workspace.name ?? 'Your workspace'}</strong>
+                    <span className="acct-sub">
+                      {roleLabel} · {profile?.workspace.kind === 'organization' ? 'Organization' : 'Personal'}
+                    </span>
+                  </div>
+                  {memberships.length > 1 && (
+                    <label className="acct-switch" title="Switch workspace">
+                      <ArrowLeftRight size={15} aria-hidden />
+                      <select
+                        aria-label="Switch workspace"
+                        value={session?.tenant.id}
+                        onChange={(e) =>
+                          void switchTenant(e.target.value).catch((e) => setError(e.message))
+                        }
+                      >
+                        {memberships.map((m) => (
+                          <option value={m.id} key={m.id}>
+                            {m.id === profile?.workspace.id ? profile.workspace.name : m.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+                <hr />
+                <Link href={settings.href} role="menuitem">
+                  <Settings size={15} /> Settings
+                </Link>
+                {can('tenant:manage-users') && (
+                  <Link href="/workspace/admin" role="menuitem">
+                    <Users size={15} /> Manage workspace
+                  </Link>
+                )}
+                {can('audit:view') && (
+                  <Link href="/workspace/analytics" role="menuitem">
+                    <Gauge size={15} /> Usage analytics
+                  </Link>
+                )}
+                <Link href="/workspace/notifications" role="menuitem">
+                  <Bell size={15} /> Notifications
+                </Link>
+                <hr />
+                <Link href="/workspace/help" role="menuitem">
+                  <CircleHelp size={15} /> Help and support
+                </Link>
+                <Link href="/workspace/docs" role="menuitem">
+                  <BookText size={15} /> Docs and resources
+                </Link>
+                <hr />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void signOut().catch((e) => setError(e.message))}
+                >
+                  <LogOut size={15} /> Sign out
+                </button>
+                {error && <p role="alert">{error}</p>}
+              </div>
+            </details>
           </div>
         </header>
-        {profile.error && (
-          <p className="agent-status agent-error" role="alert">
-            Your workspace role could not be confirmed.{' '}
-            <button className="underline" onClick={() => void profile.refetch()}>
-              Try again
-            </button>
-          </p>
-        )}
         <main
           id="main"
           ref={main}
           tabIndex={-1}
-          className={
-            'agent-main' + (assetPage ? ' agent-asset-page' : '')
-          }
+          className={'agent-main' + (assetPage ? ' agent-asset-page' : '')}
         >
           {children}
         </main>
       </div>
-      {creator && (
-        <LessonDialog open={creator === 'open'} onDismiss={() => setCreator('closed')} />
-      )}
+      <WorkspaceSearch open={searching} pages={searchPages} onClose={() => setSearching(false)} />
+      {creator && <LessonDialog open={creator === 'open'} onDismiss={dismissCreator} />}
+    </div>
+  );
+}
+
+/** Preview balance: credits are not metered yet, so these figures are fixed. */
+const PREVIEW_CREDITS = { total: 200_000, used: 0 };
+
+function CreditBalance() {
+  const [note, setNote] = useState(false);
+  const { total, used } = PREVIEW_CREDITS;
+  const remaining = total - used;
+  const usedShare = total ? used / total : 0;
+  const fmt = (n: number) => n.toLocaleString('en-IN');
+  const r = 8;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="acct-card acct-balance">
+      <div className="acct-balance-head">
+        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden>
+          <circle cx="11" cy="11" r={r} fill="none" stroke="#e7e7ee" strokeWidth="3" />
+          <circle
+            cx="11"
+            cy="11"
+            r={r}
+            fill="none"
+            stroke="#4f46e5"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeDasharray={`${c * (1 - usedShare)} ${c}`}
+            transform="rotate(-90 11 11)"
+          />
+        </svg>
+        <strong>Balance</strong>
+        <button type="button" className="acct-upgrade" onClick={() => setNote((v) => !v)}>
+          Upgrade
+        </button>
+      </div>
+      <dl>
+        <div>
+          <dt>Total</dt>
+          <dd>{fmt(total)} credits</dd>
+        </div>
+        <div>
+          <dt>Remaining</dt>
+          <dd>{fmt(remaining)}</dd>
+        </div>
+      </dl>
+      <div className="acct-meter" aria-hidden>
+        <span style={{ width: `${(1 - usedShare) * 100}%` }} />
+      </div>
+      {note && <p className="acct-note">Paid plans are coming soon. Your credits are free during the preview.</p>}
     </div>
   );
 }

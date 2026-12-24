@@ -16,7 +16,16 @@ import { useEffect, useId, useState } from 'react';
 
 const ORBIT = 'M70 62.99 A40 15 0 1 0 30 62.99 A40 15 0 0 0 70 62.99';
 const FRONT_ARC = 'M10 50 A40 15 0 0 0 90 50';
-const DEPTH_TIMES = '0;0.139;0.389;0.639;0.889;1';
+const DEPTH_TIMES = [0, 0.139, 0.389, 0.639, 0.889, 1];
+const DEPTH_SCALES = [1, 0.9, 0.79, 0.9, 1, 1];
+/** The moon's orbit and its shrink as it passes behind the planet, as CSS keyframes. */
+const ORBIT_KEYFRAMES = [
+  '@keyframes lc-orbit { from { offset-distance: 0%; } to { offset-distance: 100%; } }',
+  `@keyframes lc-orbit-depth { ${DEPTH_TIMES.map(
+    (t, i) => `${(t * 100).toFixed(1)}% { scale: ${DEPTH_SCALES[i]}; }`,
+  ).join(' ')} }`,
+  ...[100, 35, 15].map((o) => `@keyframes lc-orbit-show-${o} { to { opacity: ${o / 100}; } }`),
+].join('\n');
 const TRAIL = [
   { lag: 0.05, opacity: 0.35, scale: 0.8 },
   { lag: 0.1, opacity: 0.15, scale: 0.6 },
@@ -74,22 +83,26 @@ export function OrbitMark({
   const moon = (r: number, opts: { lag?: number; fill?: string; opacity?: number } = {}) => {
     const { lag = 0, fill = '#F97316', opacity = 1 } = opts;
     if (!moving) return <circle cx={70} cy={62.99} r={r} fill={fill} opacity={opacity} />;
+    // CSS, not SVG <animate>: browsers start SVG animation clocks only once the page has
+    // loaded, and a streamed page shows this loader while it is still loading.
     const begin = `${start - lag * dur}s`;
     return (
-      <circle cx={0} cy={0} r={r} fill={fill} opacity={start > 0 ? 0 : opacity}>
-        <animateMotion dur={`${dur}s`} begin={begin} repeatCount="indefinite" path={ORBIT} />
-        <animate
-          attributeName="r"
-          dur={`${dur}s`}
-          begin={begin}
-          repeatCount="indefinite"
-          keyTimes={DEPTH_TIMES}
-          values={[r, r * 0.9, r * 0.79, r * 0.9, r, r].map((v) => v.toFixed(2)).join(';')}
-        />
-        {start > 0 && (
-          <set attributeName="opacity" to={String(opacity)} begin={`${start}s`} fill="freeze" />
-        )}
-      </circle>
+      <circle
+        cx={0}
+        cy={0}
+        r={r}
+        fill={fill}
+        opacity={start > 0 ? 0 : opacity}
+        style={{
+          offsetPath: `path('${ORBIT}')`,
+          offsetRotate: '0deg',
+          animation: [
+            `lc-orbit ${dur}s linear ${begin} infinite`,
+            `lc-orbit-depth ${dur}s linear ${begin} infinite`,
+            ...(start > 0 ? [`lc-orbit-show-${opacity * 100} 0.01s linear ${start}s forwards`] : []),
+          ].join(', '),
+        }}
+      />
     );
   };
 
@@ -138,6 +151,7 @@ export function OrbitMark({
       data-settled={settled || undefined}
     >
       <defs>
+        {moving && <style>{ORBIT_KEYFRAMES}</style>}
         <clipPath id={`${id}-back`}>
           <rect x={-10} y={-10} width={120} height={60} />
         </clipPath>

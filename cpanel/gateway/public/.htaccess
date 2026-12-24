@@ -3,9 +3,12 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  # Refuse plain HTTP: the gateway carries database traffic.
+  # Refuse plain HTTP: the gateway carries database traffic. The one exception is a call
+  # from this PC itself (the AI worker) that did not come through the Cloudflare tunnel.
   RewriteCond %{HTTPS} !=on
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteCond %{REMOTE_ADDR} !^(127\.0\.0\.1|::1)$ [OR]
+  RewriteCond %{HTTP:CF-Ray} .
   RewriteRule ^ - [F]
   # Apache on cPanel drops the Authorization header unless it is passed on; jobs.php needs it.
   RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

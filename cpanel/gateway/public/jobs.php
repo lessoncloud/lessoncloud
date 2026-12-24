@@ -6,6 +6,9 @@
  * claim that row, does the work, reports progress and posts the result. Results for a learning task
  * are copied onto its `learning_tasks` row, which is what the browser polls.
  *
+ * The AI worker (cpanel/gateway/worker/worker.php) claims the `ai_enrichment` queue: each row is one
+ * AI call the web app is waiting on.
+ *
  * Leo does not get the SQL gateway secret. This file has its own token per environment and only
  * the four actions below; it never runs SQL sent by the caller.
  *
@@ -59,8 +62,14 @@ function fail(int $status, string $error, array $extra = []): never
 $https = ($_SERVER['HTTPS'] ?? '') === 'on'
     || strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'
     || ($_SERVER['SERVER_PORT'] ?? '') === '443';
+// The AI worker runs on this PC and calls http://127.0.0.1. A request relayed by the Cloudflare
+// tunnel also arrives from loopback, so it must carry no Cloudflare header to count as local.
+$fromThisPc = in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+    && !isset($_SERVER['HTTP_CF_RAY'])
+    && !isset($_SERVER['HTTP_CF_CONNECTING_IP'])
+    && !isset($_SERVER['HTTP_X_FORWARDED_FOR']);
 // LC_GATEWAY_ALLOW_HTTP / LC_GATEWAY_CONFIG: server environment variables for local tests only.
-if (!$https && getenv('LC_GATEWAY_ALLOW_HTTP') !== '1') {
+if (!$https && !$fromThisPc && getenv('LC_GATEWAY_ALLOW_HTTP') !== '1') {
     fail(403, 'https_required');
 }
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {

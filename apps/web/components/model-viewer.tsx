@@ -1,4 +1,6 @@
 'use client';
+import { getExperience, type Experience } from '../lib/experience-playback';
+import { ExperiencePlayer } from './experience-player';
 import type { CaptureLearningViews, LearningModelView } from '../lib/model-learning-views';
 
 /**
@@ -783,7 +785,10 @@ function ModelScene({
   );
 }
 
+type GuidedModel = { url: string; experience: Experience };
+
 interface FormatModelProps {
+  readonly onExperience?: (entry: GuidedModel) => void;
   readonly interaction?: SceneInteraction;
   readonly url: string;
   readonly mode: ShadeMode;
@@ -792,8 +797,13 @@ interface FormatModelProps {
   readonly onClips: (clips: ClipHandle | null) => void;
 }
 
-function GlbModel({ url, ...rest }: FormatModelProps) {
+function GlbModel({ url, onExperience, ...rest }: FormatModelProps) {
   const { scene, animations, parser } = useGLTF(url);
+  useEffect(() => {
+    if (!onExperience) return;
+    const experience = getExperience(scene, animations);
+    if (experience) onExperience({ url, experience });
+  }, [scene, animations, url, onExperience]);
   return (
     <ModelScene
       scene={scene}
@@ -1673,6 +1683,9 @@ export function ModelViewer({
   onReady,
   onGeometryDecoded,
 }: ModelViewerProps) {
+  const [guided, setGuided] = useState<GuidedModel>();
+  const [tourUrl, setTourUrl] = useState<string>();
+  const useTour = presentation && !interaction?.editorMode;
   const previewable = canPreviewNatively(format);
   const url = sourceUrl ?? (cid ? `/api/v1/content/${cid}` : null);
 
@@ -2018,6 +2031,18 @@ export function ModelViewer({
     );
   }
 
+  const experience = useTour && guided?.url === url ? guided.experience : undefined;
+  const hasPins = !!interaction?.hotspots.length;
+  if (experience && (!hasPins || tourUrl === url)) {
+    return (
+      <ExperiencePlayer
+        key={url}
+        experience={experience}
+        onClose={hasPins ? () => setTourUrl(undefined) : undefined}
+      />
+    );
+  }
+
   return (
     <div
       ref={wrapper}
@@ -2028,6 +2053,14 @@ export function ModelViewer({
       onDoubleClick={refitInPlace}
     >
       <div className="model-viewer-viewport" ref={setZoomRoot}>
+        {experience && (
+          <button
+            className="absolute left-3 top-3 z-10 rounded-lg bg-white px-3 py-2 text-sm text-ink shadow"
+            onClick={() => setTourUrl(url)}
+          >
+            Guided tour
+          </button>
+        )}
         <ViewerBoundary label={label ?? 'model'} sourceUrl={url} onFault={() => setFaulted(true)}>
           <Canvas
             dpr={[1, 2]}
@@ -2074,6 +2107,7 @@ export function ModelViewer({
             <Suspense fallback={null}>
               <group ref={modelRef}>
                 <Model
+                  onExperience={useTour ? setGuided : undefined}
                   interaction={interaction}
                   url={url}
                   format={format}

@@ -1,3 +1,4 @@
+import { personalWorkspaceName } from '@/lib/workspace-name';
 import { digest } from '../platform/totp';
 import { withPlatform } from '@lessoncloud/db';
 /**
@@ -129,7 +130,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
       const result = await auth.register(
         {
           ...input,
-          organizationName: `${input.fullName}'s learning`.slice(0, 120),
+          organizationName: personalWorkspaceName(input.fullName, input.persona),
           organizationSlug: `personal-${randomUUID()}`,
         },
         requestContext(request),
@@ -261,6 +262,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
       id: principal.userId,
       email: principal.email,
       fullName: principal.fullName,
+      avatarUrl: memberships.find((m) => m.userId === principal.userId)?.avatarUrl ?? null,
       activeTenantId: principal.tenantId,
       tenants: memberships.map((membership) => ({
         id: membership.tenantId,
@@ -274,7 +276,12 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
 
     return reply.status(200).send({
       user: session,
-      tenant: { id: principal.tenantId, name: principal.tenantName, slug: principal.tenantSlug },
+      tenant: {
+        id: principal.tenantId,
+        name: principal.tenantName,
+        slug: principal.tenantSlug,
+        kind: principal.tenantKind,
+      },
       authMethod: principal.authMethod,
       readOnly: principal.readOnly,
     });

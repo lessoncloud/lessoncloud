@@ -1,0 +1,206 @@
+<?php
+/**
+ * LessonCloud AI worker.
+ *
+ * The web app never runs AI and never holds the AI key (AGENTS.md). It writes a queued row on the
+ * `ai_enrichment` queue and waits. This worker claims those rows through jobs.php, asks the
+ * LessonCloud AI service (API.md at the repository root) and posts the answer back with jobs.php.
+ * It does not get the SQL gateway secret: only the jobs token and the AI key.
+ *
+ * Run:   php worker.php            keep claiming work until stopped (Ctrl+C)
+ *        php worker.php --once     handle at most one job, then exit (for testing)
+ *        php worker.php --check    check the jobs endpoint and the AI service, then exit
+ *
+ * Config: worker-config.php beside the gateway's config.php, or the path in LC_WORKER_CONFIG.
+ * Start two or three copies to answer several teachers at once; each claims its own jobs.
+ *
+ * Job payloads the web app sends (apps/web/server/api/lib/ai.ts):
+ *   { "type": "chat", "messages": [...], "json": bool, "maxTokens"?: int, "temperature"?: float,
+ *     "timeoutSeconds"?: int }
+ *   -> result { "text": "..." }
+ */
+declare(strict_types=1);
+
+const WORKER_QUEUES = ['ai_enrichment'];
+const IDLE_SLEEP_US = 900_000;      // between empty claims
+const ERROR_SLEEP_S = 5;            // after the jobs endpoint itself failed
+
+$once = in_array('--once', $argv, true);
+$checkOnly = in_array('--check', $argv, true);
+
+$configPath = getenv('LC_WORKER_CONFIG') ?: dirname(__DIR__) . DIRECTORY_SEPARATOR . 'worker-config.php';
+if (!is_readable($configPath)) {
+    fwrite(STDERR, "Worker config not found at {$configPath}. Copy worker-config.sample.php there and fill it in.\n");
+    exit(1);
+}
+$cfg = require $configPath;
+foreach (['jobs_url', 'jobs_env', 'jobs_token', 'ai_url', 'ai_key'] as $key) {
+    if (!is_string($cfg[$key] ?? null) || $cfg[$key] === '') {
+        fwrite(STDERR, "worker-config.php is missing '{$key}'.\n");
+        exit(1);
+    }
+}
+if (!function_exists('curl_init')) {
+    fwrite(STDERR, "PHP's curl extension is off. Enable extension=curl in php.ini.\n");
+    exit(1);
+}
+$workerName = substr((string)($cfg['name'] ?? gethostname() ?: 'worker'), 0, 30) . '#' . getmypid();
+$aiBase = preg_replace('#/v1/?$#', '', rtrim($cfg['ai_url'], '/'));
+
+function logLine(string $text): void
+{
+    fwrite(STDOUT, gmdate('Y-m-d H:i:s') . "Z  {$text}\n");
+}
+
+/** POST/GET JSON. Returns [status, decoded body or null, error text]. Never throws. */
+function http(string $method, string $url, array $headers, ?array $body, int $timeout): array
+{
+    $ch = curl_init($url);
+    $h = ['Accept: application/json'];
+    foreach ($headers as $k => $v) {
+        $h[] = "{$k}: {$v}";
+    }
+    if ($body !== null) {
+        $h[] = 'Content-Type: application/json';
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST  => $method,
+        CURLOPT_HTTPHEADER     => $h,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_FOLLOWLOCATION => false,
+    ]);
+    $raw = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $error = $raw === false ? curl_error($ch) : '';
+    $data = is_string($raw) ? json_decode($raw, true) : null;
+    return [$status, is_array($data) ? $data : null, $error];
+}
+
+function jobs(string $action, array $fields = []): array
+{
+    global $cfg;
+    return http('POST', $cfg['jobs_url'], [
+        'X-Jobs-Env'    => $cfg['jobs_env'],
+        'Authorization' => 'Bearer ' . $cfg['jobs_token'],
+    ], ['action' => $action] + $fields, 30);
+}
+
+function ai(string $method, string $path, ?array $body, int $timeout): array
+{
+    global $cfg, $aiBase;
+    return http($method, $aiBase . $path, ['Authorization' => 'Bearer ' . $cfg['ai_key']], $body, $timeout);
+}
+
+/** A failure the worker reports; `retry` puts the job back in the queue if attempts remain. */
+final class JobFailure extends Exception
+{
+    public function __construct(string $message, public readonly bool $retry)
+    {
+        parent::__construct($message);
+    }
+}
+
+function aiFailure(int $status, ?array $data, string $error): JobFailure
+{
+    if ($status === 0) {
+        return new JobFailure('The AI service could not be reached: ' . substr($error, 0, 120), true);
+    }
+    $message = is_array($data['error'] ?? null) ? (string)($data['error']['message'] ?? '') : '';
+    $text = 'The AI service answered ' . $status . ($message !== '' ? ': ' . substr($message, 0, 140) : '.');
+    // Busy, offline or rate-limited: worth another attempt. A bad request is not.
+    return new JobFailure($text, $status === 429 || $status >= 500);
+}
+
+function runChat(array $p): array
+{
+    $messages = $p['messages'] ?? null;
+    if (!is_array($messages) || $messages === [] || !array_is_list($messages)) {
+        throw new JobFailure('The chat request has no messages.', false);
+    }
+    $body = ['messages' => $messages, 'reasoning_effort' => 'none'];
+    if (!empty($p['json'])) {
+        $body['response_format'] = ['type' => 'json_object'];
+    }
+    if (is_int($p['maxTokens'] ?? null) && $p['maxTokens'] > 0) {
+        $body['max_tokens'] = min($p['maxTokens'], 16000);
+    }
+    if (is_int($p['temperature'] ?? null) || is_float($p['temperature'] ?? null)) {
+        $body['temperature'] = max(0, min(2, (float)$p['temperature']));
+    }
+    $timeout = is_int($p['timeoutSeconds'] ?? null) ? max(10, min(300, $p['timeoutSeconds'])) : 90;
+    [$status, $data, $error] = ai('POST', '/v1/chat/completions', $body, $timeout);
+    if ($status !== 200 || !$data) {
+        throw aiFailure($status, $data, $error);
+    }
+    $text = $data['choices'][0]['message']['content'] ?? '';
+    if (!is_string($text) || trim($text) === '') {
+        throw new JobFailure('The AI service returned an empty answer.', true);
+    }
+    return ['text' => $text];
+}
+
+function handle(array $job): void
+{
+    $payload = is_array($job['payload'] ?? null) ? $job['payload'] : [];
+    $type = (string)($payload['type'] ?? '');
+    $started = microtime(true);
+    try {
+        $result = match ($type) {
+            'chat'  => runChat($payload),
+            default => throw new JobFailure("This worker does not know the job type '{$type}'.", false),
+        };
+        [$status, $data] = jobs('complete', ['id' => $job['id'], 'result' => $result]);
+        $took = round(microtime(true) - $started, 1);
+        if ($status === 200) {
+            logLine("done   {$job['id']}  {$type}  {$took}s");
+        } elseif ($status === 409) {
+            // The web app stopped waiting (it closes calls nobody is waiting for). Nothing to do.
+            logLine("late   {$job['id']}  {$type}  {$took}s  (the app had stopped waiting)");
+        } else {
+            logLine("could not post the result for {$job['id']}: HTTP {$status} " . json_encode($data));
+        }
+    } catch (JobFailure $e) {
+        [$status, $data] = jobs('fail', ['id' => $job['id'], 'error' => $e->getMessage(), 'retry' => $e->retry]);
+        $state = $data['status'] ?? "HTTP {$status}";
+        logLine("failed {$job['id']}  {$type}  {$e->getMessage()}  -> {$state}");
+    }
+}
+
+// ── --check ────────────────────────────────────────────────────────────────
+if ($checkOnly) {
+    [$s1, $d1] = ai('GET', '/v1/models', null, 20);
+    $models = array_map(fn ($m) => ($m['id'] ?? '?') . (($m['ready'] ?? false) ? '' : ' (not ready)'), $d1['data'] ?? []);
+    echo $s1 === 200 ? 'AI service: OK, models: ' . implode(', ', $models) . "\n" : "AI service: FAILED, HTTP {$s1}\n";
+    // An unknown action proves the token and env without touching any job.
+    [$s2, $d2] = jobs('ping');
+    $ok = $s2 === 400 && ($d2['error'] ?? '') === 'unknown_action';
+    echo $ok ? "Jobs endpoint: OK\n" : "Jobs endpoint: FAILED, HTTP {$s2} " . json_encode($d2) . "\n";
+    exit($s1 === 200 && $ok ? 0 : 1);
+}
+
+// ── Main loop ──────────────────────────────────────────────────────────────
+logLine("worker {$workerName} started; queues " . implode(', ', WORKER_QUEUES));
+while (true) {
+    [$status, $data, $error] = jobs('claim', ['queues' => WORKER_QUEUES, 'worker' => $workerName]);
+    if ($status !== 200 || !is_array($data)) {
+        logLine("claim failed: HTTP {$status} " . ($error !== '' ? $error : json_encode($data)));
+        sleep(ERROR_SLEEP_S);
+        continue;
+    }
+    $job = $data['job'] ?? null;
+    if (is_array($job)) {
+        handle($job);
+        if ($once) {
+            break;
+        }
+        continue;
+    }
+    if ($once) {
+        logLine('no work waiting');
+        break;
+    }
+    usleep(IDLE_SLEEP_US);
+}

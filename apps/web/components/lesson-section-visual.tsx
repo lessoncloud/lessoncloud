@@ -266,7 +266,7 @@ export function LessonSectionVisualPicker({
             </div>
           </details>
           <p>
-            Or <a href="/console/learn/sources">upload your own model in My sources</a>, then choose
+            Or <a href="/workspace/sources">upload your own model in My sources</a>, then choose
             it above. Skip this to keep studying without another model.
           </p>
         </>

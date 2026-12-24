@@ -6,6 +6,7 @@
  * happen before any tenant context exists. Everything else runs inside
  * `withTenant(...)` under RLS.
  */
+import { profilePhoto } from './google-photo';
 import type { WorkspaceInput } from './workspace-profile';
 import { randomUUID } from 'node:crypto';
 
@@ -113,6 +114,7 @@ export interface InviteAcceptInput {
 
 /** One membership row for a person, resolved by email across tenants. */
 export interface PersonMembership {
+  readonly avatarUrl?: string | null;
   readonly userId: string;
   readonly tenantId: string;
   readonly tenantName: string;
@@ -245,6 +247,8 @@ export async function loadVerifiedMemberships(identity: {
       select: { id: true, googleId: true, passwordHash: true, learningProfile: true },
     }),
   );
+  const current = candidates.find((c) => c.id === source.id);
+  const avatarUrl = profilePhoto(current?.learningProfile);
   return memberships.filter((m) => {
     if (m.status !== 'active' || m.tenantStatus !== 'active') return false;
     if (m.userId === source.id) return true;
@@ -257,7 +261,7 @@ export async function loadVerifiedMemberships(identity: {
         Boolean(source.passwordHash && source.passwordHash === target.passwordHash) ||
         (Array.isArray(peers) && peers.includes(source.id)))
     );
-  });
+  }).map((m) => m.userId === source.id ? { ...m, avatarUrl } : m);
 }
 
 function permissionsFor(roles: readonly Role[]): Permission[] {
@@ -322,6 +326,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       id: params.userId,
       email: params.email,
       fullName: current?.fullName ?? '',
+      avatarUrl: current?.avatarUrl ?? null,
       activeTenantId: params.tenantId,
       // Every workspace this person can switch to (FR-1.4).
       tenants: memberships.map((membership) => ({

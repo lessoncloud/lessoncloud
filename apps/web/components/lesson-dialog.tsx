@@ -3,13 +3,10 @@
 import dynamic from 'next/dynamic';
 import { Sparkles, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { LoadingState } from './orbit-loader';
 
 const Wizard = dynamic(() => import('./lesson-wizard').then((m) => m.LessonWizard), {
-  loading: () => (
-    <p role="status" className="p-10 text-ink-dim">
-      Opening lesson creator…
-    </p>
-  ),
+  loading: () => <LoadingState variant="block" label="Opening lesson creator…" />,
 });
 
 export function LessonDialog({ open, onDismiss }: { open: boolean; onDismiss: () => void }) {
@@ -54,7 +51,7 @@ export function LessonDialog({ open, onDismiss }: { open: boolean; onDismiss: ()
         </button>
       </header>
       <div data-lesson-body="">
-        <Wizard modal />
+        <Wizard />
       </div>
     </dialog>
   );

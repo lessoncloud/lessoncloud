@@ -1,5 +1,7 @@
 'use client';
+import { useLessonModels } from '../lib/use-lesson-models';
 /** Six guided steps, backed by the same saved sessions as lesson revisions. */
+import { rankWizardModels } from '../lib/wizard-model-matches';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowUp,
@@ -9,6 +11,7 @@ import {
   ChevronRight,
   CircleAlert,
   Link2,
+  LoaderCircle,
   Paperclip,
   Trash2,
   Upload,
@@ -49,9 +52,17 @@ import {
   type LessonTurnStage,
   type OutlineSection,
   type WizardModel,
+  maxModelsFor,
 } from '@lessoncloud/types';
 
-import { API_PUBLIC_BASE, apiFetch, apiUploadLearningFile } from '../lib/api';
+import { API_PUBLIC_BASE, ApiRequestError, apiFetch, apiUploadLearningFile } from '../lib/api';
+import {
+  modelPercent,
+  modelStage,
+  type ModelStage,
+  saveSketchfabModel,
+  subscribeModelProgress,
+} from '../lib/annotation-studio';
 import { cn } from '../lib/cn';
 import type { AgentActivityStep } from './agent-activity';
 import { LessonSectionVisual } from './lesson-section-visual';
@@ -73,16 +84,13 @@ const EXAMPLES = [
   'Teach the human heart and how blood flows through it',
   'Gear trains for 2nd year mechanical engineering',
 ];
-const LANGUAGE_LABEL: Record<LessonLanguage, string> = {
-  en: 'English',
-  hi: 'Hindi',
-  or: 'Odia',
-};
+const LANGUAGE_LABEL = Object.fromEntries(
+  LESSON_LANGUAGES.map((lang) => [lang.code, lang.label]),
+) as Record<LessonLanguage, string>;
 const FORMAT_LABEL: Record<Format, string> = {
   presentation: 'Presentation',
   document: 'Document',
 };
-const MAX_MODELS = 4;
 
 /** One colour per section role, wherever the role appears. */
 const ROLE_TONE: Record<LessonSectionRole, { text: string; tint: string; dot: string }> = {
@@ -120,7 +128,7 @@ interface Task {
 /** Words worth searching the model libraries for: the topic, not the class or the verbs. */
 export function modelSearchTerms(prompt: string) {
   const stop = new Set(
-    'a an and the of for to in on with how it its is are what why teach teaching explain lesson about class grade year std students learners minutes minute min hour hindi odia english flows through using into from by 1st 2nd 3rd 4th first second third ug pg engineering mechanical'.split(
+    'a an and the of for to in on with how it its is are what why teach teaching explain lesson about class grade year std students learners minutes minute min hour hindi odia english marathi telugu tamil kannada gujarati bengali malayalam punjabi indonesian malay flows through using into from by 1st 2nd 3rd 4th first second third ug pg engineering mechanical'.split(
       ' ',
     ),
   );
@@ -175,6 +183,7 @@ function useCatalog(tab: Catalog, term: string, suggest = false) {
           title: m.title,
           hotspots: m.count,
           thumbnailUrl: '/learn/discover/' + m.uid + '/preview',
+          inMss: true,
         }));
       }
       if (!search) return [];
@@ -194,18 +203,7 @@ function useCatalog(tab: Catalog, term: string, suggest = false) {
     },
     select: models => {
       if (tab === 'Sketchfab') return models;
-      const tokens = search.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-      const words = tokens.length > 1 ? tokens.filter(word => word !== 'human') : tokens;
-      const ranked = models.map(model => {
-        const title = model.title.toLowerCase();
-        const score = words.filter(word => suggest
-          ? title.split(/[^a-z0-9]+/).some(part => part === word || part === word + 's')
-          : title.includes(word)).length;
-        return { model, score };
-      }).sort((a,b) => b.score - a.score || b.model.hotspots - a.model.hotspots);
-      return ranked
-        .filter(({score}) => suggest || !words.length || score > 0)
-        .map(({model,score}, i) => ({ ...model, suggested: suggest && score > 0 && i < 2 }));
+      return rankWizardModels(models, search, suggest);
     },
   });
 }
@@ -382,6 +380,8 @@ type Entry =
       label: string;
       done: boolean;
       failed?: boolean;
+      /** Set while an outline is being planned, to show what is happening. */
+      plan?: { models: string[]; minutes: number; audience: string; rework?: boolean };
     }
   | { id: string; kind: 'details'; fields: BriefField[]; open: boolean }
   | { id: string; kind: 'models'; terms: string; open: boolean }
@@ -499,13 +499,14 @@ const briefLine = (brief: LessonBrief) =>
     .filter(Boolean)
     .join(' · ');
 
-export function LessonWizard({ modal = false }: { modal?: boolean }) {
+export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {}) {
   const router = useRouter();
   const [session, setSession] = useState<Session>(EMPTY);
   const [restored, setRestored] = useState(false);
   const [draft, setDraft] = useState('');
   const [format, setFormat] = useState<Format | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState<SaveProgress[] | null>(null);
   const [view, setView] = useState<'chat' | 'lesson'>('chat');
   const [threadId, setThreadId] = useState('');
   const [history, setHistory] = useState(false);
@@ -547,12 +548,20 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
 
   // `?lesson=` opens a lesson, `?session=` a saved conversation; a prompt typed on the console home
   // carries over.
+  const startPrompt = useRef(initialPrompt);
   useEffect(() => {
-    if (modal) {
+    // A prompt from the workspace home: record it as step 1 and go straight on to step 2.
+    if (startPrompt.current?.trim()) {
+      setPrompt(startPrompt.current.trim().slice(0, 600));
+      setIntro(2);
       setRestored(true);
       return;
     }
     const q = new URLSearchParams(location.search);
+    if (q.get('create') !== '1') {
+      setRestored(true);
+      return;
+    }
     const lesson = q.get('lesson');
     const saved = q.get('session');
     const start = sessionStorage.getItem('void-start-prompt');
@@ -566,29 +575,43 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
       setRestored(true);
     } else if (saved && SESSION_RE.test(saved)) void open(saved).finally(() => setRestored(true));
     else setRestored(true);
-  }, [modal, open]);
+  }, [open]);
 
   // Every change is saved to the conversation's thread, so history always shows the latest state.
+  // A failed save is retried (2 s, 5 s, 15 s, 30 s); a newer change replaces it. Until the latest
+  // state is stored, leaving the page asks for confirmation.
+  const unsaved = useRef(false);
   useEffect(() => {
     if (!restored || !threadId || !session.entries.length) return;
-    const id = setTimeout(() => {
-      const { entries, brief, chosen, sources, outline, baseline, outlineMode, planId } = session;
-      void apiFetch(`/learning/lesson-wizard/sessions/${threadId}`, {
-        method: 'PUT',
-        body: {
-          entries,
-          brief,
-          chosen,
-          sources,
-          outline,
-          baseline,
-          outlineMode,
-          planId,
-        },
-      }).catch(() => undefined);
-    }, 600);
-    return () => clearTimeout(id);
+    unsaved.current = true;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const { entries, brief, chosen, sources, outline, baseline, outlineMode, planId } = session;
+    const body = { entries, brief, chosen, sources, outline, baseline, outlineMode, planId };
+    const delays = [2000, 5000, 15000, 30000];
+    const attempt = (tries: number) => {
+      apiFetch(`/learning/lesson-wizard/sessions/${threadId}`, { method: 'PUT', body })
+        .then(() => {
+          if (!cancelled) unsaved.current = false;
+        })
+        .catch(() => {
+          if (!cancelled && tries < delays.length)
+            timer = setTimeout(() => attempt(tries + 1), delays[tries]);
+        });
+    };
+    timer = setTimeout(() => attempt(0), 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [session, threadId, restored]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsaved.current) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
 
   /** The conversation's thread, created with the first message. */
   async function ensureThread(initial = live.current) {
@@ -609,7 +632,6 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
     });
     thread.current = created.id;
     setThreadId(created.id);
-    if (!modal) router.replace(`/console/learn/create?session=${created.id}`, { scroll: false });
     return created.id;
   }
 
@@ -748,6 +770,12 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
         ? 'Reworking the outline'
         : `Planning a ${minutes}-minute class for ${brief.audience}`,
       done: false,
+      plan: {
+        models: s.chosen.map((m) => m.title),
+        minutes,
+        audience: brief.audience ?? 'your class',
+        ...(feedback ? { rework: true } : {}),
+      },
     });
     setBusy(true);
     try {
@@ -944,19 +972,124 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
     push({
       id: uid(),
       kind: 'agent',
-      text: `${brief.topic} for ${brief.audience}, ${brief.minutes} minutes. Choose up to four models from MSS or Sketchfab.`,
+      text: `${brief.topic} for ${brief.audience}, ${brief.minutes} minutes. Choose up to ${maxModelsFor(brief.minutes)} models from MSS or Sketchfab.`,
     });
     offerModels(brief, modelSearchTerms(brief.topic));
   }
 
-  function submitModels() {
+  /**
+   * Download each model picked from the Sketchfab tab and save it in MSS as a private library
+   * model, so the lesson is built from stored copies. Models already in MSS are skipped. Returns false if any could not be saved;
+   * the picker stays open so the teacher can fix it and press Next again.
+   */
+  async function saveSketchfabModels(): Promise<boolean> {
+    const pending = live.current.chosen.filter((m) => m.source === 'sketchfab' && !m.inMss);
+    if (!pending.length) return true;
+    const activity = uid();
+    const count = pending.length === 1 ? 'your 3D model' : `${pending.length} 3D models`;
+    const into = `your ${live.current.brief?.format === 'document' ? 'document' : 'presentation'}`;
+    push({ id: activity, kind: 'activity', label: `Wiring ${count} into ${into}`, done: false });
+    const mark = (reference: string, status: SaveProgress['status'], error?: string) =>
+      setSaving((list) =>
+        list
+          ? list.map((item) => (item.reference === reference ? { ...item, status, error } : item))
+          : list,
+      );
+    setSaving(
+      pending.map((m) => ({
+        reference: m.reference,
+        title: m.title,
+        thumbnailUrl: m.thumbnailUrl ?? null,
+        status: 'waiting',
+      })),
+    );
+    // Try every model, so one that can't be used doesn't hold up the rest. Those already saved
+    // keep their library copy, and pressing the button again retries only the failures.
+    // All picked models are wired in at the same time, not one after another.
+    const failures: string[] = [];
+    let needsConnect = false;
+    await Promise.all(pending.map(async (model) => {
+      mark(model.reference, 'saving');
+      try {
+        const uidPart = model.reference.slice('sketchfab:'.length);
+        // Saved exactly as the 3D Playground saves one: the browser uploads the GLB to MSS in
+        // parts, then the model's credit is stored with it. The download usually started when
+        // the model was ticked, so only the upload is left here.
+        const stored = { id: await saveSketchfabModel(uidPart, model.title) };
+        update((s) => ({
+          ...s,
+          chosen: s.chosen.map((c) =>
+            c.reference === model.reference
+              ? {
+                  ...c,
+                  reference: `private:${stored.id}`,
+                  source: 'library',
+                  inMss: true,
+                  pickedAs: model.reference,
+                }
+              : c,
+          ),
+        }));
+        mark(model.reference, 'done');
+      } catch (error) {
+        // Say why on the model's own card at once, not only after every model has finished.
+        mark(model.reference, 'failed', (error as Error).message);
+        if (error instanceof ApiRequestError && error.code === 'SKETCHFAB_CONNECT_REQUIRED')
+          needsConnect = true;
+        else failures.push(`“${model.title}”: ${(error as Error).message}`);
+      }
+    }));
+    if (needsConnect) {
+      // Every download fails the same way until the account is connected: say what to do.
+      patch(activity, { label: `Couldn’t wire models into ${into}`, done: true, failed: true });
+      push({
+        id: uid(),
+        kind: 'error',
+        text: 'Connect your Sketchfab account in Settings, then press Plan the class again.',
+      });
+      return false;
+    }
+    if (failures.length) {
+      const wired = pending.length - failures.length;
+      patch(activity, {
+        label: wired
+          ? `Wired ${wired} of ${pending.length} models into ${into}`
+          : `Couldn’t wire models into ${into}`,
+        done: true,
+        failed: true,
+      });
+      push({
+        id: uid(),
+        kind: 'error',
+        text: `${failures.join(' ')} Remove ${failures.length === 1 ? 'it' : 'them'} or choose other models, then press Plan the class again.`,
+      });
+      return false;
+    }
+    patch(activity, { label: `Wired ${count} into ${into}`, done: true });
+    // Let the finished tray register before the picker folds away.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    setSaving(null);
+    return true;
+  }
+
+  async function submitModels() {
     const s = live.current;
-    if (!s.brief || !s.chosen.length) return;
+    if (!s.brief || !s.chosen.length || busy) return;
+    update((x) => ({ ...x, entries: x.entries.filter((e) => e.kind !== 'error') }));
+    setSaving(null);
+    setBusy(true);
+    let saved = false;
+    try {
+      saved = await saveSketchfabModels();
+    } finally {
+      setBusy(false);
+    }
+    if (!saved) return;
     closeCards();
     push({
       id: uid(),
       kind: 'user',
-      text: `Use ${listOf(s.chosen.map((m) => m.title))}`,
+      text: `Use ${listOf(live.current.chosen.map((m) => m.title))}`,
     });
     void planOutline(s.brief, s.outline ? 'Use the newly chosen 3D models.' : undefined);
   }
@@ -988,16 +1121,14 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
     setLoadError('');
     setView('chat');
     setHistory(false);
-    if (!modal && location.search) router.replace('/console/learn/create', { scroll: false });
   }
 
   function openFromHistory(item: LessonSessionSummary) {
     setHistory(false);
     if (item.kind === 'chat') {
-      router.push(`/console/learn/create?chat=1&thread=${item.id}`);
+      router.push(`/workspace/lesson-builder?thread=${item.id}`);
       return;
     }
-    if (!modal) router.replace(`/console/learn/create?session=${item.id}`, { scroll: false });
     void open(item.id);
   }
 
@@ -1043,6 +1174,7 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
           tab={attach}
           onTab={setAttach}
           models={session.chosen}
+          maxModels={maxModelsFor(session.brief?.minutes)}
           sources={session.sources}
           onModels={(chosen) => update((s) => ({ ...s, chosen }))}
           onSources={(sources) => update((s) => ({ ...s, sources }))}
@@ -1075,16 +1207,14 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
   useEffect(() => {
     if (!restored || view !== 'chat') return;
     const title = heading.current;
-    if (modal) {
-      const body = title?.closest('[data-lesson-body]');
-      if (body) body.scrollTop = 0;
-      if (step === 1 && window.matchMedia('(pointer: fine)').matches) {
-        body?.querySelector<HTMLTextAreaElement>('#lesson-prompt')?.focus({ preventScroll: true });
-        return;
-      }
+    const body = title?.closest('[data-lesson-body]');
+    if (body) body.scrollTop = 0;
+    if (step === 1 && window.matchMedia('(pointer: fine)').matches) {
+      body?.querySelector<HTMLTextAreaElement>('#lesson-prompt')?.focus({ preventScroll: true });
+      return;
     }
-    title?.focus({ preventScroll: modal });
-  }, [step, restored, view, modal]);
+    title?.focus({ preventScroll: true });
+  }, [step, restored, view]);
 
   async function begin() {
     if (busy || !validTopic) return;
@@ -1136,7 +1266,7 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
     }
   }
 
-  if (!restored) return modal ? null : <div className="min-h-[var(--workspace-body-height)] bg-deeper" />;
+  if (!restored) return null;
 
   if (view === 'lesson' && session.planId)
     return (
@@ -1148,9 +1278,9 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
             onEditOutline={() =>
               session.entries.length
                 ? setView('chat')
-                : router.push(`/console/learn/drafts/${session.planId}`)
+                : router.push(`/workspace/drafts/${session.planId}`)
             }
-            onOpenEditor={() => router.push(`/console/learn/drafts/${session.planId}`)}
+            onOpenEditor={() => router.push(`/workspace/drafts/${session.planId}`)}
           />
         </div>
       </div>
@@ -1177,17 +1307,18 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
       e === card ||
       (e === latest && (e.kind === 'error' || e.kind === 'activity' || e.kind === 'agent')),
   );
+  const outlineOpen = card?.kind === 'outline' && !!session.outline;
   const changePrompt = (value: string) => {
     setPrompt(value);
     setIntro(1);
     setFormat(null);
   };
   return (
-    <div className={modal ? "lesson-dialog-grid" : "mx-auto grid max-w-[1440px] items-start gap-5 px-4 py-5 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8 lg:px-10 lg:py-8"}>
+    <div className="lesson-dialog-grid">
       <aside className="min-w-0">
         <div className="mb-3 flex items-center justify-between px-2">
           <span className="text-[12px] font-bold uppercase tracking-wider text-ink-dim">
-            {modal ? 'Lesson steps' : 'New lesson'}
+            Lesson steps
           </span>
           <button
             disabled={busy}
@@ -1247,13 +1378,13 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
             </button>
           )}
           {step === 1 && (
-            <Link href="/console/learn/create?manual=1">Start from a blank lesson</Link>
+            <Link href="/workspace/drafts/new">Start from a blank lesson</Link>
           )}
         </div>
       </aside>
-      <section className={modal ? 'min-w-0' : 'min-w-0 rounded-surface border border-hairline bg-white p-5 sm:p-8 lg:p-10'}>
+      <section className="min-w-0">
         <p className="text-[13px] font-bold text-brand">
-          Step {step}{modal && ` of ${STEPS.length}`} <span className="md:hidden">· {STEPS[step - 1]}</span>
+          Step {step} of {STEPS.length} <span className="md:hidden">· {STEPS[step - 1]}</span>
         </p>
         <h1
           ref={heading}
@@ -1274,9 +1405,7 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
             }}
           >
             <p className="mt-2 max-w-[68ch] text-[15px] text-ink-dim">
-              {modal
-                ? 'Include the class or year to skip the audience step.'
-                : 'Describe the topic in a line. Add the class or year if you know it and LessonCloud will skip that question.'}
+              Include the class or year to skip the audience step.
             </p>
             <label className="mb-2 mt-6 block font-bold text-ink" htmlFor="lesson-prompt">
               Lesson prompt
@@ -1295,7 +1424,6 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
               />
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-2 text-[13px] text-ink-dim">
-              {modal ? null : 'Try:'}
               {EXAMPLES.map((example, index) => (
                 <button
                   key={example}
@@ -1303,7 +1431,7 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
                   onClick={() => changePrompt(example)}
                   className="rounded-full border border-hairline bg-deeper px-3 py-2 text-left font-semibold text-ink hover:border-brand"
                 >
-                  {modal ? ['Photosynthesis', 'Human heart', 'Gear trains'][index] : example}
+                  {['Photosynthesis', 'Human heart', 'Gear trains'][index]}
                 </button>
               ))}
             </div>
@@ -1381,8 +1509,12 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
                   session={session}
                   busy={busy}
                   onDetails={submitDetails}
-                  onChosen={(chosen) => update((s) => ({ ...s, chosen }))}
+                  onChosen={(chosen) => {
+                    setSaving(null);
+                    update((s) => ({ ...s, chosen }));
+                  }}
                   onModels={submitModels}
+                  saving={saving}
                   onOutline={(outline) => update((s) => ({ ...s, outline }))}
                   onBuild={() => {
                     push({ id: uid(), kind: 'user', text: 'Build the lesson' });
@@ -1393,11 +1525,12 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
                   onReady={(planId) => update((s) => ({ ...s, planId }))}
                   onStartOver={startOver}
                   onOpenLesson={() => setView('lesson')}
-                  onOpenEditor={(planId) => router.push(`/console/learn/drafts/${planId}`)}
+                  onOpenEditor={(planId) => router.push(`/workspace/drafts/${planId}`)}
+                  onBack={() => revisit(step - 1)}
                 />
               </div>
             ))}
-            {!building && (
+            {!building && !outlineOpen && (
               <Button
                 variant="outline"
                 disabled={busy}
@@ -1408,13 +1541,15 @@ export function LessonWizard({ modal = false }: { modal?: boolean }) {
               </Button>
             )}
             {(step === 5 || session.planId) && (
-              <Composer
-                value={draft}
-                onChange={setDraft}
-                onSubmit={() => void send(draft)}
-                placeholder="Ask for a change…"
-                disabled={busy}
-              />
+              <div className="wizard-composer-dock">
+                <Composer
+                  value={draft}
+                  onChange={setDraft}
+                  onSubmit={() => void send(draft)}
+                  placeholder="Ask for a change…"
+                  disabled={busy}
+                />
+              </div>
             )}
           </div>
         )}
@@ -1771,6 +1906,7 @@ function AttachDialog({
   tab,
   onTab,
   models,
+  maxModels,
   sources,
   onModels,
   onSources,
@@ -1779,6 +1915,7 @@ function AttachDialog({
   tab: 'models' | 'sources';
   onTab: (tab: 'models' | 'sources') => void;
   models: WizardModel[];
+  maxModels: number;
   sources: SourceRef[];
   onModels: (models: WizardModel[]) => void;
   onSources: (sources: SourceRef[]) => void;
@@ -1850,14 +1987,14 @@ function AttachDialog({
           ))}
         </div>
         {tab === 'models' ? (
-          <LibraryModels chosen={models} onChange={onModels} />
+          <LibraryModels chosen={models} max={maxModels} onChange={onModels} />
         ) : (
           <ReferencePicker chosen={sources} onChange={onSources} />
         )}
         <footer className="flex items-center gap-3 border-t border-hairline bg-[#fbfbfc] px-5 py-3">
           <p className="mr-auto text-[13px] text-ink-dim">
             {tab === 'models'
-              ? `${models.length} of ${MAX_MODELS} models. Each gets its own explore section.`
+              ? `${models.length} of ${maxModels} models. Each gets its own explore section.`
               : 'The outline and the lesson follow what you attach.'}
           </p>
           <Button variant="primary" onClick={onClose}>
@@ -1871,9 +2008,11 @@ function AttachDialog({
 
 function LibraryModels({
   chosen,
+  max,
   onChange,
 }: {
   chosen: WizardModel[];
+  max: number;
   onChange: (models: WizardModel[]) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -1889,7 +2028,7 @@ function LibraryModels({
     onChange(
       isChosen(m)
         ? chosen.filter((c) => c.reference !== m.reference)
-        : chosen.length >= MAX_MODELS
+        : chosen.length >= max
           ? chosen
           : [...chosen, m],
     );
@@ -1930,7 +2069,7 @@ function LibraryModels({
                   <button
                     type="button"
                     aria-pressed={selected}
-                    disabled={!selected && chosen.length >= MAX_MODELS}
+                    disabled={!selected && chosen.length >= max}
                     onClick={() => toggle(m)}
                     className={cn(
                       'block w-full overflow-hidden rounded-control border bg-surface text-left transition-[border-color,box-shadow] duration-150 ease-standard disabled:cursor-not-allowed disabled:!opacity-50',
@@ -2222,8 +2361,12 @@ function EntryView({
   onOpenLesson,
   onOpenEditor,
   onStartOver,
+  onBack,
+  saving,
 }: {
   onStartOver: () => void;
+  onBack: () => void;
+  saving: SaveProgress[] | null;
   entry: Entry;
   session: Session;
   busy: boolean;
@@ -2253,6 +2396,7 @@ function EntryView({
     case 'agent':
       return <p className="text-[15px] leading-relaxed text-ink">{entry.text}</p>;
     case 'activity':
+      if (entry.plan && !entry.done && !entry.failed) return <PlanningCard {...entry.plan} />;
       return (
         <p className="flex items-center gap-2 text-[13.5px] text-ink-dim">
           {entry.failed ? (
@@ -2293,8 +2437,12 @@ function EntryView({
           terms={entry.terms}
           topic={session.brief.topic}
           chosen={session.chosen}
+          max={maxModelsFor(session.brief.minutes)}
+          minutes={session.brief.minutes ?? null}
           onChange={onChosen}
           busy={busy}
+          saving={saving}
+          format={session.brief.format === 'document' ? 'document' : 'presentation'}
           onSubmit={onModels}
         />
       ) : null;
@@ -2310,6 +2458,7 @@ function EntryView({
             busy={busy}
             onChange={onOutline}
             onConfirm={onBuild}
+            onBack={onBack}
           />
         ) : latest ? (
           <button
@@ -2438,7 +2587,7 @@ function DetailsCard({
                     selected={language === lang.code}
                     onClick={() => setLanguage(lang.code)}
                   >
-                    {lang.label}
+                    {lang.code === 'en' ? lang.label : `${lang.native} · ${lang.label}`}
                   </Choice>
                 ))}
               </div>
@@ -2489,20 +2638,29 @@ function ModelPicker({
   terms,
   topic,
   chosen,
+  max,
+  minutes,
   onChange,
   busy,
+  saving,
+  format,
   onSubmit,
 }: {
+  format: string;
   terms: string;
   topic: string;
   chosen: WizardModel[];
+  max: number;
+  minutes: number | null;
   onChange: (models: WizardModel[]) => void;
   busy: boolean;
+  saving: SaveProgress[] | null;
   onSubmit: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState(terms);
-  const seeded = useRef(chosen.length > 0);
+  const seeded = useRef(false);
+  const [browseAll, setBrowseAll] = useState(false);
   useEffect(() => {
     if (!query.trim()) return setTerm(terms);
     const id = setTimeout(() => setTerm(query.trim()), 350);
@@ -2510,24 +2668,39 @@ function ModelPicker({
   }, [query, terms]);
 
   const [tab, setTab] = useState<Catalog>('MSS');
-  const results = useCatalog(tab, term, !query.trim());
+  const browsing = tab === 'MSS' && browseAll && !query.trim();
+  const suggesting = tab === 'MSS' && !browsing && !query.trim();
+  const results = useCatalog(tab, browsing ? '' : term, suggesting);
 
   useEffect(() => {
-    if (seeded.current || !results.data || tab !== 'MSS' || query.trim() || term !== terms) return;
+    if (seeded.current || !results.data || !suggesting || term !== terms) return;
     seeded.current = true;
-    if (!chosen.length) onChange(results.data.filter(m => m.suggested));
-  }, [results.data, onChange, tab, query, term, terms, chosen.length]);
+    // Recheck old automatic picks on resume. Never replace a teacher's explicit choices.
+    const suggestions = results.data.filter(m => m.suggested).slice(0, max);
+    const kept = chosen.filter(c => !c.suggested || suggestions.some(m =>
+      m.reference === c.reference || m.reference === c.pickedAs));
+    if (kept.length !== chosen.length || (!chosen.length && suggestions.length)) {
+      onChange(kept.length ? kept : suggestions);
+    }
+  }, [results.data, onChange, suggesting, term, terms, chosen, max]);
 
-  const isChosen = (m: WizardModel) => chosen.some((c) => c.reference === m.reference);
-  const toggle = (m: WizardModel) =>
+  // A Sketchfab pick saved to MSS gets a library reference; it still shows as picked here.
+  const matches = (c: WizardModel, m: WizardModel) =>
+    c.reference === m.reference || c.pickedAs === m.reference;
+  const isChosen = (m: WizardModel) => chosen.some((c) => matches(c, m));
+  const toggle = (m: WizardModel) => {
     onChange(
       isChosen(m)
-        ? chosen.filter((c) => c.reference !== m.reference)
-        : chosen.length >= MAX_MODELS
+        ? chosen.filter((c) => !matches(c, m))
+        : chosen.length >= max
           ? chosen
-          : [...chosen, m],
+          : [...chosen, { ...m, suggested: false }],
     );
+  };
   const visible = results.data ?? [];
+  const saveState = (m: WizardModel) => saving?.find((s) => s.reference === m.reference)?.status;
+  const savingNow = saving?.some((s) => s.status === 'saving' || s.status === 'waiting') ?? false;
+  const savedCount = saving?.filter((s) => s.status === 'done').length ?? 0;
 
   return (
     <TurnCard>
@@ -2556,13 +2729,27 @@ function ModelPicker({
           />
         </div>
       </div>
-      {tab === 'MSS' && !query.trim() && terms && visible.length > 0 && !visible.some(m => m.suggested) && (
-        <p className="px-5 pt-3 text-sm text-ink-dim">
-          No close MSS matches. Browse the catalog below or try Sketchfab.
-        </p>
+      {tab === 'MSS' && !query.trim() && results.isSuccess && (
+        <div className="flex flex-wrap items-center gap-3 px-5 pt-3 text-sm text-ink-dim">
+          {suggesting && !visible.length && (
+            <>
+              <span role="status">No close MSS matches for “{topic}”.</span>
+              <button type="button" className="font-semibold text-brand" onClick={() => {
+                seeded.current = true;
+                setTab('Sketchfab');
+              }}>Search Sketchfab</button>
+            </>
+          )}
+          <button type="button" className="font-semibold text-brand" onClick={() => setBrowseAll(!browseAll)}>
+            {browsing ? 'Show topic matches' : 'Browse all MSS models'}
+          </button>
+        </div>
       )}
       <ul
-        className="grid max-h-[56vh] grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3 md:grid-cols-4"
+        className={cn(
+          'grid max-h-[56vh] grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3 md:grid-cols-4',
+          busy && 'pointer-events-none',
+        )}
         aria-busy={results.isLoading}
       >
         {results.isLoading
@@ -2577,7 +2764,8 @@ function ModelPicker({
             ))
           : visible.map((m) => {
               const selected = isChosen(m);
-              const full = !selected && chosen.length >= MAX_MODELS;
+              const full = !selected && chosen.length >= max;
+              const state = saveState(m);
               return (
                 <li key={m.reference}>
                   <button
@@ -2607,6 +2795,7 @@ function ModelPicker({
                           Suggested
                         </span>
                       ) : null}
+                      {state ? <SaveOverlay status={state} uid={uidOf(m.reference)} /> : null}
                       <span
                         aria-hidden
                         className={cn(
@@ -2634,20 +2823,242 @@ function ModelPicker({
               );
             })}
       </ul>
-      {results.isError || results.data?.length === 0 ? (
+      {results.isError || (!suggesting && results.data?.length === 0) ? (
         <CatalogNotice tab={tab} term={term} failed={results.isError} />
       ) : null}
+      {saving ? <SaveTray items={saving} format={format} /> : null}
       <CardFooter>
         <p className="mr-auto text-[13px] text-ink-dim">
           {chosen.length === 0
             ? 'Pick at least one. Each gets its own explore section.'
-            : `${chosen.length} of ${MAX_MODELS} picked · each gets its own explore section`}
+            : chosen.length > max
+              ? `${chosen.length} picked, but a ${minutes}-minute class fits ${max}. Remove ${chosen.length - max}.`
+              : `${chosen.length} of ${max} picked · one per 10 minutes of class · each gets its own explore section`}
         </p>
-        <Button variant="primary" disabled={chosen.length === 0 || busy} onClick={onSubmit}>
-          Plan the class
+        <Button
+          variant="primary"
+          disabled={chosen.length === 0 || chosen.length > max || busy}
+          onClick={onSubmit}
+        >
+          {busy && savingNow && saving ? (
+            <>
+              <LoaderCircle size={16} className="mr-1.5 animate-spin" aria-hidden />
+              Wiring in · {savedCount} of {saving.length} done
+            </>
+          ) : (
+            'Plan the class'
+          )}
         </Button>
       </CardFooter>
     </TurnCard>
+  );
+}
+
+interface SaveProgress {
+  reference: string;
+  title: string;
+  thumbnailUrl: string | null;
+  status: 'waiting' | 'saving' | 'done' | 'failed';
+  /** Why a failed model couldn't be wired in. */
+  error?: string;
+}
+
+const uidOf = (reference: string) => reference.replace(/^sketchfab:/, '');
+
+/** What a model in flight is doing, without naming where it comes from or goes. */
+const STAGE_LABEL: Record<ModelStage, string> = {
+  fetching: 'Finding it…',
+  receiving: 'Bringing it in…',
+  uploading: 'Wiring it in…',
+  finishing: 'Final touches…',
+};
+
+const SAVE_LABEL: Record<SaveProgress['status'], string> = {
+  waiting: 'Waiting its turn',
+  saving: 'Bringing it in…',
+  done: 'Wired in',
+  failed: 'Couldn’t bring it in',
+};
+
+/** Re-renders on every progress report, and a few times a second for the estimated stage. */
+function useModelProgress() {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1);
+    const stop = subscribeModelProgress(bump);
+    const id = setInterval(bump, 250);
+    return () => {
+      stop();
+      clearInterval(id);
+    };
+  }, []);
+}
+
+/** The model's own progress in a ring: bytes received and uploaded, so each ring moves on its own. */
+function ProgressRing({ uid, small }: { uid: string; small: boolean }) {
+  useModelProgress();
+  const percent = modelPercent(uid);
+  const size = small ? 24 : 40;
+  const stroke = small ? 2.5 : 3;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <span className="relative grid place-items-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          strokeWidth={stroke}
+          className="stroke-heat-8"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          className="stroke-brand transition-[stroke-dashoffset] duration-200 ease-linear"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - percent / 100)}
+        />
+      </svg>
+      <span
+        className={cn(
+          'relative font-bold tabular-nums text-brand',
+          small ? 'text-[8px]' : 'text-[11px]',
+        )}
+      >
+        {percent}%
+      </span>
+    </span>
+  );
+}
+
+/** Covers a picked model's picture while it is saved to MSS. */
+function SaveOverlay({
+  status,
+  uid,
+  small = false,
+}: {
+  status: SaveProgress['status'];
+  uid: string;
+  small?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        'absolute inset-0 grid place-items-center transition-colors duration-300',
+        status === 'saving' && 'bg-[rgb(22_27_46/0.55)]',
+        status === 'waiting' && 'bg-[rgb(22_27_46/0.35)]',
+        status === 'done' && 'bg-[rgb(22_27_46/0.15)]',
+        status === 'failed' && 'bg-[rgb(127_29_29/0.45)]',
+      )}
+    >
+      <span
+        className={cn(
+          'grid place-items-center rounded-full bg-white text-brand shadow-panel',
+          small ? 'h-6 w-6' : 'h-10 w-10',
+        )}
+      >
+        {status === 'saving' ? (
+          <ProgressRing uid={uid} small={small} />
+        ) : status === 'done' ? (
+          <Check size={small ? 13 : 20} strokeWidth={3} aria-hidden />
+        ) : status === 'failed' ? (
+          <CircleAlert size={small ? 14 : 20} className="text-[#b91c1c]" aria-hidden />
+        ) : (
+          <Box size={small ? 12 : 18} className="text-ink-faint" aria-hidden />
+        )}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * The models on their way into MSS: one bar for the batch and a chip per model. Each model's
+ * share comes from its own measured progress (see modelPercent).
+ */
+function SaveTray({ items, format }: { items: SaveProgress[]; format: string }) {
+  useModelProgress();
+  const done = items.filter((i) => i.status === 'done').length;
+  const failed = items.some((i) => i.status === 'failed');
+  // The bar is the average of every model's own progress.
+  const percent = Math.round(
+    items.reduce(
+      (sum, i) =>
+        sum +
+        (i.status === 'done' || i.status === 'failed'
+          ? 100
+          : i.status === 'saving'
+            ? modelPercent(uidOf(i.reference))
+            : 0),
+      0,
+    ) / items.length,
+  );
+  return (
+    <div role="status" aria-live="polite" className="border-t border-hairline bg-heat-8 px-5 py-3">
+      <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+        <span className="mr-auto">
+          {failed
+            ? 'A model couldn’t be wired in'
+            : done === items.length
+              ? `All wired in. Your ${format} is ready to come alive.`
+              : `Wiring 3D models into your ${format}`}
+        </span>
+        <span className="tabular-nums text-ink-dim">
+          {done} of {items.length}
+        </span>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white">
+        <div
+          className={cn(
+            'h-full rounded-full transition-[width] duration-700 ease-standard',
+            failed ? 'bg-[#b91c1c]' : 'bg-brand',
+          )}
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <ul className="mt-3 flex gap-2 overflow-x-auto pb-0.5">
+        {items.map((item) => (
+          <li
+            key={item.reference}
+            className={cn(
+              'flex w-[210px] shrink-0 items-center gap-2 rounded-control border bg-surface p-1.5 transition-opacity duration-300',
+              item.status === 'waiting' ? 'border-hairline opacity-60' : 'border-hairline-strong',
+              item.status === 'saving' && 'border-brand',
+            )}
+          >
+            <span className="relative h-9 w-12 shrink-0 overflow-hidden rounded-[6px] bg-surface-raised">
+              {item.thumbnailUrl ? (
+                <img src={item.thumbnailUrl} alt="" className="h-full w-full object-cover" />
+              ) : null}
+              <SaveOverlay status={item.status} uid={uidOf(item.reference)} small />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[12.5px] font-semibold text-ink">
+                {item.title}
+              </span>
+              <span
+                className={cn(
+                  'block truncate text-[11.5px]',
+                  item.status === 'failed' ? 'text-[#b91c1c]' : 'text-ink-dim',
+                )}
+                title={item.status === 'failed' ? item.error : undefined}
+              >
+                {item.status === 'saving'
+                  ? STAGE_LABEL[modelStage(uidOf(item.reference)) ?? 'fetching']
+                  : item.status === 'failed' && item.error
+                    ? item.error
+                    : SAVE_LABEL[item.status]}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -2662,7 +3073,9 @@ function OutlineCard({
   busy,
   onChange,
   onConfirm,
+  onBack,
 }: {
+  onBack: () => void;
   outline: LessonOutline;
   baseline: OutlineSection[] | null;
   minutes: number;
@@ -2833,11 +3246,123 @@ function OutlineCard({
         <p className="mr-auto hidden text-[13px] text-ink-faint sm:block">
           Nothing is written until you build.
         </p>
+        <Button variant="outline" disabled={busy} onClick={onBack}>
+          <ChevronLeft size={15} aria-hidden />
+          Back
+        </Button>
         <Button variant="primary" disabled={problems.length > 0 || busy} onClick={onConfirm}>
           Build the lesson
         </Button>
       </CardFooter>
     </TurnCard>
+  );
+}
+
+/* ——— While the outline is planned ———————————————————————————————————————————————————— */
+
+/**
+ * What the planner is doing while the outline request runs. The request is one call, so the
+ * stages advance on a typical timeline; the last one stays active until the answer arrives.
+ */
+function PlanningCard({
+  models,
+  minutes,
+  audience,
+  rework,
+}: {
+  models: string[];
+  minutes: number;
+  audience: string;
+  rework?: boolean;
+}) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => window.clearInterval(timer);
+  }, []);
+  const n = models.length;
+  const stages = rework
+    ? [
+        { at: 0, text: 'Reading your request' },
+        { at: 3, text: 'Reshaping the sections' },
+        { at: 9, text: `Fitting it back into ${minutes} minutes` },
+        { at: 15, text: 'Checking it against the lesson rules' },
+      ]
+    : [
+        { at: 0, text: `Looking at your ${n === 1 ? 'model' : `${n} models`}` },
+        { at: 3, text: 'Writing a hook to open the class' },
+        { at: 8, text: `Giving ${n === 1 ? 'the model' : 'each model'} time to explore` },
+        { at: 14, text: `Fitting it into ${minutes} minutes` },
+        { at: 20, text: 'Checking it against the lesson rules' },
+      ];
+  const current = stages.reduce((k, stage, i) => (seconds >= stage.at ? i : k), 0);
+  // The shape every outline follows: a hook, one explore part per model, a teach-back, a check.
+  const shape = [
+    { role: 'hook' as const, label: 'Hook', weight: 1 },
+    ...models.map((title) => ({ role: 'explore' as const, label: title, weight: 2 })),
+    { role: 'flipped' as const, label: 'Teach-back', weight: 1.4 },
+    { role: 'check' as const, label: 'Check', weight: 1 },
+  ];
+  return (
+    <div role="status" aria-live="polite">
+    <TurnCard className="planning-card">
+      <div className="flex items-center gap-3 px-5 pt-5">
+        <OrbitMark size={26} intro={false} />
+        <div className="min-w-0 flex-1">
+          <p className="text-[15.5px] font-semibold text-ink">
+            {rework ? 'Reworking your outline' : `Planning a ${minutes}-minute class`}
+          </p>
+          <p className="text-[13px] text-ink-dim">
+            For {audience} · usually 10–30 seconds
+          </p>
+        </div>
+        <span className="tabular-nums text-[13px] text-ink-faint" aria-hidden>
+          {seconds}s
+        </span>
+      </div>
+      <ol className="space-y-2 px-5 pt-4">
+        {stages.map((stage, i) => (
+          <li
+            key={stage.text}
+            className={cn(
+              'flex items-center gap-2.5 text-[14px] transition-colors duration-300',
+              i < current ? 'text-ink-dim' : i === current ? 'text-ink' : 'text-ink-faint',
+            )}
+          >
+            {i < current ? (
+              <Check size={15} strokeWidth={2.5} className="text-state-approved" aria-hidden />
+            ) : i === current ? (
+              <span className="planning-pulse" aria-hidden />
+            ) : (
+              <span className="planning-dot" aria-hidden />
+            )}
+            <span className={i === current ? 'lc-shimmer' : ''}>{stage.text}</span>
+          </li>
+        ))}
+      </ol>
+      <div className="px-5 pb-5 pt-5">
+        <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-faint">
+          Taking shape
+        </p>
+        <div className="planning-shape" aria-hidden>
+          {shape.map((part, i) => (
+            <div
+              key={`${part.role}-${i}`}
+              className={cn('planning-part', ROLE_TONE[part.role].tint)}
+              style={{ flexGrow: part.weight, animationDelay: `${i * 0.18}s` }}
+            >
+              <span className={cn('planning-part-dot', ROLE_TONE[part.role].dot)} />
+              <span className={cn('truncate', ROLE_TONE[part.role].text)}>{part.label}</span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-[12.5px] text-ink-faint">
+          You can change every section and its time before anything is written.
+        </p>
+      </div>
+    </TurnCard>
+    </div>
   );
 }
 
@@ -3072,6 +3597,16 @@ function LessonView({
   const [error, setError] = useState('');
   const def = withSectionModels(plan.data?.plan.definition);
   const view: Format = format ?? def?.format ?? 'presentation';
+  const currentSection = def?.sections[index];
+  const currentUrl = currentSection?.annotationStudio ? sectionModelUrl(currentSection) : undefined;
+  const nextUrl = def?.sections.slice(index + 1)
+    .map((section) => section.annotationStudio ? sectionModelUrl(section) : undefined)
+    .find((url) => url && url !== currentUrl);
+  const modelCache = useLessonModels(
+    planId + ':' + plan.data?.plan.revision,
+    view === 'presentation' ? currentUrl : undefined,
+    view === 'presentation' ? nextUrl : undefined,
+  );
   if (plan.isLoading)
     return (
       <div className="space-y-4" role="status" aria-label="Opening your lesson">
@@ -3104,7 +3639,7 @@ function LessonView({
         { method: 'POST', body: {} },
       );
       window.location.assign(
-        `/console/learn/lessons/${r.release.id}?tenant=${r.release.tenantId}&present=true&section=${section.id}`,
+        `/workspace/lessons/${r.release.id}?tenant=${r.release.tenantId}&present=true&section=${section.id}`,
       );
     } catch (e) {
       setError((e as Error).message);
@@ -3227,7 +3762,7 @@ function LessonView({
             <h2 className="mt-3 text-[24px] font-bold leading-tight tracking-[-0.015em] text-ink sm:text-[28px]">
               {section.title}
             </h2>
-            <SectionStage section={section} />
+            <SectionStage key={section.id} section={section} modelCache={modelCache} />
             <p className="mt-5 whitespace-pre-line text-[16px] leading-relaxed text-ink">
               {section.body}
             </p>
@@ -3266,7 +3801,7 @@ function LessonView({
               <h2 className="mt-3 text-[22px] font-bold leading-tight tracking-[-0.015em] text-ink">
                 {s.title}
               </h2>
-              {s.visual && s.visual.kind !== 'none' ? <SectionStage section={s} /> : null}
+              {s.visual && s.visual.kind !== 'none' ? <SectionStage section={s} modelCache={modelCache} /> : null}
               <p className="mt-4 whitespace-pre-line text-[16px] leading-relaxed text-ink">
                 {s.body}
               </p>
@@ -3278,7 +3813,7 @@ function LessonView({
   );
 }
 
-function SectionStage({ section }: { section: Section }) {
+function SectionStage({ section, modelCache }: { section: Section; modelCache: ReturnType<typeof useLessonModels> }) {
   const url = sectionModelUrl(section);
   if (section.annotationStudio && url)
     return (
@@ -3288,6 +3823,7 @@ function SectionStage({ section }: { section: Section }) {
             title={section.title}
             document={section.annotationStudio}
             modelUrl={url}
+            modelCache={modelCache}
             modelFormat={section.visual?.kind === 'asset' ? section.visual.media.format : 'glb'}
             mode="play"
           />
@@ -3458,7 +3994,7 @@ function SaveDialog({
               </Button>
               <Link
                 className={buttonVariants({ variant: 'primary' })}
-                href={`/console/learn/lessons/${done.id}?tenant=${done.tenantId}`}
+                href={`/workspace/lessons/${done.id}?tenant=${done.tenantId}`}
               >
                 Open saved lesson
               </Link>

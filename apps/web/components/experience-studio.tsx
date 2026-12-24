@@ -1,0 +1,923 @@
+'use client';
+import { sceneBuilderPath, experienceGalleryPath } from '../lib/studio-paths';
+import { SceneLabel } from './scene-label';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { buildExperience, type Experience } from '../lib/experience-playback';
+import { ExperiencePlayer } from './experience-player';
+import { MotionInspector, TeacherGuide, SceneTimeline } from './experience-teaching';
+import { SceneBuilderIcon } from './studio-tools';
+import { Canvas } from '@react-three/fiber';
+import {
+  Grid,
+  OrbitControls,
+  TransformControls,
+  PerspectiveCamera,
+  OrthographicCamera,
+} from '@react-three/drei';
+import * as T from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import {
+  ArrowLeft,
+  Box,
+  Camera,
+  Copy,
+  Eye,
+  EyeOff,
+  Focus,
+  Grid2X2,
+  Lock,
+  Unlock,
+  Move,
+  Play,
+  Plus,
+  Redo2,
+  Rotate3d,
+  Save,
+  Scaling,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
+import { useSession } from '../lib/session';
+import { uploadStudioModel } from '../lib/annotation-studio';
+import {
+  empty,
+  example,
+  home,
+  localDraft,
+  part,
+  readModel,
+  type Project,
+  type Part,
+  type Vec,
+  type View,
+  type Shape,
+} from '../lib/experience-scene';
+import { LibraryModelPicker, SketchfabModelPicker, type PickedModel } from './studio-model-picker';
+import css from './experience-studio.module.css';
+
+type Tool = 'translate' | 'rotate' | 'scale';
+const tools = [
+  ['translate', Move],
+  ['rotate', Rotate3d],
+  ['scale', Scaling],
+] as const;
+const shapes: Shape[] = ['Sphere', 'Box', 'Cone', 'Cylinder', 'Ring'];
+const vec = (v: T.Vector3): Vec => [v.x, v.y, v.z];
+
+function Object3D({
+  item,
+  model,
+  choose,
+  active,
+  tool,
+  snap,
+  change,
+  preview,
+}: {
+  item: Part;
+  model?: T.Group;
+  choose: () => void;
+  active: boolean;
+  tool: Tool;
+  snap: boolean;
+  change: (patch: Partial<Part>) => void;
+  preview: boolean;
+}) {
+  const instance = useMemo(() => model && clone(model), [model]);
+  const [target, setTarget] = useState<T.Group | null>(null);
+  if (!item.visible) return null;
+  return (
+    <>
+      <group
+        ref={setTarget}
+        name={item.name}
+        position={item.position}
+        scale={item.scale}
+        rotation={item.rotation}
+        userData={{ partId: item.id, label: item.label, credit: item.credit }}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!preview && e.delta < 4) choose();
+        }}
+      >
+        {instance ? (
+          <primitive object={instance} />
+        ) : (
+          <mesh>
+            {item.shape === 'Sphere' ? (
+              <sphereGeometry args={[1, 48, 32]} />
+            ) : item.shape === 'Box' ? (
+              <boxGeometry args={[1.6, 1.6, 1.6]} />
+            ) : item.shape === 'Cone' ? (
+              <coneGeometry args={[1, 2, 48]} />
+            ) : item.shape === 'Ring' ? (
+              <torusGeometry args={[1, 0.009, 10, 128]} />
+            ) : (
+              <cylinderGeometry args={[0.85, 0.85, 2, 48]} />
+            )}
+            <meshStandardMaterial color={item.color} roughness={0.58} />
+          </mesh>
+        )}
+        {item.label && (
+          <SceneLabel position={new T.Vector3(0, 1.28, 0)}>
+            <span className={css.tag}>{item.label}</span>
+          </SceneLabel>
+        )}
+      </group>
+      {active && target && !item.locked && (
+        <TransformControls
+          object={target}
+          mode={tool}
+          size={0.8}
+          translationSnap={snap ? 0.25 : null}
+          rotationSnap={snap ? Math.PI / 12 : null}
+          scaleSnap={snap ? 0.1 : null}
+          onMouseUp={() =>
+            change({
+              position: vec(target.position),
+              rotation: [target.rotation.x, target.rotation.y, target.rotation.z],
+              scale: vec(target.scale),
+            })
+          }
+        />
+      )}
+    </>
+  );
+}
+
+export default function ExperienceStudio() {
+  const { session } = useSession();
+  const key = session ? session.tenant.id + '/' + session.user.id : '';
+  return key ? <Editor key={key} storageKey={key} /> : <p>Opening studio…</p>;
+}
+
+function Editor({ storageKey }: { storageKey: string }) {
+  const [doc, setDoc] = useState(empty),
+    [view, setView] = useState(home);
+  const [selected, select] = useState(''),
+    [tool, setTool] = useState<Tool>('translate');
+  const [snap, setSnap] = useState(false),
+    [grid, setGrid] = useState(true);
+  const [student, setStudent] = useState<Experience>();
+  const preview = !!student;
+  const [guide, setGuide] = useState(false),
+    [shot, setShot] = useState(-1);
+  const [source, setSource] = useState('Upload'),
+    dialog = useRef<HTMLDialogElement>(null);
+  const [published, setPublished] = useState<{ id: string; project: Project }>();
+  const saved = useRef(empty);
+  useEffect(() => {
+    function warn(event: BeforeUnloadEvent) {
+      if (saved.current !== doc) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [doc]);
+  const [busy, setBusy] = useState('Opening studio…'),
+    [message, tell] = useState('');
+  const [undo, setUndo] = useState<Project[]>([]),
+    [redo, setRedo] = useState<Project[]>([]);
+  const assets = useRef<Record<string, T.Group>>({}),
+    files = useRef<Record<string, Blob>>({});
+  const scene = useRef<T.Group>(null);
+  const current = useRef(home);
+  const item = doc.parts.find((o) => o.id === selected);
+  const activeShot = doc.shots[shot];
+  function go(v: View) {
+    const { position, target, zoom, fov, ortho } = v;
+    current.current = { position, target, zoom, fov, ortho };
+    setView(current.current);
+  }
+  useEffect(() => {
+    let live = true;
+    localDraft(storageKey)
+      .then(async (draft) => {
+        if (!draft) return;
+        const models = await Promise.all(
+          Object.entries(draft.files).map(
+            async ([id, file]) => [id, await readModel(file)] as const,
+          ),
+        );
+        if (live) {
+          assets.current = Object.fromEntries(models);
+          files.current = draft.files;
+          draft.project.shots.forEach((s) => (s.id ??= crypto.randomUUID()));
+          saved.current = draft.project;
+          setDoc(draft.project);
+          go(draft.view);
+        }
+      })
+      .catch(() => {
+        if (live) tell('Could not restore your local draft.');
+      })
+      .finally(() => {
+        if (live) setBusy('');
+      });
+    return () => {
+      live = false;
+    };
+  }, [storageKey]);
+  function edit(patch: Partial<Project>) {
+    setUndo((u) => [...u.slice(-49), doc]);
+    setRedo([]);
+    setDoc({ ...doc, ...patch });
+    tell('');
+  }
+  function history(back: boolean) {
+    const stack = back ? undo : redo,
+      last = stack.at(-1);
+    if (!last) return;
+    (back ? setUndo : setRedo)(stack.slice(0, -1));
+    (back ? setRedo : setUndo)((s) => [...s, doc]);
+    setDoc(last);
+    setShot(-1);
+    tell('');
+  }
+  function change(id: string, patch: Partial<Part>) {
+    edit({ parts: doc.parts.map((o) => (o.id === id ? { ...o, ...patch } : o)) });
+  }
+  function add(o: Part) {
+    edit({ parts: [...doc.parts, o] });
+    select(o.id);
+    dialog.current?.close();
+  }
+  function start(project: Project) {
+    edit({ ...project, shots: project.shots.map((s) => ({ ...s, id: crypto.randomUUID() })) });
+    select('');
+    setShot(-1);
+    go(home);
+  }
+  async function importModel({ file, title, credit }: PickedModel) {
+    dialog.current?.close();
+    setBusy('Preparing model…');
+    try {
+      const id = crypto.randomUUID();
+      assets.current[id] = await readModel(file);
+      files.current[id] = file;
+      add(
+        part('Model', { asset: id, name: title, credit, position: [doc.parts.length * 1.5, 0, 0] }),
+      );
+    } catch {
+      tell('Could not open model. Use a self-contained GLB up to 200 MB.');
+    } finally {
+      setBusy('');
+    }
+  }
+  async function save() {
+    setBusy('Saving draft…');
+    try {
+      const used = Object.fromEntries(
+        doc.parts.flatMap((o) => (o.asset ? [[o.asset, files.current[o.asset]!]] : [])),
+      );
+      await localDraft(storageKey, { project: doc, files: used, view: current.current });
+      saved.current = doc;
+      tell('Draft saved on this device.');
+      return true;
+    } catch {
+      tell('Could not save. Check available browser storage.');
+      return false;
+    } finally {
+      setBusy('');
+    }
+  }
+  async function publish() {
+    if (!scene.current) return;
+    setBusy('Saving scene to Library…');
+    try {
+      const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
+      const { root, animations } = buildExperience(
+        scene.current,
+        doc,
+        current.current,
+        assets.current,
+      );
+      const result = await new GLTFExporter().parseAsync(root, {
+        binary: true,
+        onlyVisible: true,
+        animations,
+      });
+      if (!(result instanceof ArrayBuffer)) throw new Error();
+      if (result.byteLength > 200 * 1024 * 1024) {
+        tell('This scene exceeds 200 MB. Hide a model or use smaller files.');
+        return;
+      }
+      const model = await uploadStudioModel(new Blob([result], { type: 'model/gltf-binary' }), {
+        scene: { title: doc.title.trim() || 'Scene' },
+      });
+      setPublished({ id: model.id, project: doc });
+      tell('Experience saved to Library. Choose Use in lesson to teach with it.');
+    } catch {
+      tell('Could not save the scene to Library. Save a local draft and try again.');
+    } finally {
+      setBusy('');
+    }
+  }
+  function visit(i: number) {
+    setShot(i);
+    if (doc.shots[i]) go(doc.shots[i]);
+  }
+  function toggle() {
+    if (student) {
+      setStudent(undefined);
+      return;
+    }
+    if (!scene.current) return;
+    try {
+      tell('');
+      setStudent(buildExperience(scene.current, doc, current.current, assets.current));
+    } catch {
+      tell('Could not prepare preview. Check the model clips and scene details.');
+    }
+  }
+  function reorder(offset: number) {
+    const shots = [...doc.shots];
+    const [moved] = shots.splice(shot, 1);
+    if (!moved) return;
+    shots.splice(shot + offset, 0, moved);
+    edit({ shots });
+    setShot(shot + offset);
+  }
+  const cameraProps = { makeDefault: true, position: view.position, near: 0.01, far: 2000 };
+  const credits = Array.from(new Set(doc.parts.map((o) => o.credit).filter(Boolean)));
+  return (
+    <div className={css.studio}>
+      <header>
+        <a href={experienceGalleryPath} aria-label="Back to Experience Gallery">
+          <ArrowLeft size={18} />
+        </a>
+        <div>
+          <strong className="flex items-center gap-1"><SceneBuilderIcon size={16} /> Scene Builder</strong>
+          <input
+            aria-label="Experience title"
+            readOnly={preview}
+            value={doc.title}
+            onChange={(e) => edit({ title: e.target.value })}
+          />
+        </div>
+        {!preview && (
+          <>
+            {published?.project === doc && (
+              <a href={'/workspace/lesson-builder?model=' + encodeURIComponent(published.id)}>
+                Use in lesson →
+              </a>
+            )}
+            <button aria-expanded={guide} onClick={() => setGuide(!guide)}>
+              Teacher guide
+            </button>
+            <button title="Undo" disabled={!undo.length} onClick={() => history(true)}>
+              <Undo2 />
+            </button>
+            <button title="Redo" disabled={!redo.length} onClick={() => history(false)}>
+              <Redo2 />
+            </button>
+            <button onClick={save} title="Save one draft on this device">
+              <Save />
+              Save draft
+            </button>
+            <button
+              disabled={!doc.parts.some((o) => o.visible)}
+              title="Save visible models, animation clips and teaching views"
+              onClick={publish}
+            >
+              Save to Library
+            </button>
+          </>
+        )}
+        <button
+          disabled={!preview && !doc.parts.some((o) => o.visible)}
+          className={css.primary}
+          onClick={toggle}
+        >
+          {preview ? <X /> : <Play />}
+          {preview ? 'Exit preview' : 'Preview'}
+        </button>
+      </header>
+      <main className={preview ? css.full : ''}>
+        {!preview && (
+          <aside>
+            <h3>
+              Scene <small>{doc.parts.length}</small>
+            </h3>
+            <button className={css.primary} onClick={() => dialog.current?.showModal()}>
+              <Plus />
+              Add model
+            </button>
+            <div className={css.shapes}>
+              {shapes.map((shape) => (
+                <button
+                  key={shape}
+                  onClick={() => add(part(shape, { position: [doc.parts.length * 1.5, 0, 0] }))}
+                >
+                  {shape}
+                </button>
+              ))}
+            </div>
+            {doc.parts.map((o) => (
+              <div key={o.id} className={css.row} data-active={o === item}>
+                <button onClick={() => select(o.id)}>
+                  <Box />
+                  <span>{o.name}</span>
+                </button>
+                <button
+                  title={o.locked ? 'Unlock' : 'Lock'}
+                  onClick={() => change(o.id, { locked: !o.locked })}
+                >
+                  {o.locked ? <Lock /> : <Unlock />}
+                </button>
+                <button
+                  title={o.visible ? 'Hide' : 'Show'}
+                  onClick={() => change(o.id, { visible: !o.visible })}
+                >
+                  {o.visible ? <Eye /> : <EyeOff />}
+                </button>
+              </div>
+            ))}
+            <h3>Learning goal</h3>
+            <textarea
+              value={doc.goal ?? ''}
+              aria-label="Learning goal"
+              placeholder="What will students be able to explain?"
+              onChange={(e) => edit({ goal: e.target.value })}
+            />
+            <h3>Camera tour</h3>
+            {doc.shots.map((s, i) => (
+              <button key={i} data-active={shot === i} onClick={() => visit(i)}>
+                {i + 1}. {s.title}
+              </button>
+            ))}
+            <button
+              onClick={() => {
+                edit({
+                  shots: [
+                    ...doc.shots,
+                    {
+                      ...current.current,
+                      id: crypto.randomUUID(),
+                      title: 'View ' + (doc.shots.length + 1),
+                      note: '',
+                    },
+                  ],
+                });
+                setShot(doc.shots.length);
+              }}
+            >
+              <Camera />
+              Capture view
+            </button>
+            <p>Orbit to frame a subject, then capture a view and add a teaching note.</p>
+            <button onClick={() => start(empty)}>New scene</button>
+          </aside>
+        )}
+        <section style={{ background: doc.sky }}>
+          <Canvas
+            camera={{ position: home.position }}
+            onPointerMissed={() => select('')}
+            frameloop="demand"
+          >
+            {view.ortho ? (
+              <OrthographicCamera key={JSON.stringify(view)} {...cameraProps} zoom={view.zoom} />
+            ) : (
+              <PerspectiveCamera key={JSON.stringify(view)} {...cameraProps} fov={view.fov} />
+            )}
+            <OrbitControls
+              key={'orbit' + JSON.stringify(view)}
+              makeDefault
+              target={view.target}
+              enableDamping={false}
+              onChange={(e) => {
+                if (e) {
+                  const c = e.target.object;
+                  current.current = {
+                    ...view,
+                    position: vec(c.position),
+                    target: vec(e.target.target),
+                    zoom: c.zoom,
+                  };
+                }
+              }}
+            />
+            <ambientLight intensity={doc.ambient} />
+            <directionalLight position={[5, 7, 4]} intensity={doc.light} />
+            {!preview && grid && (
+              <Grid
+                infiniteGrid
+                fadeDistance={35}
+                position={[0, -1.01, 0]}
+                cellColor="#acb7d2"
+                sectionColor="#8596b9"
+                sectionSize={2}
+              />
+            )}
+            {doc.ground && (
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.02, 0]}>
+                <planeGeometry args={[100, 100]} />
+                <meshStandardMaterial color="#bac6da" />
+              </mesh>
+            )}
+            <group ref={scene}>
+              {doc.parts.map((o) => (
+                <Object3D
+                  key={o.id}
+                  item={o}
+                  model={o.asset ? assets.current[o.asset] : undefined}
+                  active={!preview && o === item}
+                  choose={() => select(o.id)}
+                  change={(patch) => change(o.id, patch)}
+                  {...{ tool, snap, preview }}
+                />
+              ))}
+            </group>
+          </Canvas>
+          {!preview && (
+            <div className={css.tools}>
+              {tools.map(([name, Icon]) => (
+                <button
+                  key={name}
+                  title={name}
+                  data-active={tool === name}
+                  onClick={() => setTool(name)}
+                >
+                  <Icon />
+                </button>
+              ))}
+              <button data-active={snap} onClick={() => setSnap(!snap)}>
+                Snap
+              </button>
+              <button title="Grid" data-active={grid} onClick={() => setGrid(!grid)}>
+                <Grid2X2 />
+              </button>
+              <button title="Reset view" onClick={() => go(home)}>
+                <Focus />
+              </button>
+            </div>
+          )}
+          {!doc.parts.length && !preview && (
+            <div className={css.card}>
+              <Box size={30} />
+              <h2>Build a scene</h2>
+              <p>Combine models, frame a view and guide your learners.</p>
+              <button className={css.primary} onClick={() => dialog.current?.showModal()}>
+                Add model
+              </button>{' '}
+              <button onClick={() => start(example())}>Try Earth and Moon</button>
+            </div>
+          )}
+          {doc.parts.some(
+            (o) => o.visible && o.asset && assets.current[o.asset]?.animations.length,
+          ) ? (
+            <SceneTimeline
+              doc={doc}
+              models={assets.current}
+              selected={selected}
+              select={(id) => {
+                select(id);
+                setShot(-1);
+              }}
+            />
+          ) : (
+            <span className={css.hint}>Drag to orbit · Right-drag to pan · Scroll to zoom</span>
+          )}
+          {guide && (
+            <TeacherGuide
+              doc={doc}
+              close={() => setGuide(false)}
+              tryExample={() => start(example())}
+              preview={toggle}
+            />
+          )}
+          {student && (
+            <div className={css.student}>
+              <ExperiencePlayer experience={student} />
+            </div>
+          )}
+          {credits.length > 0 && (
+            <details className={css.credits}>
+              <summary>Model credits</summary>
+              {credits.map(
+                (c, i) =>
+                  c && (
+                    <p key={i}>
+                      <a href={c.sourceUrl} target="_blank" rel="noreferrer">
+                        {c.modelName}
+                      </a>{' '}
+                      · {c.authorName} · {c.licenseLabel}
+                    </p>
+                  ),
+              )}
+            </details>
+          )}
+        </section>
+        {!preview && (
+          <aside>
+            {activeShot && (
+              <>
+                <h3>
+                  View {shot + 1}
+                  <button
+                    title="Move view earlier"
+                    disabled={shot === 0}
+                    onClick={() => reorder(-1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    title="Move view later"
+                    disabled={shot === doc.shots.length - 1}
+                    onClick={() => reorder(1)}
+                  >
+                    ↓
+                  </button>
+                </h3>
+                <input
+                  aria-label="View title"
+                  value={activeShot.title}
+                  onChange={(e) =>
+                    edit({
+                      shots: doc.shots.map((s, i) =>
+                        i === shot ? { ...s, title: e.target.value } : s,
+                      ),
+                    })
+                  }
+                />
+                <textarea
+                  placeholder="Teaching note"
+                  aria-label="Teaching note"
+                  value={activeShot.note}
+                  onChange={(e) =>
+                    edit({
+                      shots: doc.shots.map((s, i) =>
+                        i === shot ? { ...s, note: e.target.value } : s,
+                      ),
+                    })
+                  }
+                />
+                {(['question', 'answer'] as const).map((field) => (
+                  <textarea
+                    key={field}
+                    aria-label={field === 'question' ? 'Student question' : 'Explanation'}
+                    placeholder={
+                      field === 'question'
+                        ? 'Ask students what they notice'
+                        : 'Explanation to reveal'
+                    }
+                    value={activeShot[field] ?? ''}
+                    onChange={(e) =>
+                      edit({
+                        shots: doc.shots.map((s, i) =>
+                          i === shot ? { ...s, [field]: e.target.value } : s,
+                        ),
+                      })
+                    }
+                  />
+                ))}
+                <div>
+                  <button
+                    onClick={() =>
+                      edit({
+                        shots: doc.shots.map((s, i) =>
+                          i === shot ? { ...s, ...current.current } : s,
+                        ),
+                      })
+                    }
+                  >
+                    Update camera
+                  </button>
+                  <button
+                    title="Delete view"
+                    onClick={() => {
+                      edit({
+                        shots: doc.shots.filter((_, i) => i !== shot),
+                        parts: doc.parts.map((o) =>
+                          o.motion && o.motion.trigger === activeShot.id
+                            ? { ...o, motion: { ...o.motion, trigger: 'click' } }
+                            : o,
+                        ),
+                      });
+                      setShot(-1);
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              </>
+            )}
+            {item && (
+              <>
+                <h3>
+                  Object{' '}
+                  <button
+                    title="Duplicate"
+                    onClick={() =>
+                      add({
+                        ...item,
+                        id: crypto.randomUUID(),
+                        name: item.name + ' copy',
+                        position: [item.position[0] + 1, ...item.position.slice(1)] as Vec,
+                      })
+                    }
+                  >
+                    <Copy />
+                  </button>
+                  <button
+                    title="Delete object"
+                    disabled={item.locked}
+                    onClick={() => {
+                      edit({ parts: doc.parts.filter((o) => o !== item) });
+                      select('');
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                </h3>
+                <fieldset disabled={item.locked}>
+                  <input
+                    aria-label="Object name"
+                    value={item.name}
+                    onChange={(e) => change(item.id, { name: e.target.value })}
+                  />
+                  <input
+                    aria-label="Label"
+                    placeholder="On-screen label"
+                    value={item.label}
+                    onChange={(e) => change(item.id, { label: e.target.value })}
+                  />
+                  {item.asset && (
+                    <MotionInspector
+                      item={item}
+                      shots={doc.shots}
+                      clips={assets.current[item.asset]?.animations ?? []}
+                      update={(patch) => change(item.id, patch)}
+                    />
+                  )}
+                  {(['position', 'rotation', 'scale'] as const).map((prop) => (
+                    <div key={prop}>
+                      {prop}
+                      {prop === 'rotation' ? ' (°)' : ''}
+                      <div className={css.xyz}>
+                        {item[prop].map((n, i) => {
+                          const factor = prop === 'rotation' ? 180 / Math.PI : 1;
+                          return (
+                            <label key={i}>
+                              {'XYZ'[i]}
+                              <input
+                                type="number"
+                                step={prop === 'rotation' ? 5 : 0.1}
+                                key={item.id + ':' + n}
+                                defaultValue={Number((n * factor).toFixed(3))}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') e.currentTarget.blur();
+                                }}
+                                onBlur={(e) => {
+                                  const value = e.target.valueAsNumber;
+                                  if (
+                                    !Number.isFinite(value) ||
+                                    Math.abs(value) > 10000 ||
+                                    (prop === 'scale' && value <= 0)
+                                  ) {
+                                    e.target.value = String(n * factor);
+                                    return;
+                                  }
+                                  const next = [...item[prop]];
+                                  next[i] = value / factor;
+                                  change(item.id, { [prop]: next });
+                                }}
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                  {!item.asset && (
+                    <label>
+                      Colour
+                      <input
+                        type="color"
+                        value={item.color}
+                        onChange={(e) => change(item.id, { color: e.target.value })}
+                      />
+                    </label>
+                  )}
+                </fieldset>
+              </>
+            )}
+            <h3>Camera</h3>
+            <select
+              aria-label="Camera type"
+              value={view.ortho ? 'Orthographic' : 'Perspective'}
+              onChange={(e) =>
+                go({
+                  ...current.current,
+                  ortho: e.target.value === 'Orthographic',
+                  zoom: e.target.value === 'Orthographic' ? 65 : 1,
+                })
+              }
+            >
+              <option>Perspective</option>
+              <option>Orthographic</option>
+            </select>
+            {!view.ortho && (
+              <label>
+                FOV {view.fov}°{' '}
+                <input
+                  type="range"
+                  min="15"
+                  max="100"
+                  value={view.fov}
+                  onChange={(e) => go({ ...current.current, fov: +e.target.value })}
+                />
+              </label>
+            )}
+            <h3>Environment</h3>
+            <label>
+              Background
+              <input type="color" value={doc.sky} onChange={(e) => edit({ sky: e.target.value })} />
+            </label>
+            {(['light', 'ambient'] as const).map((k) => (
+              <label key={k}>
+                {k === 'light' ? 'Sun' : 'Ambient'}
+                <input
+                  type="range"
+                  min="0"
+                  max="6"
+                  step=".05"
+                  value={doc[k]}
+                  onChange={(e) => edit({ [k]: +e.target.value })}
+                />
+              </label>
+            ))}
+            <label>
+              Ground plane
+              <input
+                type="checkbox"
+                checked={doc.ground}
+                onChange={(e) => edit({ ground: e.target.checked })}
+              />
+            </label>
+          </aside>
+        )}
+      </main>
+      {busy && (
+        <div className={css.busy} role="status">
+          {busy}
+        </div>
+      )}
+      {message && (
+        <button className={css.toast} onClick={() => tell('')}>
+          {message}
+          <X />
+        </button>
+      )}
+      <dialog ref={dialog} aria-label="Add model">
+        <h2>
+          Add model{' '}
+          <button title="Close" onClick={() => dialog.current?.close()}>
+            <X />
+          </button>
+        </h2>
+        <div className={css.tabs}>
+          {['Upload', 'Model library', 'Sketchfab'].map((s) => (
+            <button key={s} data-active={source === s} onClick={() => setSource(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+        <div className="studio-import-body">
+          {source === 'Upload' ? (
+            <label className={css.upload}>
+              <Box size={36} />
+              Choose a self-contained GLB (up to 200 MB)
+              <input
+                type="file"
+                accept=".glb"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file)
+                    void importModel({
+                      file,
+                      title: file.name.replace(/\.glb$/i, ''),
+                      credit: null,
+                    });
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          ) : source === 'Sketchfab' ? (
+            <SketchfabModelPicker
+              beforeConnect={save}
+              returnTo={sceneBuilderPath}
+              onPick={importModel}
+            />
+          ) : (
+            <LibraryModelPicker onPick={importModel} />
+          )}
+        </div>
+      </dialog>
+    </div>
+  );
+}

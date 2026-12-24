@@ -1,3 +1,5 @@
+'use client';
+
 import * as React from 'react';
 
 import { cn } from '../../lib/cn';
@@ -24,13 +26,16 @@ export function initialsOf(name: string): string {
 
 export function Avatar({
   name,
+  src,
   size = 'md',
   className,
 }: {
   name: string;
+  src?: string | null | undefined;
   size?: 'sm' | 'md';
   className?: string;
 }) {
+  const [failed, setFailed] = React.useState<string>();
   let hash = 0;
   for (let index = 0; index < name.length; index += 1) {
     hash = (hash * 31 + name.charCodeAt(index)) % 100_000;
@@ -41,13 +46,23 @@ export function Avatar({
     <span
       aria-hidden
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full font-semibold tracking-[0.02em] !text-white',
+        'relative inline-flex overflow-hidden shrink-0 items-center justify-center rounded-full font-semibold tracking-[0.02em] !text-white',
         size === 'sm' ? 'h-6 w-6 text-[10px]' : 'h-8 w-8 text-[11.5px]',
         className,
       )}
       style={{ background: tone }}
     >
       {initialsOf(name)}
+      {src && failed !== src && (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full rounded-full object-cover"
+          onError={() => setFailed(src)}
+        />
+      )}
     </span>
   );
 }

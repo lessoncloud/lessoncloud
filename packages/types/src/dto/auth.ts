@@ -82,6 +82,7 @@ export interface AuthPrincipal {
   readonly email: string;
   readonly fullName: string;
   readonly tenantName: string;
+  readonly tenantKind: string;
   readonly tenantSlug: string;
 }
 
@@ -90,6 +91,7 @@ export interface SessionUser {
   readonly id: string;
   readonly email: string;
   readonly fullName: string;
+  readonly avatarUrl?: string | null;
   readonly activeTenantId: string;
   readonly tenants: readonly { id: string; name: string; slug: string; roles: string[] }[];
   readonly roles: string[];

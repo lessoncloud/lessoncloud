@@ -69,7 +69,7 @@ export function SessionProvider({
    * When false (public pages / root), anonymous visitors keep browsing with `session` undefined.
    */
   requireAuth?: boolean;
-  /** Allows the outer root provider to pause while `/console` mounts its own required provider. */
+  /** Allows the outer root provider to pause while `/workspace` mounts its own required provider. */
   enabled?: boolean;
 }) {
   const router = useRouter();
@@ -126,7 +126,7 @@ export function SessionProvider({
 
   /**
    * Keep-alive. The access cookie dies with its fifteen-minute token, and a server-rendered
-   * navigation into /console that arrives without it bounces through the sign-in screen — which
+   * navigation into /workspace that arrives without it bounces through the sign-in screen — which
    * reads to the user as "it logged me out". Rotating ahead of expiry while a signed-in tab is
    * open (and as soon as a backgrounded tab comes back) means that bounce never happens.
    */

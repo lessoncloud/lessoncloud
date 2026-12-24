@@ -1,4 +1,5 @@
 'use client';
+import { LoadingState } from './orbit-loader';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ArrowUpRight, ChevronRight, X, Box, Layers, Sparkles } from 'lucide-react';
@@ -121,7 +122,7 @@ export function AgentLessonResult({
           .filter(Boolean),
       ).size
     : 0;
-  const href = `/console/learn/drafts/${id}${proposalTaskId ? `?proposal=${proposalTaskId}` : ''}`;
+  const href = `/workspace/drafts/${id}${proposalTaskId ? `?proposal=${proposalTaskId}` : ''}`;
   if (onPreview)
     return (
       <button type="button" className="ai-artifact-card" onClick={onPreview}>
@@ -164,8 +165,8 @@ export function AgentLessonResult({
         </button>
       </header>
       {!lesson && query.isPending && (
-        <div className="ai-preview-loading" role="status">
-          Opening your lesson…
+        <div className="ai-preview-loading">
+          <LoadingState variant="block" label="Opening your lesson…" />
         </div>
       )}
       {!lesson && query.error && (

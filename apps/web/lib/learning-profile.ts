@@ -1,17 +1,19 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
-import { apiFetch } from './api';
+
 import { useSession } from './session';
+import { workspaceDisplayName } from './workspace-name';
+
+// Derive the UI from the same authenticated snapshot as the permission checks.
 export function useLearningProfile() {
   const { session } = useSession();
-  return useQuery({
-    queryKey: ['learning-profile', session?.tenant.id, session?.user.id],
-    enabled: !!session,
-    queryFn: () =>
-      apiFetch<{
-        workspace: { id: string; name: string; kind: string };
-        persona: 'learner' | 'teacher';
-      }>('/learning/workspace/profile'),
-    staleTime: 30000,
-  });
+  if (!session) return null;
+  const { tenant, user } = session;
+  const persona = user.permissions.includes('learning:manage') ? 'teacher' : 'learner';
+  return {
+    persona,
+    workspace: {
+      ...tenant,
+      name: workspaceDisplayName(tenant, user.fullName, persona),
+    },
+  };
 }

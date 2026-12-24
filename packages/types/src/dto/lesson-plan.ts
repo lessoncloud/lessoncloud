@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { annotationStudioDocumentSchema } from './annotation-studio';
 import { experienceMediaSchema } from './experience';
 import { learningActivitySchema, learningSourceRefSchema } from './learning-activity';
+import { presentationDeckSchema } from './presentation-templates';
 const key = z
   .string()
   .min(1)
@@ -68,6 +69,8 @@ export const lessonPlanSchema = z
             sourceRefs: z.array(learningSourceRefSchema).max(10).default([]),
             activity: learningActivitySchema.optional(),
             annotationStudio: annotationStudioDocumentSchema.optional(),
+            /** A classroom slide deck from one of the presentation templates. */
+            slides: presentationDeckSchema.optional(),
             visual: z
               .discriminatedUnion('kind', [
                 z.object({ kind: z.literal('none') }).strict(),

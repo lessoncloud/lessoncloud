@@ -10,19 +10,24 @@
  * outline (hook → 3D explore → flipped → check). The outline is a proposal: only once it is
  * confirmed is the lesson built.
  *
- * No AI runs on the web app. The textbook-grounded outline and the lesson itself are written by
- * Leo from the jobs table; until then the outline here is the rule-based template.
+ * The outline is written by the LessonCloud AI service when it is set up: the rules fix the
+ * structure and timings, the AI writes the wording. Anything the AI returns that breaks the outline
+ * rules is discarded for the rule-based template, which is also used when AI is not available.
  */
 import { withTenant, type Prisma } from '@lessoncloud/db';
 import {
   fallbackOutline,
+  lessonOutlineSchema,
+  outlineProblems,
   lessonSessionSchema,
   lessonBriefSchema,
   type LessonSessionState,
   type LessonSessionSummary,
   lessonTurnRequestSchema,
+  maxModelsFor,
   mergeBrief,
   nextLessonStep,
+  lessonLanguageName,
   outlineRequestSchema,
   ruleIntent,
   topicFromPrompt,
@@ -39,15 +44,103 @@ import type { AuthPrincipal } from '@lessoncloud/types';
 import type { ApiApp } from '@/server/api/lib/router';
 
 import { NotFoundError, ValidationError } from '../../lib/errors';
+import { aiConfig, chat, parseJsonAnswer, type AiConfig } from '../../lib/ai';
+import type { ApiEnv } from '../../env';
 import { parseBody } from '../../lib/http';
 import { requirePrivateAuthor } from '../learning-hub/access';
 
 export interface OutlineResult {
   readonly outline: LessonOutline;
-  readonly mode: 'template';
+  readonly mode: 'ai' | 'template';
 }
 
-export function draftLessonOutline(input: OutlineRequest): OutlineResult {
+
+const outlineWording = z.object({
+  title: z.string().trim().min(3).max(200),
+  sections: z
+    .array(
+      z.object({
+        title: z.string().trim().min(3).max(160),
+        summary: z.string().trim().min(3).max(400),
+      }),
+    )
+    .min(3)
+    .max(10),
+});
+
+/**
+ * Ask the AI for a teacher's outline. A first draft keeps the rule-based structure and timings
+ * and takes only the AI's wording; a revision may restructure, if the result passes every rule.
+ */
+async function aiOutline(ai: AiConfig, input: OutlineRequest): Promise<LessonOutline | null> {
+  const skeleton = input.previous ?? fallbackOutline(input);
+  const language = lessonLanguageName(input.language);
+  const models = input.models.map((m) => `${m.reference} = "${m.title}"`).join('; ');
+  const system =
+    'You plan school lessons for teachers in India. Answer with one JSON object only, no prose. ' +
+    `Write every title and summary in ${language}. Keep summaries to one or two short sentences ` +
+    'saying what the teacher and class do in that section. Section roles: hook = a short opener ' +
+    'with a surprising fact and a question for everyone; explore = the class studies the named 3D ' +
+    'model on screen; flipped = "teach it back": pairs explain the idea to each other using the ' +
+    'model, in class; check = a short exit quiz. Do not start titles with the role name.';
+  const restructure = Boolean(input.feedback && input.previous);
+  const prompt = restructure
+    ? `Current outline: ${JSON.stringify(skeleton)}\n` +
+      `Teacher's change: "${input.feedback}"\n` +
+      `Class: ${input.audience}, ${input.minutes} minutes in total. 3D models: ${models}.\n` +
+      'Apply the change. Rules: sections are objects {"role","title","summary","minutes","modelReference"}; ' +
+      'role is hook, explore, flipped or check; start with a hook and end with a check; every explore ' +
+      'section has the modelReference of one listed model, other sections have null; minutes are whole ' +
+      `numbers adding up to exactly ${input.minutes}; 3 to 10 sections. ` +
+      'Answer {"title": "...", "sections": [...]}.'
+    : `Lesson request: "${input.prompt}". Class: ${input.audience}, ${input.minutes} minutes.\n` +
+      'Fill in this outline: keep the same number of sections in the same order, and write a lesson ' +
+      'title plus a specific title and summary for each section, about this topic and the named 3D model ' +
+      `where there is one.\nSections: ${JSON.stringify(
+        skeleton.sections.map((s) => ({
+          role: s.role,
+          minutes: s.minutes,
+          model: input.models.find((m) => m.reference === s.modelReference)?.title ?? null,
+        })),
+      )}\n` +
+      'Answer {"title": "...", "sections": [{"title": "...", "summary": "..."}]}.';
+  const answer = parseJsonAnswer(
+    await chat(
+      ai,
+      [
+        { role: 'system', content: system },
+        { role: 'user', content: prompt },
+      ],
+      { json: true, maxTokens: 1800, temperature: 0.4, timeoutMs: 75_000 },
+    ),
+  );
+  const references = input.models.map((m) => m.reference);
+  if (restructure) {
+    const parsed = lessonOutlineSchema.safeParse(answer);
+    if (parsed.success && !outlineProblems(parsed.data, input.minutes, references).length)
+      return parsed.data;
+  }
+  const wording = outlineWording.safeParse(answer);
+  if (!wording.success || wording.data.sections.length !== skeleton.sections.length) return null;
+  const outline: LessonOutline = {
+    title: wording.data.title,
+    sections: skeleton.sections.map((section, i) => ({
+      ...section,
+      title: wording.data.sections[i]!.title,
+      summary: wording.data.sections[i]!.summary,
+    })),
+  };
+  return outlineProblems(outline, input.minutes, references).length ? null : outline;
+}
+
+export async function draftLessonOutline(
+  input: OutlineRequest,
+  ai: AiConfig | null = null,
+): Promise<OutlineResult> {
+  if (ai) {
+    const outline = await aiOutline(ai, input).catch(() => null);
+    if (outline) return { outline, mode: 'ai' };
+  }
   return { outline: fallbackOutline(input), mode: 'template' };
 }
 
@@ -55,7 +148,7 @@ export function draftLessonOutline(input: OutlineRequest): OutlineResult {
 
 export function searchTermsFor(text: string) {
   const stop = new Set(
-    'a an and the of for to in on with how it its is are what why teach teaching explain lesson about class grade year std students learners minutes minute min hour hindi odia english flows through using into from by 1st 2nd 3rd 4th first second third ug pg engineering mechanical slides presentation document handout forms form formed works work working makes make made happens happen does do use uses used basics introduction intro understanding understand process different types simple'.split(
+    'a an and the of for to in on with how it its is are what why teach teaching explain lesson about class grade year std students learners minutes minute min hour hindi odia english marathi telugu tamil kannada gujarati bengali malayalam punjabi indonesian malay flows through using into from by 1st 2nd 3rd 4th first second third ug pg engineering mechanical slides presentation document handout forms form formed works work working makes make made happens happen does do use uses used basics introduction intro understanding understand process different types simple'.split(
       ' ',
     ),
   );
@@ -77,7 +170,7 @@ function ruleReply(action: LessonTurnAction, ask: readonly BriefField[], brief: 
         ? `A lesson on ${topic}. Who is it for?`
         : `A lesson on ${topic} for ${brief.audience}. How long is the class?`;
     case 'find_models':
-      return `${brief.topic} for ${brief.audience}, ${brief.minutes} minutes. Here are 3D models that could work; pick up to four, or skip this.`;
+      return `${brief.topic} for ${brief.audience}, ${brief.minutes} minutes. Here are 3D models that could work; pick up to ${maxModelsFor(brief.minutes)}, or skip this.`;
     case 'draft_outline':
     case 'revise_outline':
       return 'Here’s the plan with that change.';
@@ -116,7 +209,7 @@ function sessionTitle(session: LessonSessionState, fallback = 'New lesson') {
   return (session.outline?.title ?? session.brief?.topic ?? fallback).slice(0, 200);
 }
 
-export function lessonWizardRoutes(app: ApiApp) {
+export function lessonWizardRoutes(app: ApiApp, env: ApiEnv) {
   const auth = { preHandler: app.authenticate };
 
   /** History: lesson conversations to continue here, and agent chats to open in the agent. */
@@ -256,7 +349,14 @@ export function lessonWizardRoutes(app: ApiApp) {
       reply.header('Cache-Control', 'private, no-store');
       const p: AuthPrincipal = request.principal!;
       requirePrivateAuthor(p);
-      return draftLessonOutline(parseBody(outlineRequestSchema, request.body));
+      const input = parseBody(outlineRequestSchema, request.body);
+      // One model per 10 minutes of class, so each explore section is long enough to use.
+      const limit = maxModelsFor(input.minutes);
+      if (input.models.length > limit)
+        throw new ValidationError(
+          `A ${input.minutes}-minute class fits up to ${limit} model${limit === 1 ? '' : 's'}. Remove ${input.models.length - limit} or make the class longer.`,
+        );
+      return draftLessonOutline(input, aiConfig(env, p.tenantId));
     },
   );
 }

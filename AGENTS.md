@@ -16,5 +16,5 @@ npm workspaces monorepo. Work on `main`; change branches only when asked.
 Rules:
 
 - The app reaches MySQL only through the signed gateway. Never give its secret to Leo or Mig; they use `jobs.php`.
-- No AI runs in the web app. AI work is queued in the `jobs` table for Leo and Mig.
+- No AI runs in the web app, and it holds no AI key. Each AI call is queued in the `jobs` table (`ai_enrichment` queue, see `apps/web/server/api/lib/ai.ts`); the AI worker on the database PC (`cpanel/gateway/worker`) claims it through `jobs.php`, calls the AI service (`API.md`) and posts the answer back.
 - One `.env.local` at the repository root. Never commit it.

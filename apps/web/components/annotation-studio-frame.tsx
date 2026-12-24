@@ -1,4 +1,6 @@
 'use client';
+import { useMemo } from 'react';
+import type { LessonModelCache } from '../lib/lesson-model-cache';
 
 import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import { AnnotationStudioNative } from './annotation-studio-native';
@@ -7,7 +9,8 @@ import { AnnotationStudioNative } from './annotation-studio-native';
 export function AnnotationStudioFrame({
   document,
   modelUrl,
-  title = '3D lesson',
+  modelCache,
+  title = '3D Model',
   mode = 'edit',
   modelFormat = 'glb',
   onChange,
@@ -16,6 +19,7 @@ export function AnnotationStudioFrame({
 }: {
   document?: AnnotationStudioDocument | null;
   modelUrl?: string;
+  modelCache?: LessonModelCache;
   modelFormat?: string;
   title?: string;
   mode?: 'edit' | 'play';
@@ -23,15 +27,19 @@ export function AnnotationStudioFrame({
   onChange?: (document: AnnotationStudioDocument, model: Blob, newModel: boolean) => void;
   onClose?: () => void;
 }) {
-  const sceneDocument =
-    document && attribution
-      ? { ...document, scene: { ...document.scene, model_attribution: attribution } }
-      : document;
+  const sceneDocument = useMemo(
+    () =>
+      document && attribution
+        ? { ...document, scene: { ...document.scene, model_attribution: attribution } }
+        : document,
+    [document, attribution],
+  );
   return (
     <div className="annotation-studio-frame">
       <AnnotationStudioNative
         document={sceneDocument}
         modelUrl={modelUrl}
+        modelCache={modelCache}
         title={title}
         mode={mode}
         modelFormat={modelFormat}

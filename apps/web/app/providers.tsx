@@ -16,7 +16,7 @@ import { SessionProvider } from '../lib/session';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const managesSession = pathname === '/login' || pathname?.startsWith('/console');
+  const managesSession = pathname === '/login' || pathname?.startsWith('/workspace');
   const [client] = useState(
     () =>
       new QueryClient({

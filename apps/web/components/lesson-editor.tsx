@@ -244,7 +244,7 @@ export function LessonEditor({ id }: { id?: string }) {
       task.data.task.result?.planId
     ) {
       setTaskId('');
-      router.push(`/console/learn/drafts/${task.data.task.result.planId}`);
+      router.push(`/workspace/drafts/${task.data.task.result.planId}`);
     }
   }, [task.data, router]);
   useEffect(() => {
@@ -314,7 +314,7 @@ export function LessonEditor({ id }: { id?: string }) {
     setDirty(false);
     sessionStorage.removeItem(storageKey);
     setMessage('Draft saved.');
-    if (!id) router.replace(`/console/learn/drafts/${r.plan.id}`);
+    if (!id) router.replace(`/workspace/drafts/${r.plan.id}`);
     return r.plan;
   }
   function requestInput() {
@@ -379,7 +379,7 @@ export function LessonEditor({ id }: { id?: string }) {
         throw cause;
       });
       router.push(
-        `/console/learn/lessons/${r.release.id}?tenant=${r.release.tenantId}${present ? '&present=true' : ''}${selected ? `&section=${selected.id}` : ''}`,
+        `/workspace/lessons/${r.release.id}?tenant=${r.release.tenantId}${present ? '&present=true' : ''}${selected ? `&section=${selected.id}` : ''}`,
       );
     });
   }
@@ -431,7 +431,7 @@ export function LessonEditor({ id }: { id?: string }) {
             </button>
           ))}
           {id && (
-            <Link className={action} href={`/console/learn/create?plan=${id}`}>
+            <Link className={action} href={`/workspace/lesson-builder?plan=${id}`}>
               Chat about this lesson
             </Link>
           )}
@@ -602,7 +602,7 @@ export function LessonEditor({ id }: { id?: string }) {
                   <option value="private">
                     Private · only me and people I deliberately invite
                   </option>
-                  {profile.data?.workspace.kind === 'organization' && can('learning:manage') && (
+                  {profile?.workspace.kind === 'organization' && can('learning:manage') && (
                     <option value="institution">
                       Institution-only · members of this workspace
                     </option>
@@ -614,13 +614,13 @@ export function LessonEditor({ id }: { id?: string }) {
                 <>
                   <Link
                     className={action}
-                    href={`/console/learn/lessons/${release.id}?tenant=${release.tenantId}&present=true`}
+                    href={`/workspace/lessons/${release.id}?tenant=${release.tenantId}&present=true`}
                   >
                     Present published lesson
                   </Link>
                   <Link
                     className={action}
-                    href={`/console/learn/lessons/${release.id}?tenant=${release.tenantId}`}
+                    href={`/workspace/lessons/${release.id}?tenant=${release.tenantId}`}
                   >
                     Study published lesson
                   </Link>
@@ -761,7 +761,7 @@ export function LessonEditor({ id }: { id?: string }) {
           resource="this draft"
           pending={q.isFetching}
           retry={() => void q.refetch()}
-          href="/console/learn"
+          href="/workspace/lessons"
           back="My lessons"
         />
       )}
@@ -934,7 +934,7 @@ export function LessonEditor({ id }: { id?: string }) {
         >
           <header className="playground-header">
             <div className="playground-title">
-              <Link href="/console/learn" aria-label="Back to lessons">
+              <Link href="/workspace/lessons" aria-label="Back to lessons">
                 <ArrowLeft size={18} />
               </Link>
               <div>

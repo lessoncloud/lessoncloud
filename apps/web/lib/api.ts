@@ -200,13 +200,33 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
 }
 
 /** Download a binary through the same cookie refresh and error handling as JSON requests. */
-export async function apiDownload(path: string): Promise<Blob> {
+export async function apiDownload(
+  path: string,
+  onProgress?: (fraction: number) => void,
+  onHeaders?: (headers: Headers) => void,
+): Promise<Blob> {
   let response = await send(path, {});
   if (response.status === 401 && typeof window !== 'undefined' && (await refreshSession())) {
     response = await send(path, {});
   }
   if (!response.ok) return parse<never>(response, path);
-  return response.blob();
+  onHeaders?.(response.headers);
+  const total = Number(response.headers.get('content-length'));
+  if (!onProgress || !response.body || !total) return response.blob();
+  // Read the body piece by piece so the caller can show how much has arrived.
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  const reader = response.body.getReader();
+  for (;;) {
+    const next = await reader.read();
+    if (next.done) break;
+    chunks.push(next.value);
+    loaded += next.value.byteLength;
+    onProgress(Math.min(1, loaded / total));
+  }
+  return new Blob(chunks as BlobPart[], {
+    type: response.headers.get('content-type') ?? undefined,
+  });
 }
 
 async function sha256Hex(file: Blob): Promise<string> {
@@ -251,6 +271,7 @@ async function uploadModelParts<T>(
   parts: ModelPart[],
   partSize: number,
   file: Blob,
+  onProgress?: (fraction: number) => void,
 ) {
   const endpoint = '/learning/library/' + encodeURIComponent(sourceId);
   for (const descriptor of parts) {
@@ -267,6 +288,8 @@ async function uploadModelParts<T>(
         method: 'PUT',
         headers,
         body: slice,
+        // A stalled part is retried once rather than left hanging.
+        signal: AbortSignal.timeout(120_000),
         credentials: 'omit',
         redirect: 'error',
         referrerPolicy: 'no-referrer',
@@ -275,11 +298,13 @@ async function uploadModelParts<T>(
       if (response?.ok) break;
       if (attempt) throw new Error('Model upload failed. Please retry.');
     }
+    onProgress?.(Math.min(1, (start + slice.size) / file.size));
   }
   for (let i = 0; ; i++) {
     try {
       return await apiFetch<T>(endpoint + '/finish', { method: 'POST' });
     } catch (e) {
+      // Each finish call checks for up to a minute; keep asking for about four minutes in all.
       if (!(e instanceof ApiRequestError) || e.code !== 'MSS_VERIFYING' || i >= 3) throw e;
       await new Promise((resolve) => setTimeout(resolve, 3000));
     }
@@ -293,6 +318,10 @@ export async function apiUploadLearningFile<T>(options: {
   file: Blob;
   fileName: string;
   mime?: string;
+  /** Share of the file sent so far, 0 to 1. */
+  onProgress?: (fraction: number) => void;
+  /** Extra fields for the upload request, e.g. a Sketchfab download proof. */
+  extra?: Record<string, string>;
 }): Promise<T> {
   const sha256 = await sha256Hex(options.file);
   const intent = await apiFetch<{
@@ -311,6 +340,7 @@ export async function apiUploadLearningFile<T>(options: {
       sizeBytes: options.file.size,
       sha256,
       ...(options.mime ? { mime: options.mime } : {}),
+      ...options.extra,
     },
   });
 
@@ -318,7 +348,13 @@ export async function apiUploadLearningFile<T>(options: {
     if (intent.result) return intent.result;
     if (!intent.sourceId || !intent.parts?.length || !intent.partSize)
       throw new Error('Missing model upload details');
-    return uploadModelParts<T>(intent.sourceId, intent.parts, intent.partSize, options.file);
+    return uploadModelParts<T>(
+      intent.sourceId,
+      intent.parts,
+      intent.partSize,
+      options.file,
+      options.onProgress,
+    );
   }
   if (!intent.directUpload) {
     const form = new FormData();
@@ -341,7 +377,9 @@ export async function apiUploadLearningFile<T>(options: {
   if (!intent.sourceId || !intent.uploadUrl || !intent.headers) {
     throw new ApiRequestError(500, {}, 'Upload could not be started');
   }
-  await putPresignedFile(intent.uploadUrl, intent.headers, options.file);
+  await putPresignedFile(intent.uploadUrl, intent.headers, options.file, (percent) =>
+    options.onProgress?.(percent / 90),
+  );
   return apiFetch<T>(options.completePath, {
     method: 'POST',
     body: {

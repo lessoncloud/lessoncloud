@@ -68,6 +68,11 @@ export const envSchema = z.object({
    * §4.6 third-party sourcing. All optional: absent means the adapter reports itself offline and
    * returns no results, rather than inventing listings. See `modules/tools/service.ts`.
    */
+  /**
+   * AI work goes to the `jobs` table and the AI worker on the database PC runs it (the web app has
+   * no AI key). `off` stops queuing AI calls; features then use their templates.
+   */
+  AI_JOBS: z.preprocess(blankAsUnset, z.enum(['on', 'off']).default('on')),
   SKETCHFAB_CLIENT_ID: optionalString,
   SKETCHFAB_CLIENT_SECRET: optionalString,
   SKETCHFAB_REDIRECT_URI: optionalUrl,

@@ -128,7 +128,8 @@ type Listing = Model & {
 type Page<T> = { items: T[]; nextCursor: string | null };
 type Attachment = { id: string; kind: Kind; modelId: string; detachedAt?: string | null };
 export type Completed = {
-  model: { id: string };
+  /** MSS reports the stored file's SHA-256, which it checks when an upload is finalized. */
+  model: { id: string; sha256?: string };
   attachment: { id: string };
   deduplicated?: boolean;
 };
@@ -141,7 +142,7 @@ type Created =
       partSize: number;
       expiresAt: string;
     };
-type Progress = Completed | { status: 'verifying'; statusUrl?: string };
+export type Progress = Completed | { status: 'verifying'; statusUrl?: string };
 type Usage = {
   logicalBytes: number;
   count: number;
@@ -233,20 +234,33 @@ export class MssClient {
     if (url.origin !== origin || !path.startsWith('/v1/') || url.pathname + url.search !== path)
       throw new Error('Invalid MSS API path');
     const body = payload === undefined ? undefined : JSON.stringify(payload);
-    const response = await this.transport(url, {
-      method,
-      body,
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(15000),
-      headers: {
-        ...signedHeaders(secret, method, path, Math.floor(Date.now() / 1000), body),
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(access
-          ? { 'CF-Access-Client-Id': access.id, 'CF-Access-Client-Secret': access.secret }
-          : {}),
-      },
-    });
+    let response: Response;
+    try {
+      response = await this.transport(url, {
+        method,
+        body,
+        cache: 'no-store',
+        redirect: 'error',
+        // MSS sits behind a tunnel; finalising or attaching a large model can take a while.
+        signal: AbortSignal.timeout(45000),
+        headers: {
+          ...signedHeaders(secret, method, path, Math.floor(Date.now() / 1000), body),
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(access
+            ? { 'CF-Access-Client-Id': access.id, 'CF-Access-Client-Secret': access.secret }
+            : {}),
+        },
+      });
+    } catch (error) {
+      // Name the step, so a slow MSS is told apart from a slow download or database.
+      if (error instanceof Error && error.name === 'TimeoutError')
+        throw new MssError(
+          504,
+          'TIMEOUT',
+          `MSS did not answer ${method} ${url.pathname.replace(/[0-9a-f-]{36}/gi, ':id')} in time`,
+        );
+      throw error;
+    }
     const { status } = response;
     if (!response.ok) {
       const parsed = z

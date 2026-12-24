@@ -17,6 +17,8 @@
  * Graceful degradation (NFR-REL.1): with no GOOGLE_CLIENT_ID configured the routes
  * answer 503 rather than 500, and the rest of the platform is unaffected.
  */
+import { googlePhoto, profilePhoto } from './google-photo';
+import { personalWorkspaceName } from '@/lib/workspace-name';
 import type { WorkspaceInput } from './workspace-profile';
 import { randomUUID } from 'node:crypto';
 
@@ -39,6 +41,7 @@ export interface GoogleProfile {
 }
 
 export interface OnboardingIdentity {
+  readonly avatarUrl?: string;
   readonly email: string;
   readonly fullName: string;
   readonly googleId: string;
@@ -154,6 +157,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
         email_verified?: boolean;
         name?: string;
         sub?: string;
+        picture?: string;
         supabaseId?: string;
       };
     })();
@@ -165,6 +169,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
       );
     }
 
+    const avatarUrl = googlePhoto(profile.picture);
     const email = profile.email.toLowerCase();
     const fullName = profile.name ?? email.split('@')[0] ?? email;
 
@@ -177,6 +182,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
           id: true,
           tenantId: true,
           googleId: true,
+          learningProfile: true,
           supabaseId: true,
           tenant: { select: { status: true } },
         },
@@ -201,6 +207,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
         email,
         fullName,
         googleId: profile.sub,
+        ...(avatarUrl ? { avatarUrl } : {}),
         ...(profile.supabaseId ? { supabaseId: profile.supabaseId } : {}),
       };
     }
@@ -210,9 +217,19 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
     if (!target) {
       throw new UnauthenticatedError('No active workspace for that account', 'NO_MEMBERSHIP');
     }
-    if (!target.googleId) {
+    const refreshPhoto = (!target.googleId || target.googleId === profile.sub) &&
+      profilePhoto(target.learningProfile) !== avatarUrl;
+    if (!target.googleId || refreshPhoto) {
+      const existing = target.learningProfile;
+      const fields = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
       await withTenant(target.tenantId, (db) =>
-        db.user.update({ where: { id: target.id }, data: { googleId: profile.sub } }),
+        db.user.update({
+          where: { id: target.id },
+          data: {
+            ...(!target.googleId ? { googleId: profile.sub } : {}),
+            ...(refreshPhoto ? { learningProfile: { ...fields, googlePhoto: avatarUrl } } : {}),
+          },
+        }),
       );
     }
 
@@ -234,7 +251,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
         'ACCOUNT_EXISTS',
       );
     const slug = `personal-${randomUUID()}`;
-    const name = `${identity.fullName}'s learning`.slice(0, 120);
+    const name = personalWorkspaceName(identity.fullName, input.persona);
 
     const tenantId = randomUUID();
     const actorLabel = `${identity.fullName} <${identity.email}>`;
@@ -261,7 +278,14 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
           // No password: this account signs in with Google only.
           googleId: identity.googleId,
           ...(identity.supabaseId ? { supabaseId: identity.supabaseId } : {}),
-          learningProfile: { persona: input.persona, classes: input.classes, subjects: input.subjects, goal: input.goal, language: 'en' },
+          learningProfile: {
+            persona: input.persona,
+            classes: input.classes,
+            subjects: input.subjects,
+            goal: input.goal,
+            language: 'en',
+            ...(identity.avatarUrl ? { googlePhoto: identity.avatarUrl } : {}),
+          },
           status: 'active',
         },
         select: { id: true },

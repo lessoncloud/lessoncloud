@@ -50,6 +50,7 @@ export interface OnboardingTokenPayload {
   readonly email: string;
   readonly fullName: string;
   readonly googleId: string;
+  readonly avatarUrl?: string;
   readonly supabaseId?: string;
   readonly typ: 'onboarding';
 }
@@ -76,7 +77,7 @@ export async function hydratePrincipal(payload: AccessTokenPayload): Promise<Aut
     const [tenant, user, memberships] = await Promise.all([
       db.tenant.findUnique({
         where: { id: payload.tid },
-        select: { id: true, name: true, slug: true, status: true },
+        select: { id: true, name: true, slug: true, kind: true, status: true },
       }),
       db.user.findUnique({
         where: { id: payload.sub },
@@ -111,6 +112,7 @@ export async function hydratePrincipal(payload: AccessTokenPayload): Promise<Aut
       userId: user.id,
       tenantId: tenant.id,
       tenantName: tenant.name,
+      tenantKind: tenant.kind,
       tenantSlug: tenant.slug,
       email: user.email,
       fullName: user.fullName,
@@ -170,7 +172,7 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
   // --- FR-2.2 onboarding identity -----------------------------------------
   app.decorate(
     'signOnboardingToken',
-    (identity: { email: string; fullName: string; googleId: string; supabaseId?: string }) =>
+    (identity: { email: string; fullName: string; googleId: string; avatarUrl?: string; supabaseId?: string }) =>
       app.jwt.sign({ ...identity, typ: 'onboarding' as const }, { expiresIn: '30m' }),
   );
 
@@ -178,7 +180,7 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
     'verifyOnboardingToken',
     (
       token: string | undefined,
-    ): { email: string; fullName: string; googleId: string; supabaseId?: string } | null => {
+    ): { email: string; fullName: string; googleId: string; avatarUrl?: string; supabaseId?: string } | null => {
       if (!token) return null;
       try {
         const payload = app.jwt.verify<{
@@ -186,6 +188,7 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
           email?: string;
           fullName?: string;
           googleId?: string;
+          avatarUrl?: string;
           supabaseId?: string;
         }>(token);
         if (payload.typ !== 'onboarding' || !payload.email || !payload.googleId) return null;
@@ -193,6 +196,7 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
           email: payload.email,
           fullName: payload.fullName ?? payload.email,
           googleId: payload.googleId,
+          ...(payload.avatarUrl ? { avatarUrl: payload.avatarUrl } : {}),
           ...(payload.supabaseId ? { supabaseId: payload.supabaseId } : {}),
         };
       } catch {

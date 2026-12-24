@@ -1,7 +1,6 @@
-import { metadataFromGlbBuffer, withTenant } from '@lessoncloud/db';
-import type { AuthPrincipal } from '@lessoncloud/types';
-import { ValidationError, ConflictError } from '../../lib/errors';
-export const maxBytes = 50 * 1024 * 1024;
+import { metadataFromGlbBuffer } from '@lessoncloud/db';
+import { ValidationError } from '../../lib/errors';
+export const maxBytes = 200 * 1024 * 1024;
 interface Node {
   name?: string;
   mesh?: number;
@@ -15,12 +14,16 @@ interface Glb {
   buffers?: { uri?: string }[];
   images?: { uri?: string }[];
 }
-export function inspectPrivateModel(bytes: Buffer) {
+/**
+ * `bytes` may be the whole GLB or just its header and JSON chunk; `totalSize` is the size of the
+ * whole file, which the header must state.
+ */
+export function inspectPrivateModel(bytes: Buffer, totalSize = bytes.length) {
   if (
     bytes.length < 20 ||
     bytes.readUInt32LE(0) !== 0x46546c67 ||
     bytes.readUInt32LE(4) !== 2 ||
-    bytes.readUInt32LE(8) !== bytes.length
+    bytes.readUInt32LE(8) !== totalSize
   )
     throw new ValidationError('Upload a complete GLB 2.0 model.');
   const length = bytes.readUInt32LE(12);
@@ -69,38 +72,11 @@ export function inspectPrivateModel(bytes: Buffer) {
   for (const root of gltf.scenes?.[gltf.scene ?? 0]?.nodes ?? (gltf.nodes ?? []).map((_, i) => i))
     visit(root);
   if (parts.length > 500)
-    throw new ValidationError('Use a model with at most 500 component meshes.');
+    throw new ValidationError(
+      'It has more than 500 separate parts, too many to explore. Choose a simpler model.',
+    );
   return { stats, parts, labels: [], labelsReviewed: false };
 }
-export async function assertLibraryQuota(
-  p: AuthPrincipal,
-  additionalBytes: number,
-  existingSlot = false,
-) {
-  await withTenant(p.tenantId, async (db) => {
-    const existing = await db.learningSource.findMany({
-      where: {
-        ownerId: p.userId,
-        mime: 'model/gltf-binary',
-        OR: [
-          { status: { in: ['ready', 'replacing'] } },
-          {
-            status: { in: ['uploading', 'verifying'] },
-            createdAt: { gte: new Date(Date.now() - 24 * 3600000) },
-          },
-        ],
-      },
-      select: { metadata: true },
-    });
-    const total = existing.reduce(
-      (n, s) => n + Number((s.metadata as { size?: number } | null)?.size ?? 0),
-      0,
-    );
-    if (existing.length > (existingSlot ? 20 : 19) || total + additionalBytes > 200 * 1024 * 1024)
-      throw new ConflictError('Your private library limit is 20 models and 200 MB.');
-  });
-}
-
 /** "layers_of-the-earth (2).glb" → "Layers of the earth (2)": a readable name for an uploaded model. */
 export function modelTitle(filename: string): string {
   const base = filename

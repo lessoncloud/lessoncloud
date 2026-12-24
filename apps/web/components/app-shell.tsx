@@ -5,6 +5,7 @@ import { AgentWorkspaceShell } from './agent-workspace-shell';
 import { SessionProvider, useSession } from '../lib/session';
 import type { SessionView } from '../lib/session-types';
 import { ErrorNote } from './ui/feedback';
+import { LoadingState } from './orbit-loader';
 
 type ShellProps = { children: React.ReactNode; initialPath: string };
 
@@ -15,7 +16,7 @@ function Shell({ children, initialPath }: ShellProps) {
   if (isLoading || status === 401)
     return (
       <main id="main" className="workspace-session">
-        <p role="status">Opening your workspace…</p>
+        <LoadingState className="!min-h-dvh !gap-0" variant="page" label="Opening your workspace…" />
       </main>
     );
   if (!session)

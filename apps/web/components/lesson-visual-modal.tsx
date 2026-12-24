@@ -1,4 +1,5 @@
 'use client';
+import { experienceGalleryPath } from '../lib/studio-paths';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -256,10 +257,10 @@ export function LessonVisualModal({
                     slide illustrations right now.
                   </p>
                   <div className="lc-visual-empty-links">
-                    <a href="/console/learn/library" target="_blank" rel="noreferrer">
+                    <a href="/workspace/library" target="_blank" rel="noreferrer">
                       <Upload size={13} /> Upload model
                     </a>
-                    <a href="/console/models" target="_blank" rel="noreferrer">
+                    <a href={experienceGalleryPath} target="_blank" rel="noreferrer">
                       <ExternalLink size={13} /> Find on Sketchfab
                     </a>
                   </div>
@@ -438,10 +439,10 @@ export function LessonVisualModal({
             </div>
 
             <div className="lc-visual-links-row">
-              <a href="/console/learn/library" target="_blank" rel="noreferrer">
+              <a href="/workspace/library" target="_blank" rel="noreferrer">
                 <Upload size={13} /> Upload GLB/GLTF
               </a>
-              <a href="/console/models" target="_blank" rel="noreferrer">
+              <a href={experienceGalleryPath} target="_blank" rel="noreferrer">
                 <ExternalLink size={13} /> Browse Sketchfab
               </a>
             </div>

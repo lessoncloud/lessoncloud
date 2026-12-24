@@ -8,8 +8,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const raw = (await searchParams).code;
   const code = typeof raw === 'string' ? raw.trim() : '';
   const next = code
-    ? `/console/learn/join?code=${encodeURIComponent(code)}`
-    : '/console/learn/join';
+    ? `/workspace/join?code=${encodeURIComponent(code)}`
+    : '/workspace/join';
   // Someone already signed in goes straight to the lesson instead of being asked to sign in.
   const { session } = await getServerSession();
   if (session) redirect(next);

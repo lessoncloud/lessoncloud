@@ -368,7 +368,7 @@ export function SketchfabWorkbench({
                             `/tools/sketchfab/models/${model.uid}/import`,
                             { method: 'POST' },
                           );
-                          router.push(`/console/learn/library?model=${result.model.id}`);
+                          router.push(`/workspace/library?model=${result.model.id}`);
                         } catch (error) {
                           setError((error as Error).message);
                         } finally {

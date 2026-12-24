@@ -1,4 +1,5 @@
 'use client';
+import { experienceGalleryPath, savedModelPath } from '../lib/studio-paths';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
@@ -100,14 +101,14 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
           resource="this model"
           pending={models.isFetching}
           retry={() => void models.refetch()}
-          href="/console/learn/library"
+          href="/workspace/library"
           back="Back to library"
         />
       ) : !studyModelId ? (
         <>
           <MaterialFileBrowser
             initialKind="model"
-            onOpenModel={(id) => router.push(`/console/learn/library/${id}`)}
+            onOpenModel={(id) => router.push(`/workspace/library/${id}`)}
             actions={
               <label className="file-upload">
                 {busy ? 'Uploading…' : 'Add model'}
@@ -136,7 +137,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                         await fileInFolders('source', value.model.id, folders.selected);
                       await folders.refetch();
                       await models.refetch();
-                      router.push(`/console/learn/library/${value.model.id}`);
+                      router.push(`/workspace/library/${value.model.id}`);
                     } catch (e) {
                       setError((e as Error).message);
                     } finally {
@@ -154,13 +155,13 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                 MiB used.{' '}
               </span>
             )}
-            Models: GLB up to 50 MB. <Link href="/console/models">Find a model on Sketchfab</Link>
+            Models: GLB up to 200 MB. <Link href={experienceGalleryPath}>Find a model on Sketchfab</Link>
           </p>
         </>
       ) : (
         <section className="library-detail" aria-label={model?.title ?? 'Model viewer'}>
           {!model && <h1 className="sr-only">Model viewer</h1>}
-          <Link className="learning-text-link" href="/console/learn/library">
+          <Link className="learning-text-link" href="/workspace/library">
             ← Back to library
           </Link>
           {models.isPending ? (
@@ -204,7 +205,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                             );
                             await models.refetch();
                             await usage.refetch();
-                            router.push('/console/learn/library/' + result.model.id);
+                            router.push('/workspace/library/' + result.model.id);
                           } catch (e) {
                             setError((e as Error).message);
                           } finally {
@@ -229,7 +230,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                             await apiFetch('/learning/library/' + model.id, { method: 'DELETE' });
                             await models.refetch();
                             await usage.refetch();
-                            router.push('/console/learn/library');
+                            router.push('/workspace/library');
                           } catch (e) {
                             setError((e as Error).message);
                           } finally {
@@ -241,10 +242,10 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                       </button>
                     </>
                   )}
-                  <Link className={action} href={`/console/learn/library/${model.id}/annotate`}>
+                  <Link className={action} href={savedModelPath(model.id)}>
                     Open Annotation Studio
                   </Link>
-                  <Link className={action} href={`/console/learn/create?model=${model.id}`}>
+                  <Link className={action} href={`/workspace/lesson-builder?model=${model.id}`}>
                     <BookOpen size={16} />
                     Create a 3D lesson
                   </Link>

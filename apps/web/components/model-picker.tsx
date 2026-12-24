@@ -1,4 +1,5 @@
 'use client';
+import { experienceGalleryPath } from '../lib/studio-paths';
 import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -208,10 +209,10 @@ export function ModelPicker({
           </button>
         )}
         <footer>
-          <Link href="/console/learn/library">
+          <Link href="/workspace/library">
             Open library <ArrowUpRight size={15} />
           </Link>
-          <Link href="/console/models">
+          <Link href={experienceGalleryPath}>
             Find on Sketchfab <ArrowUpRight size={15} />
           </Link>
           {value && (

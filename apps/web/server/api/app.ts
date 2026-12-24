@@ -8,6 +8,9 @@ import { privateLibraryRoutes } from './modules/learning-agent/library';
 /** HTTP API application factory (SRS §3.1 "API-first"). */
 import { MAX_ASSET_SIZE_BYTES, type HealthResponse } from '@lessoncloud/types';
 import { ZodError } from 'zod';
+import { appendFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { prisma } from '@lessoncloud/db';
 
@@ -24,6 +27,7 @@ import { auditRoutes } from './modules/audit/routes';
 import { assetRoutes } from './modules/assets/routes';
 import { jobRoutes } from './modules/jobs/routes';
 import { notificationRoutes } from './modules/notifications/routes';
+import { feedbackRoutes } from './modules/feedback/routes';
 import { sketchfabRoutes } from './modules/tools/sketchfab';
 import { authRoutes } from './modules/auth/routes';
 import { googleRoutes } from './modules/auth/google-routes';
@@ -154,6 +158,28 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
    * `code`, a user-safe `message`, optional structured `details`, and the
    * correlation id. 5xx messages are never leaked to the caller.
    */
+  // Development only: write each 5xx with its real cause to a log file and return the cause in
+  // `details.debug`, so a failure seen in the browser can be traced. Production keeps the generic text.
+  const developing = process.env.NODE_ENV === 'development';
+  const devLog = join(tmpdir(), 'lessoncloud-api-errors.log');
+  const debug = (request: { method: string; url: string }, error: unknown) => {
+    if (!developing) return undefined;
+    const failure = error instanceof Error ? error : new Error(String(error));
+    const cause = failure.cause instanceof Error ? failure.cause.message : undefined;
+    const entry = {
+      at: new Date().toISOString(),
+      route: `${request.method} ${request.url}`,
+      message: failure.message,
+      ...(cause ? { cause } : {}),
+      stack: failure.stack?.split('\n').slice(0, 8).join('\n'),
+    };
+    try {
+      appendFileSync(devLog, JSON.stringify(entry) + '\n');
+    } catch {
+      // Logging must never turn into a second failure.
+    }
+    return { debug: cause ? `${failure.message} (${cause})` : failure.message };
+  };
   app.setErrorHandler((error, request, reply) => {
     if (isAppError(error)) {
       if (error.statusCode >= 500) {
@@ -169,7 +195,9 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
             error.statusCode,
             error.code,
             error.expose ? error.message : 'Internal server error',
-            error.details,
+            error.statusCode >= 500 && developing
+              ? { ...(error.details ?? {}), ...debug(request, error) }
+              : error.details,
           ),
         );
       return;
@@ -212,7 +240,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
           statusCode,
           code,
           statusCode >= 500 ? 'Internal server error' : failure.message,
-          undefined,
+          statusCode >= 500 ? debug(request, error) : undefined,
         ),
       );
   });
@@ -228,6 +256,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(assetRoutes, { prefix: '/api/v1', env, producer });
   await app.register(sketchfabRoutes, { prefix: '/api/v1', env });
   await app.register(notificationRoutes, { prefix: '/api/v1' });
+  await app.register(feedbackRoutes, { prefix: '/api/v1' });
   // FR-6.5 — polling for any long-running operation, and FR-12.3 — API key management.
   await app.register(jobRoutes, { prefix: '/api/v1' });
   await app.register(learningAssetPickerRoutes, { prefix: '/api/v1', env, producer });

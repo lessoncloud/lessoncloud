@@ -1,5 +1,8 @@
 'use client';
+import { experienceGalleryPath } from '../lib/studio-paths';
 import Link from 'next/link';
+import ModelCard from '../app/learn/discover/model-card';
+import { subject } from '../lib/model-subjects';
 import { MaterialFileBrowser } from './material-file-browser';
 import { useMaterialFolders } from './material-folders';
 import { useListQuery } from '../lib/use-list-query';
@@ -40,15 +43,14 @@ interface Listing {
 export function LessonHome() {
   const folders = useMaterialFolders();
   const profile = useLearningProfile();
-  const teacher = profile.data?.persona === 'teacher';
+  const teacher = profile?.persona === 'teacher';
   const { params, update } = useListQuery();
   const search = params.get('q') ?? '';
   const filter = lessonFilter(params.get('filter'));
   const router = useRouter(),
     [importId, setImportId] = useState(''),
     [busy, setBusy] = useState(''),
-    [error, setError] = useState(''),
-    [ready, setReady] = useState(false);
+    [error, setError] = useState('');
   const q = useQuery({
     queryKey: ['lesson-plans'],
     queryFn: () => apiFetch<Listing>('/learning/lesson-plans'),
@@ -56,7 +58,6 @@ export function LessonHome() {
   useEffect(() => {
     localStorage.setItem('void-workspace-mode', 'learning');
     window.dispatchEvent(new Event('void-workspace-mode'));
-    setReady(true);
   }, []);
   const plans =
     q.data?.plans.filter(
@@ -70,19 +71,6 @@ export function LessonHome() {
         ) ?? []);
   const count = plans.length + shared.length;
   const clearFilters = () => update({ q: null, filter: null, folders: null });
-  async function example(key: string) {
-    setBusy(key);
-    setError('');
-    try {
-      const r = await apiFetch<{ plan: { id: string } }>(`/learning/lesson-plans/examples/${key}`, {
-        method: 'POST',
-      });
-      router.push(`/console/learn/drafts/${r.plan.id}`);
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy('');
-    }
-  }
   const filterControl = (
     <label className="lesson-shelf-filter">
       <span className="sr-only">Show lessons</span>
@@ -172,7 +160,7 @@ export function LessonHome() {
               <Link
                 className="learning-lesson-card"
                 key={s.id}
-                href={`/console/learn/lessons/${s.id}?tenant=${s.tenantId}`}
+                href={`/workspace/lessons/${s.id}?tenant=${s.tenantId}`}
               >
                 <LessonCover kind={s.preview?.kind} title={s.title} />
                 <div className="learning-lesson-card-copy">
@@ -252,7 +240,7 @@ export function LessonHome() {
                   `/learning/lesson-plans/from-lesson/${importId}`,
                   { method: 'POST' },
                 )
-                  .then((r) => router.push(`/console/learn/drafts/${r.plan.id}`))
+                  .then((r) => router.push(`/workspace/drafts/${r.plan.id}`))
                   .catch((e) => {
                     setError(e.message);
                     setBusy('');
@@ -264,43 +252,67 @@ export function LessonHome() {
           </div>
         </details>
       )}
-      <section className="learning-examples" aria-label="Explore examples">
-        <div>
-          <h2>Try a complete example</h2>
-          <p>Start exploring now. No setup or AI generation needed.</p>
-        </div>
-        <div className="learning-lesson-grid">
-          {[
-            ['geometry', '3D components', 'model', 'Select, isolate and understand each part.'],
-            [
-              'diagram',
-              'An educational diagram',
-              'diagram',
-              'Follow connections and match components.',
-            ],
-            [
-              'process',
-              'A process and sequence',
-              'process',
-              'Put a workflow in order and test a decision.',
-            ],
-          ].map(([key, label, kind, description]) => (
-            <button
-              key={key}
-              className="learning-example-card"
-              disabled={!ready || !!busy}
-              onClick={() => void example(key!)}
-            >
-              <LessonCover kind={kind as LessonVisualKind} />
-              <span>
-                <strong>{busy === key ? 'Opening…' : label}</strong>
-                <small>{description}</small>
-                <ArrowUpRight size={17} />
-              </span>
-            </button>
+      <FeaturedExperiences />
+    </LearningLayout>
+  );
+}
+
+function FeaturedExperiences() {
+  const catalog = useQuery({
+    queryKey: ['featured-mss-models'],
+    queryFn: () =>
+      apiFetch<{ items: { uid: string; title: string; count: number }[] }>(
+        '/learning/model-picker/mss',
+      ),
+    staleTime: 300_000,
+    select: ({ items }) => {
+      const annotated = items.filter((item) => item.count > 0);
+      const topics = new Set<string>();
+      const featured = annotated.filter((item) => {
+        const topic = subject(item.title);
+        if (topics.has(topic) || topic === 'Other') return false;
+        topics.add(topic);
+        return true;
+      });
+      return [...new Set([...featured, ...annotated, ...items])].slice(0, 4);
+    },
+  });
+  return (
+    <section className="learning-examples" aria-label="3D Experiences">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2>Explore 3D Experiences</h2>
+        <Link
+          href={experienceGalleryPath}
+          className="inline-flex items-center gap-1 text-sm font-semibold text-brand"
+        >
+          View all <ArrowUpRight size={16} />
+        </Link>
+      </div>
+      {catalog.isLoading ? (
+        <div className="learning-lesson-grid" role="status" aria-label="Loading 3D Experiences">
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="aspect-video rounded-2xl bg-slate-100 motion-safe:animate-pulse"
+            />
           ))}
         </div>
-      </section>
-    </LearningLayout>
+      ) : catalog.isError ? (
+        <p className="mt-4 text-sm">
+          Couldn’t load 3D Experiences.{' '}
+          <button className="text-brand underline" onClick={() => void catalog.refetch()}>
+            Retry
+          </button>
+        </p>
+      ) : catalog.data?.length ? (
+        <div className="learning-lesson-grid">
+          {catalog.data.map((model) => (
+            <ModelCard key={model.uid} {...model} topic={subject(model.title)} />
+          ))}
+        </div>
+      ) : (
+        <p className="mt-4 text-sm">No 3D Experiences available yet.</p>
+      )}
+    </section>
   );
 }

@@ -160,11 +160,12 @@ export interface ApiApp {
     email: string;
     fullName: string;
     googleId: string;
+    avatarUrl?: string;
     supabaseId?: string;
   }) => string;
   verifyOnboardingToken: (
     token: string | undefined,
-  ) => { email: string; fullName: string; googleId: string; supabaseId?: string } | null;
+  ) => { email: string; fullName: string; googleId: string; avatarUrl?: string; supabaseId?: string } | null;
 
   get(path: string, handler: ApiHandler): ApiApp;
   get(path: string, options: RouteOptions, handler: ApiHandler): ApiApp;

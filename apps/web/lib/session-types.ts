@@ -8,6 +8,7 @@
 import type { Permission, Role } from '@lessoncloud/types';
 
 export interface SessionTenant {
+  readonly kind: string;
   readonly id: string;
   readonly name: string;
   readonly slug: string;
@@ -19,6 +20,7 @@ export interface SessionView {
     readonly id: string;
     readonly email: string;
     readonly fullName: string;
+    readonly avatarUrl?: string | null;
     readonly activeTenantId: string;
     readonly roles: readonly Role[];
     readonly permissions: readonly Permission[];

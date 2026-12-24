@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-/** Preserve direct console/QR destinations through the server-side sign-in gate. */
+/** Preserve workspace links and QR destinations through the server-side sign-in gate. */
 export function middleware(request: NextRequest) {
   const headers = new Headers(request.headers);
   // Always overwrite the incoming value; it must describe this request.
@@ -8,4 +8,4 @@ export function middleware(request: NextRequest) {
   return NextResponse.next({ request: { headers } });
 }
 
-export const config = { matcher: ['/console/:path*'] };
+export const config = { matcher: ['/workspace/:path*'] };

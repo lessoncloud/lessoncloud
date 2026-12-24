@@ -579,7 +579,7 @@ export function PersonalLearningAgent() {
     pending.current = null;
     setHistory(false);
     setHistoryTab('conversations');
-    window.history.replaceState(null, '', `/console/learn/create?thread=${id}`);
+    window.history.replaceState(null, '', `/workspace/lesson-builder?thread=${id}`);
   }
   return (
     <div
@@ -659,7 +659,7 @@ export function PersonalLearningAgent() {
               setError('');
               setPanel(null);
               pending.current = null;
-              window.history.replaceState(null, '', '/console/learn/create');
+              window.history.replaceState(null, '', '/workspace/lesson-builder');
             }}
           >
             <Plus size={16} />
@@ -779,9 +779,9 @@ export function PersonalLearningAgent() {
                       Open conversation
                     </button>
                   ) : t.planId ? (
-                    <Link href={`/console/learn/drafts/${t.planId}`}>Open lesson</Link>
+                    <Link href={`/workspace/drafts/${t.planId}`}>Open lesson</Link>
                   ) : t.sourceId ? (
-                    <Link href="/console/learn/sources">Open source</Link>
+                    <Link href="/workspace/sources">Open source</Link>
                   ) : null}
                   {t.format && t.status === 'completed' && (
                     <a href={`/api/v1/learning/lesson-plans/exports/${t.id}/file`}>
@@ -970,7 +970,7 @@ export function PersonalLearningAgent() {
                         alt="AI-generated educational illustration requiring review"
                       />
                       <p>Generated illustration · review before teaching</p>
-                      <Link href="/console/learn/sources">Open in my sources</Link>
+                      <Link href="/workspace/sources">Open in my sources</Link>
                     </div>
                   )}
                   {m.result?.planning && (
@@ -1053,7 +1053,7 @@ export function PersonalLearningAgent() {
                   )}
                   {m.result?.lessons?.map((l) => (
                     <div className="agent-result" key={l.id}>
-                      <Link href={`/console/learn/drafts/${l.id}`}>{l.title}</Link>
+                      <Link href={`/workspace/drafts/${l.id}`}>{l.title}</Link>
                     </div>
                   ))}
                   {!m.result?.planId &&
@@ -1070,7 +1070,7 @@ export function PersonalLearningAgent() {
                     <div className="agent-result" key={l.id}>
                       <Link
                         className="agent-model-result"
-                        href={`/console/learn/library?model=${l.id}`}
+                        href={`/workspace/library?model=${l.id}`}
                       >
                         <LibraryModelPreview
                           title={l.title}
@@ -1147,7 +1147,7 @@ export function PersonalLearningAgent() {
                   alt="AI-generated illustration requiring review"
                 />
                 <p>Generated illustration · review before teaching</p>
-                <Link href="/console/learn/sources">Open in my sources</Link>
+                <Link href="/workspace/sources">Open in my sources</Link>
               </div>
             )}
           {thread.error && (
@@ -1163,10 +1163,10 @@ export function PersonalLearningAgent() {
                   className="underline"
                   href={
                     model.startsWith('private:')
-                      ? `/console/learn/library?model=${model.slice(8)}`
+                      ? `/workspace/library?model=${model.slice(8)}`
                       : model.startsWith('asset:')
-                        ? `/console/learn/create?manual=1&asset=${model.slice(6)}`
-                        : '/console/learn/create?manual=1'
+                        ? `/workspace/drafts/new?asset=${model.slice(6)}`
+                        : '/workspace/drafts/new'
                   }
                 >
                   {model.startsWith('private:')
@@ -1297,7 +1297,7 @@ export function PersonalLearningAgent() {
                     setSourceIds(ids);
                   }}
                 />
-                <Link className="mt-3 inline-block text-xs underline" href="/console/learn/library">
+                <Link className="mt-3 inline-block text-xs underline" href="/workspace/library">
                   Upload a private 3D model in Library
                 </Link>
               </AgentComposerSheet>

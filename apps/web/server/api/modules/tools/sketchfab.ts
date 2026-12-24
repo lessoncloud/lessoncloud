@@ -1,3 +1,4 @@
+import { modelLabPath, sceneBuilderPath, experienceGalleryPath } from '../../../../lib/studio-paths';
 import { modelClient, importModel } from '../learning-agent/model-storage';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { savePrivateLibraryModel } from '../learning-agent/library';
@@ -6,7 +7,9 @@ import { sketchfabModelId, type SketchfabModel } from '@lessoncloud/types';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
-import { ForbiddenError, ValidationError, ConflictError } from '../../lib/errors';
+import { issueSketchfabProof } from '../../lib/sketchfab-proof';
+import { recordSketchfabDownload } from '../../lib/sketchfab-downloads';
+import { AppError, ForbiddenError, ValidationError, ConflictError } from '../../lib/errors';
 import { sketchfabArchiveToGlb } from './sketchfab-archive';
 
 const PATH = '/api/v1/tools/sketchfab';
@@ -17,7 +20,19 @@ const tokenSchema = z.object({
   expires_in: z.number().positive().max(31_536_000),
 });
 const sessionSchema = z.object({ actor: z.string(), token: z.string(), expires: z.number() });
-const stateSchema = z.object({ actor: z.string(), expires: z.number(), nonce: z.string() });
+/** Pages the Sketchfab sign-in may return to. */
+const RETURN_PAGES = [
+  experienceGalleryPath,
+  modelLabPath,
+  sceneBuilderPath,
+  '/workspace/settings',
+] as const;
+const stateSchema = z.object({
+  actor: z.string(),
+  expires: z.number(),
+  nonce: z.string(),
+  returnTo: z.enum(RETURN_PAGES).optional(),
+});
 
 /** Authenticated encryption; purpose separation prevents a state cookie becoming a token. */
 export function sealedCookie(secret: string, purpose: string) {
@@ -178,10 +193,14 @@ export async function sketchfabRoutes(
         'Sketchfab app registration is pending. Shared model links already work; OAuth downloads need administrator configuration.',
         'SKETCHFAB_NOT_CONFIGURED',
       );
+    const { returnTo } = z
+      .object({ returnTo: z.enum(RETURN_PAGES).optional() })
+      .parse(request.body ?? {});
     const state = states.seal({
       actor: `${request.principal!.tenantId}:${request.principal!.userId}`,
       expires: Date.now() + 600_000,
       nonce: randomBytes(32).toString('hex'),
+      ...(returnTo ? { returnTo } : {}),
     });
     reply.setCookie(STATE, state, { ...cookie, maxAge: 600 }).header('Cache-Control', 'no-store');
     const url = new URL('https://sketchfab.com/oauth2/authorize/');
@@ -215,7 +234,10 @@ export async function sketchfabRoutes(
       state.data.expires <= Date.now()
     )
       throw new ForbiddenError('Sketchfab connection expired. Start again from Models.');
-    const destination = new URL('/console/models', env.SKETCHFAB_WEB_ORIGIN!);
+    const destination = new URL(
+      state.data.returnTo ?? experienceGalleryPath,
+      env.SKETCHFAB_WEB_ORIGIN!,
+    );
     if (query.error || !query.code) {
       destination.searchParams.set('sketchfab', 'cancelled');
       return reply.redirect(destination.toString(), 302);
@@ -282,17 +304,116 @@ export async function sketchfabRoutes(
         .sort((a, b) => Number(available.has(b.uid)) - Number(available.has(a.uid))),
     };
   });
-  async function downloadModel(uid: string, token: string): Promise<Buffer> {
+  // Fetch one byte range of the signed Sketchfab file, retrying a stalled or failed request.
+  async function fetchRange(url: URL, from: number, to: number) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const response = await fetchImpl(url, {
+          headers: { Range: `bytes=${from}-${to}` },
+          redirect: 'error',
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (response.status !== 206) throw new Error(`Range request returned ${response.status}`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length !== to - from + 1) throw new Error('Short range response');
+        return bytes;
+      } catch (error) {
+        if (attempt >= 2) throw error;
+      }
+    }
+  }
+  /**
+   * Sketchfab serves downloads from one US bucket; far from it, a single connection is slow.
+   * A known-size file is fetched as several byte ranges at once, which uses the full line.
+   */
+  async function fetchArchive(url: URL, size: number | undefined, onBytes: (bytes: number) => void) {
+    const piece = 4 * 1024 * 1024;
+    if (size && size > piece) {
+      const ranges = Array.from({ length: Math.ceil(size / piece) }, (_, i) => [
+        i * piece,
+        Math.min(size, (i + 1) * piece) - 1,
+      ]);
+      const parts: Uint8Array[] = new Array(ranges.length);
+      let received = 0,
+        next = 0;
+      try {
+        await Promise.all(
+          Array.from({ length: Math.min(8, ranges.length) }, async () => {
+            while (next < ranges.length) {
+              const index = next++;
+              const [from, to] = ranges[index]!;
+              parts[index] = await fetchRange(url, from!, to!);
+              received += parts[index]!.length;
+              onBytes(received);
+            }
+          }),
+        );
+        return Buffer.concat(parts);
+      } catch {
+        // The host refused byte ranges: fall back to one connection.
+      }
+    }
+    const response = await fetchImpl(url, { redirect: 'error' });
+    if (!response.ok || !response.body)
+      throw new ConflictError('Sketchfab download expired. Try the download again.');
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        // A connection that stops sending for a minute has stalled.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const next = await Promise.race([
+          reader.read(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () =>
+                reject(
+                  new ConflictError(
+                    'The download from Sketchfab stalled. Try again.',
+                    'SKETCHFAB_TIMEOUT',
+                  ),
+                ),
+              60_000,
+            );
+          }),
+        ]).finally(() => clearTimeout(timer));
+        if (next.done) break;
+        received += next.value.byteLength;
+        if (received > 200 * 1024 * 1024)
+          throw new ValidationError('Model exceeds the 200 MB download limit');
+        chunks.push(next.value);
+        onBytes(received);
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    return Buffer.concat(chunks);
+  }
+  async function downloadModel(
+    uid: string,
+    token: string,
+    onProgress: (fraction: number) => void = () => {},
+  ): Promise<{ glb: Buffer; model: SketchfabModel }> {
     const model = sketchfabModel(await provider(`models/${uid}`, token));
     if (!model.downloadable)
       throw new ForbiddenError(
         'This author has not enabled downloads. You can still view the shared model.',
       );
     const archives = z
-      .record(z.object({ url: z.string().url() }).passthrough())
+      .record(
+        z
+          .object({ url: z.string().url(), size: z.number().int().positive().optional() })
+          .passthrough(),
+      )
       .parse(await provider(`models/${uid}/download`, token));
-    const archive = archives.glb ?? archives.gltf;
+    // Both forms convert to the same GLB; fetch whichever is smaller.
+    const archive = [archives.glb, archives.gltf]
+      .filter((a) => a !== undefined)
+      .sort((a, b) => (a!.size ?? Infinity) - (b!.size ?? Infinity))[0];
     if (!archive) throw new ConflictError('No editable glTF download is available for this model');
+    if (archive.size && archive.size > 200 * 1024 * 1024)
+      throw new ValidationError('Model exceeds the 200 MB download limit');
     // Return neither signed URLs nor bearer credentials to the client. Fetch only the documented media host.
     const url = new URL(archive.url);
     if (
@@ -303,28 +424,9 @@ export async function sketchfabRoutes(
       !['sketchfab-prod-media.s3.amazonaws.com', 'media.sketchfab.com'].includes(url.hostname)
     )
       throw new ValidationError('Sketchfab returned an unsupported download host');
-    const response = await fetchImpl(url, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(60000),
-    });
-    if (!response.ok || !response.body)
-      throw new ConflictError('Sketchfab download expired. Try the download again.');
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    const reader = response.body.getReader();
-    try {
-      while (true) {
-        const next = await reader.read();
-        if (next.done) break;
-        size += next.value.byteLength;
-        if (size > 100 * 1024 * 1024)
-          throw new ValidationError('Model exceeds the 100 MB download limit');
-        chunks.push(next.value);
-      }
-    } finally {
-      await reader.cancel();
-    }
-    const bytes = Buffer.concat(chunks);
+    const bytes = await fetchArchive(url, archive.size, (received) =>
+      onProgress(archive.size ? Math.min(1, received / archive.size) : 0),
+    );
     let glb: Buffer;
     try {
       glb = sketchfabArchiveToGlb(bytes);
@@ -333,61 +435,110 @@ export async function sketchfabRoutes(
         'The model archive could not be converted safely. Download it from the original model page and import its glTF files manually.',
       );
     }
-    return glb;
+    return { glb, model };
   }
+  /**
+   * Saves a Sketchfab model to the user's private library entirely on the server, as the
+   * 3D Playground does: reuse MSS's copy when it has one, otherwise download, convert, check
+   * and store it in MSS. The browser never carries the file. With `Accept: application/x-ndjson`
+   * the response streams `{ stage, fraction }` lines and ends with `{ status, result }`.
+   */
   app.post(
     '/tools/sketchfab/models/:uid/import',
-    { preHandler: app.authenticate, config: { rateLimit: { max: 6, timeWindow: '1 minute' } } },
+    { preHandler: app.authenticate, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async (request, reply) => {
       const principal = request.principal!;
+      requirePrivateAuthor(principal);
       const uid = sketchfabModelId((request.params as { uid: string }).uid);
       if (!uid) throw new ValidationError('Invalid Sketchfab model');
       const token = userToken(
         `${principal.tenantId}:${principal.userId}`,
         request.cookies[SESSION],
       );
-      if (!token)
-        throw new ConflictError(
-          'Connect your Sketchfab account before importing.',
-          'SKETCHFAB_CONNECT_REQUIRED',
-        );
-      const model = sketchfabModel(await provider(`models/${uid}`, token));
-      if (!model.downloadable)
-        throw new ForbiddenError('The author has not enabled downloads for this model.');
-      requirePrivateAuthor(principal);
-      const client = modelClient(env);
-      const provenance = {
-        provider: 'sketchfab',
-        uid,
-        url: model.url,
-        author: model.author,
-        thumbnail: model.thumbnail,
-        license: model.license,
-        aiUseAllowed: model.aiUseAllowed,
-      };
-      const saved = client
-        ? await importModel(
-            principal,
-            client,
-            model.name + '.glb',
-            () => downloadModel(uid, token),
-            provenance,
-          )
-        : await savePrivateLibraryModel(
-            principal,
-            env,
-            await downloadModel(uid, token),
-            model.name + '.glb',
-            provenance,
+      type Stage = 'fetching' | 'receiving' | 'uploading' | 'finishing';
+      const run = async (progress: (stage: Stage, fraction: number) => void) => {
+        progress('fetching', 0);
+        const model = sketchfabModel(await provider(`models/${uid}`, token ?? undefined));
+        const provenance = {
+          provider: 'sketchfab',
+          uid,
+          url: model.url,
+          author: model.author,
+          thumbnail: model.thumbnail,
+          license: model.license,
+          aiUseAllowed: model.aiUseAllowed,
+        };
+        // Downloading needs the user's own Sketchfab login; reusing MSS's copy does not.
+        const fetchGlb = async () => {
+          if (!token)
+            throw new ConflictError(
+              'Connect your Sketchfab account in Settings first.',
+              'SKETCHFAB_CONNECT_REQUIRED',
+            );
+          const { glb } = await downloadModel(uid, token, (fraction) =>
+            progress('receiving', fraction),
           );
-      return reply.code(201).send({ model: saved });
+          return glb;
+        };
+        const client = modelClient(env);
+        return client
+          ? importModel(principal, client, model.name + '.glb', fetchGlb, provenance, (stage, f) =>
+              progress(stage === 'saving' ? 'uploading' : 'finishing', f),
+            )
+          : savePrivateLibraryModel(principal, env, await fetchGlb(), model.name + '.glb', provenance);
+      };
+      if (request.headers.accept !== 'application/x-ndjson')
+        return reply.code(201).send({ model: await run(() => {}) });
+      const encoder = new TextEncoder();
+      let closed = false;
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const send = (line: object) => {
+            if (!closed) controller.enqueue(encoder.encode(JSON.stringify(line) + '\n'));
+          };
+          let last = '';
+          try {
+            const model = await run((stage, fraction) => {
+              const key = `${stage}:${Math.floor(fraction * 100)}`;
+              if (key === last) return;
+              last = key;
+              send({ stage, fraction });
+            });
+            send({ status: 201, result: { model } });
+          } catch (error) {
+            const known = error instanceof AppError && error.expose;
+            if (!known) request.log.error({ err: error }, 'sketchfab import failed');
+            send({
+              status: known ? error.statusCode : 500,
+              result: {
+                error: known ? error.message : 'The model could not be saved. Try again.',
+                code: known ? error.code : 'INTERNAL',
+              },
+            });
+          } finally {
+            if (!closed) controller.close();
+          }
+        },
+        cancel() {
+          closed = true;
+        },
+      });
+      reply
+        .header('Cache-Control', 'no-store')
+        .header('X-Accel-Buffering', 'no')
+        .type('application/x-ndjson');
+      return reply.send(stream);
     },
   );
   // The downloading end user, not a site-wide API token, must authorize every download.
   app.get(
     '/tools/sketchfab/models/:uid/download',
-    { preHandler: app.requirePermission('asset:upload-own') },
+    { preHandler: app.authenticate },
     async (request, reply) => {
+      // Asset uploaders, and teachers saving a model to their private library from the lesson
+      // wizard (the browser then uploads it to MSS, as the 3D Playground does).
+      if (!request.principal!.permissions.includes('asset:upload-own'))
+        requirePrivateAuthor(request.principal!);
       const uid = sketchfabModelId((request.params as { uid: string }).uid);
       if (!uid) throw new ValidationError('Invalid Sketchfab model');
       const token = userToken(
@@ -399,8 +550,27 @@ export async function sketchfabRoutes(
           'Connect your Sketchfab account in Models before downloading.',
           'SKETCHFAB_CONNECT_REQUIRED',
         );
-      const glb = await downloadModel(uid, token);
+      const { glb, model } = await downloadModel(uid, token);
+      const item = {
+        uid,
+        sha256: createHash('sha256').update(glb).digest('hex'),
+        name: model.name,
+        url: model.url,
+        author: model.author,
+        license: model.license,
+        thumbnail: model.thumbnail,
+        aiUseAllowed: model.aiUseAllowed ?? false,
+      };
+      // Save the Sketchfab ID with the file's fingerprint now, so when this user uploads the
+      // file to their library it is stored under its Sketchfab ID and listed in 3D Experiences.
+      await recordSketchfabDownload(request.principal!, item);
+      // Also hand the browser a signed copy, which spares the upload a database lookup.
+      const proof = issueSketchfabProof(env.JWT_REFRESH_SECRET, {
+        user: `${request.principal!.tenantId}:${request.principal!.userId}`,
+        ...item,
+      });
       reply
+        .header('X-Sketchfab-Proof', proof)
         .header('Cache-Control', 'no-store')
         .header('Content-Disposition', `attachment; filename="sketchfab-${uid}.glb"`);
       return reply.type('model/gltf-binary').send(glb);

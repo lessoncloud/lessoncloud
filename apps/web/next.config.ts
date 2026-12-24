@@ -66,46 +66,10 @@ const nextConfig: NextConfig = {
       `connect-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com${hotReload}`,
       `img-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com https://*.googleusercontent.com`,
     ].join('; ');
-    return ['/console/:path*', '/learn/:path*'].map((source) => ({
+    return ['/workspace/:path*', '/learn/:path*'].map((source) => ({
       source,
       headers: [{ key: 'Content-Security-Policy', value: policy }],
     }));
-  },
-  async redirects() {
-    return [
-      {
-        source: '/console/notifications',
-        destination: '/console/learn/notifications',
-        permanent: false,
-      },
-      { source: '/console/account', destination: '/console/learn/settings', permanent: false },
-      { source: '/console/help', destination: '/console/learn/help', permanent: false },
-      ...[
-        'classes',
-        'campus',
-        'lessons',
-        'simulations',
-        'spaces',
-        'field-guides',
-        'career',
-        'ventures',
-      ].map((page) => ({
-        source: `/console/${page}/:path*`,
-        destination: '/console/learn',
-        permanent: false,
-      })),
-      ...['activities', 'programs', 'author'].map((page) => ({
-        source: `/console/learn/${page}/:path*`,
-        destination: '/console/learn',
-        permanent: false,
-      })),
-      {
-        source:
-          '/console/learn/:id([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})',
-        destination: '/console/learn',
-        permanent: false,
-      },
-    ];
   },
 };
 

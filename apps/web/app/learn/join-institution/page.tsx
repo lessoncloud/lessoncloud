@@ -38,7 +38,7 @@ export default function Page() {
                 method: 'POST',
                 body: { token, fullName: f.get('fullName'), password: f.get('password') },
               });
-              location.assign('/console/learn/institution');
+              location.assign('/workspace/institution');
             } catch (e) {
               setError((e as Error).message);
               setBusy(false);

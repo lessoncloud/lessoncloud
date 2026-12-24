@@ -1,7 +1,8 @@
-import { maxBytes, modelTitle, inspectPrivateModel, assertLibraryQuota } from './model-inspection';
+import { maxBytes, modelTitle, inspectPrivateModel } from './model-inspection';
 export { modelTitle, inspectPrivateModel } from './model-inspection';
 import { mssRoutes, modelClient, redirectModel, importModel, startUpload } from './model-storage';
 import { annotationStudioRoutes } from './annotation-studio';
+import { studioAiRoutes } from './studio-ai';
 import type { AuthPrincipal } from '@lessoncloud/types';
 import { sendPrivateFile } from '../../lib/private-files';
 import { assetStore, s3Configuration } from '@lessoncloud/storage';
@@ -17,6 +18,8 @@ import {
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
+import { readSketchfabProof } from '../../lib/sketchfab-proof';
+import { findSketchfabDownload } from '../../lib/sketchfab-downloads';
 import { ValidationError, NotFoundError, ConflictError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
 async function persistPrivateLibraryModel(
@@ -47,17 +50,8 @@ async function persistPrivateLibraryModel(
     );
   }
   try {
+    // No model-count or total-size limit on the private library.
     const source = await withTenant(p.tenantId, async (db) => {
-      const existing = await db.learningSource.findMany({
-        where: { ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
-        select: { metadata: true },
-      });
-      const total = existing.reduce(
-        (n, s) => n + Number((s.metadata as { size?: number } | null)?.size ?? 0),
-        0,
-      );
-      if (existing.length >= 20 || total + bytes.length > 200 * 1024 * 1024)
-        throw new ConflictError('Your private library limit is 20 models and 200 MB.');
       return db.learningSource.create({
         data: {
           id,
@@ -101,7 +95,7 @@ export async function savePrivateLibraryModel(
 ): Promise<{ id: string; title: string; metadata: Prisma.JsonValue | null; status: string }> {
   requirePrivateAuthor(p);
   if (!bytes.length || bytes.length > maxBytes)
-    throw new ValidationError('Use a complete model no larger than 50 MB.');
+    throw new ValidationError('Use a complete model no larger than 200 MB.');
   const client = modelClient(env);
   if (client) return importModel(p, client, filename, async () => bytes, provenance);
   const id = randomUUID(),
@@ -116,6 +110,7 @@ export async function savePrivateLibraryModel(
 }
 export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
   annotationStudioRoutes(app, env);
+  studioAiRoutes(app, env);
   mssRoutes(app, env);
   const auth = { preHandler: app.authenticate };
   app.get('/learning/library', auth, async (request) => ({
@@ -145,14 +140,43 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
         fileName: z.string().min(1).max(255),
         sizeBytes: z.number().int().positive().max(maxBytes),
         sha256: z.string().regex(/^[a-f0-9]{64}$/),
+        sketchfabProof: z.string().max(8000).optional(),
       })
       .strict()
       .parse(request.body);
     if (!input.fileName.toLowerCase().endsWith('.glb'))
-      throw new ValidationError('Choose a self-contained GLB model (maximum 50 MB).');
+      throw new ValidationError('Choose a self-contained GLB model (maximum 200 MB).');
+    // A file the server downloaded from Sketchfab for this user keeps its Sketchfab identity.
+    const proof =
+      (input.sketchfabProof
+        ? readSketchfabProof(
+            env.JWT_REFRESH_SECRET,
+            input.sketchfabProof,
+            `${p.tenantId}:${p.userId}`,
+            input.sha256,
+          )
+        : null) ??
+      // No proof from the browser: match the file to a Sketchfab download recorded for this user.
+      (await findSketchfabDownload(p, input.sha256).catch(() => null));
     const client = modelClient(env);
-    if (client) return startUpload(p, client, input);
-    await assertLibraryQuota(p, input.sizeBytes);
+    if (client)
+      return startUpload(
+        p,
+        client,
+        input,
+        proof
+          ? {
+              provider: 'sketchfab',
+              uid: proof.uid,
+              url: proof.url,
+              author: proof.author,
+              license: proof.license,
+              thumbnail: proof.thumbnail,
+              aiUseAllowed: proof.aiUseAllowed,
+              name: proof.name,
+            }
+          : undefined,
+      );
     if (!s3Configuration(process.env)) return { directUpload: false };
     const sourceId = randomUUID();
     const key = `learning/${p.tenantId}/models/${sourceId}`;
@@ -183,7 +207,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
       .strict()
       .parse(request.body);
     if (!input.fileName.toLowerCase().endsWith('.glb'))
-      throw new ValidationError('Choose a self-contained GLB model (maximum 50 MB).');
+      throw new ValidationError('Choose a self-contained GLB model (maximum 200 MB).');
     if (modelClient(env)) throw new ConflictError('Start a new model upload.');
     const config = s3Configuration(process.env);
     if (!config) throw new ValidationError('Direct storage upload is not configured.');
@@ -208,9 +232,9 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
     requirePrivateAuthor(p);
     const file = await request.file({ limits: { fileSize: maxBytes, files: 1 } });
     if (!file || !file.filename.toLowerCase().endsWith('.glb'))
-      throw new ValidationError('Choose a self-contained GLB model (maximum 50 MB).');
+      throw new ValidationError('Choose a self-contained GLB model (maximum 200 MB).');
     const bytes = await file.toBuffer();
-    if (file.file.truncated) throw new ValidationError('Model exceeds 50 MB.');
+    if (file.file.truncated) throw new ValidationError('Model exceeds 200 MB.');
     const model = await savePrivateLibraryModel(p, env, bytes, file.filename);
     return reply.code(201).send({ model });
   });

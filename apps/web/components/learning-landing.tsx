@@ -8,7 +8,7 @@ export function LearningLanding() {
   function start(attach = false) {
     if (attach) sessionStorage.setItem('void-start-attachments', 'true');
     if (prompt.trim()) sessionStorage.setItem('void-start-prompt', prompt.trim());
-    location.assign(`/console/learn/create${attach ? '?attach=true' : ''}`);
+    location.assign(attach ? '/workspace/lesson-builder?attach=true' : '/workspace/lessons?create=1');
   }
   return (
     <main id="main" className="learning-site">

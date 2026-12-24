@@ -1,0 +1,421 @@
+'use client';
+import { modelLabPath, experienceGalleryPath } from '../lib/studio-paths';
+import { studioTools, ModelLabIcon, ExperienceGalleryIcon } from './studio-tools';
+
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import {
+  ArrowLeft,
+  ArrowUp,
+  Atom,
+  Cog,
+  Globe2,
+  GraduationCap,
+  HeartPulse,
+  Leaf,
+  Loader2,
+  Mic,
+  MicOff,
+  Mountain,
+  Plus,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+import { apiFetch } from '../lib/api';
+import { useSession } from '../lib/session';
+import { LoadingState } from './orbit-loader';
+
+const LessonWizard = dynamic(() => import('./lesson-wizard').then((m) => m.LessonWizard), {
+  loading: () => <LoadingState variant="block" label="Opening the lesson planner…" />,
+});
+
+type Icon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+type Intent = { intent: 'lesson' | 'model' | 'find' | 'help'; topic: string | null };
+
+const PLACEHOLDERS = [
+  'Teach photosynthesis to Class 7 in 40 minutes…',
+  'A 3D tour of the human heart for Grade 9…',
+  'Gear trains for 2nd-year mechanical engineering…',
+  'ज्वालामुखी पर कक्षा 8 के लिए पाठ…',
+];
+
+const BANNERS = [
+  {
+    key: '3d-lesson',
+    image: '/banners/banner-3d-lesson.webp',
+    points: ['Describe the class in one line', 'Pick 3D models in a click', 'Timed outline you can adjust', 'Slides or a document'],
+    title: 'Build a 3D lesson in minutes',
+    cta: 'Create a lesson',
+    action: 'lesson' as const,
+  },
+  {
+    key: 'ai-labels',
+    image: '/banners/banner-ai-labels.webp',
+    points: ['Labels written for your class', 'Pins placed on the right parts', 'Ask-the-class questions', 'Drag to fine-tune'],
+    title: 'AI labels for any 3D model',
+    cta: 'Open a 3D model',
+    action: modelLabPath,
+  },
+  {
+    key: 'languages',
+    image: '/banners/banner-languages.webp',
+    points: ['13 languages, 10 of them Indian', 'Lessons in your class’s language', 'AI labels that match', 'Just write your request in it'],
+    title: 'Teach in your class’s language',
+    cta: 'Try a Hindi lesson',
+    action: 'hindi' as const,
+  },
+];
+
+const QUICKSTARTS: {
+  title: string;
+  detail: string;
+  subject: string;
+  icon: Icon;
+  tone: string;
+  prompt?: string;
+  href?: string;
+}[] = [
+  { title: 'Photosynthesis', detail: 'Class 7 · 40 min', subject: 'Biology', icon: Leaf, tone: 'green', prompt: 'Photosynthesis for Class 7, 40 minutes' },
+  { title: 'The human heart', detail: 'Grade 9 · 45 min', subject: 'Biology', icon: HeartPulse, tone: 'rose', prompt: 'Teach the human heart and how blood flows through it to Grade 9, 45 minutes' },
+  { title: 'Gear trains', detail: '2nd-year engineering · 60 min', subject: 'Engineering', icon: Cog, tone: 'slate', prompt: 'Gear trains for 2nd year mechanical engineering, 60 minutes' },
+  { title: 'Volcanoes', detail: 'Class 8 · 40 min', subject: 'Geography', icon: Mountain, tone: 'amber', prompt: 'How volcanoes form and erupt, for Class 8, 40 minutes' },
+  { title: 'Atoms and molecules', detail: 'Class 9 · 40 min', subject: 'Chemistry', icon: Atom, tone: 'indigo', prompt: 'Atoms and molecules for Class 9, 40 minutes' },
+  { title: 'The solar system', detail: 'Class 6 · 30 min', subject: 'Physics', icon: Globe2, tone: 'sky', prompt: 'The solar system for Class 6, 30 minutes' },
+  { title: 'Label a 3D model with AI', detail: 'Pins, notes and questions', subject: '3D Studio', icon: ModelLabIcon, tone: 'violet', href: modelLabPath },
+  { title: 'Browse 3D experiences', detail: 'Ready-made models', subject: '3D Studio', icon: ExperienceGalleryIcon, tone: 'teal', href: experienceGalleryPath },
+];
+
+function useDictation(onText: (text: string) => void) {
+  const [supported, setSupported] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recognition = useRef<{ start(): void; stop(): void } | null>(null);
+  const handler = useRef(onText);
+  handler.current = onText;
+  useEffect(() => {
+    const W = window as unknown as Record<string, unknown>;
+    const Ctor = (W.SpeechRecognition ?? W.webkitSpeechRecognition) as
+      | (new () => {
+          lang: string;
+          interimResults: boolean;
+          continuous: boolean;
+          onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+          onend: () => void;
+          onerror: () => void;
+          start(): void;
+          stop(): void;
+        })
+      | undefined;
+    if (!Ctor) return;
+    const r = new Ctor();
+    r.lang = navigator.language || 'en-IN';
+    r.interimResults = false;
+    r.continuous = false;
+    r.onresult = (event) => {
+      const text = Array.from(event.results)
+        .map((result) => result[0]?.transcript ?? '')
+        .join(' ')
+        .trim();
+      if (text) handler.current(text);
+    };
+    r.onend = () => setListening(false);
+    r.onerror = () => setListening(false);
+    recognition.current = r;
+    setSupported(true);
+    return () => r.stop();
+  }, []);
+  return {
+    supported,
+    listening,
+    toggle() {
+      if (!recognition.current) return;
+      if (listening) recognition.current.stop();
+      else {
+        recognition.current.start();
+        setListening(true);
+      }
+    },
+  };
+}
+
+export function WorkspaceHome() {
+  const router = useRouter();
+  const { session } = useSession();
+  const firstName = session?.user.fullName?.trim().split(/\s+/)[0] ?? '';
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [lesson, setLesson] = useState<string | null>(null);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [placeholder, setPlaceholder] = useState(0);
+  const [slide, setSlide] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [filter, setFilter] = useState('');
+  const box = useRef<HTMLTextAreaElement>(null);
+  const dictation = useDictation((spoken) => setText((current) => (current ? `${current} ${spoken}` : spoken)));
+
+  useEffect(() => {
+    const timer = setInterval(() => setPlaceholder((i) => (i + 1) % PLACEHOLDERS.length), 4000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (paused || lesson || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => setSlide((i) => (i + 1) % BANNERS.length), 7000);
+    return () => clearInterval(timer);
+  }, [paused, lesson]);
+  useEffect(() => {
+    const area = box.current;
+    if (!area) return;
+    area.style.height = 'auto';
+    area.style.height = `${Math.min(area.scrollHeight, 180)}px`;
+  }, [text]);
+
+  function startLesson(prompt: string) {
+    setLesson(prompt);
+    document.getElementById('main')?.scrollTo({ top: 0 });
+  }
+
+  async function submit(prompt = text) {
+    const value = prompt.trim();
+    if (value.length < 2 || busy) return;
+    setBusy(true);
+    let routed: Intent = { intent: 'lesson', topic: null };
+    try {
+      routed = await apiFetch<Intent>('/learning/home/intent', { method: 'POST', body: { prompt: value } });
+    } catch {
+      // Planning a lesson is the safe default when the router can't be reached.
+    }
+    setBusy(false);
+    if (routed.intent === 'lesson') startLesson(value);
+    else if (routed.intent === 'model') router.push(modelLabPath);
+    else if (routed.intent === 'find')
+      router.push(`/workspace/lessons?q=${encodeURIComponent(routed.topic || value)}`);
+    else router.push('/workspace/help');
+  }
+
+  const quickstarts = useMemo(() => {
+    const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return QUICKSTARTS.filter((item) =>
+      words.every((word) => `${item.title} ${item.detail} ${item.subject}`.toLowerCase().includes(word)),
+    );
+  }, [filter]);
+
+  if (lesson !== null)
+    return (
+      <div className="home-lesson">
+        <header className="home-lesson-bar">
+          <button type="button" onClick={() => setLesson(null)}>
+            <ArrowLeft size={15} /> Home
+          </button>
+          {lesson && (
+            <p>
+              <Sparkles size={14} aria-hidden /> Planning a lesson from “{lesson}”
+            </p>
+          )}
+        </header>
+        <div className="home-lesson-body" data-lesson-body="">
+          <LessonWizard initialPrompt={lesson} />
+        </div>
+      </div>
+    );
+
+  const banner = BANNERS[slide]!;
+  const quickActions: { label: string; detail: string; icon: Icon; onClick?: () => void; href?: string }[] = [
+    { label: 'Lesson', detail: 'Plan a class step by step', icon: Sparkles, onClick: () => startLesson('') },
+    { ...studioTools.model, detail: 'Label a model with AI' },
+    { ...studioTools.scene, detail: 'Build a guided 3D tour' },
+  ];
+
+  return (
+    <div className="home">
+      <section className="home-hero" aria-labelledby="home-title">
+        <h1 id="home-title">
+          What shall we teach today{firstName ? `, ${firstName}` : ''}?
+        </h1>
+        <form
+          className={'home-composer' + (busy ? ' is-busy' : '')}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <span className="home-orb" aria-hidden />
+          <div className="home-plus">
+            <button
+              type="button"
+              aria-label="More options"
+              aria-expanded={plusOpen}
+              onClick={() => setPlusOpen((open) => !open)}
+            >
+              <Plus size={19} />
+            </button>
+            {plusOpen && (
+              <div className="home-plus-menu" role="menu" onMouseLeave={() => setPlusOpen(false)}>
+                <button type="button" role="menuitem" onClick={() => { setPlusOpen(false); startLesson(''); }}>
+                  <Sparkles size={15} /> Step-by-step lesson planner
+                </button>
+                <Link role="menuitem" href="/workspace/sources">
+                  <GraduationCap size={15} /> Add a source (PDF, slides, notes)
+                </Link>
+                <Link role="menuitem" href={modelLabPath}>
+                  <ModelLabIcon size={15} /> Start from a 3D model
+                </Link>
+              </div>
+            )}
+          </div>
+          <textarea
+            ref={box}
+            rows={1}
+            value={text}
+            maxLength={600}
+            aria-label="Describe the lesson you want"
+            placeholder={PLACEHOLDERS[placeholder]}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void submit();
+              }
+            }}
+          />
+          <span className="home-badge">AI</span>
+          {dictation.supported && (
+            <button
+              type="button"
+              className={'home-mic' + (dictation.listening ? ' is-on' : '')}
+              aria-label={dictation.listening ? 'Stop dictation' : 'Dictate'}
+              aria-pressed={dictation.listening}
+              onClick={dictation.toggle}
+            >
+              {dictation.listening ? <MicOff size={18} /> : <Mic size={18} />}
+            </button>
+          )}
+          <button type="submit" className="home-send" aria-label="Send" disabled={busy || text.trim().length < 2}>
+            {busy ? <Loader2 size={18} className="studio-ai-spin" /> : <ArrowUp size={18} />}
+          </button>
+        </form>
+        <p className="home-hint" aria-live="polite">
+          {busy ? 'Reading your request…' : 'Name a topic and a class. Press Enter to start.'}
+        </p>
+      </section>
+
+      <nav className="home-actions" aria-label="Quick actions">
+        {quickActions.map((item) =>
+          item.href ? (
+            <Link key={item.label} href={item.href}>
+              <span>
+                <item.icon size={22} strokeWidth={1.6} />
+              </span>
+              <strong>{item.label}</strong>
+              <small>{item.detail}</small>
+            </Link>
+          ) : (
+            <button key={item.label} type="button" onClick={item.onClick}>
+              <span>
+                <item.icon size={22} strokeWidth={1.6} />
+              </span>
+              <strong>{item.label}</strong>
+              <small>{item.detail}</small>
+            </button>
+          ),
+        )}
+      </nav>
+
+      <section
+        className="home-banner"
+        aria-roledescription="carousel"
+        aria-label="What’s new"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocus={() => setPaused(true)}
+        onBlur={() => setPaused(false)}
+      >
+        <div className="home-banner-card" key={banner.key} aria-live="polite">
+          <ul>
+            {banner.points.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+          <div className="home-banner-main">
+            <h2>{banner.title}</h2>
+            <div>
+              <button
+                type="button"
+                className="home-banner-cta"
+                onClick={() =>
+                  banner.action === 'lesson'
+                    ? startLesson('')
+                    : banner.action === 'hindi'
+                      ? startLesson('कक्षा 8 के लिए ज्वालामुखी पर 40 मिनट का पाठ')
+                      : router.push(banner.action)
+                }
+              >
+                {banner.cta}
+              </button>
+              <Link href="/workspace/help" className="home-banner-more">
+                Learn more
+              </Link>
+            </div>
+          </div>
+          <img src={banner.image} alt="" className="home-banner-art" />
+        </div>
+        <div className="home-dots" role="tablist" aria-label="Choose a banner">
+          {BANNERS.map((item, index) => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={index === slide}
+              aria-label={item.title}
+              onClick={() => setSlide(index)}
+            />
+          ))}
+        </div>
+      </section>
+
+      <section className="home-quick" aria-labelledby="quickstarts-title">
+        <h2 id="quickstarts-title">Quickstarts</h2>
+        <label className="home-quick-search">
+          <Search size={16} aria-hidden />
+          <input
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            placeholder="Search quickstarts…"
+            aria-label="Search quickstarts"
+          />
+        </label>
+        <div className="home-quick-grid">
+          {quickstarts.map((item) => {
+            const body = (
+              <>
+                <span className={`home-quick-art tone-${item.tone}`}>
+                  <item.icon size={30} strokeWidth={1.4} />
+                </span>
+                <span className="home-quick-text">
+                  <small>{item.subject}</small>
+                  <strong>{item.title}</strong>
+                  <span>{item.detail}</span>
+                </span>
+              </>
+            );
+            return item.href ? (
+              <Link key={item.title} href={item.href} className="home-quick-card">
+                {body}
+              </Link>
+            ) : (
+              <button
+                key={item.title}
+                type="button"
+                className="home-quick-card"
+                onClick={() => startLesson(item.prompt!)}
+              >
+                {body}
+              </button>
+            );
+          })}
+          {!quickstarts.length && <p className="home-quick-empty">No quickstarts match “{filter}”.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
