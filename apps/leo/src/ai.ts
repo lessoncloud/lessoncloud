@@ -1,4 +1,5 @@
-/** The local AI gateway (lessiond/ai-text), which speaks the OpenAI format. */
+/** The LessonCloud AI API, which speaks the OpenAI format. */
+import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type { LeoConfig } from './config';
 import type { Reporter, Usage } from './reporter';
@@ -15,6 +16,14 @@ export interface Message {
 
 const TEXT_TIMEOUT_MS = 8 * 60_000;
 const IMAGE_TIMEOUT_MS = 6 * 60_000;
+const CALL_TIMEOUT_MS = 60_000;
+const JOB_POLL_MS = 3000;
+
+interface ImageJob {
+  id: string;
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  steps?: { output?: { files?: { url: string }[] } | null; error?: unknown }[];
+}
 
 /** Local models may wrap JSON in a code fence or think aloud first. */
 export function jsonText(text: string): string {
@@ -30,26 +39,44 @@ export class Ai {
     private readonly report: Reporter,
   ) {}
 
-  private async post(path: string, body: unknown, timeoutMs: number): Promise<Response> {
+  private url(path: string) {
+    return `${this.config.LEO_AI_BASE_URL.replace(/\/$/, '')}${path}`;
+  }
+
+  /** A POST when there is a body, otherwise a GET. */
+  private async request(
+    path: string,
+    timeoutMs: number,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ): Promise<Response> {
     for (let attempt = 1; ; attempt++) {
       this.report.signal.throwIfAborted();
       let failure: string;
       try {
-        const response = await fetch(`${this.config.LEO_AI_BASE_URL.replace(/\/$/, '')}${path}`, {
-          method: 'POST',
+        const response = await fetch(this.url(path), {
+          method: body === undefined ? 'GET' : 'POST',
           signal: AbortSignal.any([this.report.signal, AbortSignal.timeout(timeoutMs)]),
           headers: {
             'content-type': 'application/json',
             authorization: `Bearer ${this.config.LEO_AI_KEY}`,
+            ...headers,
           },
-          body: JSON.stringify(body),
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });
         if (response.ok) return response;
         failure = `HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`;
         if (response.status === 401 || response.status === 403) {
-          console.error(`The AI gateway refused LEO_AI_KEY. ${failure}`);
+          console.error(
+            response.status === 401
+              ? `The AI gateway refused LEO_AI_KEY. ${failure}`
+              : `LEO_AI_KEY may not use this type of model. Change its permissions in the AI control panel. ${failure}`,
+          );
           throw new AiUnavailable('The AI service refused its key.');
         }
+        // Cloudflare gave up after 100 seconds, but the model is still working. Asking again now
+        // would only queue the same work behind it.
+        if (response.status === 524) throw new AiUnavailable('The AI took too long to answer.');
         if (response.status < 500 && response.status !== 429)
           throw new Error(`AI request rejected. ${failure}`);
       } catch (error) {
@@ -77,7 +104,7 @@ export class Ai {
       messages,
       max_tokens: maxTokens,
       temperature,
-      chat_template_kwargs: { enable_thinking: false },
+      reasoning_effort: 'none',
     };
   }
 
@@ -94,26 +121,16 @@ export class Ai {
   ): Promise<T> {
     let conversation = messages;
     for (let attempt = 0; ; attempt++) {
-      const response = await this.post(
-        '/chat/completions',
-        {
-          ...this.body(conversation, maxTokens, 0.2),
-          response_format: { type: 'json_object' },
-        },
-        TEXT_TIMEOUT_MS,
-      );
-      const data = (await response.json()) as {
-        model?: string;
-        choices?: { message?: { content?: string }; finish_reason?: string }[];
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
-      };
-      this.report.usage(stage, this.usage(response, data.model, data.usage));
-      const text = jsonText(data.choices?.[0]?.message?.content ?? '');
+      const answer = await this.chat(stage, {
+        ...this.body(conversation, maxTokens, 0.2),
+        response_format: { type: 'json_object' },
+      });
+      const text = jsonText(answer.text);
       try {
         return parse(JSON.parse(text));
       } catch (error) {
         const reason =
-          data.choices?.[0]?.finish_reason === 'length'
+          answer.finish === 'length'
             ? 'The answer was cut off. Write shorter text.'
             : (error as Error).message.slice(0, 2500);
         console.warn(`${stage}: answer ${attempt + 1} did not pass. ${reason.slice(0, 300)}`);
@@ -137,36 +154,56 @@ export class Ai {
   /** A reply shown word by word as it is written. */
   async reply(stage: string, messages: Message[], maxTokens: number): Promise<string> {
     this.report.startText();
-    const response = await this.post(
-      '/chat/completions',
-      {
-        ...this.body(messages, maxTokens, 0.5),
-        stream: true,
-        stream_options: { include_usage: true },
-      },
-      TEXT_TIMEOUT_MS,
+    const { text } = await this.chat(stage, this.body(messages, maxTokens, 0.5), (delta) =>
+      this.report.text(delta),
     );
+    this.report.endText();
+    if (!text.trim()) throw new AiUnavailable('The AI returned an empty reply.');
+    return text;
+  }
+
+  /**
+   * Every text request is streamed, also when only the whole answer is of use: the public address
+   * drops a request that stays silent for 100 seconds, and a long lesson can take longer.
+   */
+  private async chat(
+    stage: string,
+    body: Record<string, unknown>,
+    onDelta?: (delta: string) => void,
+  ): Promise<{ text: string; finish: string | undefined }> {
+    const response = await this.request('/chat/completions', TEXT_TIMEOUT_MS, {
+      ...body,
+      stream: true,
+      stream_options: { include_usage: true },
+    });
     let text = '';
     let buffer = '';
+    let done = false;
+    let finish: string | undefined;
     let model: string | undefined;
     let usage: { prompt_tokens?: number; completion_tokens?: number } | undefined;
     const read = (line: string) => {
       if (!line.startsWith('data:')) return;
       const payload = line.slice(5).trim();
-      if (!payload || payload === '[DONE]') return;
+      if (payload === '[DONE]') done = true;
+      if (!payload || done) return;
       const chunk = JSON.parse(payload) as {
         model?: string;
         usage?: typeof usage;
         error?: { message?: string };
-        choices?: { delta?: { content?: string | null } }[];
+        choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
       };
-      if (chunk.error) throw new AiUnavailable('The AI stopped before it finished.');
+      if (chunk.error) {
+        console.error(`The AI stopped early. ${chunk.error.message ?? ''}`);
+        throw new AiUnavailable('The AI stopped before it finished.');
+      }
       model = chunk.model ?? model;
       usage = chunk.usage ?? usage;
+      finish = chunk.choices?.[0]?.finish_reason ?? finish;
       const delta = chunk.choices?.[0]?.delta?.content;
       if (!delta) return;
       text += delta;
-      this.report.text(delta);
+      onDelta?.(delta);
     };
     const decoder = new TextDecoder();
     try {
@@ -179,14 +216,17 @@ export class Ai {
       read(buffer);
     } catch (error) {
       this.report.signal.throwIfAborted();
-      throw error instanceof AiUnavailable
-        ? error
-        : new AiUnavailable('The connection to the AI was lost.');
+      if (error instanceof AiUnavailable) throw error;
+      throw new AiUnavailable(
+        (error as Error).name === 'TimeoutError'
+          ? 'The AI took too long to answer.'
+          : 'The connection to the AI was lost.',
+      );
     }
-    this.report.endText();
+    // A dropped tunnel can look like a normal end; half an answer must not pass for a whole one.
+    if (!done && !finish) throw new AiUnavailable('The connection to the AI was lost.');
     this.report.usage(stage, this.usage(response, model, usage));
-    if (!text.trim()) throw new AiUnavailable('The AI returned an empty reply.');
-    return text;
+    return { text, finish };
   }
 
   private usage(
@@ -206,22 +246,61 @@ export class Ai {
     return this.config.LEO_IMAGES === 'true';
   }
 
+  /**
+   * Images wait in a queue behind other work, easily past the 100 seconds the public address allows
+   * a silent request. A background job has no such limit.
+   */
+  private async imageJob(prompt: string): Promise<{ png: Buffer; model: string }> {
+    const deadline = Date.now() + IMAGE_TIMEOUT_MS;
+    const created = await this.request(
+      '/jobs',
+      CALL_TIMEOUT_MS,
+      { type: 'image', input: { prompt, size: '1024x1024' } },
+      // A repeated request after a lost answer must not make the picture twice.
+      { 'idempotency-key': randomUUID() },
+    );
+    let job = (await created.json()) as ImageJob;
+    const path = `/jobs/${encodeURIComponent(job.id)}`;
+    try {
+      while (job.status === 'queued' || job.status === 'running') {
+        if (Date.now() > deadline) throw new AiUnavailable('The AI took too long to answer.');
+        await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
+        job = (await (await this.request(path, CALL_TIMEOUT_MS)).json()) as ImageJob;
+      }
+    } catch (error) {
+      // Nobody is waiting for this picture any more; free the GPU for other work.
+      await fetch(this.url(`${path}/cancel`), {
+        method: 'POST',
+        headers: { authorization: `Bearer ${this.config.LEO_AI_KEY}` },
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => undefined);
+      throw error;
+    }
+    const name = job.steps?.[0]?.output?.files?.[0]?.url.split('/').pop();
+    if (job.status !== 'succeeded' || !name) {
+      console.error(`Image job ${job.id} ${job.status}.`, job.steps?.[0]?.error ?? '');
+      throw new AiUnavailable('The image model returned nothing.');
+    }
+    for (let attempt = 1; ; attempt++) {
+      const response = await this.request(`${path}/files/${name}`, CALL_TIMEOUT_MS);
+      try {
+        return {
+          png: Buffer.from(await response.arrayBuffer()),
+          model: response.headers.get('x-lessoncloud-model') ?? 'image',
+        };
+      } catch {
+        this.report.signal.throwIfAborted();
+        if (attempt >= 3) throw new AiUnavailable('The connection to the AI was lost.');
+      }
+    }
+  }
+
   /** Returned as WebP: a PNG would not fit in a job result next to a lesson. */
   async image(prompt: string) {
     if (!this.imagesEnabled)
       throw new WorkError('Image generation is turned off. Upload an image in My sources instead.');
-    const response = await this.post(
-      '/images/generations',
-      { prompt, size: '1024x1024', n: 1, response_format: 'b64_json' },
-      IMAGE_TIMEOUT_MS,
-    );
-    const data = (await response.json()) as {
-      model?: string;
-      data?: { b64_json?: string }[];
-    };
-    const encoded = data.data?.[0]?.b64_json;
-    if (!encoded) throw new AiUnavailable('The image model returned nothing.');
-    const bytes = await sharp(Buffer.from(encoded, 'base64'), {
+    const { png, model } = await this.imageJob(prompt);
+    const bytes = await sharp(png, {
       limitInputPixels: 16_000_000,
     })
       .resize({
@@ -235,7 +314,7 @@ export class Ai {
     return {
       mime: 'image/webp' as const,
       data: bytes.toString('base64'),
-      model: (data.model ?? 'image').slice(0, 120),
+      model: model.slice(0, 120),
     };
   }
 }

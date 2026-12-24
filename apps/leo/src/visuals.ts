@@ -34,25 +34,30 @@ export interface VisualDirectorPlan {
   readonly assignments: VisualSlideAssignment[];
 }
 
-const agentOutputSchema = z
-  .object({
-    summary: z.string().min(4).max(300),
-    assignments: z
-      .array(
-        z
-          .object({
-            sectionId: z.string().min(1).max(80),
-            visualKind: z.enum(['model', 'image', 'none']),
-            modelReference: z.string().max(80).optional(),
-            layerRole: z.string().max(120).optional(),
-            imagePrompt: z.string().max(1200).optional(),
-            rationale: z.string().min(4).max(300),
-          })
-          .strict(),
-      )
-      .max(24),
-  })
-  .strict();
+/** Small models send null for "not used" and skip or overrun descriptions. Neither is an error. */
+const optionalText = (max: number) =>
+  z.preprocess((value) => value ?? undefined, z.string().max(max).optional());
+const description = (fallback: string) =>
+  z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, 300) : fallback),
+    z.string(),
+  );
+
+const agentOutputSchema = z.object({
+  summary: description('Visuals chosen for each section.'),
+  assignments: z
+    .array(
+      z.object({
+        sectionId: z.string().min(1).max(80),
+        visualKind: z.enum(['model', 'image', 'none']),
+        modelReference: optionalText(80),
+        layerRole: optionalText(120),
+        imagePrompt: optionalText(1200),
+        rationale: description('Chosen to support this section.'),
+      }),
+    )
+    .max(24),
+});
 
 function cleanImagePrompt(prompt: string, fallbackTitle: string): string {
   const core =

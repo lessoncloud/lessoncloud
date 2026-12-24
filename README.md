@@ -39,7 +39,7 @@ The web app runs no AI. Lesson text and images are queued as jobs for Leo (see [
 
 ## The AI worker (Leo)
 
-Leo (`apps/leo`) runs on the PC with the models. It claims jobs through `jobs.php`, uses the local AI gateway, and posts results back. Set the `LEO_*` values from `.env.example`, then:
+Leo (`apps/leo`) runs on the PC with the models. It claims jobs through `jobs.php`, uses the LessonCloud AI API (`LEO_AI_BASE_URL`), and posts results back. Set the `LEO_*` values from `.env.example`, then:
 
 ```bash
 npm run leo:check   # tests the settings and both connections

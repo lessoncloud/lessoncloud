@@ -11,6 +11,8 @@ import { Reporter } from './reporter';
 import { work } from './work';
 
 const IDLE_MS = 3000;
+/** The key allows 60 requests a minute, so an idle Leo must not spend them on asking "are you up?". */
+const AI_CHECK_MS = 30_000;
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 
 /** Jobs stay queued while the AI is off, instead of being claimed and failed. */
@@ -20,12 +22,17 @@ async function aiProblem(config: LeoConfig): Promise<string | null> {
       headers: { authorization: `Bearer ${config.LEO_AI_KEY}` },
       signal: AbortSignal.timeout(10_000),
     });
-    if (response.ok) return null;
+    if (response.ok) {
+      const { data = [] } = (await response.json()) as { data?: { id: string }[] };
+      return data.some((model) => model.id === config.LEO_TEXT_MODEL)
+        ? null
+        : `The AI gateway has no model called "${config.LEO_TEXT_MODEL}". Fix LEO_TEXT_MODEL.`;
+    }
     return response.status === 401
       ? 'The AI gateway refused LEO_AI_KEY.'
       : `The AI gateway answered HTTP ${response.status}.`;
   } catch {
-    return `The AI gateway is not running at ${config.LEO_AI_BASE_URL}.`;
+    return `The AI gateway cannot be reached at ${config.LEO_AI_BASE_URL}.`;
   }
 }
 
@@ -84,8 +91,13 @@ async function run(config: LeoConfig) {
   log(`Leo is ready (${config.LEO_JOBS_ENV}).`);
   let wait = IDLE_MS;
   let lastProblem = '';
+  let aiCheckedAt = 0;
   while (!stopping) {
-    let problem = await aiProblem(config);
+    let problem: string | null = null;
+    if (Date.now() - aiCheckedAt > AI_CHECK_MS) {
+      problem = await aiProblem(config);
+      aiCheckedAt = problem ? 0 : Date.now();
+    }
     if (!problem)
       try {
         const { job } = await jobs.claim();
@@ -93,6 +105,7 @@ async function run(config: LeoConfig) {
         lastProblem = '';
         wait = IDLE_MS;
         if (job) {
+          aiCheckedAt = 0;
           log(`${job.id} started: ${job.task?.kind ?? 'unknown'} (attempt ${job.attempt})`);
           await runJob(config, jobs, job);
           continue;

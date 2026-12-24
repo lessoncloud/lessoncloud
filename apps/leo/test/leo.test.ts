@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, test } from 'node:test';
 import { leoResultSchema } from '@lessoncloud/types';
 import sharp from 'sharp';
-import { Ai, jsonText, WorkError } from '../src/ai';
+import { Ai, AiUnavailable, jsonText, WorkError } from '../src/ai';
 import type { LeoConfig } from '../src/config';
 import { JobGone, JobsClient, JobsError, type LeoJob } from '../src/jobs';
 import { Reporter } from '../src/reporter';
@@ -57,45 +57,53 @@ const decision = {
 
 let server: Server;
 let config: LeoConfig;
-let png: string;
+let png: Buffer;
 let requests: { path: string; body: any }[] = [];
+let cut = false;
 let answer: (path: string, body: any) => unknown;
 before(async () => {
-  png = (
-    await sharp({
-      create: { width: 64, height: 64, channels: 3, background: '#88aacc' },
-    })
-      .png()
-      .toBuffer()
-  ).toString('base64');
+  png = await sharp({
+    create: { width: 64, height: 64, channels: 3, background: '#88aacc' },
+  })
+    .png()
+    .toBuffer();
   server = createServer((request, response) => {
     let text = '';
     request.on('data', (chunk) => (text += chunk));
     request.on('end', () => {
-      const body = JSON.parse(text);
+      const body = text ? JSON.parse(text) : undefined;
       requests.push({ path: request.url!, body });
-      if (request.url!.endsWith('/images/generations'))
-        return response.end(JSON.stringify({ data: [{ b64_json: png }] }));
-      const content = answer(request.url!, body);
+      if (request.url === '/v1/jobs')
+        return response.end(JSON.stringify({ id: 'job_1', status: 'queued', steps: [] }));
+      if (request.url === '/v1/jobs/job_1')
+        return response.end(
+          JSON.stringify({
+            id: 'job_1',
+            status: 'succeeded',
+            steps: [{ output: { files: [{ url: '/v1/jobs/job_1/files/main-0.png' }] } }],
+          }),
+        );
+      if (request.url === '/v1/jobs/job_1/files/main-0.png') return response.end(png);
+      if (request.url === '/v1/jobs/job_1/cancel') return response.end('{}');
+      const value = answer(request.url!, body);
+      const content = typeof value === 'string' ? value : JSON.stringify(value);
       if (body.stream) {
-        for (const delta of String(content).match(/.{1,7}/gs) ?? [])
+        for (const delta of content.match(/.{1,7}/gs) ?? [])
           response.write(
             `data: ${JSON.stringify({ choices: [{ delta: { content: delta } }] })}\n\n`,
           );
+        if (cut) return response.end();
+        response.write(
+          `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`,
+        );
+        response.write(
+          `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } })}\n\n`,
+        );
         return response.end('data: [DONE]\n\n');
       }
-      response.end(
-        JSON.stringify({
-          choices: [
-            {
-              message: {
-                content: typeof content === 'string' ? content : JSON.stringify(content),
-              },
-            },
-          ],
-          usage: { prompt_tokens: 10, completion_tokens: 5 },
-        }),
-      );
+      // Cloudflare drops a silent request after 100 seconds, so Leo must always stream text.
+      response.statusCode = 524;
+      response.end();
     });
   }).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -111,6 +119,7 @@ before(async () => {
 });
 after(() => server.close());
 beforeEach(() => {
+  cut = false;
   requests = [];
 });
 
@@ -172,6 +181,12 @@ test('conversation is streamed in full', async () => {
   assert.equal(words.join(''), reply);
 });
 
+test('an answer cut off by a lost connection is not taken as complete', async () => {
+  cut = true;
+  answer = () => 'Evaporation turns liquid';
+  await assert.rejects(run('agent_turn', turn('What is evaporation?')), AiUnavailable);
+});
+
 test('a lesson request becomes a checked lesson', async () => {
   answer = (_path, body) => (systemOf(body).includes('learning agent') ? decision : lesson);
   const { result } = await run(
@@ -182,6 +197,38 @@ test('a lesson request becomes a checked lesson', async () => {
   const check = result.definition?.sections.find((s) => s.kind === 'quiz');
   assert.ok(check);
   assert.match(JSON.stringify(check), /"correctIds":\["a"\]/);
+});
+
+test('made-up keys and folders do not stop a lesson', async () => {
+  const clutter = { draft: { title: 'x' }, folderId: 'none', folderScope: 'learning', query: null };
+  answer = (_path, body) =>
+    systemOf(body).includes('learning agent') ? { ...decision, ...clutter } : lesson;
+  const { result } = await run(
+    'agent_turn',
+    turn('Create a lesson about the heart', {
+      visualPreference: 'illustrations',
+      allowIllustrationsOnly: true,
+    }),
+  );
+  assert.equal(result.definition?.title, lesson.title);
+  assert.equal(requests.filter((r) => r.body?.messages && systemOf(r.body).includes('learning agent')).length, 1);
+});
+
+test('stopping the work cancels its image', async () => {
+  let cancelled = false;
+  const report = new Reporter({ progress: async () => ({ cancelled }) }, 'job');
+  const image = new Ai(config, report).image('A leaf');
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  cancelled = true;
+  await report.flush();
+  await assert.rejects(image, JobGone);
+  await report.close();
+  assert.ok(requests.some((r) => r.path === '/v1/jobs/job_1/cancel'));
+});
+
+test('a made-up folder is still refused when the action uses it', async () => {
+  answer = () => ({ ...decision, action: 'rename_folder', folderId: SOURCE, folderTitle: 'New' });
+  await assert.rejects(run('agent_turn', turn('Rename my folder to New')), WorkError);
 });
 
 test('illustrations are WebP and belong to a section', async () => {

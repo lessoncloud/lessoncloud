@@ -68,6 +68,10 @@ interface TurnInput {
   };
 }
 
+/**
+ * Unknown keys are dropped, not refused: a small model adds its own ("draft") and repeats them when
+ * corrected. Nothing reads them, and every field that is used is still checked.
+ */
 const decisionSchema = z
   .object({
     scope: z.enum(['learning', 'platform', 'out_of_scope']),
@@ -79,9 +83,8 @@ const decisionSchema = z
           .object({
             sectionKind: z.enum(['explanation', 'exploration']),
             prompt: z.string().min(10).max(1500),
-            rationale: z.string().min(5).max(500),
-          })
-          .strict(),
+            rationale: z.string().min(5).max(500).catch('Supports this section.'),
+          }),
       )
       .max(2)
       .default([]),
@@ -125,8 +128,7 @@ const decisionSchema = z
               .nullable()
               .optional(),
             operation: z.enum(['add', 'move']).optional(),
-          })
-          .strict(),
+          }),
       )
       .max(6)
       .optional(),
@@ -162,8 +164,7 @@ const decisionSchema = z
       .array(z.object({ sourceId: z.string().uuid(), passageId: z.string() }))
       .max(6)
       .default([]),
-  })
-  .strict();
+  });
 type Decision = z.infer<typeof decisionSchema>;
 type Step = Omit<NonNullable<Decision['steps']>[number], 'dependsOn'> & {
   dependsOn: string[];
@@ -181,6 +182,47 @@ const LABELS: Record<Decision['action'], string> = {
   rename_folder: 'Renaming your folder',
   move_folder: 'Moving your folder',
 };
+
+const FOLDER_KEYS = ['folderTitle', 'folderId', 'parentFolderId', 'folderScope', 'operation'];
+const isFolderAction = (action: unknown) => String(action).endsWith('_folder');
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Small models fill in every key they were shown, with null or made-up folders. Values that no
+ * chosen action reads are left out. For a folder action they stay, and must be valid.
+ */
+export function tidyDecision(value: unknown): unknown {
+  if (!isObject(value)) return value;
+  const clean = (item: Record<string, unknown>, folders: boolean) =>
+    Object.fromEntries(
+      Object.entries(item).filter(
+        ([key, field]) =>
+          (field !== null || key === 'parentFolderId') && (folders || !FOLDER_KEYS.includes(key)),
+      ),
+    );
+  const text = (id: unknown) => (typeof id === 'number' ? String(id) : id);
+  const steps = Array.isArray(value.steps) ? (value.steps as unknown[]) : undefined;
+  const folders = [value, ...(steps ?? [])].some(
+    (item) => isObject(item) && isFolderAction(item.action),
+  );
+  return {
+    ...clean(value, folders),
+    ...(steps
+      ? {
+          steps: steps.map((step) =>
+            isObject(step)
+              ? {
+                  ...clean(step, isFolderAction(step.action)),
+                  id: text(step.id),
+                  dependsOn: Array.isArray(step.dependsOn) ? step.dependsOn.map(text) : step.dependsOn,
+                }
+              : step,
+          ),
+        }
+      : {}),
+  };
+}
 
 /** Steps in an order that respects their dependencies. */
 export function ordered(steps: Step[]): Step[] {
@@ -566,7 +608,7 @@ async function decide(
     ],
     1800,
     (value) => {
-      const parsed = decisionSchema.parse(value);
+      const parsed = decisionSchema.parse(tidyDecision(value));
       if (parsed.citations.some((ref) => !refs.has(`${ref.sourceId}:${ref.passageId}`)))
         throw new Error('citations must use the supplied sourcePassages, or be empty.');
       for (const step of [parsed, ...(parsed.steps ?? [])])
@@ -595,6 +637,7 @@ const coordinatorPrompt = (context: TurnInput['context']) =>
   `${LEARNING_SCOPE_POLICY}
 You are the LessonCloud learning agent for people aged 13 and over. LessonCloud lessons center on an interactive 3D model, with guided observation and knowledge checks. Decide what to do with the user's latest message and return ONE JSON object, nothing else:
 {scope:"learning"|"platform"|"out_of_scope", message, action, topic?, durationMinutes?, audience?, instruction?, query?, modelReference?, folderTitle?, folderId?, parentFolderId?, folderScope?, operation?, citations:[{sourceId,passageId}], questions:[string], illustrationBriefs:[{sectionKind:"explanation"|"exploration",prompt,rationale}], steps?:[{id,action,dependsOn:[id],instruction?,topic?,folderTitle?,folderId?,parentFolderId?,folderScope?,operation?}]}
+Use only these keys, and leave out every optional key that does not apply. Never write the lesson itself here; that happens later.
 If the request is out of scope return scope "out_of_scope", action "respond" and a brief message; do not answer it.
 Actions:
 - respond: conversation, explanations, questions about material or a lesson.
