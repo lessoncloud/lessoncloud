@@ -13,6 +13,7 @@ import {
   chooseTemplate,
   enrichDeck,
   lessonLanguageName,
+  LESSON_CONTENT_GENERATION_VERSION,
   presentationDeckSchema,
   presentationTemplate,
   scaffoldDeck,
@@ -136,7 +137,10 @@ export async function writeLesson(
   const slides = outline.format === 'presentation';
   const system =
     'You write school lessons for teachers in India. Be accurate, concrete and age-appropriate for ' +
-    `${briefing.audience}. Write in ${language}. Answer with one JSON object only, no prose.`;
+    `${briefing.audience}. Write in ${language}. Answer with one JSON object only, no prose.` +
+    (slides
+      ? ' For presentations, design each slide to support the teacher-led explanation and the 3D model: keep on-slide reading short, make the model or a clear diagram do meaningful explanatory work, name what learners should notice, and include a practical spoken, written, partner or whole-class response. Use only visuals and model details supported by the supplied lesson materials. Do not add games, animation or trivia by default.'
+      : ' Keep student reading in short, well-grouped chunks and distinguish learner-facing content from private teacher notes.');
   const context =
     `Lesson: "${outline.title}". Request: "${briefing.request}". Class: ${briefing.audience}. ` +
     (briefing.sourceText
@@ -346,6 +350,11 @@ export async function writeLesson(
     sourceIds: briefing.sourceIds,
     attribution: briefing.previous?.attribution ?? '',
     format: outline.format,
+    generationProvenance: {
+      ...LESSON_CONTENT_GENERATION_VERSION,
+      generatedAt: new Date().toISOString(),
+    },
+    ...(outline.format === 'document' ? {} : { presentationEditorVersion: 2 as const }),
     language: outline.language,
     ...(primary?.visual.kind === 'private' ? { privateModelId: primary.visual.sourceId } : {}),
     ...(primary?.visual.kind === 'asset'
@@ -396,6 +405,19 @@ export async function writeLesson(
           ...(teachBack ? { teachBack } : {}),
         };
         const base = scaffoldDeck(template, src);
+        if (template === 'freeform') {
+          const generated = await ask(ai, freeformAnswer, system,
+            context + 'Write a plain classroom presentation in the lesson language. Use 2–6 slides according to the ideas, with no fixed sequence. ' +
+            'Use specific topic labels, never generic phase names. Mix short statements, demonstrations, comparisons and genuine questions. ' +
+            'Give students room to form their own question, sketch an alternative or challenge a claim with evidence. Do not prescribe a conclusion. ' +
+            'One idea per slide. Keep the heading under 12 words. Use text for a short explanation or a cue beside a relevant detail. ' +
+            'Use stage for inspection and split for explanation. Refer only to available features. Never invent motion, labels or hidden structures. ' +
+            'Keep facilitation in say. No games, trivia or decoration. Ground facts in this section: ' +
+            JSON.stringify({ role: section.role, title: src.title, body: src.body, parts: src.parts, visual: section.visual?.kind }) +
+            ' Return JSON {"slides":[{"step":"topic label up to 24 characters","question":"heading or prompt","text":"","say":"","scene":"stage"}]}');
+          const slides = generated?.slides.map(slide => ({ ...slide, blocks: [] }));
+          return { ...section, slides: slides ? presentationDeckSchema.parse({ template, slides }) : base };
+        }
         const worded = (await rewordDeck(ai, system, context, section.title, base)) ?? base;
         const deck = await enrichSlides(ai, system, context, section, worded);
         return { ...section, slides: deck };
@@ -423,6 +445,16 @@ function partLabels(doc: AnnotationStudioDocument | undefined) {
     .filter(Boolean)
     .map((label) => label.slice(0, 80));
 }
+
+const freeformAnswer = z.object({
+  slides: z.array(z.object({
+    step: z.string().trim().min(1).max(24),
+    question: z.string().trim().min(1).max(200),
+    text: z.string().trim().max(400),
+    say: z.string().trim().max(400),
+    scene: z.enum(['stage', 'split']),
+  })).min(2).max(6),
+});
 
 const deckAnswer = z.object({
   slides: z.array(
@@ -478,8 +510,8 @@ async function rewordDeck(
     `${context}You are writing projected classroom slides for the section "${title}", using the ` +
       `"${t.name}" template: ${t.headline}. Students answer by raising hands or talking in pairs; ` +
       'they have no devices. The screen shows almost no text: the teacher does the explaining. ' +
-      'Rules: each slide asks ONE question in at most 12 words, readable from the back row, and ' +
-      'phrased to make students curious (a puzzle, a challenge or "what would happen if…"); ' +
+      'Use one concise heading per slide. Vary statements, invitations to inspect a detail and open questions. ' +
+      'Keep vote questions clear. Invite alternative explanations grounded in evidence. ' +
       '"text" is empty or at most 10 words; "say" is the teacher\'s private note, up to two ' +
       'sentences: what to say, ask or do, including any explanation; "options" are short vote choices (keep exactly one correct one if the ' +
       'slide checks a fact); "items" are short prompts; "reveal" is the hidden answer, one or two ' +
@@ -626,8 +658,7 @@ async function enrichSlides(
     system,
     `${context}These are projected slides for the section "${section.title}" (template "${t.name}": ` +
       `${t.headline}). What the section teaches:\n${section.body.slice(0, 1500)}\n` +
-      'Make the slides rich and memorable by adding, for EACH slide, one or two of these cards that ' +
-      'help that slide\'s question (choose the kinds that fit; vary them across the deck):\n' +
+      'Add a card only when it directly helps students interpret the slide or the 3D model. Zero or one card per slide is usually enough; use no card when the slide already communicates clearly. Choose from:\n' +
       '- "fact": one surprising, true and checkable fact, with a number or a vivid detail;\n' +
       '- "analogy": "Think of it like…" comparing the idea to something from a student\'s daily life in India;\n' +
       '- "example": where students meet this in real life, specific and local where possible;\n' +
@@ -641,13 +672,11 @@ async function enrichSlides(
       'true or false, "why": one short sentence}; mix true and false;\n' +
       '- "bignumber": {"value": one striking number with its unit, at most 12 characters, ' +
       '"label": what it measures, at most 12 words}.\n' +
-      'Aim for a deck that feels like a game show and a story, not a textbook: use a mystery on the ' +
-      'first slide, at least one truefalse or bignumber somewhere, and never more than two cards ' +
-      'on a slide.\n' +
-      'Rules: every statement must be scientifically and historically accurate; if unsure, leave it out. ' +
-      'Each card is at most 30 words, plain and readable from the back row. On a slide marked ' +
-      '"noSpoilers", never state or hint at the answer the class is about to guess: use terms, an ' +
-      'analogy or a mystery that sets up the question instead (no truefalse or bignumber there). ' +
+      'Rules: every statement must be supported by the supplied lesson content; if unsure, leave it out. ' +
+      'Each card is short, plain and readable from the back row. Make visuals directly explain the ' +
+      'concept or help students respond. Never add animation, trivia or game mechanics unless they ' +
+      'are necessary to understand the subject or answer the slide question. On a slide marked ' +
+      '"noSpoilers", never state or hint at the answer the class is about to guess. ' +
       'Do not repeat the slide question.\n' +
       `Slides: ${JSON.stringify(shown)}\n` +
       `Answer with exactly ${shown.length} items, in order, like this example for two slides: ` +

@@ -12,12 +12,14 @@ import {
   confirmedOutlineSchema,
   lessonPlanSchema,
   maxModelsFor,
+  lessonLanguageSchema,
   type AuthPrincipal,
   type ConfirmedOutline,
+  type LessonPlan,
 } from '@lessoncloud/types';
 import { aiConfig, type AiConfig } from '../../lib/ai';
 import type { ApiEnv } from '../../env';
-import { validatePlan } from '../lesson-plans/service';
+import { lessonAsset, validatePlan } from '../lesson-plans/service';
 import { draftLessonOutline } from './lesson-wizard';
 import { writeLesson, type LessonModel } from './lesson-writer';
 
@@ -30,11 +32,131 @@ type TurnInput = {
     audience: string;
     durationMinutes: number;
     sourceIds: string[];
+    proposalOnly?: boolean;
     outline?: unknown;
     availableLessonModels?: LessonModel[];
     plan?: { id: string; revision: number; definition: unknown } | null;
   };
 };
+
+type PlanSection = LessonPlan['sections'][number];
+
+function modelReferenceForSection(section: PlanSection, models: LessonModel[]) {
+  const visual = section.visual;
+  if (visual?.kind === 'private') return `private:${visual.sourceId}`;
+  if (visual?.kind === 'asset') return `asset:${visual.assetId}`;
+  const scene = section.activity?.scene;
+  if (scene?.kind === 'model') {
+    if (scene.privateModelId) return `private:${scene.privateModelId}`;
+    if (scene.assetId) return `asset:${scene.assetId}`;
+  }
+  return section.role === 'explore' ? models[0]?.reference ?? null : null;
+}
+
+/** Rebuild the writer's model references from the saved plan so revisions retain its 3D choices. */
+async function modelsFromPlan(p: AuthPrincipal, plan: LessonPlan): Promise<LessonModel[]> {
+  const models: LessonModel[] = [];
+  const seen = new Set<string>();
+  const add = (model: LessonModel) => {
+    if (seen.has(model.reference)) return;
+    seen.add(model.reference);
+    models.push(model);
+  };
+
+  for (const section of plan.sections) {
+    const visual = section.visual;
+    if (visual?.kind === 'private') {
+      add({
+        reference: `private:${visual.sourceId}`,
+        title: visual.title,
+        visual,
+        ...(section.annotationStudio ? { annotationStudio: section.annotationStudio } : {}),
+      });
+    } else if (visual?.kind === 'asset') {
+      add({
+        reference: `asset:${visual.assetId}`,
+        title: visual.media.name,
+        visual,
+        ...(section.annotationStudio ? { annotationStudio: section.annotationStudio } : {}),
+      });
+    }
+    const scene = section.activity?.scene;
+    if (scene?.kind !== 'model') continue;
+    if (scene.privateModelId && !seen.has(`private:${scene.privateModelId}`)) {
+      const source = await withTenant(p.tenantId, (db) =>
+        db.learningSource.findFirst({
+          where: { id: scene.privateModelId, ownerId: p.userId, status: 'ready', mime: 'model/gltf-binary' },
+          select: { id: true, title: true, metadata: true },
+        }),
+      );
+      if (source) {
+        const studio = (source.metadata as { annotationStudio?: unknown } | null)?.annotationStudio;
+        add({
+          reference: `private:${source.id}`,
+          title: source.title,
+          visual: { kind: 'private', sourceId: source.id, title: source.title.slice(0, 200) },
+          ...(section.annotationStudio ? { annotationStudio: section.annotationStudio } : studio ? { annotationStudio: studio } : {}),
+        });
+      }
+    } else if (scene.assetId && scene.media && !seen.has(`asset:${scene.assetId}`)) {
+      add({
+        reference: `asset:${scene.assetId}`,
+        title: scene.media.name,
+        visual: {
+          kind: 'asset',
+          assetId: scene.assetId,
+          media: {
+            versionId: scene.media.versionId,
+            cid: scene.media.cid,
+            format: scene.media.format,
+            name: scene.media.name,
+            polycount: scene.media.polycount,
+          },
+        },
+        ...(section.annotationStudio ? { annotationStudio: section.annotationStudio } : {}),
+      });
+    }
+  }
+
+  if (plan.privateModelId && !seen.has(`private:${plan.privateModelId}`)) {
+    const source = await withTenant(p.tenantId, (db) =>
+      db.learningSource.findFirst({
+        where: { id: plan.privateModelId, ownerId: p.userId, status: 'ready', mime: 'model/gltf-binary' },
+        select: { id: true, title: true, metadata: true },
+      }),
+    );
+    if (source) {
+      const studio = (source.metadata as { annotationStudio?: unknown } | null)?.annotationStudio;
+      add({
+        reference: `private:${source.id}`,
+        title: source.title,
+        visual: { kind: 'private', sourceId: source.id, title: source.title.slice(0, 200) },
+        ...(studio ? { annotationStudio: studio } : {}),
+      });
+    }
+  }
+  if (plan.assetId && !seen.has(`asset:${plan.assetId}`)) {
+    const asset = await lessonAsset(p, plan.assetId);
+    if (asset.currentVersion?.ipfsCid) {
+      add({
+        reference: `asset:${asset.id}`,
+        title: asset.name,
+        visual: {
+          kind: 'asset',
+          assetId: asset.id,
+          media: {
+            versionId: asset.currentVersion.id,
+            cid: asset.currentVersion.ipfsCid,
+            format: asset.currentVersion.format,
+            name: asset.name,
+            polycount: asset.currentVersion.polycount,
+          },
+        },
+      });
+    }
+  }
+  return models;
+}
 
 /** Run work after the response, inside the request's time budget; plain background elsewhere. */
 export function inBackground(work: () => Promise<void>) {
@@ -86,8 +208,10 @@ export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: strin
     const input = task?.input as TurnInput | undefined;
     if (!input?.context) throw new Error('This request is missing its details.');
     const { context } = input;
-    const models = context.availableLessonModels ?? [];
     const previous = context.plan ? lessonPlanSchema.safeParse(context.plan.definition) : null;
+    const models = context.availableLessonModels ?? (previous?.success
+      ? await modelsFromPlan(p, previous.data)
+      : []);
 
     // The outline: the teacher's confirmed one; for a change to a lesson, the lesson's own sections;
     // otherwise drafted from the request.
@@ -99,22 +223,14 @@ export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: strin
       outline = {
         title: plan.title,
         format: plan.format ?? 'presentation',
-        language: (['en', 'hi', 'or'].includes(plan.language ?? '') ? plan.language : 'en') as
-          | 'en'
-          | 'hi'
-          | 'or',
+        language: lessonLanguageSchema.parse(plan.language ?? 'en'),
         models: models.map((m) => ({ reference: m.reference, title: m.title.slice(0, 200) })),
         sections: plan.sections.map((s) => ({
           role: s.role ?? (s.kind === 'quiz' ? 'check' : s.kind === 'exploration' ? 'explore' : s.kind === 'practice' ? 'flipped' : 'hook'),
           title: s.title,
           summary: s.body.slice(0, 400).padEnd(3, '.'),
           minutes: s.minutes,
-          modelReference:
-            s.visual?.kind === 'private'
-              ? `private:${s.visual.sourceId}`
-              : s.visual?.kind === 'asset'
-                ? `asset:${s.visual.assetId}`
-                : null,
+          modelReference: modelReferenceForSection(s, models),
         })),
       };
     } else {
@@ -161,38 +277,53 @@ export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: strin
     );
     if (live?.status !== 'active') return;
 
-    await progress('save', 'Saving to Teaching materials', 'working');
-    const planId = await withTenant(p.tenantId, async (tx) => {
-      if (context.plan && previous?.success) {
-        const updated = await tx.lessonPlan.updateMany({
-          where: { id: context.plan.id, ownerId: p.userId, revision: context.plan.revision },
+    let planId: string;
+    if (context.proposalOnly && context.plan && previous?.success) {
+      planId = context.plan.id;
+      await progress('proposal', 'Preparing the full presentation update for review', 'complete');
+    } else {
+      await progress('save', 'Saving to Teaching materials', 'working');
+      planId = await withTenant(p.tenantId, async (tx) => {
+        if (context.plan && previous?.success) {
+          const updated = await tx.lessonPlan.updateMany({
+            where: { id: context.plan.id, ownerId: p.userId, revision: context.plan.revision },
+            data: {
+              definition: definition as unknown as Prisma.InputJsonValue,
+              title: definition.title,
+              revision: { increment: 1 },
+              review: {},
+            },
+          });
+          if (updated.count !== 1)
+            throw new Error('The lesson changed while this was being written. Ask again.');
+          return context.plan.id;
+        }
+        const created = await tx.lessonPlan.create({
           data: {
-            definition: definition as unknown as Prisma.InputJsonValue,
+            tenantId: p.tenantId,
+            ownerId: p.userId,
             title: definition.title,
-            revision: { increment: 1 },
-            review: {},
+            definition: definition as unknown as Prisma.InputJsonValue,
           },
         });
-        if (updated.count !== 1)
-          throw new Error('The lesson changed while this was being written. Ask again.');
-        return context.plan.id;
-      }
-      const created = await tx.lessonPlan.create({
-        data: {
-          tenantId: p.tenantId,
-          ownerId: p.userId,
-          title: definition.title,
-          definition: definition as unknown as Prisma.InputJsonValue,
-        },
+        return created.id;
       });
-      return created.id;
-    });
-    await progress('save', 'Saving to Teaching materials', 'complete');
+      await progress('save', 'Saving to Teaching materials', 'complete');
+    }
 
     const message = context.plan
       ? `Updated “${definition.title}”.`
       : `Wrote “${definition.title}”: ${definition.sections.length} sections, ${definition.durationMinutes} minutes.`;
-    const result = { planId, message, format: definition.format };
+    const result = context.proposalOnly && context.plan
+      ? {
+          planId,
+          baseRevision: context.plan.revision,
+          proposal: true,
+          definition,
+          message: `Prepared a full presentation update for “${definition.title}”.`,
+          format: definition.format,
+        }
+      : { planId, message, format: definition.format };
     await withTenant(p.tenantId, async (tx) => {
       await tx.learningTask.updateMany({
         where: { id: taskId, status: 'active' },
@@ -203,9 +334,11 @@ export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: strin
         data: { status: 'completed', result: result as Prisma.InputJsonValue, finishedAt: new Date() },
       });
       // The conversation remembers the lesson, so a follow-up change applies to it.
-      const thread = await tx.learningThread.findFirst({
-        where: { id: input.threadId, ownerId: p.userId },
-      });
+      const thread = input.threadId
+        ? await tx.learningThread.findFirst({
+            where: { id: input.threadId, ownerId: p.userId },
+          })
+        : null;
       if (thread)
         await tx.learningThread.update({
           where: { id: thread.id },

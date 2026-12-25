@@ -3,6 +3,7 @@ import { annotationStudioDocumentSchema } from './annotation-studio';
 import { experienceMediaSchema } from './experience';
 import { learningActivitySchema, learningSourceRefSchema } from './learning-activity';
 import { presentationDeckSchema } from './presentation-templates';
+import { aiGenerationProvenanceSchema } from './ai-generation';
 const key = z
   .string()
   .min(1)
@@ -55,6 +56,10 @@ export const lessonPlanSchema = z
     attribution: z.string().max(1500).default(''),
     /** How the teacher uses it: projected slides, or a document for reading and flipped class. */
     format: z.enum(['presentation', 'document']).optional(),
+    /** Editor schema adopted after an explicit migration or new generation. */
+    presentationEditorVersion: z.literal(2).optional(),
+    /** Version bundle that produced the current generated lesson snapshot. */
+    generationProvenance: aiGenerationProvenanceSchema.optional(),
     /** Teaching language, e.g. "en", "hi", "or". */
     language: z
       .string()

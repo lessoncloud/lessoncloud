@@ -2,6 +2,7 @@
 import { AiNote } from './ai-note';
 import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { lessonVisualSection, type AnnotationStudioDocument } from '@lessoncloud/types';
+import { LazyAnnotationFrame as AnnotationStudioFrame } from './lazy-annotation-frame';
 import dynamic from 'next/dynamic';
 import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
 import { readLessonLicense, type LessonLicenseType, type LessonLicense } from '@lessoncloud/types';
@@ -17,6 +18,7 @@ import {
   Send,
   PencilLine,
   FilePenLine,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -40,6 +42,7 @@ import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './l
 import { AgentActivity, type AgentActivityStep } from './agent-activity';
 import { LessonSources } from './lesson-sources';
 import { LessonSectionEditor } from './lesson-section-editor';
+import { PresentationSlideEditor } from './presentation-slide-editor';
 import { SketchfabWorkbench } from './sketchfab-workbench';
 import { LessonActivity } from './lesson-activity';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
@@ -52,15 +55,7 @@ const LessonAnnotationStudio = dynamic(
     ),
   },
 );
-const AnnotationStudioFrame = dynamic(
-  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
-  {
-    ssr: false,
-    loading: () => (
-      <LoadingState variant="block" label="Loading 3D annotations…" hints={MODEL_HINTS} />
-    ),
-  },
-);
+
 const LessonSectionVisual = dynamic(
   () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
   {
@@ -125,7 +120,7 @@ export function LessonEditor({ id }: { id?: string }) {
     [revision, setRevision] = useState(0),
     [dirty, setDirty] = useState(false),
     [sectionId, setSectionId] = useState(''),
-    [preview, setPreview] = useState(true),
+    [preview, setPreview] = useState(false),
     [annotationsOpen, setAnnotationsOpen] = useState(false),
     [mobilePanel, setMobilePanel] = useState<'lesson' | 'assistant'>('lesson'),
     [showProposal, setShowProposal] = useState(false),
@@ -162,6 +157,8 @@ export function LessonEditor({ id }: { id?: string }) {
         '',
     );
   }, [storageKey]);
+  const [modelEditorOpen, setModelEditorOpen] = useState(false);
+  const [slidePosition, setSlidePosition] = useState<{ section: string; index: number }>();
   const publishRef = useRef<HTMLDialogElement>(null);
   // Published and nothing changed since: there is nothing new to review or publish.
   const upToDate = !!release && release.revision === revision && !dirty;
@@ -360,6 +357,7 @@ export function LessonEditor({ id }: { id?: string }) {
   function structure() {
     const input = requestInput(),
       def = lessonTemplate(input);
+    if (def.format !== 'document') def.presentationEditorVersion = 2;
     if (asset) {
       def.assetId = asset.id;
       def.assetVersionId = asset.versionId;
@@ -389,6 +387,11 @@ export function LessonEditor({ id }: { id?: string }) {
   const proposal = task.data?.task.result?.proposal ? task.data.task.result.definition : null;
   const sum = draft?.sections.reduce((n, s) => n + s.minutes, 0) ?? 0;
   const stagePlan = showProposal && proposal ? proposal : draft;
+  const isModernPresentation =
+    stagePlan?.format !== 'document' && stagePlan?.presentationEditorVersion === 2;
+  const legacyUpdatePending =
+    task.data?.task.kind === 'plan_generate' &&
+    ['queued', 'active'].includes(task.data.task.status);
   const stageSection =
     stagePlan?.sections.find((s) => s.id === selected?.id) ?? stagePlan?.sections[0];
   const stageCompanion =
@@ -410,6 +413,49 @@ export function LessonEditor({ id }: { id?: string }) {
       router.push(
         `/workspace/lessons/${r.release.id}?tenant=${r.release.tenantId}${present ? '&present=true' : ''}${selected ? `&section=${selected.id}` : ''}`,
       );
+    });
+  }
+  async function prepareSlideWithLeo() {
+    if (!id) {
+      setMessage('Save this draft before asking Leo to create a slide.');
+      return;
+    }
+    const prompt =
+      `Create one additional editable presentation slide for “${selected?.title ?? draft?.title ?? 'this lesson'}”. Keep all existing slides and section content. Add a clear student-facing question, a short explanation, a practical classroom response, and a visual direction that uses the selected 3D model when relevant. Do not invent model parts or unsupported facts. Match the lesson’s audience and language.`;
+    setInstruction(prompt);
+    setOnlySection(true);
+    setPreview(false);
+    setShowProposal(false);
+    setMobilePanel('assistant');
+    await work(async () => {
+      const current = dirty ? await save() : { id, revision };
+      const result = await apiFetch<{ task: Task }>(`/learning/lesson-plans/${id}/revise`, {
+        method: 'POST',
+        body: { revision: current.revision, instruction: prompt, ...(selected ? { sectionId: selected.id } : {}) },
+      });
+      setTaskId(result.task.id);
+    });
+  }
+  async function updatePreviousPresentation() {
+    if (!id) {
+      setMessage('Save this draft before updating its presentation content.');
+      return;
+    }
+    const prompt =
+      'Regenerate the entire lesson presentation for the current 3D-first slide editor. Rewrite the full lesson and every section slide deck, not only the selected section. Preserve the lesson topic, audience, subject, objectives, total duration, language, chosen 3D models, and confirmed model annotations. Populate every slide with concise, accurate student-facing content, a useful visual direction, and a practical classroom action. Structure each slide to work well in the current editable presentation editor. Use the selected grade band and avoid unsupported facts or invented model details.';
+    setInstruction(prompt);
+    setOnlySection(false);
+    setPreview(false);
+    setShowProposal(false);
+    setMobilePanel('assistant');
+    await work(async () => {
+      const current = dirty ? await save() : { id, revision };
+      const result = await apiFetch<{ task: Task }>(`/learning/lesson-plans/${id}/update-presentation`, {
+        method: 'POST',
+        body: { revision: current.revision },
+      });
+      setTaskId(result.task.id);
+      setMessage('The full presentation update is being generated. Review the proposal before applying it.');
     });
   }
   const assistantPanel = draft ? (
@@ -1079,7 +1125,7 @@ export function LessonEditor({ id }: { id?: string }) {
                 setShowProposal(false);
               }}
             >
-              {preview ? 'Edit this lesson' : 'Preview lesson'}
+              {preview ? (draft.format === 'document' ? 'Edit lesson' : 'Edit slides') : 'Preview lesson'}
             </button>
 
             <span role="status" className="text-sm text-ink-dim">
@@ -1262,6 +1308,98 @@ export function LessonEditor({ id }: { id?: string }) {
                   </Panel>
                 ) : (
                   <>
+                    {selected && isModernPresentation ? (
+                      <>
+                      {modelEditorOpen && createPortal(
+                        <dialog
+                          ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+                          aria-label="Edit 3D model"
+                          className="slide-model-dialog"
+                          onClose={() => setModelEditorOpen(false)}
+                        >
+                          <div className="model-editor-sheet">
+                            <header className="model-editor-head">
+                              <span className="model-editor-title">Edit 3D model · <strong>{selected.title}</strong></span>
+                              <button type="button" className="annotation-primary-button model-editor-done"
+                                onClick={(event) => event.currentTarget.closest('dialog')?.close()}>Done</button>
+                            </header>
+                            <div className="model-editor-body">
+                              <LessonAnnotationStudio
+                                key={selected.id}
+                                section={selected}
+                                plan={draft}
+                                onChange={(next) => change((current) => ({
+                                  ...current,
+                                  sections: current.sections.map((s) => s.id === next.id ? next : s),
+                                }))}
+                              />
+                            </div>
+                          </div>
+                        </dialog>,
+                        document.body,
+                      )}
+                      <PresentationSlideEditor
+                        key={selected.id}
+                        section={selected}
+                        leoDisabled={busy || ['queued', 'active'].includes(task.data?.task.status ?? '')}
+                        onCreateWithLeo={prepareSlideWithLeo}
+                        activeSlide={slidePosition?.section === selected.id ? slidePosition.index : 0}
+                        setSlideIndex={(index) => setSlidePosition({ section: selected.id, index })}
+                        onEditModel={() => setModelEditorOpen(true)}
+                        onChange={(next) =>
+                          change({
+                            ...draft,
+                            presentationEditorVersion: 2,
+                            sections: draft.sections.map((s) => (s.id === next.id ? next : s)),
+                          })
+                        }
+                      />
+                      </>
+                    ) : selected ? (
+                      <div className="grid gap-4">
+                        {draft.format !== 'document' && (
+                          <Notice>
+                            <strong>This presentation uses the previous editor.</strong> Its existing content
+                            stays in the classic editor. Update it when you’re ready to regenerate the full
+                            presentation for the new slide editor.
+                            {legacyUpdatePending && (
+                              <p className="mt-2 text-sm">
+                                The earlier request is still waiting for Leo. Restart the update through the
+                                current writer to see generation progress here.
+                              </p>
+                            )}
+                            <button
+                              className={`${action} mt-3`}
+                              disabled={busy || (task.data?.task.kind === 'agent_turn' && ['queued', 'active'].includes(task.data.task.status))}
+                              onClick={() => void updatePreviousPresentation()}
+                            >
+                              <RefreshCw size={16} /> {legacyUpdatePending ? 'Restart with current writer' : 'Update presentation content'}
+                            </button>
+                          </Notice>
+                        )}
+                        <Panel>
+                          <LessonSectionEditor
+                            key={selected.id}
+                            section={selected}
+                            sources={sources.data?.sources.filter((s) => sourceIds.includes(s.id)) ?? []}
+                            onChange={(next) =>
+                              change({ ...draft, sections: draft.sections.map((s) => (s.id === next.id ? next : s)) })
+                            }
+                          />
+                        </Panel>
+                      </div>
+                    ) : null}
+                    {selected && isModernPresentation && (
+                      <details className="presentation-section-details">
+                        <summary>Edit section content and teaching notes</summary>
+                        <LessonSectionEditor
+                          key={`content-${selected.id}`}
+                          section={selected}
+                          sources={sources.data?.sources.filter((s) => sourceIds.includes(s.id)) ?? []}
+                          onChange={(next) => change({ ...draft, sections: draft.sections.map((s) => (s.id === next.id ? next : s)) })}
+                        />
+                      </details>
+                    )}
                     <details className="lesson-options">
                       <summary>Lesson details · title, outcomes and timing</summary>
                       <div className="grid gap-4 pt-4">
@@ -1298,12 +1436,7 @@ export function LessonEditor({ id }: { id?: string }) {
                               min={5}
                               max={180}
                               value={draft.durationMinutes}
-                              onChange={(e) =>
-                                change({
-                                  ...draft,
-                                  durationMinutes: Number(e.target.value),
-                                })
-                              }
+                              onChange={(e) => change({ ...draft, durationMinutes: Number(e.target.value) })}
                             />
                           </label>
                         </div>
@@ -1312,33 +1445,11 @@ export function LessonEditor({ id }: { id?: string }) {
                           <textarea
                             className={control}
                             value={draft.objectives.join('\n')}
-                            onChange={(e) =>
-                              change({
-                                ...draft,
-                                objectives: e.target.value.split('\n'),
-                              })
-                            }
+                            onChange={(e) => change({ ...draft, objectives: e.target.value.split('\n') })}
                           />
                         </label>
                       </div>
                     </details>
-                    {selected && (
-                      <Panel>
-                        <LessonSectionEditor
-                          key={selected.id}
-                          section={selected}
-                          sources={
-                            sources.data?.sources.filter((s) => sourceIds.includes(s.id)) ?? []
-                          }
-                          onChange={(next) =>
-                            change({
-                              ...draft,
-                              sections: draft.sections.map((s) => (s.id === next.id ? next : s)),
-                            })
-                          }
-                        />
-                      </Panel>
-                    )}
                     <details className="lesson-options">
                       <summary>Source materials</summary>{' '}
                       <LessonSources

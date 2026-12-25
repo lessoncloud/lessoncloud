@@ -6,6 +6,7 @@ import { sendAssetContent } from '../content/routes';
 import { sendPrivateFile } from '../../lib/private-files';
 import { readLearningFile, isLearningStoragePath } from '@lessoncloud/db';
 import { lessonAnnotationRoutes } from './annotations';
+import { startAgentTurn } from '../learning-agent/agent-runner';
 import { lessonPreview } from './preview';
 import { randomBytes } from 'node:crypto';
 
@@ -521,6 +522,39 @@ export async function lessonPlanRoutes(
         definition: plan.definition,
       }),
     });
+  });
+  app.post('/learning/lesson-plans/:id/update-presentation', auth, async (request, reply) => {
+    const p = request.principal!,
+      { id } = idParams.parse(request.params);
+    requirePrivateAuthor(p);
+    if (env.AI_JOBS === 'off')
+      throw new ConflictError('Lesson writing is unavailable right now. Try again when the AI service is enabled.');
+    const input = parseBody(z.object({ revision: z.number().int().min(0) }).strict(), request.body);
+    const plan = await owned(p, id);
+    if (plan.revision !== input.revision)
+      throw new ConflictError('Save or reload the current draft first.');
+    const definition = parsePlan(plan.definition);
+    if (definition.format === 'document')
+      throw new ValidationError('Only presentations can be updated in the slide editor.');
+    if (definition.presentationEditorVersion === 2)
+      throw new ConflictError('This presentation already uses the current slide editor.');
+
+    const instruction =
+      'Regenerate the entire lesson presentation for the current 3D-first slide editor. Rewrite the full lesson and every section slide deck, not only one section. Preserve the lesson topic, audience, subject, objectives, total duration, language, chosen 3D models, and confirmed model annotations. Populate every slide with concise, accurate student-facing content, a useful visual direction, and a practical classroom action. Match the selected grade band and do not invent model details or unsupported facts.';
+    const task = await enqueue(p, 'agent_turn', {
+      threadId: '',
+      context: {
+        message: instruction,
+        audience: definition.audience,
+        durationMinutes: definition.durationMinutes,
+        sourceIds: definition.sourceIds,
+        proposalOnly: true,
+        plan: { id, revision: plan.revision, definition },
+      },
+      messages: [],
+    });
+    startAgentTurn(env, p, task.id);
+    return reply.code(202).send({ task });
   });
   app.post('/learning/lesson-plans/:id/apply', auth, async (request) => {
     const p = request.principal!,

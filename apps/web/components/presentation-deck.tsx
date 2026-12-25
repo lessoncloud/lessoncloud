@@ -584,7 +584,13 @@ export function PresentationDeck({
         </div>
       )}
       <div className="deck-body">
-        <section key={si} className="deck-slide" aria-live="polite">
+        <section
+          key={si}
+          className="deck-slide"
+          data-text-size={slide.textSize ?? 'regular'}
+          data-alignment={slide.alignment ?? 'left'}
+          aria-live="polite"
+        >
           <p className="deck-kicker">
             {slide.step}
             {title ? ` · ${title}` : ''}

@@ -10,6 +10,7 @@ import { z } from 'zod';
  * then asks the AI to reword them for the topic.
  */
 export const presentationTemplateIds = [
+  'freeform',
   'look-closely',
   'predict-first',
   'side-by-side',
@@ -39,6 +40,18 @@ export type PresentationTemplate = {
 };
 
 export const PRESENTATION_TEMPLATES: readonly PresentationTemplate[] = [
+  {
+    id: 'freeform',
+    name: 'Freeform 3D',
+    sample: 'Biology',
+    headline: 'Follow a detail, connect ideas or try a different explanation',
+    useFor: 'Let the topic and student questions guide the discussion.',
+    modelNeeds: 'A model students can inspect from different angles, when available.',
+    photoJob: 'Only add evidence the model cannot show.',
+    alsoSuits: 'Anatomy, design, structures and systems',
+    ground: '#ffffff',
+    steps: [],
+  },
   {
     id: 'look-closely',
     name: 'Look closely',
@@ -144,12 +157,10 @@ export function presentationTemplate(id: string | undefined): PresentationTempla
 
 /** What every template shares, for the gallery and the docs. */
 export const PRESENTATION_PRINCIPLES = [
-  ['One idea on screen.', 'A question or a phrase, large enough for the back row. Explanations live in the teacher notes.'],
-  ['One thing at a time.', 'Each click brings in the next point, so the class stays with the teacher.'],
-  ['Every slide looks different.', 'The model takes the stage, waits in a corner, or makes way for a game.'],
-  ['Hands before answers.', 'The answer stays hidden until the teacher shows it.'],
-  ['No student devices.', 'The teacher counts hands and types what students say.'],
-  ['Bright flat grounds.', 'Dark text on colour holds up in a sunlit room.'],
+  ['One idea at a time.', 'Use a short explanation, a demonstration or a question. Pause where the idea changes.'],
+  ['Give the model a purpose.', 'Point to the detail that helps students reason. Leave space around it.'],
+  ['Invite alternatives.', 'Ask what else could fit the evidence or what the model leaves out.'],
+  ['No devices required.', 'Students can sketch, write, talk in pairs or share with the class.'],
   ['Credits stay on the photo.', 'Name and licence show on every slide that uses one.'],
 ] as const;
 
@@ -251,6 +262,9 @@ export const slideSchema = z
     blocks: z.array(slideBlockSchema).max(6).default([]),
     /** The layout; when absent it is chosen from what the slide holds (see `sceneFor`). */
     scene: z.enum(slideScenes).optional(),
+    /** Simple author-controlled typography settings, also used by the classroom player. */
+    textSize: z.enum(['regular', 'large']).optional(),
+    alignment: z.enum(['left', 'center']).optional(),
   })
   .strict();
 export type Slide = z.infer<typeof slideSchema>;
@@ -290,16 +304,41 @@ export const presentationDeckSchema = z
   .strict();
 export type PresentationDeck = z.infer<typeof presentationDeckSchema>;
 
+/** Immutable deck edits shared by the authoring UI and slide persistence checks. */
+export function appendPresentationSlide(deck: PresentationDeck, slide: Slide): PresentationDeck {
+  return deck.slides.length >= 6 ? deck : presentationDeckSchema.parse({ ...deck, slides: [...deck.slides, slide] });
+}
+
+export function duplicatePresentationSlide(deck: PresentationDeck, index: number): PresentationDeck {
+  if (deck.slides.length >= 6 || !deck.slides[index]) return deck;
+  const slides = [...deck.slides];
+  slides.splice(index + 1, 0, { ...slides[index]!, blocks: [...slides[index]!.blocks] });
+  return presentationDeckSchema.parse({ ...deck, slides });
+}
+
+export function movePresentationSlide(deck: PresentationDeck, index: number, delta: -1 | 1): PresentationDeck {
+  const target = index + delta;
+  if (index < 0 || target < 0 || target >= deck.slides.length) return deck;
+  const slides = [...deck.slides];
+  [slides[index], slides[target]] = [slides[target]!, slides[index]!];
+  return presentationDeckSchema.parse({ ...deck, slides });
+}
+
+export function removePresentationSlide(deck: PresentationDeck, index: number): PresentationDeck {
+  if (deck.slides.length <= 2 || index < 0 || index >= deck.slides.length) return deck;
+  return presentationDeckSchema.parse({ ...deck, slides: deck.slides.filter((_, i) => i !== index) });
+}
+
 /** Which template suits a section, from its classroom role and the lesson's subject words. */
 export function chooseTemplate(
   role: 'hook' | 'explore' | 'flipped' | 'check' | undefined,
   topic: string,
-  hasQuestion = false,
+  _hasQuestion = false,
 ): PresentationTemplateId | null {
   const t = topic.toLowerCase();
   if (role === 'flipped') return 'teach-back';
   if (role === 'check' || !role) return null;
-  if (role === 'hook') return hasQuestion ? 'predict-first' : 'look-closely';
+  if (role === 'hook') return 'freeform';
   if (/\b(area|volume|formula|angle|triangle|circle|fraction|equation|theorem|pattern|symmetry|geometry|algebra|perimeter)(?:s|es)?\b/.test(t))
     return 'find-the-rule';
   if (/\b(history|ancient|empire|civili[sz]ation|harappa\w*|indus|mughal|fort|temple|pillar|coin|archaeolog\w*|dynasty|king)(?:s|es)?\b/.test(t))
@@ -312,7 +351,7 @@ export function chooseTemplate(
     return 'side-by-side';
   if (/\b(gear|lever|pulley|circuit|force|motion|magnet|light|lens|sound|pressure|machine|engine|electric\w*)(?:s|es)?\b/.test(t))
     return 'predict-first';
-  return 'look-closely';
+  return 'freeform';
 }
 
 export type DeckSource = {
@@ -368,6 +407,32 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
   const [s1, s2, s3, s4] = t.steps as [string, string, string, string];
   let slides: Slide[];
   switch (template) {
+    case 'freeform': {
+      const lines = src.body.split(/\n+/).map(line => line.replace(/^\s*[-•*]\s*/, '').trim())
+        .filter(line => line && line.toLowerCase() !== name.toLowerCase());
+      slides = [S('Overview', name, { scene: 'stage', text: clip(lines.shift() ?? '', 400) })];
+      if (parts.length >= 2) {
+        slides.push(S('Two details', `Compare ${parts[0]} and ${parts[1]}.`, {
+          scene: 'stage', text: 'Which difference could matter for how they work?',
+          say: 'Invite a sketch or a spoken explanation. Ask which feature supports it.',
+        }));
+      }
+      for (const line of lines.slice(0, 3)) {
+        slides.push(S('Detail ' + slides.length, line.length > 200 ? name : line, {
+          scene: 'split', text: line.length > 200 ? clip(line, 400) : '',
+          say: 'Pause for a student question before adding more detail.',
+        }));
+      }
+      const endings = [
+        'What evidence would change your explanation?',
+        'Sketch a change and predict its effect.',
+        'Which question would you investigate next, and how?',
+        'Give a different explanation that fits the same evidence.',
+      ];
+      const index = Array.from(name).reduce((sum, c) => sum + c.charCodeAt(0), 0) % endings.length;
+      slides.push(S('Your idea', endings[index]!, { scene: 'stage', say: 'Accept a drawing, a written response or a partner discussion.' }));
+      break;
+    }
     case 'predict-first':
       slides = [
         S(s1, q ? q.question : `What do you think will happen with ${name}?`, {

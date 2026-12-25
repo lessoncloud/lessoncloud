@@ -1,5 +1,11 @@
 'use client';
-import { curriculumFromPrompt, detectFormat, parseLessonPrompt, topicFromPrompt } from '@lessoncloud/types';
+import {
+  curriculumFromPrompt,
+  detectFormat,
+  LESSON_CONTENT_GENERATION_VERSION,
+  parseLessonPrompt,
+  topicFromPrompt,
+} from '@lessoncloud/types';
 import { AiNote } from './ai-note';
 import { modelLabPath, experienceGalleryPath } from '../lib/studio-paths';
 import { studioTools, ModelLabIcon, ExperienceGalleryIcon } from './studio-tools';
@@ -42,6 +48,7 @@ const PLACEHOLDERS = [
   'Gear trains for 2nd-year mechanical engineering…',
   'ज्वालामुखी पर कक्षा 8 के लिए पाठ…',
 ];
+const LEO_PUBLIC_LABEL = `Leo V${LESSON_CONTENT_GENERATION_VERSION.serviceVersion.split('.')[0]}`;
 
 const BANNERS = [
   {
@@ -290,7 +297,12 @@ export function WorkspaceHome() {
               }
             }}
           />
-          <span className="home-badge">AI</span>
+          <span
+            className="home-badge"
+            title={`Lesson content service ${LESSON_CONTENT_GENERATION_VERSION.serviceVersion}`}
+          >
+            {LEO_PUBLIC_LABEL}
+          </span>
           {dictation.supported && (
             <button
               type="button"

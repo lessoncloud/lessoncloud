@@ -5,6 +5,7 @@ import { sketchfabModelId, type LessonLicense, type LessonLicenseType } from '@l
 import { useLearningProfile } from '../lib/learning-profile';
 import { useSession } from '../lib/session';
 import Link from 'next/link';
+import { LazyAnnotationFrame as AnnotationStudioFrame } from './lazy-annotation-frame';
 import dynamic from 'next/dynamic';
 import {
   chooseTemplate,
@@ -42,15 +43,7 @@ import { LessonActivity, type LessonAction } from './lesson-activity';
 import { LibraryCopy } from './lesson-section-visual';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
 import { PresentationDeck } from './presentation-deck';
-const AnnotationStudioFrame = dynamic(
-  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
-  {
-    ssr: false,
-    loading: () => (
-      <LoadingState variant="block" label="Loading 3D annotations…" hints={MODEL_HINTS} />
-    ),
-  },
-);
+
 const LessonSectionVisual = dynamic(
   () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
   {

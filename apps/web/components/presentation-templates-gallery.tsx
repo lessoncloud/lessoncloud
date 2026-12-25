@@ -1,6 +1,6 @@
 'use client';
 /**
- * The eight presentation templates, each shown with a sample lesson. Lessons built as slides use
+ * The presentation templates, each shown with a sample lesson. Lessons built as slides use
  * them automatically; the teacher can switch a section's template while presenting.
  */
 import { useState } from 'react';
@@ -20,6 +20,12 @@ import { PresentationDeck, type DeckPart } from './presentation-deck';
 type Sample = DeckSource & { bodies?: string[]; extras?: unknown[][] };
 
 const SAMPLES: Record<PresentationTemplateId, Sample> = {
+  freeform: {
+    title: 'How a fish moves',
+    body: 'A fish pushes water backwards to move forwards.\nThe tail supplies thrust.\nThe paired fins help steer.',
+    parts: ['Tail fin', 'Pectoral fin'],
+    bodies: ['Pushes water backwards.', 'Helps control direction.'],
+  },
   'look-closely': {
     title: 'Layers of the Earth',
     body: 'Earth has four layers\n- The crust is thin, cool rock\n- The mantle is hot, solid rock that creeps slowly\n- The outer core is liquid iron and nickel\n- The inner core is solid iron, as hot as the Sun’s surface',
@@ -203,7 +209,7 @@ const SAMPLES: Record<PresentationTemplateId, Sample> = {
 };
 
 export default function PresentationTemplatesGallery() {
-  const [id, setId] = useState<PresentationTemplateId>('look-closely');
+  const [id, setId] = useState<PresentationTemplateId>('freeform');
   const t = PRESENTATION_TEMPLATES.find((x) => x.id === id)!;
   const sample = SAMPLES[id];
   const deck = enrichDeck(scaffoldDeck(id, sample), sample.extras ?? []);
@@ -211,7 +217,7 @@ export default function PresentationTemplatesGallery() {
   return (
     <LearningLayout
       title="Presentation templates"
-      description="Eight ways to run a class discussion around a 3D model. Lessons made as slides use them automatically."
+      description="Start with Freeform 3D or choose a structure for your discussion."
     >
       <nav className="tpl-tabs" aria-label="Templates">
         {PRESENTATION_TEMPLATES.map((x) => (
@@ -259,7 +265,7 @@ export default function PresentationTemplatesGallery() {
             <dd>{t.alsoSuits}</dd>
           </div>
         </dl>
-        <h2>What all eight share</h2>
+        <h2>Design principles</h2>
         <ul>
           {PRESENTATION_PRINCIPLES.map(([a, b]) => (
             <li key={a}>

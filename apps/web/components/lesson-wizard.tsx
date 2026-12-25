@@ -33,7 +33,7 @@ import {
 import { AiNote } from './ai-note';
 import { Confetti } from './confetti';
 import { OrbitMark } from './orbit-loader';
-import dynamic from 'next/dynamic';
+import { LazyAnnotationFrame as AnnotationStudioFrame } from './lazy-annotation-frame';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -75,13 +75,7 @@ import { LessonSectionVisual } from './lesson-section-visual';
 import { Button, buttonVariants } from './ui/button';
 import { ErrorNote, Skeleton } from './ui/feedback';
 
-const AnnotationStudioFrame = dynamic(
-  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
-  {
-    ssr: false,
-    loading: () => <Skeleton className="aspect-[16/10] w-full rounded-card" />,
-  },
-);
+
 
 type Format = 'presentation' | 'document';
 
@@ -1063,7 +1057,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
         mark(model.reference, 'failed', (error as Error).message);
         if (error instanceof ApiRequestError && error.code === 'SKETCHFAB_CONNECT_REQUIRED')
           needsConnect = true;
-        else failures.push(`“${model.title}”: ${(error as Error).message}`);
+        else failures.push(model.title);
       }
     }));
     if (needsConnect) {
@@ -1088,7 +1082,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       push({
         id: uid(),
         kind: 'error',
-        text: `${failures.join(' ')} Remove ${failures.length === 1 ? 'it' : 'them'} or choose other models, then press Plan the class again.`,
+        text: `${failures.length} of ${pending.length} models failed to save. Press Plan the class to retry only the failed models, or deselect them to continue.`,
       });
       return false;
     }
@@ -3296,7 +3290,7 @@ function SaveTray({ items, format }: { items: SaveProgress[]; format: string }) 
     items.reduce(
       (sum, i) =>
         sum +
-        (i.status === 'done' || i.status === 'failed'
+        (i.status === 'done'
           ? 100
           : i.status === 'saving'
             ? modelPercent(uidOf(i.reference))
@@ -3309,10 +3303,10 @@ function SaveTray({ items, format }: { items: SaveProgress[]; format: string }) 
       <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
         <span className="mr-auto">
           {failed
-            ? 'A model couldn’t be wired in'
+            ? `Failed to save ${items.filter(i => i.status === 'failed').length} of ${items.length} models`
             : done === items.length
-              ? `All wired in. Your ${format} is ready to come alive.`
-              : `Wiring 3D models into your ${format}`}
+              ? `All models saved`
+              : `Saving 3D models for your ${format}`}
         </span>
         <span className="tabular-nums text-ink-dim">
           {done} of {items.length}
@@ -3327,12 +3321,12 @@ function SaveTray({ items, format }: { items: SaveProgress[]; format: string }) 
           style={{ width: `${percent}%` }}
         />
       </div>
-      <ul className="mt-3 flex gap-2 overflow-x-auto pb-0.5">
+      <ul className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-2 pb-0.5">
         {items.map((item) => (
           <li
             key={item.reference}
             className={cn(
-              'flex w-[210px] shrink-0 items-center gap-2 rounded-control border bg-surface p-1.5 transition-opacity duration-300',
+              'flex min-w-0 items-center gap-2 rounded-control border bg-surface p-1.5 transition-opacity duration-300',
               item.status === 'waiting' ? 'border-hairline opacity-60' : 'border-hairline-strong',
               item.status === 'saving' && 'border-brand',
             )}
@@ -3349,8 +3343,8 @@ function SaveTray({ items, format }: { items: SaveProgress[]; format: string }) 
               </span>
               <span
                 className={cn(
-                  'block truncate text-[11.5px]',
-                  item.status === 'failed' ? 'text-[#b91c1c]' : 'text-ink-dim',
+                  'block text-[11.5px]',
+                  item.status === 'failed' ? 'break-words text-[#b91c1c]' : 'text-ink-dim',
                 )}
                 title={item.status === 'failed' ? item.error : undefined}
               >
