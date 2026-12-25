@@ -16190,3 +16190,85 @@ body:has(.agent-shell-v2) {
     animation: none;
   }
 }
+
+/* Account menu at the foot of the sidebar: avatar, name and workspace. */
+.agent-sidebar-account {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid #ebebef;
+}
+.agent-shell-v2 .agent-sidebar-account > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  padding: 6px;
+  border: none;
+  border-radius: 10px;
+  place-items: initial;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.agent-shell-v2 .agent-sidebar-account > summary:hover,
+.agent-shell-v2 .agent-sidebar-account[open] > summary {
+  background: #eeeef2;
+}
+.agent-sidebar-account > summary > :first-child {
+  flex-shrink: 0;
+}
+.agent-account-name {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+  text-align: left;
+  transition: opacity 0.18s ease;
+}
+.agent-account-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #15161c;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.agent-account-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #74767f;
+  font-size: 12px;
+}
+@media (min-width: 701px) {
+  .agent-shell-v2.agent-sidebar-collapsed .agent-account-name {
+    opacity: 0;
+  }
+}
+/* The menu is fixed to the window (see the shell's onToggle), above the account row or beside the
+   narrow rail, so the sidebar never clips it. */
+.agent-sidebar-account > .agent-account-pop {
+  position: fixed;
+  top: auto;
+  right: auto;
+  left: var(--acct-left, 12px);
+  bottom: var(--acct-bottom, 72px);
+  z-index: 80;
+  width: 280px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  animation: agent-create-in 0.16s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-sidebar-account > .agent-account-pop {
+    animation: none;
+  }
+}
+.agent-sidebar-account > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.agent-sidebar-account > summary::-webkit-details-marker {
+  display: none;
+}
+.agent-sidebar-account > summary > :first-child {
+  width: 32px;
+  height: 32px;
+}

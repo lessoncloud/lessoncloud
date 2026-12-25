@@ -469,9 +469,10 @@ export function AgentWorkspaceShell({
               <span>Platform administration</span>
             </Link>
           )}
-          {!assetPage && (
+          {/* Admin opens only for people allowed to use at least one admin page. */}
+          {!assetPage && assetItems.some((i) => can(i.permission)) && (
             <Link
-              href="/workspace/admin"
+              href={assetItems.find((i) => can(i.permission))!.href}
               aria-label="Admin"
               onClick={() => {
                 closeNav();
@@ -495,6 +496,105 @@ export function AgentWorkspaceShell({
             </Link>
           )}
         </nav>
+        {/* The account menu sits at the foot of the sidebar. Its menu opens above it, or beside
+            the narrow rail, fixed to the window so the sidebar's edges never cut it off. */}
+        <details
+          className="agent-account-menu agent-sidebar-account"
+          data-menu
+          onToggle={(e) => {
+            const d = e.currentTarget;
+            if (!d.open) return;
+            const r = d.querySelector('summary')!.getBoundingClientRect();
+            const beside = collapsed && !open;
+            d.style.setProperty('--acct-left', `${beside ? r.right + 10 : r.left}px`);
+            d.style.setProperty(
+              '--acct-bottom',
+              `${beside ? window.innerHeight - r.bottom : window.innerHeight - r.top + 8}px`,
+            );
+          }}
+        >
+          <summary
+            className="agent-sidebar-account-trigger"
+            aria-label="Account menu"
+            title={session?.user.fullName ?? 'Account'}
+          >
+            <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} size="sm" />
+            <span className="agent-account-name">
+              <strong>{session?.user.fullName ?? 'Your account'}</strong>
+              <small>{profile?.workspace.name ?? roleLabel}</small>
+            </span>
+          </summary>
+          <div className="agent-account-pop acct-pop" role="menu">
+            <div className="agent-person">
+              <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} />
+              <div>
+                <strong>{session?.user.fullName}</strong>
+                <span>{session?.user.email ?? roleLabel}</span>
+              </div>
+            </div>
+            <CreditBalance />
+            <div className="acct-card acct-ws">
+              <div>
+                <span className="acct-kicker">Current workspace</span>
+                <strong>{profile?.workspace.name ?? 'Your workspace'}</strong>
+                <span className="acct-sub">
+                  {roleLabel} · {profile?.workspace.kind === 'organization' ? 'Organization' : 'Personal'}
+                </span>
+              </div>
+              {memberships.length > 1 && (
+                <label className="acct-switch" title="Switch workspace">
+                  <ArrowLeftRight size={15} aria-hidden />
+                  <select
+                    aria-label="Switch workspace"
+                    value={session?.tenant.id}
+                    onChange={(e) =>
+                      void switchTenant(e.target.value).catch((e) => setError(e.message))
+                    }
+                  >
+                    {memberships.map((m) => (
+                      <option value={m.id} key={m.id}>
+                        {m.id === profile?.workspace.id ? profile.workspace.name : m.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <hr />
+            <Link href={settings.href} role="menuitem">
+              <Settings size={15} /> Settings
+            </Link>
+            {can('tenant:manage-users') && (
+              <Link href="/workspace/admin" role="menuitem">
+                <Users size={15} /> Manage workspace
+              </Link>
+            )}
+            {can('audit:view') && (
+              <Link href="/workspace/analytics" role="menuitem">
+                <Gauge size={15} /> Usage analytics
+              </Link>
+            )}
+            <Link href="/workspace/notifications" role="menuitem">
+              <Bell size={15} /> Notifications
+            </Link>
+            <hr />
+            <Link href="/workspace/help" role="menuitem">
+              <CircleHelp size={15} /> Help and support
+            </Link>
+            <Link href="/workspace/docs" role="menuitem">
+              <BookText size={15} /> Docs and resources
+            </Link>
+            <hr />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => void signOut().catch((e) => setError(e.message))}
+            >
+              <LogOut size={15} /> Sign out
+            </button>
+            {error && <p role="alert">{error}</p>}
+          </div>
+        </details>
       </aside>
       {tip && collapsed && !open && (
         <div className="agent-rail-tip" role="tooltip" style={{ top: tip.top, left: tip.left }}>
@@ -603,85 +703,6 @@ export function AgentWorkspaceShell({
               <Bell size={17} />
               {!!unread.data?.unreadCount && <span className="agent-unread-dot" aria-hidden />}
             </Link>
-            <details className="agent-account-menu" data-menu>
-              <summary
-                className="agent-account-trigger"
-                aria-label="Account menu"
-                title={session?.user.fullName ?? 'Account'}
-              >
-                <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} size="sm" />
-              </summary>
-              <div className="agent-account-pop acct-pop" role="menu">
-                <div className="agent-person">
-                  <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} />
-                  <div>
-                    <strong>{session?.user.fullName}</strong>
-                    <span>{session?.user.email ?? roleLabel}</span>
-                  </div>
-                </div>
-                <CreditBalance />
-                <div className="acct-card acct-ws">
-                  <div>
-                    <span className="acct-kicker">Current workspace</span>
-                    <strong>{profile?.workspace.name ?? 'Your workspace'}</strong>
-                    <span className="acct-sub">
-                      {roleLabel} · {profile?.workspace.kind === 'organization' ? 'Organization' : 'Personal'}
-                    </span>
-                  </div>
-                  {memberships.length > 1 && (
-                    <label className="acct-switch" title="Switch workspace">
-                      <ArrowLeftRight size={15} aria-hidden />
-                      <select
-                        aria-label="Switch workspace"
-                        value={session?.tenant.id}
-                        onChange={(e) =>
-                          void switchTenant(e.target.value).catch((e) => setError(e.message))
-                        }
-                      >
-                        {memberships.map((m) => (
-                          <option value={m.id} key={m.id}>
-                            {m.id === profile?.workspace.id ? profile.workspace.name : m.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-                <hr />
-                <Link href={settings.href} role="menuitem">
-                  <Settings size={15} /> Settings
-                </Link>
-                {can('tenant:manage-users') && (
-                  <Link href="/workspace/admin" role="menuitem">
-                    <Users size={15} /> Manage workspace
-                  </Link>
-                )}
-                {can('audit:view') && (
-                  <Link href="/workspace/analytics" role="menuitem">
-                    <Gauge size={15} /> Usage analytics
-                  </Link>
-                )}
-                <Link href="/workspace/notifications" role="menuitem">
-                  <Bell size={15} /> Notifications
-                </Link>
-                <hr />
-                <Link href="/workspace/help" role="menuitem">
-                  <CircleHelp size={15} /> Help and support
-                </Link>
-                <Link href="/workspace/docs" role="menuitem">
-                  <BookText size={15} /> Docs and resources
-                </Link>
-                <hr />
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void signOut().catch((e) => setError(e.message))}
-                >
-                  <LogOut size={15} /> Sign out
-                </button>
-                {error && <p role="alert">{error}</p>}
-              </div>
-            </details>
           </div>
         </header>
         <main
