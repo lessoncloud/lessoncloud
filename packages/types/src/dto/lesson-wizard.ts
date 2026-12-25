@@ -1,3 +1,4 @@
+import { flows, flowSchema, flowSummary } from './presentation-flow';
 /**
  * Lesson creation as a conversation with LessonCloud ("From one prompt to a lesson ready to teach").
  *
@@ -183,8 +184,39 @@ export function maxModelsFor(minutes: number | null | undefined): number {
   return Math.min(MAX_LESSON_MODELS, Math.max(1, Math.floor(minutes / 10)));
 }
 
+/** What the lesson is for: the objective and subject the teacher picked in the Format step. */
+/** What students should be able to do (one or more objectives) and the subject. Older sessions
+ * saved a single `objective`; it is read as a list of one. */
+export const lessonGoalSchema = z.preprocess(
+  (value) => {
+    if (value && typeof value === 'object' && 'objective' in value && !('objectives' in value)) {
+      const { objective, ...rest } = value as { objective?: unknown };
+      return { ...rest, objectives: objective ? [objective] : [] };
+    }
+    return value;
+  },
+  z
+    .object({
+      objectives: z.array(z.string().trim().min(1).max(200)).min(1).max(8),
+      subject: z.string().trim().min(1).max(80),
+    })
+    .strict(),
+);
+export type LessonGoal = z.output<typeof lessonGoalSchema>;
+
+/** The grade band a presentation flow is written for, from the class: up to class 8, or older. */
+export function flowBandFor(audience: string | null | undefined): '6–8' | '9–12' {
+  const text = audience ?? '';
+  const n = text.match(/\b(?:class|grade|std|standard|year)\s*(\d{1,2})\b/i);
+  if (n) return Number(n[1]) <= 8 ? '6–8' : '9–12';
+  if (/\b(college|university|ug|pg|b\.?tech|engineering|degree|diploma|semester|year)\b/i.test(text)) return '9–12';
+  return '6–8';
+}
+
 export const outlineRequestSchema = z
   .object({
+    flow: flowSchema.optional(),
+    goal: lessonGoalSchema.optional(),
     prompt: z.string().trim().min(3).max(2000),
     format: z.enum(['presentation', 'document']),
     audience: z.string().trim().min(2).max(200),
@@ -228,6 +260,8 @@ export const confirmedOutlineSchema = lessonOutlineSchema
     format: z.enum(['presentation', 'document']),
     language: lessonLanguageSchema,
     models: outlineRequestSchema.shape.models,
+    /** The teacher's objectives and subject, saved on the lesson. */
+    goal: lessonGoalSchema.optional(),
   })
   .strict();
 export type ConfirmedOutline = z.infer<typeof confirmedOutlineSchema>;
@@ -286,6 +320,18 @@ export function fallbackOutline(input: OutlineRequest): LessonOutline {
     .trim();
   const title = topic.charAt(0).toUpperCase() + topic.slice(1, 200);
   const models = input.models;
+  if(input.flow && input.format==='presentation'){
+    const flow=input.flow;
+    const {kind}=flow;
+    const stages=flows[kind].slice(1);
+    const duration=splitMinutes(input.minutes,stages.map(()=>1));
+    return {title,sections:stages.map((purpose,i)=>{
+      const model=i>0&&i<5?models[(i-1)%models.length]:undefined;
+      return {title:purpose,role:i===0?'hook':i===6?'check':model?'explore':'flipped',
+        modelReference:model?.reference??null,minutes:duration[i]!,
+        summary:flowSummary(flow,topic,i)};
+    })};
+  }
   // Proportions from the design: 0–5 hook, 5–15 and 15–25 explore, 25–35 flipped, 35–40 check.
   const weights = [5, ...models.map(() => 20 / models.length), 10, 5];
   const minutes = splitMinutes(input.minutes, weights);
@@ -349,6 +395,8 @@ export type LessonFormat = 'presentation' | 'document';
 /** What LessonCloud knows about the lesson so far. `null` means the teacher hasn't said. */
 export const lessonBriefSchema = z
   .object({
+    flow: flowSchema.optional(),
+    goal: lessonGoalSchema.optional(),
     topic: z.string().trim().min(2).max(300),
     audience: z.string().trim().min(2).max(200).nullable(),
     minutes: z.number().int().min(10).max(180).nullable(),

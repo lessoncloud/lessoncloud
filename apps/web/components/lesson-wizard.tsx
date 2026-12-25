@@ -2,7 +2,9 @@
 import { useLessonModels } from '../lib/use-lesson-models';
 /** Six guided steps, backed by the same saved sessions as lesson revisions. */
 import { rankWizardModels } from '../lib/wizard-model-matches';
-import { useQuery } from '@tanstack/react-query';
+import { flowBandFor, flows, suggestFlow, type FlowSettings, type LessonGoal } from '@lessoncloud/types';
+import { Search as MysteryIcon, Route, Layers, Scale, Layout, PenLine } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUp,
   Box,
@@ -506,6 +508,17 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   const router = useRouter();
   const [session, setSession] = useState<Session>(EMPTY);
   const [restored, setRestored] = useState(false);
+  const [flowOrder,setFlowOrder]=useState(()=>Object.keys(flows) as FlowSettings['kind'][]);
+  useEffect(()=>{setFlowOrder(order=>{const shuffled=[...order];for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j]!,shuffled[i]!]}return shuffled})},[]);
+  // The Format step's choices, before Continue saves them into the brief.
+  const [goalDraft, setGoalDraft] = useState<Partial<LessonGoal> | undefined>();
+  const [kindDraft, setKindDraft] = useState<FlowKind | undefined>();
+  const goal: Partial<LessonGoal> = goalDraft ?? goalOf(session.brief?.goal);
+  const kind: FlowKind = kindDraft ?? session.brief?.flow?.kind ?? 'freeform';
+  const resetPlanDraft = () => {
+    setGoalDraft(undefined);
+    setKindDraft(undefined);
+  };
   const [draft, setDraft] = useState('');
   const [format, setFormat] = useState<Format | null>(null);
   const [busy, setBusy] = useState(false);
@@ -541,6 +554,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       setIntro(null);
       setPrompt('');
       setFormat(null);
+    resetPlanDraft();
       setThreadId(saved.id);
       setView('chat');
       confirmKey.current = '';
@@ -789,6 +803,8 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
         method: 'POST',
         body: {
           prompt: brief.topic.slice(0, 600),
+          ...(brief.flow ? { flow: { ...brief.flow, band: flowBandFor(brief.audience) } } : {}),
+          ...(brief.goal ? { goal: brief.goal } : {}),
           format: brief.format ?? 'presentation',
           audience: brief.audience,
           minutes,
@@ -910,6 +926,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
                 reference: m.reference,
                 title: m.title.slice(0, 200),
               })),
+              ...(brief.goal ? { goal: goalOf(brief.goal) } : {}),
             },
           },
         },
@@ -1122,6 +1139,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     setThreadId('');
     setDraft('');
     setFormat(null);
+    resetPlanDraft();
     setIntro(null);
     setPrompt('');
     setLoadError('');
@@ -1196,6 +1214,8 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   const selected =
     format ?? (text === original ? session.brief?.format : null) ?? parsed.format ?? 'presentation';
   const stage = stageOf(session);
+  const chosenObjectives = (goal.objectives ?? []).map((o) => o.trim()).filter(Boolean);
+  const goalReady = chosenObjectives.length > 0 && !!goal.subject?.trim();
   const building = session.entries.some((e) => e.kind === 'build');
   const step =
     intro ??
@@ -1223,11 +1243,26 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   }, [step, restored, view]);
 
   async function begin() {
-    if (busy || !validTopic) return;
+    if (busy || !validTopic || !goalReady) return;
     const same = text.trim() === original;
     const base = same && session.brief ? session.brief : parsed;
     const brief = {
       ...base,
+      ...(goalReady
+        ? {
+            goal: { objectives: chosenObjectives.slice(0, 8), subject: goal.subject!.trim() },
+            // A guided flow shapes the slides; its grade band follows the class.
+            flow:
+              selected === 'presentation' && kind !== 'freeform'
+                ? {
+                    kind,
+                    objective: chosenObjectives.join('; ').slice(0, 200),
+                    subject: goal.subject!.trim(),
+                    band: flowBandFor(base.audience),
+                  }
+                : undefined,
+          }
+        : { goal: undefined, flow: undefined }),
       format: selected,
       minutes: base.minutes ?? 40,
       language: base.language ?? 'en',
@@ -1250,6 +1285,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       await ensureThread(next);
       setSession(next);
       setFormat(null);
+    resetPlanDraft();
       setIntro(null);
       setDraft('');
       confirmKey.current = '';
@@ -1318,6 +1354,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     setPrompt(value);
     setIntro(1);
     setFormat(null);
+    resetPlanDraft();
   };
   return (
     <div className="lesson-dialog-grid">
@@ -1461,42 +1498,22 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
             </div>
           </form>
         ) : step === 2 ? (
-          <>
-            <p className="mt-2 text-ink-dim">You can switch formats after the lesson is ready.</p>
-            <div className="my-6 grid gap-4 sm:grid-cols-2">
-              {(['presentation', 'document'] as const).map((id) => {
-                const Icon = id === 'presentation' ? MonitorPlay : FileText;
-                return (
-                  <button
-                    key={id}
-                    aria-pressed={selected === id}
-                    disabled={busy}
-                    onClick={() => setFormat(id)}
-                    className={cn(
-                      'rounded-surface border p-5 text-left hover:border-brand',
-                      selected === id ? 'border-brand bg-heat-8' : 'border-hairline-strong',
-                    )}
-                  >
-                    <Icon className="mb-5 text-brand" size={28} />
-                    <strong className="block text-[17px] text-ink">{FORMAT_LABEL[id]}</strong>
-                    <span className="text-ink-dim">
-                      {id === 'presentation'
-                        ? 'Slides and teacher notes for class'
-                        : 'A reading handout for flipped classes'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex justify-between border-t border-hairline pt-5">
-              <Button variant="outline" disabled={busy} onClick={() => revisit(1)}>
-                Back
-              </Button>
-              <Button variant="primary" disabled={busy} onClick={() => void begin()}>
-                {busy ? 'Saving…' : 'Continue'}
-              </Button>
-            </div>
-          </>
+          <TeachingPlan
+            prompt={text}
+            audience={parsed.audience ?? session.brief?.audience ?? undefined}
+            goal={goal}
+            onGoal={(next) => setGoalDraft(next)}
+            kind={kind}
+            onKind={setKindDraft}
+            order={flowOrder}
+            format={selected}
+            onFormat={setFormat}
+            restored={!!session.brief?.goal}
+            busy={busy}
+            ready={goalReady}
+            onBack={() => revisit(1)}
+            onContinue={() => void begin()}
+          />
         ) : (
           <div className="mt-5 space-y-4">
             {step < 6 && (
@@ -3453,12 +3470,9 @@ function OutlineCard({
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1.5 text-[15px] font-semibold leading-snug text-ink">
-                    {section.title}
-                  </p>
-                  <p className="mt-0.5 text-[13.5px] leading-relaxed text-ink-dim">
-                    {section.summary}
-                  </p>
+                  <input aria-label={'Slide '+(i+1)+' title'} className="mt-2 w-full font-semibold" value={section.title} maxLength={160} onChange={e=>onChange({...outline,sections:outline.sections.map((s,j)=>j===i?{...s,title:e.target.value}:s)})}/>
+                  <textarea aria-label={'Slide '+(i+1)+' teaching plan'} className="w-full text-sm" value={section.summary} maxLength={400} onChange={e=>onChange({...outline,sections:outline.sections.map((s,j)=>j===i?{...s,summary:e.target.value}:s)})}/>
+                  <div className="flex flex-wrap gap-3">{[-1,1].map(delta=><button key={delta} disabled={!outline.sections[i+delta]} onClick={()=>{const slides=[...outline.sections];slides.splice(i,1);slides.splice(i+delta,0,section);onChange({...outline,sections:slides})}}>{delta<0?'Move up':'Move down'}</button>)}<button disabled={outline.sections.length>=10} onClick={()=>{const slides=[...outline.sections];slides.splice(i+1,0,{...section,title:'New slide',summary:'Explain the next idea.',minutes:1});onChange({...outline,sections:slides})}}>Add slide</button><button disabled={outline.sections.length<=3} onClick={()=>onChange({...outline,sections:outline.sections.filter((_,j)=>j!==i)})}>Remove</button></div>
                 </div>
                 <div
                   className="flex items-center gap-1.5"
@@ -3646,6 +3660,343 @@ function PlanningCard({
         </p>
       </div>
     </TurnCard>
+    </div>
+  );
+}
+
+/* ——— Step 2: goal, flow and format ————————————————————————————————————————————— */
+
+/** The saved goal as a list of objectives; older sessions kept a single `objective`. */
+function goalOf(saved: unknown): Partial<LessonGoal> {
+  if (!saved || typeof saved !== 'object') return {};
+  const g = saved as { objectives?: unknown; objective?: unknown; subject?: unknown };
+  const objectives = Array.isArray(g.objectives)
+    ? g.objectives.filter((o): o is string => typeof o === 'string')
+    : typeof g.objective === 'string' && g.objective
+      ? [g.objective]
+      : [];
+  return { objectives, ...(typeof g.subject === 'string' ? { subject: g.subject } : {}) };
+}
+
+type FlowKind = FlowSettings['kind'] | 'freeform';
+const FLOW_ICON: Record<FlowKind, typeof Layout> = {
+  freeform: Layout,
+  mystery: MysteryIcon,
+  story: Route,
+  visual: Layers,
+  claim: Scale,
+};
+const FLOW_BLURB: Record<FlowKind, string> = {
+  freeform: 'LessonCloud picks the slide styles for each section.',
+  mystery: 'Open on a puzzle; clues build to the answer.',
+  story: 'Follow people with a problem to a decision.',
+  visual: 'Build the explanation on one model, step by step.',
+  claim: 'Take a position, test it, and change your mind.',
+};
+
+function useLessonFocus(prompt: string, audience: string | undefined) {
+  return useQuery({
+    queryKey: ['wizard-focus', prompt, audience ?? ''],
+    enabled: prompt.trim().length >= 3,
+    staleTime: Infinity,
+    retry: 0,
+    queryFn: () =>
+      apiFetch<{ objectives: string[]; subjects: string[]; source: 'ai' | 'rules' }>(
+        '/learning/lesson-wizard/focus',
+        { method: 'POST', body: { prompt: prompt.slice(0, 4000), ...(audience ? { audience: audience.slice(0, 200) } : {}) } },
+      ),
+  });
+}
+
+/**
+ * The Format step as three short stages that open in turn: what students should learn (Leo
+ * suggests objectives and subjects), how the presentation flows, then presentation or document.
+ */
+function TeachingPlan({
+  prompt,
+  audience,
+  goal,
+  onGoal,
+  kind,
+  onKind,
+  order,
+  format,
+  onFormat,
+  restored,
+  busy,
+  ready,
+  onBack,
+  onContinue,
+}: {
+  prompt: string;
+  audience?: string;
+  goal: Partial<LessonGoal>;
+  onGoal: (goal: Partial<LessonGoal>) => void;
+  kind: FlowKind;
+  onKind: (kind: FlowKind) => void;
+  order: FlowSettings['kind'][];
+  format: Format;
+  onFormat: (format: Format) => void;
+  restored: boolean;
+  busy: boolean;
+  ready: boolean;
+  onBack: () => void;
+  onContinue: () => void;
+}) {
+  const focus = useLessonFocus(prompt, audience);
+  const objectives = focus.data?.objectives ?? [];
+  const subjects = useMemo(() => {
+    const list = focus.data?.subjects ?? [];
+    return goal.subject && !list.some((x) => x.toLowerCase() === goal.subject!.toLowerCase())
+      ? [...list, goal.subject]
+      : list;
+  }, [focus.data, goal.subject]);
+  const [writing, setWriting] = useState(false);
+  const [otherSubject, setOtherSubject] = useState(false);
+  const [flowTouched, setFlowTouched] = useState(restored);
+  const suggested = suggestFlow(prompt);
+  const picked = goal.objectives ?? [];
+  const ownObjective = picked.find((o) => !objectives.includes(o));
+  const toggleObjective = (o: string) =>
+    onGoal({
+      ...goal,
+      objectives: picked.includes(o) ? picked.filter((x) => x !== o) : [...picked, o].slice(0, 8),
+    });
+  const setOwnObjective = (text: string) =>
+    onGoal({
+      ...goal,
+      objectives: [...picked.filter((o) => objectives.includes(o)), ...(text ? [text] : [])],
+    });
+  const flowRef = useRef<HTMLElement>(null);
+  const formatRef = useRef<HTMLElement>(null);
+  const showFlow = ready;
+  const showFormat = ready && flowTouched;
+
+  // The likeliest subject is picked for the teacher; they can change it.
+  useEffect(() => {
+    if (!goal.subject && focus.data?.subjects[0]) onGoal({ ...goal, subject: focus.data.subjects[0] });
+  }, [focus.data]);
+  // Each stage scrolls into view as it opens.
+  useEffect(() => {
+    if (showFlow && !restored) flowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [showFlow, restored]);
+  useEffect(() => {
+    if (showFormat && !restored) formatRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [showFormat, restored]);
+
+  return (
+    <div className="plan-steps">
+      <section className="plan-stage" aria-labelledby="plan-goal">
+        <h3 id="plan-goal" className="plan-stage-title">
+          <span className="plan-num" data-done={ready || undefined}>
+            {ready ? <Check size={14} strokeWidth={3} /> : 1}
+          </span>
+          What should students be able to do?
+        </h3>
+        <div className="plan-goal-grid">
+          <div>
+            <p className="plan-label">
+              Learning objectives <span className="plan-label-hint">Pick one or more</span>
+              {picked.length > 0 && <span className="plan-count">{picked.length} chosen</span>}
+            </p>
+            {focus.isLoading ? (
+              <div className="plan-loading" role="status">
+                <OrbitMark size={22} intro={false} />
+                <span className="lc-shimmer">Leo is suggesting objectives for this lesson…</span>
+                {[0, 1, 2, 3].map((i) => (
+                  <i key={i} className="plan-skeleton" style={{ animationDelay: `${i * 0.12}s` }} />
+                ))}
+              </div>
+            ) : (
+              <div role="group" aria-label="Learning objectives" className="plan-objectives">
+                {objectives.map((o, i) => (
+                  <button
+                    key={o}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={picked.includes(o)}
+                    className="plan-objective"
+                    style={{ animationDelay: `${i * 60}ms` }}
+                    onClick={() => toggleObjective(o)}
+                  >
+                    <span className="plan-radio is-check" aria-hidden>
+                      {picked.includes(o) && <Check size={12} strokeWidth={3} />}
+                    </span>
+                    {o}
+                  </button>
+                ))}
+                {writing || ownObjective !== undefined ? (
+                  <label className="plan-own">
+                    <span className="sr-only">Your own learning objective</span>
+                    <input
+                      autoFocus={writing}
+                      maxLength={200}
+                      placeholder="Students will be able to…"
+                      value={ownObjective ?? ''}
+                      onChange={(e) => setOwnObjective(e.target.value)}
+                      onBlur={(e) => {
+                        if (!e.target.value.trim()) setWriting(false);
+                      }}
+                    />
+                  </label>
+                ) : (
+                  <button type="button" className="plan-write" onClick={() => setWriting(true)}>
+                    <PenLine size={14} aria-hidden /> Write my own
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <div>
+            <p className="plan-label">Subject</p>
+            {focus.isLoading ? (
+              <div className="plan-chips">
+                {[0, 1, 2].map((i) => (
+                  <i key={i} className="plan-skeleton is-chip" style={{ animationDelay: `${i * 0.12}s` }} />
+                ))}
+              </div>
+            ) : (
+              <div role="radiogroup" aria-label="Subject" className="plan-chips">
+                {subjects.map((x) => (
+                  <button
+                    key={x}
+                    type="button"
+                    role="radio"
+                    aria-checked={goal.subject === x}
+                    className="plan-chip"
+                    onClick={() => {
+                      setOtherSubject(false);
+                      onGoal({ ...goal, subject: x });
+                    }}
+                  >
+                    {x}
+                  </button>
+                ))}
+                {otherSubject ? (
+                  <input
+                    autoFocus
+                    className="plan-chip-input"
+                    maxLength={80}
+                    placeholder="Subject"
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      const v = e.currentTarget.value.trim();
+                      if (v) onGoal({ ...goal, subject: v });
+                      setOtherSubject(false);
+                    }}
+                    onBlur={(e) => {
+                      const v = e.currentTarget.value.trim();
+                      if (v) onGoal({ ...goal, subject: v });
+                      setOtherSubject(false);
+                    }}
+                  />
+                ) : (
+                  <button type="button" className="plan-chip is-other" onClick={() => setOtherSubject(true)}>
+                    + Other
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {showFlow && (
+        <section ref={flowRef} className="plan-stage plan-reveal" aria-labelledby="plan-flow">
+          <h3 id="plan-flow" className="plan-stage-title">
+            <span className="plan-num" data-done={flowTouched || undefined}>
+              {flowTouched ? <Check size={14} strokeWidth={3} /> : 2}
+            </span>
+            How should the lesson unfold?
+          </h3>
+          <div role="radiogroup" aria-label="Presentation flow" className="plan-flows">
+            {(['freeform', ...order] as FlowKind[]).map((k, i) => {
+              const Icon = FLOW_ICON[k];
+              const steps = k === 'freeform' ? [] : flows[k].slice(1, 4);
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === k}
+                  className="plan-flow"
+                  style={{ animationDelay: `${i * 70}ms` }}
+                  onClick={() => {
+                    onKind(k);
+                    setFlowTouched(true);
+                  }}
+                >
+                  <span className="plan-flow-top">
+                    <span className="plan-flow-icon">
+                      <Icon size={18} aria-hidden />
+                    </span>
+                    {k === suggested && <span className="plan-badge">Suggested</span>}
+                  </span>
+                  <strong>{k === 'freeform' ? 'Freeform' : flows[k][0]}</strong>
+                  <span className="plan-flow-blurb">{FLOW_BLURB[k]}</span>
+                  {steps.length > 0 && (
+                    <span className="plan-flow-steps" aria-hidden>
+                      {steps.map((x) => (
+                        <em key={x}>{x}</em>
+                      ))}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {showFormat && (
+        <section ref={formatRef} className="plan-stage plan-reveal" aria-labelledby="plan-format">
+          <h3 id="plan-format" className="plan-stage-title">
+            <span className="plan-num">3</span>
+            Presentation or document?
+          </h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(['presentation', 'document'] as const).map((id) => {
+              const Icon = id === 'presentation' ? MonitorPlay : FileText;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={format === id}
+                  disabled={busy}
+                  onClick={() => onFormat(id)}
+                  className="plan-format"
+                >
+                  <Icon className="text-brand" size={24} aria-hidden />
+                  <span>
+                    <strong>{FORMAT_LABEL[id]}</strong>
+                    <span>
+                      {id === 'presentation'
+                        ? 'Slides and teacher notes for class'
+                        : kind !== 'freeform'
+                          ? 'A reading handout. Flows apply to slides, so it keeps the objective only.'
+                          : 'A reading handout for flipped classes'}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="plan-hint">You can switch formats after the lesson is ready.</p>
+        </section>
+      )}
+
+      <div className="flex items-center justify-between gap-3 border-t border-hairline pt-5">
+        <Button variant="outline" disabled={busy} onClick={onBack}>
+          Back
+        </Button>
+        <span className="mr-auto text-[13px] text-ink-faint" aria-live="polite">
+          {!ready ? 'Pick at least one objective and a subject to go on.' : !flowTouched ? 'Now choose how it unfolds.' : ''}
+        </span>
+        <Button variant="primary" disabled={busy || !ready || !flowTouched} onClick={onContinue}>
+          {busy ? 'Saving…' : 'Continue'}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -3957,8 +4308,28 @@ function LessonView({
   const nextUrl = def?.sections.slice(index + 1)
     .map((section) => section.annotationStudio ? sectionModelUrl(section) : undefined)
     .find((url) => url && url !== currentUrl);
+  const queryClient = useQueryClient();
+  // Saves Leo's markers into this section of the lesson.
+  const saveMarkers = async (sectionId: string, studio: NonNullable<Section['annotationStudio']>) => {
+    const current = plan.data?.plan;
+    if (!current) throw new Error('The lesson is not loaded.');
+    const definition = {
+      ...current.definition,
+      sections: current.definition.sections.map((s) =>
+        s.id === sectionId ? { ...s, annotationStudio: studio } : s,
+      ),
+    };
+    const saved = await apiFetch<{ plan: { id: string; revision: number; definition: LessonPlan } }>(
+      `/learning/lesson-plans/${planId}`,
+      { method: 'PATCH', body: { revision: current.revision, definition } },
+    );
+    queryClient.setQueryData(['lesson-plan', planId], (old: typeof plan.data) =>
+      old ? { ...old, plan: { ...old.plan, ...saved.plan } } : old,
+    );
+  };
+  // Keyed by the lesson only, so saving markers doesn't download the models again.
   const modelCache = useLessonModels(
-    planId + ':' + plan.data?.plan.revision,
+    planId,
     view === 'presentation' ? currentUrl : undefined,
     view === 'presentation' ? nextUrl : undefined,
   );
@@ -4117,7 +4488,13 @@ function LessonView({
             <h2 className="mt-3 text-[24px] font-bold leading-tight tracking-[-0.015em] text-ink sm:text-[28px]">
               {section.title}
             </h2>
-            <SectionStage key={section.id} section={section} modelCache={modelCache} />
+            <SectionStage
+              key={section.id}
+              section={section}
+              modelCache={modelCache}
+              markerContext={{ topic: `${def.title}: ${section.title}`, audience: def.audience }}
+              onAddMarkers={(studio) => saveMarkers(section.id, studio)}
+            />
             <p className="mt-5 whitespace-pre-line text-[16px] leading-relaxed text-ink">
               {section.body}
             </p>
@@ -4168,7 +4545,17 @@ function LessonView({
   );
 }
 
-function SectionStage({ section, modelCache }: { section: Section; modelCache: ReturnType<typeof useLessonModels> }) {
+function SectionStage({
+  section,
+  modelCache,
+  onAddMarkers,
+  markerContext,
+}: {
+  section: Section;
+  modelCache: ReturnType<typeof useLessonModels>;
+  onAddMarkers?: (studio: NonNullable<Section['annotationStudio']>) => Promise<void>;
+  markerContext?: { topic?: string; audience?: string };
+}) {
   const url = sectionModelUrl(section);
   if (section.annotationStudio && url)
     return (
@@ -4181,6 +4568,8 @@ function SectionStage({ section, modelCache }: { section: Section; modelCache: R
             modelCache={modelCache}
             modelFormat={section.visual?.kind === 'asset' ? section.visual.media.format : 'glb'}
             mode="play"
+            onAddMarkers={onAddMarkers}
+            markerContext={markerContext}
           />
         </div>
         <p className="mt-2 text-[13px] text-ink-dim">

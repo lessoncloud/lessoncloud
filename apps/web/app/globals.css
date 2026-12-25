@@ -14236,3 +14236,892 @@ body:has(.agent-shell-v2) {
     grid-auto-rows: minmax(0, 1fr);
   }
 }
+
+/* ── Lesson wizard, step 2: goal → flow → format, each stage opening in turn ── */
+.plan-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  margin-top: 22px;
+}
+.plan-stage-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  color: #15161c;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.plan-num {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid #c7c3f2;
+  border-radius: 50%;
+  color: #4338ca;
+  font-size: 13px;
+  font-weight: 750;
+  transition: background 0.25s, border-color 0.25s, color 0.25s;
+}
+.plan-num[data-done] {
+  border-color: #4338ca;
+  background: #4338ca;
+  color: #fff;
+}
+.plan-reveal {
+  animation: plan-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.plan-goal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.plan-label {
+  margin: 0 0 8px;
+  color: #6b6d78;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.plan-objectives {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plan-objective {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e3e3ea;
+  border-radius: 14px;
+  background: #fff;
+  color: #2a2c38;
+  font-size: 14.5px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  animation: plan-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.plan-objective:hover {
+  border-color: #a5a0ee;
+  transform: translateY(-1px);
+}
+.plan-objective[aria-checked='true'] {
+  border-color: #4338ca;
+  background: #f3f2fd;
+  box-shadow: 0 0 0 3px rgb(67 56 202 / 0.1);
+}
+.plan-radio {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border: 1.5px solid #c9c8d4;
+  border-radius: 50%;
+  color: #fff;
+  transition: background 0.15s, border-color 0.15s;
+}
+.plan-objective[aria-checked='true'] .plan-radio {
+  border-color: #4338ca;
+  background: #4338ca;
+}
+.plan-write {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 8px 12px;
+  border: 1px dashed #c9c8d4;
+  border-radius: 999px;
+  background: transparent;
+  color: #4b4d57;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.plan-write:hover {
+  border-color: #4338ca;
+  color: #4338ca;
+}
+.plan-own input {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid #4338ca;
+  border-radius: 14px;
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(67 56 202 / 0.1);
+  font-size: 14.5px;
+}
+.plan-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan-chip {
+  padding: 8px 14px;
+  border: 1px solid #e0dfe8;
+  border-radius: 999px;
+  background: #fff;
+  color: #2a2c38;
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+  animation: plan-in 0.35s ease-out both;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.plan-chip:hover {
+  border-color: #a5a0ee;
+}
+.plan-chip[aria-checked='true'] {
+  border-color: #4338ca;
+  background: #4338ca;
+  color: #fff;
+}
+.plan-chip.is-other {
+  border-style: dashed;
+  color: #6b6d78;
+}
+.plan-chip-input {
+  width: 150px;
+  padding: 8px 14px;
+  border: 1px solid #4338ca;
+  border-radius: 999px;
+  outline: none;
+  font-size: 14px;
+}
+.plan-loading {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 10px;
+  color: #4b4d57;
+  font-size: 13.5px;
+}
+.plan-skeleton {
+  grid-column: 1 / -1;
+  height: 46px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #f1f0f7 0%, #f8f7fc 50%, #f1f0f7 100%);
+  background-size: 200% 100%;
+  animation: plan-shimmer 1.4s ease-in-out infinite;
+}
+.plan-skeleton.is-chip {
+  width: 110px;
+  height: 36px;
+  border-radius: 999px;
+}
+.plan-flows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.plan-flow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid #e3e3ea;
+  border-radius: 16px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  animation: plan-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.plan-flow:hover {
+  border-color: #a5a0ee;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -18px rgb(67 56 202 / 0.5);
+}
+.plan-flow[aria-checked='true'] {
+  border-color: #4338ca;
+  background: #f3f2fd;
+  box-shadow: 0 0 0 3px rgb(67 56 202 / 0.1);
+}
+.plan-flow-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.plan-flow-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #eeedfb;
+  color: #4338ca;
+}
+.plan-flow[aria-checked='true'] .plan-flow-icon {
+  background: #4338ca;
+  color: #fff;
+}
+.plan-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fff4d6;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 700;
+}
+.plan-flow strong {
+  color: #15161c;
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+.plan-flow-blurb {
+  color: #5b5d6a;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.plan-flow-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.plan-flow-steps em {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #f4f4f7;
+  color: #4b4d57;
+  font-size: 11px;
+  font-style: normal;
+}
+.plan-format {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #e3e3ea;
+  border-radius: 16px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.plan-format:hover {
+  border-color: #a5a0ee;
+}
+.plan-format[aria-pressed='true'] {
+  border-color: #4338ca;
+  background: #f3f2fd;
+  box-shadow: 0 0 0 3px rgb(67 56 202 / 0.1);
+}
+.plan-format > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.plan-format strong {
+  color: #15161c;
+  font-size: 15.5px;
+}
+.plan-format > span > span {
+  color: #5b5d6a;
+  font-size: 13px;
+}
+.plan-hint {
+  margin: 10px 0 0;
+  color: #8d8f98;
+  font-size: 12.5px;
+}
+@keyframes plan-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes plan-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (max-width: 760px) {
+  .plan-goal-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-reveal,
+  .plan-objective,
+  .plan-chip,
+  .plan-flow,
+  .plan-skeleton {
+    animation: none;
+  }
+}
+
+/* Several objectives can be chosen: square ticks and a running count. */
+.plan-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan-label-hint {
+  color: #9a9ca6;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.plan-count {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef0ff;
+  color: #4338ca;
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+  animation: plan-in 0.25s ease both;
+}
+.plan-radio.is-check {
+  border-radius: 6px;
+}
+.plan-objective[aria-checked='true'] .plan-radio.is-check svg {
+  animation: plan-tick 0.22s ease both;
+}
+@keyframes plan-tick {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-count,
+  .plan-objective[aria-checked='true'] .plan-radio.is-check svg {
+    animation: none;
+  }
+}
+
+/* ── Leo adds markers in the lesson viewer ─────────────────────────────────── */
+.annotation-learning-panel .studio-ai-inline {
+  width: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  flex: 1;
+  min-height: 0;
+  animation: plan-in 0.3s ease both;
+}
+.studio-ai-inline .studio-ai-results {
+  flex: 1;
+  min-height: 0;
+}
+.leo-invite {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: auto 0;
+  padding: 22px 16px;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 50% 0%, rgb(99 102 241 / 0.12), transparent 70%),
+    linear-gradient(180deg, #fafaff, #fff);
+  border: 1px dashed #c7c9f5;
+  text-align: center;
+}
+.leo-invite h2 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #161b2e;
+}
+.leo-invite p {
+  margin: 0;
+  max-width: 34ch;
+  color: #4b4f5c;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.leo-invite small {
+  color: #8a8c96;
+  font-size: 11.5px;
+}
+.leo-invite-go {
+  gap: 6px;
+}
+.leo-invite-art {
+  position: relative;
+  width: 112px;
+  height: 64px;
+}
+.leo-invite-art > i {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #4338ca;
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  box-shadow: 0 0 0 4px rgb(67 56 202 / 0.15);
+  animation: leo-pin-drop 3.2s ease-in-out infinite;
+}
+.leo-invite-art > i:nth-child(1) { left: 4px; top: 26px; }
+.leo-invite-art > i:nth-child(2) { left: 43px; top: 4px; animation-delay: 0.25s; background: #d95120; box-shadow: 0 0 0 4px rgb(217 81 32 / 0.15); }
+.leo-invite-art > i:nth-child(3) { right: 4px; top: 30px; animation-delay: 0.5s; background: #3979c5; box-shadow: 0 0 0 4px rgb(57 121 197 / 0.15); }
+.leo-invite-art > svg {
+  position: absolute;
+  right: 30px;
+  bottom: -4px;
+  color: #d1983b;
+  animation: leo-twinkle 1.8s ease-in-out infinite;
+}
+@keyframes leo-pin-drop {
+  0%, 10% { transform: translateY(-14px) scale(0.6); opacity: 0; }
+  22%, 80% { transform: none; opacity: 1; }
+  100% { transform: translateY(0) scale(0.9); opacity: 0; }
+}
+@keyframes leo-twinkle {
+  50% { transform: scale(1.3) rotate(20deg); opacity: 0.6; }
+}
+.leo-more {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px dashed #c7c9f5;
+  border-radius: 999px;
+  background: #fafaff;
+  color: #4338ca;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.leo-more:hover { background: #eef0ff; }
+.leo-save {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  animation: plan-in 0.25s ease both;
+}
+.leo-save.is-saving { background: #f3f2fd; color: #4338ca; }
+.leo-save.is-saved { background: #ecfdf3; color: #157347; }
+.leo-save.is-error { background: #fef2f2; color: #b42318; }
+
+/* Leo "reads" the model while it writes: a soft beam sweeps over it. */
+.leo-scan {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 55%, transparent 40%, rgb(67 56 202 / 0.08));
+}
+.leo-scan-beam {
+  position: absolute;
+  inset: -10% 0 auto;
+  height: 32%;
+  background: linear-gradient(180deg, transparent, rgb(99 102 241 / 0.22) 48%, rgb(165 180 252 / 0.55) 50%, transparent 52%);
+  animation: leo-beam 2.4s ease-in-out infinite;
+}
+.leo-scan-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(22 27 46 / 0.78);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  transform: translateX(-50%);
+  backdrop-filter: blur(6px);
+}
+@keyframes leo-beam {
+  0% { transform: translateY(-30%); }
+  50% { transform: translateY(330%); }
+  100% { transform: translateY(-30%); }
+}
+.studio-ai-thinking {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: auto 0;
+  padding: 24px 8px;
+  text-align: center;
+}
+.studio-ai-thinking strong { font-size: 15px; color: #161b2e; }
+.studio-ai-thinking > span:last-child { max-width: 32ch; color: #6b6d78; font-size: 12.5px; line-height: 1.5; }
+.studio-ai-orbit {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  border: 1.5px dashed #c7c9f5;
+  animation: leo-spin 6s linear infinite;
+}
+.studio-ai-orbit > i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #4338ca;
+}
+.studio-ai-orbit > i:nth-child(1) { top: -5px; left: 22px; }
+.studio-ai-orbit > i:nth-child(2) { bottom: 4px; left: 0; background: #d95120; }
+.studio-ai-orbit > i:nth-child(3) { bottom: 4px; right: 0; background: #3979c5; }
+@keyframes leo-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .leo-invite-art > i,
+  .leo-invite-art > svg,
+  .leo-scan-beam,
+  .studio-ai-orbit,
+  .studio-ai-inline,
+  .leo-save {
+    animation: none;
+  }
+}
+
+.studio-field-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--vs-surface-2, #f7f7f7);
+  color: var(--vs-fg-muted, #4b4f5c);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Marker list with edit and delete, in the lesson viewer */
+.marker-list {
+  border: 1px solid #e5e5e9;
+  border-radius: 12px;
+  background: #fff;
+}
+.marker-list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: #161b2e;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.marker-list-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #eef0ff;
+  color: #4338ca;
+  font-size: 11px;
+}
+.marker-list-chevron {
+  margin-left: auto;
+  color: #8a8c96;
+  transition: transform 0.18s ease;
+}
+.marker-list-head[aria-expanded='true'] .marker-list-chevron {
+  transform: rotate(90deg);
+}
+.marker-list-items {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0 6px 6px;
+  list-style: none;
+  animation: plan-in 0.2s ease both;
+}
+.marker-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 9px;
+}
+.marker-row:hover,
+.marker-row.is-active {
+  background: #f6f6fb;
+}
+.marker-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 7px 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.marker-dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.marker-row-text {
+  display: grid;
+  min-width: 0;
+}
+.marker-row-text strong,
+.marker-row-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.marker-row-text strong { font-size: 13px; font-weight: 600; color: #161b2e; }
+.marker-row-text small { font-size: 11.5px; color: #8a8c96; }
+.marker-row-tools,
+.marker-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+}
+.marker-row-tools { opacity: 0; transition: opacity 0.15s ease; }
+.marker-row:hover .marker-row-tools,
+.marker-row.is-active .marker-row-tools,
+.marker-row-tools:focus-within { opacity: 1; }
+@media (hover: none) { .marker-row-tools { opacity: 1; } }
+.marker-row-tools button,
+.marker-confirm button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #4b4f5c;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.marker-row-tools button:hover,
+.marker-confirm button:hover { background: #ececf3; color: #161b2e; }
+.marker-confirm { font-size: 12px; color: #b42318; }
+.marker-confirm .is-danger { color: #b42318; }
+.marker-confirm .is-danger:hover { background: #fef2f2; color: #912018; }
+.marker-row.is-editing { display: block; padding: 8px; background: #f6f6fb; }
+.marker-form { display: grid; gap: 8px; }
+.marker-form label { display: grid; gap: 4px; font-size: 11.5px; font-weight: 600; color: #4b4f5c; }
+.marker-form label small { font-weight: 500; color: #8a8c96; }
+.marker-form input,
+.marker-form textarea {
+  padding: 7px 9px;
+  border: 1px solid #e5e5e9;
+  border-radius: 8px;
+  background: #fff;
+  color: #161b2e;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  resize: vertical;
+}
+.marker-form-actions { display: flex; justify-content: flex-end; gap: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .marker-list-items,
+  .marker-list-chevron { animation: none; transition: none; }
+}
+
+/* ── Lesson viewer without a header: tools float over the model ────────────── */
+.annotation-native.is-clean .annotation-learning-toolbar {
+  position: absolute;
+  top: 12px;
+  right: calc(316px + 12px);
+  z-index: 8;
+  min-height: 0;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.annotation-native.is-clean .annotation-learning-toolbar > div:first-child {
+  display: none;
+}
+.annotation-native.is-clean .annotation-learning-toolbar nav:not(:has(button + button)) {
+  display: none;
+}
+.annotation-native.is-clean .annotation-learner-tools {
+  border: 0;
+  background: transparent;
+}
+.annotation-native.is-clean .annotation-learning-toolbar .annotation-toolbar-button {
+  border-color: rgb(20 20 40 / 0.06);
+  background: rgb(255 255 255 / 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.annotation-native.is-clean .annotation-learning-toolbar .annotation-toolbar-button:hover {
+  background: rgb(255 255 255 / 0.95);
+}
+.annotation-native.is-clean .annotation-learning-canvas {
+  background: #f5f3ef;
+}
+.annotation-native.is-clean .annotation-learning-panel {
+  background: #f5f3ef;
+  border-left-color: rgb(20 20 40 / 0.06);
+}
+@media (max-width: 760px) {
+  .annotation-native.is-clean .annotation-learning-toolbar {
+    right: 12px;
+  }
+}
+.annotation-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #4338ca;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: 0 8px 20px -10px rgb(67 56 202 / 0.7);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.annotation-edit-btn:hover {
+  background: #3730a3;
+  transform: translateY(-1px);
+}
+.annotation-edit-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ── The 3D editor as a modal ───────────────────────────────────────────────── */
+.model-editor-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(15 17 30 / 0.55);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: model-editor-fade 0.2s ease both;
+}
+.model-editor-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(1440px, 100%);
+  height: min(920px, 100%);
+  overflow: hidden;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 40px 100px -30px rgb(0 0 0 / 0.5);
+  animation: model-editor-rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.model-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 18px;
+  border-bottom: 1px solid #ececf1;
+}
+.model-editor-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: #4b4f5c;
+  font-size: 13px;
+}
+.model-editor-title strong {
+  overflow: hidden;
+  color: #161b2e;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-editor-status {
+  margin-left: auto;
+  color: #8a8c96;
+  font-size: 12px;
+}
+.model-editor-status.is-saving { color: #4338ca; }
+.model-editor-status.is-saved { color: #157347; }
+.model-editor-status.is-error { color: #b42318; }
+.model-editor-done {
+  min-width: 84px;
+}
+.model-editor-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.model-editor-body > .annotation-native {
+  height: 100%;
+}
+@media (max-width: 700px) {
+  .model-editor-modal { padding: 0; }
+  .model-editor-sheet { border-radius: 0; height: 100%; }
+  .model-editor-status { display: none; }
+}
+@keyframes model-editor-fade { from { opacity: 0; } }
+@keyframes model-editor-rise { from { opacity: 0; transform: translateY(16px) scale(0.985); } }
+
+/* Leo's button in the editor: the magic one */
+.leo-magic-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(110deg, #4338ca, #7c3aed 45%, #d95120 90%);
+  background-size: 200% 100%;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -12px rgb(124 58 237 / 0.7);
+  animation: leo-shine 6s ease-in-out infinite;
+}
+.leo-magic-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.leo-magic-btn svg {
+  animation: leo-twinkle 1.8s ease-in-out infinite;
+}
+@keyframes leo-shine {
+  50% { background-position: 100% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .model-editor-modal,
+  .model-editor-sheet,
+  .leo-magic-btn,
+  .leo-magic-btn svg,
+  .annotation-edit-btn {
+    animation: none;
+    transition: none;
+  }
+}

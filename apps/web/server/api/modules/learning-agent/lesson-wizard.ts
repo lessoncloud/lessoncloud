@@ -94,10 +94,15 @@ async function aiOutline(ai: AiConfig, input: OutlineRequest): Promise<LessonOut
       `numbers adding up to exactly ${input.minutes}; 3 to 10 sections. ` +
       'Answer {"title": "...", "sections": [...]}.'
     : `Lesson request: "${input.prompt}". Class: ${input.audience}, ${input.minutes} minutes.\n` +
+      (input.goal
+        ? `Learning objectives: ${input.goal.objectives.map((o) => `"${o}"`).join('; ')}. Subject: ${input.goal.subject}. ` +
+          'Every section must work towards these objectives.\n'
+        : '') +
       'Fill in this outline: keep the same number of sections in the same order, and write a lesson ' +
       'title plus a specific title and summary for each section, about this topic and the named 3D model ' +
       `where there is one.\nSections: ${JSON.stringify(
         skeleton.sections.map((s) => ({
+          ...(input.flow ? { purpose:s.title, teachingPlan:s.summary, objective:input.flow.objective, subject:input.flow.subject, gradeBand:input.flow.band } : {}),
           role: s.role,
           minutes: s.minutes,
           model: input.models.find((m) => m.reference === s.modelReference)?.title ?? null,

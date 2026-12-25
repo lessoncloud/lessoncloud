@@ -1,6 +1,6 @@
 'use client';
 import { LessonSectionVisualPicker } from './lesson-section-visual';
-import { lessonVisualSection } from '@lessoncloud/types';
+import { lessonVisualSection, type AnnotationStudioDocument } from '@lessoncloud/types';
 import dynamic from 'next/dynamic';
 import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
 import { readLessonLicense, type LessonLicenseType, type LessonLicense } from '@lessoncloud/types';
@@ -316,6 +316,28 @@ export function LessonEditor({ id }: { id?: string }) {
     setMessage('Draft saved.');
     if (!id) router.replace(`/workspace/drafts/${r.plan.id}`);
     return r.plan;
+  }
+  /** Puts Leo's markers on a section and saves the draft straight away. */
+  async function saveMarkers(sectionId: string, studio: AnnotationStudioDocument) {
+    if (!draft) throw new Error('Create a lesson structure first.');
+    const next = {
+      ...draft,
+      sections: draft.sections.map((s) => (s.id === sectionId ? { ...s, annotationStudio: studio } : s)),
+    };
+    setDraft(next);
+    if (!id) {
+      setDirty(true);
+      return;
+    }
+    const definition = lessonPlanSchema.parse({ ...next, sourceIds });
+    const r = await apiFetch<{ plan: Draft }>(`/learning/lesson-plans/${id}`, {
+      method: 'PATCH',
+      body: { revision, definition },
+    });
+    setDraft(r.plan.definition);
+    setRevision(r.plan.revision);
+    setDirty(false);
+    sessionStorage.removeItem(storageKey);
   }
   function requestInput() {
     return lessonPlanRequestSchema.parse({
@@ -1120,6 +1142,11 @@ export function LessonEditor({ id }: { id?: string }) {
                         }
                         title={stageCompanion.title}
                         mode="play"
+                        markerContext={{
+                          topic: `${draft?.title ?? ''}: ${stageCompanion.title}`,
+                          audience: draft?.audience,
+                        }}
+                        onAddMarkers={(studio) => saveMarkers(stageCompanion.id, studio)}
                         modelUrl={
                           stageCompanion.visual?.kind === 'private'
                             ? `${API_PUBLIC_BASE}/learning/library/${stageCompanion.visual.sourceId}/file`

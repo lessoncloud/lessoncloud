@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Check, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
 import { ApiRequestError, apiFetch } from '../lib/api';
@@ -157,17 +157,48 @@ type Props = {
   existing: { label: string; position: THREE.Vector3 }[];
   onApply: (labels: PlacedAiLabel[]) => void;
   onClose: () => void;
+  /** Shown in the side panel next to the model instead of as a dialog. */
+  inline?: boolean;
+  /** Lesson context, so the teacher doesn't have to type it. */
+  topic?: string;
+  audience?: string;
+  /** Write labels straight away, without the form. */
+  autoStart?: boolean;
+  onBusy?: (busy: boolean) => void;
 };
 
-export function StudioAiLabels({ scene, modelTitle, language, existing, onApply, onClose }: Props) {
+export function StudioAiLabels({
+  scene,
+  modelTitle,
+  language,
+  existing,
+  onApply,
+  onClose,
+  inline = false,
+  topic: presetTopic = '',
+  audience: presetAudience = '',
+  autoStart = false,
+  onBusy,
+}: Props) {
   const parts = useMemo(() => modelPartNames(scene), [scene]);
-  const [topic, setTopic] = useState('');
-  const [audience, setAudience] = useState('');
+  const [topic, setTopic] = useState(presetTopic);
+  const [audience, setAudience] = useState(presetAudience);
   const [count, setCount] = useState(6);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [labels, setLabels] = useState<AiLabel[] | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
+
+  const started = useRef(false);
+  useEffect(() => {
+    onBusy?.(busy);
+  }, [busy, onBusy]);
+  useEffect(() => {
+    if (!autoStart || started.current) return;
+    started.current = true;
+    void generate();
+    // Runs once, when the panel opens.
+  }, []);
 
   async function generate() {
     setBusy(true);
@@ -220,25 +251,29 @@ export function StudioAiLabels({ scene, modelTitle, language, existing, onApply,
       return next;
     });
 
+  const Wrapper = inline ? InlineShell : DialogShell;
   return (
-    <div className="studio-ai-backdrop" role="presentation" onClick={busy ? undefined : onClose}>
-      <div
-        className="studio-ai-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Generate labels with AI"
-        onClick={(event) => event.stopPropagation()}
-      >
+    <Wrapper busy={busy} onClose={onClose}>
         <header>
           <span>
-            <Sparkles size={14} /> Generate labels with AI
+            <Sparkles size={14} /> {inline ? 'Markers from Leo' : 'Generate labels with AI'}
           </span>
           <button type="button" aria-label="Close" onClick={onClose} disabled={busy}>
             <X size={14} />
           </button>
         </header>
 
-        {!labels ? (
+        {!labels && inline && busy ? (
+          <div className="studio-ai-thinking" role="status">
+            <span className="studio-ai-orbit" aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
+            <strong>Leo is studying {modelTitle || 'the model'}…</strong>
+            <span>Finding the parts worth pointing out{presetAudience ? ` to ${presetAudience}` : ''}, then writing a note and a question for each.</span>
+          </div>
+        ) : !labels ? (
           <div className="studio-ai-form">
             <p>
               The AI writes labels for <strong>{modelTitle || 'this model'}</strong> and places each one on
@@ -327,7 +362,30 @@ export function StudioAiLabels({ scene, modelTitle, language, existing, onApply,
             </>
           )}
         </footer>
+    </Wrapper>
+  );
+}
+
+function DialogShell({ busy, onClose, children }: { busy: boolean; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="studio-ai-backdrop" role="presentation" onClick={busy ? undefined : onClose}>
+      <div
+        className="studio-ai-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Generate labels with AI"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {children}
       </div>
+    </div>
+  );
+}
+
+function InlineShell({ children }: { busy: boolean; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="studio-ai-dialog studio-ai-inline" role="region" aria-label="Markers from Leo">
+      {children}
     </div>
   );
 }

@@ -142,7 +142,12 @@ export async function writeLesson(
     (briefing.sourceText
       ? `Base the facts on the teacher's material:\n"""${briefing.sourceText.slice(0, 6000)}"""\n`
       : '') +
-    (briefing.feedback ? `The teacher asked for this change: "${briefing.feedback}".\n` : '');
+    (briefing.feedback ? `The teacher asked for this change: "${briefing.feedback}".\n` : '') +
+    (outline.goal
+      ? `Subject: ${outline.goal.subject}. The lesson must meet these learning objectives: ${outline.goal.objectives
+          .map((o) => `"${o}"`)
+          .join('; ')}.\n`
+      : '');
   const plan = outline.sections.map((s, i) => ({
     n: i + 1,
     role: s.role,
@@ -201,7 +206,10 @@ export async function writeLesson(
   await progress('check', 'Checking the lesson', 'working');
 
   const words = sections?.sections.length === plan.length ? sections.sections : null;
-  const objectives = overview?.objectives ?? [`Explain the key ideas of ${outline.title}`];
+  // The teacher's own objectives win; Leo's are used only when the teacher chose none.
+  const objectives = outline.goal?.objectives.length
+    ? outline.goal.objectives
+    : (overview?.objectives ?? [`Explain the key ideas of ${outline.title}`]);
   const objectiveId = 'key_ideas';
   const objectiveList = [{ id: objectiveId, label: objectives[0]!.slice(0, 300) }];
   const drafted = (quiz?.questions ?? [])
@@ -324,7 +332,7 @@ export async function writeLesson(
       `A ${outline.sections.reduce((n, s) => n + s.minutes, 0)}-minute lesson on ${outline.title} for ${briefing.audience}.`
     ).slice(0, 2000),
     audience: briefing.audience.slice(0, 200),
-    subject: briefing.previous?.subject ?? '',
+    subject: (outline.goal?.subject ?? briefing.previous?.subject ?? '').slice(0, 100),
     durationMinutes: outline.sections.reduce((n, s) => n + s.minutes, 0),
     objectives: objectives.slice(0, 12).map((o) => o.slice(0, 300)),
     sourceIds: briefing.sourceIds,

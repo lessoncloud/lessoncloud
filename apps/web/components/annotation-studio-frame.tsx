@@ -17,6 +17,8 @@ export function AnnotationStudioFrame({
   onClose,
   attribution,
   minimal,
+  onAddMarkers,
+  markerContext,
 }: {
   document?: AnnotationStudioDocument | null;
   modelUrl?: string;
@@ -29,6 +31,8 @@ export function AnnotationStudioFrame({
   onClose?: () => void;
   /** Model first, with tools on hover (see AnnotationStudioNative). */
   minimal?: boolean;
+  onAddMarkers?: (document: AnnotationStudioDocument) => Promise<void>;
+  markerContext?: { topic?: string; audience?: string };
 }) {
   const sceneDocument = useMemo(
     () =>
@@ -48,6 +52,8 @@ export function AnnotationStudioFrame({
         modelFormat={modelFormat}
         onChange={onChange}
         onClose={onClose}
+        onAddMarkers={onAddMarkers}
+        markerContext={markerContext}
         minimal={minimal}
       />
     </div>

@@ -45,6 +45,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   LESSON_LANGUAGE_CODES,
   annotationStudioDocumentSchema,
@@ -90,10 +91,54 @@ type StudioProps = {
   onClose?: () => void;
   /** Model first: no header, tools and the guide panel appear on hover. For lessons and slides. */
   minimal?: boolean;
+  /** In play mode: lets the teacher have Leo add markers, saved by the caller. */
+  onAddMarkers?: (document: StudioDocument) => Promise<void>;
+  /** Lesson context for Leo's markers. */
+  markerContext?: { topic?: string; audience?: string };
+  /** Edit mode: open Leo's markers panel as soon as the model is ready. */
+  startWithLeo?: boolean;
 };
 
 function newId() {
   return crypto.randomUUID();
+}
+
+function diagonal(object: THREE.Object3D) {
+  const box = new THREE.Box3().setFromObject(object);
+  return box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length();
+}
+
+/**
+ * True when the object is a real part: noticeably smaller than the whole model. Scans are often one
+ * surface cut into several chunks (a file-format size limit), and every chunk spans the whole model;
+ * moving or scaling one of those pulls the surface apart.
+ */
+function isOwnPart(scene: THREE.Object3D, object: THREE.Object3D | null | undefined) {
+  if (!object) return false;
+  const whole = diagonal(scene);
+  return whole > 0 && diagonal(object) <= whole * 0.7;
+}
+
+const partsCache = new WeakMap<THREE.Object3D, boolean>();
+/** True when at least one mesh is a part of its own, so a single part can be highlighted. */
+function hasSeparateParts(scene: THREE.Object3D) {
+  const cached = partsCache.get(scene);
+  if (cached !== undefined) return cached;
+  scene.updateWorldMatrix(true, true);
+  const meshes: THREE.Object3D[] = [];
+  scene.traverse((node) => {
+    if ((node as THREE.Mesh).isMesh) meshes.push(node);
+  });
+  const result = meshes.length > 1 && meshes.some((mesh) => isOwnPart(scene, mesh));
+  partsCache.set(scene, result);
+  return result;
+}
+
+/** The effect a new marker starts with: a pulse only when its part can move on its own. */
+function defaultEffect(scene: THREE.Object3D | undefined, path: string[] | null) {
+  return scene && path && hasSeparateParts(scene) && isOwnPart(scene, findByPath(scene, path))
+    ? ('pulse' as const)
+    : ('none' as const);
 }
 
 function initialDocument(title: string, filename: string | null, clips: THREE.AnimationClip[]) {
@@ -388,9 +433,16 @@ function SurfaceModel({
     }
   });
 
+  // A highlight needs a part of its own. On a one-piece model (most scans) the "part" is the whole
+  // model, so pulsing, isolating or exploding it would just distort the model: no effect then.
+  const separable = useMemo(() => hasSeparateParts(scene), [scene]);
   const effectObject = useMemo(
-    () => (effect ? findByPath(scene, effect.mesh_path) : null),
-    [effect?.id, effect?.mesh_path, scene],
+    () => {
+      if (!effect || !separable) return null;
+      const target = findByPath(scene, effect.mesh_path);
+      return isOwnPart(scene, target) ? target : null;
+    },
+    [effect?.id, effect?.mesh_path, scene, separable],
   );
   const baseScales = useRef(new Map<THREE.Object3D, THREE.Vector3>());
   const basePositions = useRef(new Map<THREE.Object3D, THREE.Vector3>());
@@ -410,6 +462,7 @@ function SurfaceModel({
           copy.userData.annotationStudioOriginalColor = copy.color.clone();
           copy.userData.annotationStudioOriginalOpacity = copy.opacity;
           copy.userData.annotationStudioOriginalTransparent = copy.transparent;
+          copy.userData.annotationStudioOriginalDepthWrite = copy.depthWrite;
         }
         materials.push(copy);
         return copy;
@@ -421,7 +474,7 @@ function SurfaceModel({
 
   // Apply material / explode state only when selection or effect changes (not every frame).
   useEffect(() => {
-    const mode = effect?.visual_effect ?? 'none';
+    const mode = separable ? (effect?.visual_effect ?? 'none') : 'none';
     const targetUuid = effectObject?.uuid ?? null;
     scene.traverse((node) => {
       const base = baseScales.current.get(node);
@@ -461,9 +514,13 @@ function SurfaceModel({
             (material.userData.annotationStudioOriginalOpacity as number | undefined) ?? 1;
           const origTransparent =
             (material.userData.annotationStudioOriginalTransparent as boolean | undefined) ?? false;
+          const origDepthWrite =
+            (material.userData.annotationStudioOriginalDepthWrite as boolean | undefined) ?? true;
           material.transparent = ghost ? true : origTransparent;
           material.opacity = ghost ? (mode === 'xray' ? 0.28 : 0.18) : origOpacity;
-          material.depthWrite = !ghost;
+          // Back to the model's own setting: forcing depth writes on see-through scan textures
+          // punches holes in the surface.
+          material.depthWrite = ghost ? false : origDepthWrite;
           material.needsUpdate = true;
           const originalColor = material.userData.annotationStudioOriginalColor as
             THREE.Color | undefined;
@@ -472,11 +529,11 @@ function SurfaceModel({
         }
       });
     });
-  }, [effect?.visual_effect, effectObject?.uuid, scene, sceneCenter]);
+  }, [effect?.visual_effect, effectObject?.uuid, scene, sceneCenter, separable]);
 
   // Only pulse scales continuously in useFrame.
   useFrame(({ clock }) => {
-    if (effect?.visual_effect !== 'pulse' || !effectObject) return;
+    if (!separable || effect?.visual_effect !== 'pulse' || !effectObject) return;
     const base = baseScales.current.get(effectObject);
     if (!base) return;
     const factor = 1 + Math.sin(clock.elapsedTime * 4) * 0.055;
@@ -1061,6 +1118,9 @@ export function AnnotationStudioNative({
   onChange,
   onClose,
   minimal = false,
+  onAddMarkers,
+  markerContext,
+  startWithLeo = false,
 }: StudioProps) {
   const [document, setDocument] = useState<StudioDocument | null>(initial ?? null);
   const [loaded, setLoaded] = useState<LoadedModel | null>(null);
@@ -1093,6 +1153,13 @@ export function AnnotationStudioNative({
   const [placingNew, setPlacingNew] = useState(false);
   const [newPointPinMode] = useState<'mesh' | 'world'>('mesh');
   const [aiLabelsOpen, setAiLabelsOpen] = useState(false);
+  const [markerSave, setMarkerSave] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  // Play mode with a save hook: the full editor opens over the lesson in a modal.
+  const [editorOpen, setEditorOpen] = useState<false | 'edit' | 'leo'>(false);
+  const editorLatest = useRef<StudioDocument | null>(null);
+  const saveHook = useRef(onAddMarkers);
+  saveHook.current = onAddMarkers;
+  const saveQueue = useRef<{ busy: boolean; next: StudioDocument | null }>({ busy: false, next: null });
   const [learnerTab, setLearnerTab] = useState<'explore' | 'practice'>('explore');
   const [inspectorSpeaking, setInspectorSpeaking] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
@@ -1847,7 +1914,7 @@ export function AnnotationStudioNative({
       color: annotationColors[document.annotations.length % annotationColors.length],
       trigger_animation_index: -1,
       loop_animation: false,
-      visual_effect: 'pulse' as const,
+      visual_effect: defaultEffect(loaded?.scene, newPointPinMode === 'world' ? null : hit.path),
     };
     const translation = {
       id: newId(),
@@ -1891,7 +1958,7 @@ export function AnnotationStudioNative({
       color: annotationColors[(start + offset) % annotationColors.length],
       trigger_animation_index: -1,
       loop_animation: false,
-      visual_effect: 'pulse' as const,
+      visual_effect: defaultEffect(loaded?.scene, item.part ? item.hit.path : null),
     }));
     const translations = items.map((item, offset) => ({
       id: newId(),
@@ -1903,11 +1970,12 @@ export function AnnotationStudioNative({
       created_at: now,
       updated_at: now,
     }));
-    commit({
+    const next = {
       ...document,
       annotations: [...document.annotations, ...annotations],
       translations: [...document.translations, ...translations],
-    });
+    };
+    commit(next);
     setSelectedId(annotations[0]!.id);
     setAiLabelsOpen(false);
     notify(
@@ -2458,6 +2526,41 @@ export function AnnotationStudioNative({
     focusPoint(id);
   }
 
+  /** Play mode with a save hook: keeps the change here and saves it to the lesson. */
+  // One save at a time; changes made meanwhile are saved together afterwards, with the
+  // lesson's new revision (the caller re-renders between saves).
+  function saveMarkers(next: StudioDocument) {
+    if (!saveHook.current) return;
+    const queue = saveQueue.current;
+    queue.next = next;
+    setMarkerSave('saving');
+    if (queue.busy) return;
+    queue.busy = true;
+    void (async () => {
+      let failed = false;
+      while (queue.next) {
+        const doc = queue.next;
+        queue.next = null;
+        try {
+          await saveHook.current?.(doc);
+          failed = false;
+        } catch {
+          failed = true;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      queue.busy = false;
+      setMarkerSave(failed ? 'error' : 'saved');
+    })();
+  }
+  const leoStarted = useRef(false);
+  useEffect(() => {
+    if (!startWithLeo || leoStarted.current || mode !== 'edit' || !loaded) return;
+    leoStarted.current = true;
+    setActiveTab('labels');
+    setAiLabelsOpen(true);
+  }, [startWithLeo, mode, loaded]);
+
   function goToStep(index: number) {
     const next = Math.max(0, Math.min(ordered.length - 1, index));
     const point = ordered[next];
@@ -2548,7 +2651,7 @@ export function AnnotationStudioNative({
   return (
     <div
       ref={studioRef}
-      className={`annotation-native ${learningMode ? 'is-learning' : ''} ${minimal && mode === 'play' ? 'is-minimal' : ''}`}
+      className={`annotation-native ${learningMode ? 'is-learning' : ''} ${minimal && mode === 'play' ? 'is-minimal' : ''} ${mode === 'play' && !minimal && onAddMarkers ? 'is-clean' : ''}`}
       data-points={ordered.length ? 'yes' : 'no'}
     >
       <input
@@ -2809,6 +2912,49 @@ export function AnnotationStudioNative({
           >
             <Maximize2 size={14} />
           </button>
+          {mode === 'play' && !minimal && onAddMarkers && (
+            <button
+              type="button"
+              className="annotation-edit-btn"
+              disabled={!document}
+              onClick={() => setEditorOpen('edit')}
+            >
+              <Pencil size={14} /> Edit
+            </button>
+          )}
+          {editorOpen &&
+            document &&
+            typeof window !== 'undefined' &&
+            createPortal(
+              <ModelEditorModal
+                title={document.scene.title || title}
+                status={markerSave}
+                onDone={() => {
+                  if (editorLatest.current) {
+                    setDocument(editorLatest.current);
+                    editorLatest.current = null;
+                    setActiveStep(0);
+                  }
+                  setEditorOpen(false);
+                }}
+              >
+                <AnnotationStudioNative
+                  document={document}
+                  title={title}
+                  mode="edit"
+                  modelUrl={modelUrl}
+                  modelCache={modelCache}
+                  modelFormat={modelFormat}
+                  markerContext={markerContext}
+                  startWithLeo={editorOpen === 'leo'}
+                  onChange={(next) => {
+                    editorLatest.current = next;
+                    saveMarkers(next);
+                  }}
+                />
+              </ModelEditorModal>,
+              window.document.body,
+            )}
           {onClose && (
             <button
               type="button"
@@ -3295,11 +3441,11 @@ export function AnnotationStudioNative({
                       </button>
                       <button
                         type="button"
-                        className="studio-btn-secondary studio-btn-block"
+                        className="studio-btn-block leo-magic-btn"
                         disabled={!loaded || ordered.length >= 100}
                         onClick={() => setAiLabelsOpen(true)}
                       >
-                        <Sparkles size={14} /> Generate with AI
+                        <Sparkles size={14} /> Let Leo add markers
                       </button>
                     </footer>
                   </div>
@@ -3307,6 +3453,9 @@ export function AnnotationStudioNative({
 
                 {aiLabelsOpen && loaded && (
                   <StudioAiLabels
+                    topic={markerContext?.topic}
+                    audience={markerContext?.audience}
+                    autoStart={startWithLeo && ordered.length === 0}
                     scene={loaded.scene}
                     modelTitle={document.scene.title}
                     language={document.scene.default_language || 'en'}
@@ -4010,6 +4159,12 @@ export function AnnotationStudioNative({
                         placeholder="A question that gets students talking, e.g. “Why is this wall thicker?”"
                       />
                     </label>
+                    {!hasSeparateParts(loaded.scene) ? (
+                      <p className="studio-field-note" data-guide-target="effect">
+                        This model is one piece, so a single part can’t be highlighted. Effects need a model
+                        made of separate parts.
+                      </p>
+                    ) : (
                     <label className="studio-field" data-guide-target="effect">
                       <span>EFFECT WHEN SELECTED</span>
                       <select
@@ -4029,6 +4184,7 @@ export function AnnotationStudioNative({
                         <option value="explode">Exploded view</option>
                       </select>
                     </label>
+                    )}
                     {!!loaded.animations.length && (
                       <label className="studio-field">
                         <span>ANIMATION ON SELECT</span>
@@ -4260,10 +4416,35 @@ export function AnnotationStudioNative({
                       </div>
                     </>
                   ) : (
-                    <div className="annotation-inspector-empty">
-                      <h2>Explore this 3D model</h2>
-                      <p>There are no guided points yet. Rotate the model to explore it.</p>
-                    </div>
+                    onAddMarkers ? (
+                      <div className="leo-invite">
+                        <span className="leo-invite-art" aria-hidden>
+                          <i>1</i>
+                          <i>2</i>
+                          <i>3</i>
+                          <Sparkles size={18} />
+                        </span>
+                        <h2>Let Leo mark it up</h2>
+                        <p>
+                          Leo looks at <strong>{document.scene.title || 'this model'}</strong>, pins the parts worth
+                          pointing out, and writes a short note and an “Ask the class” question for each.
+                        </p>
+                        <button
+                          type="button"
+                          className="annotation-primary-button leo-invite-go"
+                          disabled={!loaded}
+                          onClick={() => setEditorOpen('leo')}
+                        >
+                          <Sparkles size={15} /> Add markers with Leo
+                        </button>
+                        <small>You choose which ones to keep. Nothing is added until you say so.</small>
+                      </div>
+                    ) : (
+                      <div className="annotation-inspector-empty">
+                        <h2>Explore this 3D model</h2>
+                        <p>There are no guided points yet. Rotate the model to explore it.</p>
+                      </div>
+                    )
                   )}
                   {!!loaded.animations.length && (
                     <label className="studio-field">
@@ -4425,6 +4606,61 @@ export function AnnotationStudioNative({
           </div>
         )
       ) : null}
+    </div>
+  );
+}
+
+
+
+/** The full 3D editor over the lesson. Changes save as you go; Done returns to the lesson. */
+function ModelEditorModal({
+  title,
+  status,
+  onDone,
+  children,
+}: {
+  title: string;
+  status: 'idle' | 'saving' | 'saved' | 'error';
+  onDone: () => void;
+  children: React.ReactNode;
+}) {
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !(event.target as HTMLElement | null)?.closest('input, textarea, select'))
+        done.current();
+    };
+    window.addEventListener('keydown', onKey);
+    const overflow = window.document.body.style.overflow;
+    window.document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.document.body.style.overflow = overflow;
+    };
+  }, []);
+  return (
+    <div className="model-editor-modal" role="dialog" aria-modal="true" aria-label={`Edit ${title}`}>
+      <div className="model-editor-sheet">
+        <header className="model-editor-head">
+          <span className="model-editor-title">
+            <Pencil size={14} aria-hidden /> Editing <strong>{title}</strong>
+          </span>
+          <span className={`model-editor-status is-${status}`} role="status">
+            {status === 'saving'
+              ? 'Saving to the lesson…'
+              : status === 'saved'
+                ? '✓ Saved to the lesson'
+                : status === 'error'
+                  ? 'Couldn’t save. Keep editing to try again.'
+                  : 'Changes save as you go'}
+          </span>
+          <button type="button" className="annotation-primary-button model-editor-done" onClick={onDone}>
+            Done
+          </button>
+        </header>
+        <div className="model-editor-body">{children}</div>
+      </div>
     </div>
   );
 }

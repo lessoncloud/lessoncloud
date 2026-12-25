@@ -11,6 +11,7 @@ import { confirmedOutlineSchema, outlineProblems } from '@lessoncloud/types';
 import { lessonWizardRoutes } from './lesson-wizard';
 import { homeIntentRoutes } from './home-intent';
 import { modelPlanRoutes } from './model-plan';
+import { lessonFocusRoutes } from './lesson-focus';
 import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
@@ -59,6 +60,7 @@ export async function learningAgentRoutes(
   lessonWizardRoutes(app, env);
   homeIntentRoutes(app, env);
   modelPlanRoutes(app, env);
+  lessonFocusRoutes(app, env);
   app.get('/learning/progress', auth, async (request) => {
     const p = request.principal!,
       grants = await withTenant(p.tenantId, (db) =>
