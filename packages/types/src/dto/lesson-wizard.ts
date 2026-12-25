@@ -11,7 +11,12 @@ import { flows, flowSchema, flowSummary } from './presentation-flow';
  */
 import { z } from 'zod';
 
-import { lessonSectionRoles, type LessonSectionRole } from './lesson-plan';
+import {
+  lessonCurriculumSchema,
+  lessonSectionRoles,
+  type LessonCurriculum,
+  type LessonSectionRole,
+} from './lesson-plan';
 
 /** The languages lessons, labels and narration are offered in: 3DPlayground's platform set. */
 export const LESSON_LANGUAGES = [
@@ -262,6 +267,7 @@ export const confirmedOutlineSchema = lessonOutlineSchema
     models: outlineRequestSchema.shape.models,
     /** The teacher's objectives and subject, saved on the lesson. */
     goal: lessonGoalSchema.optional(),
+    curriculum: lessonCurriculumSchema.optional(),
   })
   .strict();
 export type ConfirmedOutline = z.infer<typeof confirmedOutlineSchema>;
@@ -402,6 +408,7 @@ export const lessonBriefSchema = z
     minutes: z.number().int().min(10).max(180).nullable(),
     language: lessonLanguageSchema.nullable(),
     format: z.enum(['presentation', 'document']).nullable(),
+    curriculum: lessonCurriculumSchema.optional(),
   })
   .strict();
 export type LessonBrief = z.infer<typeof lessonBriefSchema>;
@@ -453,13 +460,42 @@ export function detectFormat(text: string): LessonFormat | undefined {
 }
 
 /** The topic in the teacher's words, without the verb, class, length or language. */
+/** Cuts text to at most `max` characters at a word boundary. */
+function clip(text: string, max: number) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max + 1);
+  const space = cut.lastIndexOf(' ');
+  return (space > max * 0.5 ? cut.slice(0, space) : cut.slice(0, max)).replace(/[\s,.;:–-]+$/, '');
+}
+
+/**
+ * A short lesson topic from the teacher's request, for titles and the template outline. A quoted
+ * chapter or lesson name wins ("Exploring Magnets"); otherwise the request's first clause, without
+ * instructions such as the class, length, board or format.
+ */
 export function topicFromPrompt(prompt: string): string {
-  const topic = prompt
-    .replace(/\s+/g, ' ')
+  const flat = prompt.replace(/\s+/g, ' ').trim();
+  // 1. A quoted name: “…”, "…" or ‘…’ of two to eighty characters, preferring one after "chapter".
+  const quotes = [...flat.matchAll(/["“‘']([^"”’']{2,80})["”’']/g)].map((m) => ({
+    text: m[1]!.trim(),
+    before: flat.slice(Math.max(0, m.index! - 30), m.index!),
+  }));
+  const quoted =
+    quotes.find((q) => /chapter|unit|lesson|topic|title/i.test(q.before)) ??
+    quotes.find((q) => q.text.split(' ').length >= 2);
+  if (quoted && /[a-z]/i.test(quoted.text)) {
+    const text = quoted.text.replace(/[.,;:]+$/, '');
+    return clip(text.charAt(0).toUpperCase() + text.slice(1), 80);
+  }
+  // 2. The request's first clause, without instructions.
+  const topic = flat
+    // Stop at the first sentence or an instruction that follows the topic.
+    .split(/(?<=[a-z0-9)])\.\s|\s(?:grounded in|based on|aligned to|aligned with|following)\s|[,;]\s*(?:cover|covering|include|including|embed|with|using|break)\b/i)[0]!
     .replace(
-      /^(?:please\s+)?(?:(?:can you|could you|i want to|i need to|help me)\s+)?(?:teach(?:ing)?|explain|create|make|build|plan|prepare|design)\s+(?:(?:a|an|my)\s+)?(?:(?:\d+[- ]?min(?:ute)?s?|short|quick|full)\s+)?(?:(?:lesson|class|presentation|slides?|deck|session)\s+)?(?:(?:on|about|for|covering)\s+)?/i,
+      /^(?:please\s+)?(?:(?:can you|could you|i want to|i need to|help me)\s+)?(?:teach(?:ing)?|explain|create|make|build|plan|prepare|design|write)\s+(?:(?:a|an|my)\s+)?(?:(?:\d+[- ]?min(?:ute)?s?|short|quick|full)\s+)?(?:(?:interactive|engaging|fun|simple)\s+)*(?:(?:presentation|lesson|class|slides?|deck|session)\s+)*(?:(?:on|about|for|covering)\s+)?/i,
       '',
     )
+    .replace(/^(?:(?:interactive|engaging)\s+)?(?:presentation|lesson|slides?|deck)\s+(?:lesson\s+)?(?:(?:on|about|for)\s+)?/i, '')
     .replace(
       /\b(?:for|to)\s+(?:class|grade|std\.?|standard)\s*\d{1,2}(?:\s*(?:-|–|to)\s*\d{1,2})?\b/gi,
       '',
@@ -469,13 +505,18 @@ export function topicFromPrompt(prompt: string): string {
       /\b(?:in|for|of)?\s*(?:a|an)?\s*\d{2,3}\s*-?\s*(?:min|mins|minutes?)(?:\s+(?:class|lesson|period))?\b/gi,
       '',
     )
+    .replace(/\s+(?:to|for)\s+[^,.;]*?\b(?:students|learners|pupils|kids|children|beginners)\b.*$/i, '')
+    .replace(/\((?:cbse|icse|ncert|ib|igcse|state board)[^)]*\)/gi, '')
+    .replace(/\b(?:cbse|icse|ncert)\b/gi, '')
+    .replace(/\bchapter\s*\d+\s*[:.–-]?\s*/gi, '')
     .replace(/\b(?:in|using)\s+(?:hindi|odia|oriya|english|marathi|telugu|tamil|kannada|gujarati|bengali|bangla|malayalam|punjabi|indonesian|malay)\b/gi, '')
     .replace(/\b(?:as|in)\s+(?:a\s+)?(?:slides?|presentation|deck|document|handout)\b/gi, '')
     .replace(/\s+([,.;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, '')
     .trim();
-  const text = topic || prompt.trim();
-  return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, 300);
+  const text = topic.length >= 3 ? topic : flat;
+  return clip(text.charAt(0).toUpperCase() + text.slice(1), 80);
 }
 
 /** Reads an intent from plain words when no AI is available. */
@@ -542,7 +583,46 @@ export function mergeBrief(
     minutes: parsed.minutes ?? brief?.minutes ?? null,
     language: parsed.language ?? brief?.language ?? null,
     format: detectFormat(message) ?? brief?.format ?? null,
+    ...((brief?.curriculum ?? curriculumFromPrompt(message))
+      ? { curriculum: brief?.curriculum ?? curriculumFromPrompt(message) }
+      : {}),
   };
+}
+
+const SUBJECTS =
+  'science|mathematics|maths|math|physics|chemistry|biology|english|hindi|odia|sanskrit|social science|social studies|history|geography|civics|economics|computer science|evs|environmental studies|accountancy|business studies';
+
+/**
+ * Board, subject, chapter and textbook named in a request, e.g. "Class 6 Science (CBSE), Chapter 4:
+ * "Exploring Magnets", grounded in the NCERT textbook Curiosity". Undefined when none is named.
+ */
+export function curriculumFromPrompt(prompt: string): LessonCurriculum | undefined {
+  const text = prompt.replace(/\s+/g, ' ');
+  const out: LessonCurriculum = {};
+  const board = text.match(/\b(CBSE|ICSE|ISC|IGCSE|IB|NIOS|CHSE|BSE Odisha|State Board)\b/i);
+  if (board) out.board = /state board/i.test(board[1]!) ? 'State Board' : board[1]!.toUpperCase().replace('BSE ODISHA', 'BSE Odisha');
+  const subject =
+    text.match(new RegExp(`\\b(?:class|grade|std\\.?|standard)\\s*\\d{1,2}\\s+(${SUBJECTS})\\b`, 'i')) ??
+    text.match(new RegExp(`\\b(${SUBJECTS})\\s*\\((?:cbse|icse|ncert|ib|igcse)`, 'i'));
+  if (subject)
+    out.subject = subject[1]!
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase())
+      .replace(/^Maths?$/, 'Mathematics')
+      .replace(/^Evs$/, 'EVS');
+  const chapter = text.match(/\bchapter\s*(\d{1,3}|[ivxlc]{1,6})\b/i);
+  if (chapter) out.chapter = chapter[1]!.toUpperCase().replace(/^(\d+)$/, '$1');
+  const titled = text.match(/\bchapter\s*(?:\d{1,3}|[ivxlc]{1,6})\s*[:.–-]?\s*["“‘']([^"”’']{2,120})["”’']/i);
+  if (titled) out.chapterTitle = titled[1]!.trim().replace(/[.,;:]+$/, '');
+  const publisher = text.match(/\b(NCERT|SCERT|Selina|S\.? ?Chand|RD Sharma|RS Aggarwal|Oxford|Cambridge)\b/i);
+  const book = text.match(/\btextbook\s+(?:called\s+|titled\s+|named\s+)?["“]?([A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*){0,4})/);
+  if (book || publisher) {
+    const name = [publisher?.[1]?.replace(/^ncert$/i, 'NCERT').replace(/^scert$/i, 'SCERT'), book?.[1]]
+      .filter(Boolean)
+      .join(' ');
+    if (name) out.textbook = name.slice(0, 160);
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /* ——— Saved conversations ————————————————————————————————————————————————————————— */

@@ -215,7 +215,8 @@ export async function learningFolderRoutes(app: ApiApp) {
       const material = Prisma.sql`
         WITH material AS (
           SELECT l.id, l.title, 'lesson' AS kind, 'lesson' AS mime, 'ready' AS status, l.updated_at AS modifiedAt,
-            (SELECT JSON_ARRAYAGG(fi.folder_id) FROM learning_folder_items fi WHERE fi.plan_id = l.id) AS folderIds
+            (SELECT JSON_ARRAYAGG(fi.folder_id) FROM learning_folder_items fi WHERE fi.plan_id = l.id) AS folderIds,
+            IF(EXISTS(SELECT 1 FROM lesson_plan_releases r WHERE r.plan_id = l.id AND r.reviewed = 1), 'published', 'draft') AS publication
           FROM lesson_plans l
           WHERE l.tenant_id = ${p.tenantId} AND l.owner_id = ${p.userId}
             AND ${q.kind === 'all' || q.kind === 'lesson'}
@@ -223,7 +224,8 @@ export async function learningFolderRoutes(app: ApiApp) {
             AND ${folderFilter(Prisma.sql`fi.plan_id = l.id`)}
           UNION ALL
           SELECT s.id, s.title, 'source', s.mime, s.status, s.created_at,
-            (SELECT JSON_ARRAYAGG(fi.folder_id) FROM learning_folder_items fi WHERE fi.source_id = s.id)
+            (SELECT JSON_ARRAYAGG(fi.folder_id) FROM learning_folder_items fi WHERE fi.source_id = s.id),
+            NULL
           FROM learning_sources s
           WHERE s.tenant_id = ${p.tenantId} AND s.owner_id = ${p.userId}
             AND ${q.publication === 'all'} AND s.mime <> 'application/x-void-model-views'
@@ -245,6 +247,7 @@ export async function learningFolderRoutes(app: ApiApp) {
           status: string;
           modifiedAt: Date;
           folderIds: string | null;
+          publication: 'draft' | 'published' | null;
         }[]
       >(
         Prisma.sql`${material} SELECT * FROM filtered ORDER BY modifiedAt DESC, id DESC LIMIT 50 OFFSET ${(q.page - 1) * 50}`,

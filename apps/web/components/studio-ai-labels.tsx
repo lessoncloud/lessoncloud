@@ -1,5 +1,6 @@
 'use client';
 
+import { AiNote } from './ai-note';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { Check, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
@@ -332,6 +333,8 @@ export function StudioAiLabels({
         )}
 
         {error && <p className="studio-error-note">{error}</p>}
+
+        <AiNote>Leo writes these with AI and can make mistakes. Check each note and where its pin lands.</AiNote>
 
         <footer>
           {!labels ? (

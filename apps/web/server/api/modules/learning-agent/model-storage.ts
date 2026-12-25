@@ -78,6 +78,28 @@ function validateSize(size: number) {
   if (!Number.isSafeInteger(size) || size < 1 || size > maxBytes)
     throw new ValidationError('GLB must be at most 200 MB.');
 }
+/**
+ * The teacher's existing library copy of a Sketchfab model. Each Sketchfab model is kept once per
+ * teacher: picking it again reuses that copy instead of adding another row.
+ */
+async function existingCopy(p: Principal, provenance?: Provenance) {
+  const uid = provenance?.uid?.toLowerCase();
+  if (!uid) return null;
+  const own = await withTenant(p.tenantId, (db) =>
+    db.learningSource.findMany({
+      where: { ...scope(p), status: 'ready' },
+      select: { id: true, title: true, status: true, metadata: true },
+      orderBy: { createdAt: 'asc' },
+    }),
+  );
+  return (
+    own.find(
+      (m) =>
+        String((m.metadata as { provenance?: { uid?: unknown } } | null)?.provenance?.uid ?? '').toLowerCase() ===
+        uid,
+    ) ?? null
+  );
+}
 async function reserve(p: Principal, id: string, title: string, size: number) {
   // The private library has no model-count or total-size limit; each model is capped at 200 MiB.
   validateSize(size);
@@ -185,6 +207,8 @@ export async function importModel(
   progress: (stage: 'saving' | 'finishing', fraction: number) => void = () => {},
 ) {
   requirePrivateAuthor(p);
+  const kept = await existingCopy(p, provenance);
+  if (kept) return kept;
   const sceneId = randomUUID(),
     ownerId = p.userId,
     title = modelTitle(filename);
@@ -322,6 +346,8 @@ export async function startUpload(
   provenance?: Provenance,
 ) {
   requirePrivateAuthor(p);
+  const kept = await existingCopy(p, provenance);
+  if (kept) return { backend: 'mss' as const, result: kept };
   const sourceId = randomUUID(),
     title = modelTitle(input.fileName),
     size = input.sizeBytes;

@@ -1,4 +1,6 @@
 'use client';
+import { curriculumFromPrompt, detectFormat, parseLessonPrompt, topicFromPrompt } from '@lessoncloud/types';
+import { AiNote } from './ai-note';
 import { modelLabPath, experienceGalleryPath } from '../lib/studio-paths';
 import { studioTools, ModelLabIcon, ExperienceGalleryIcon } from './studio-tools';
 
@@ -221,11 +223,7 @@ export function WorkspaceHome() {
           <button type="button" onClick={() => setLesson(null)}>
             <ArrowLeft size={15} /> Home
           </button>
-          {lesson && (
-            <p>
-              <Sparkles size={14} aria-hidden /> Planning a lesson from “{lesson}”
-            </p>
-          )}
+          {lesson && <LessonSummary prompt={lesson} />}
         </header>
         <div className="home-lesson-body" data-lesson-body="">
           <LessonWizard initialPrompt={lesson} />
@@ -311,6 +309,7 @@ export function WorkspaceHome() {
         <p className="home-hint" aria-live="polite">
           {busy ? 'Reading your request…' : 'Name a topic and a class. Press Enter to start.'}
         </p>
+        <AiNote className="home-ai-note" />
       </section>
 
       <nav className="home-actions" aria-label="Quick actions">
@@ -430,6 +429,45 @@ export function WorkspaceHome() {
           {!quickstarts.length && <p className="home-quick-empty">No quickstarts match “{filter}”.</p>}
         </div>
       </section>
+    </div>
+  );
+}
+
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  hi: 'Hindi', or: 'Odia', bn: 'Bengali', ta: 'Tamil', te: 'Telugu', mr: 'Marathi', kn: 'Kannada',
+  gu: 'Gujarati', ml: 'Malayalam', pa: 'Punjabi', id: 'Indonesian', ms: 'Malay',
+};
+
+/** The request as a short topic plus its attributes (class, subject, board, chapter, length…). */
+function LessonSummary({ prompt }: { prompt: string }) {
+  const topic = topicFromPrompt(prompt);
+  const parsed = parseLessonPrompt(prompt);
+  const curriculum = curriculumFromPrompt(prompt);
+  const format = detectFormat(prompt);
+  const chips = [
+    parsed.audience,
+    curriculum?.subject,
+    curriculum?.board,
+    curriculum?.chapter ? `Chapter ${curriculum.chapter}` : undefined,
+    curriculum?.textbook,
+    parsed.minutes ? `${parsed.minutes} min` : undefined,
+    format ? (format === 'presentation' ? 'Presentation' : 'Document') : undefined,
+    parsed.language && parsed.language !== 'en' ? (LANGUAGE_NAMES[parsed.language] ?? parsed.language) : undefined,
+  ].filter((chip): chip is string => !!chip && chip.toLowerCase() !== topic.toLowerCase());
+  return (
+    <div className="home-lesson-summary" title={prompt}>
+      <Sparkles size={14} aria-hidden />
+      <span className="home-lesson-topic">
+        Planning <strong>{topic}</strong>
+      </span>
+      {chips.length > 0 && (
+        <ul className="home-lesson-chips" aria-label="Lesson details">
+          {chips.map((chip) => (
+            <li key={chip}>{chip}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -332,7 +332,15 @@ export async function writeLesson(
       `A ${outline.sections.reduce((n, s) => n + s.minutes, 0)}-minute lesson on ${outline.title} for ${briefing.audience}.`
     ).slice(0, 2000),
     audience: briefing.audience.slice(0, 200),
-    subject: (outline.goal?.subject ?? briefing.previous?.subject ?? '').slice(0, 100),
+    subject: (
+      outline.goal?.subject ??
+      outline.curriculum?.subject ??
+      briefing.previous?.subject ??
+      ''
+    ).slice(0, 100),
+    ...((outline.curriculum ?? briefing.previous?.curriculum)
+      ? { curriculum: outline.curriculum ?? briefing.previous?.curriculum }
+      : {}),
     durationMinutes: outline.sections.reduce((n, s) => n + s.minutes, 0),
     objectives: objectives.slice(0, 12).map((o) => o.slice(0, 300)),
     sourceIds: briefing.sourceIds,

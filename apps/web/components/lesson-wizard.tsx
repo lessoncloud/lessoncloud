@@ -30,6 +30,8 @@ import {
   Search,
   SquarePen,
 } from 'lucide-react';
+import { AiNote } from './ai-note';
+import { Confetti } from './confetti';
 import { OrbitMark } from './orbit-loader';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -514,7 +516,8 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   const [goalDraft, setGoalDraft] = useState<Partial<LessonGoal> | undefined>();
   const [kindDraft, setKindDraft] = useState<FlowKind | undefined>();
   const goal: Partial<LessonGoal> = goalDraft ?? goalOf(session.brief?.goal);
-  const kind: FlowKind = kindDraft ?? session.brief?.flow?.kind ?? 'freeform';
+  const kind: FlowKind | undefined =
+    kindDraft ?? session.brief?.flow?.kind ?? (session.brief?.goal ? 'freeform' : undefined);
   const resetPlanDraft = () => {
     setGoalDraft(undefined);
     setKindDraft(undefined);
@@ -927,6 +930,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
                 title: m.title.slice(0, 200),
               })),
               ...(brief.goal ? { goal: goalOf(brief.goal) } : {}),
+              ...(brief.curriculum ? { curriculum: brief.curriculum } : {}),
             },
           },
         },
@@ -1253,7 +1257,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
             goal: { objectives: chosenObjectives.slice(0, 8), subject: goal.subject!.trim() },
             // A guided flow shapes the slides; its grade band follows the class.
             flow:
-              selected === 'presentation' && kind !== 'freeform'
+              selected === 'presentation' && kind && kind !== 'freeform'
                 ? {
                     kind,
                     objective: chosenObjectives.join('; ').slice(0, 200),
@@ -2710,6 +2714,7 @@ function PlannedSteps({
           </>
         )}
       </p>
+      <AiNote>Leo picked these models from your prompt and can get them wrong. Check each one.</AiNote>
       <ol className="mt-3 flex flex-wrap gap-2" aria-label="Models for this lesson">
         {needs.map((n, k) => {
           const got = pickFor(n);
@@ -3521,6 +3526,9 @@ function OutlineCard({
           ) : null}
         </div>
       ) : null}
+      {mode === 'ai' && (
+        <AiNote className="px-5">Leo drafted this outline. Check the order, timings and facts before you build.</AiNote>
+      )}
       <CardFooter>
         <Button
           variant="ghost"
@@ -3732,7 +3740,7 @@ function TeachingPlan({
   audience?: string;
   goal: Partial<LessonGoal>;
   onGoal: (goal: Partial<LessonGoal>) => void;
-  kind: FlowKind;
+  kind: FlowKind | undefined;
   onKind: (kind: FlowKind) => void;
   order: FlowSettings['kind'][];
   format: Format;
@@ -3900,6 +3908,7 @@ function TeachingPlan({
             )}
           </div>
         </div>
+        <AiNote>Leo suggested these objectives and subjects. Change anything that doesn’t fit your class.</AiNote>
       </section>
 
       {showFlow && (
@@ -3973,7 +3982,7 @@ function TeachingPlan({
                     <span>
                       {id === 'presentation'
                         ? 'Slides and teacher notes for class'
-                        : kind !== 'freeform'
+                        : kind && kind !== 'freeform'
                           ? 'A reading handout. Flows apply to slides, so it keeps the objective only.'
                           : 'A reading handout for flipped classes'}
                     </span>
@@ -4042,11 +4051,18 @@ function BuildCard({
   const t = task.data?.task;
   const planId = t?.status === 'completed' ? t.result?.planId : undefined;
   const reported = useRef('');
+  // Celebrate only a build we watched finish, not one that was already done when the page opened.
+  const watched = useRef(false);
+  if (t && t.status !== 'completed') watched.current = true;
+  const [celebrating, setCelebrating] = useState(false);
+  const ready = useRef(onReady);
+  ready.current = onReady;
   useEffect(() => {
     if (!planId || reported.current === planId) return;
     reported.current = planId;
-    onReady(planId);
-  }, [planId, onReady]);
+    if (watched.current && latest) setCelebrating(true);
+    ready.current(planId);
+  }, [planId, latest]);
   const failed = ['failed', 'cancelled', 'expired'].includes(t?.status ?? '');
   const steps = (t?.progress ?? []).filter(
     (s) => !s.id.startsWith('usage-') && s.label && s.id !== 'route',
@@ -4056,7 +4072,18 @@ function BuildCard({
   if (planId)
     return (
       <TurnCard>
-        <div className="flex flex-wrap items-center gap-4 px-5 py-4">
+        {celebrating ? (
+          <>
+            <Confetti />
+            <div className="build-done" role="status">
+              <OrbitMark size={56} settled />
+              <p className="build-done-title">Your lesson is ready!</p>
+            </div>
+          </>
+        ) : null}
+        <div
+          className={`flex flex-wrap items-center gap-4 px-5 py-4${celebrating ? ' border-t border-hairline' : ''}`}
+        >
           <OrbitMark size={44} settled className="shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-semibold text-ink">
@@ -4241,6 +4268,7 @@ function BuildStory({
         </span>
         <span className="text-ink-faint">You can leave this page. I’ll keep going, and it’ll be in History.</span>
       </div>
+      <AiNote>Leo is writing this lesson with AI and can make mistakes. Review it before you teach.</AiNote>
     </div>
   );
 }
@@ -4434,6 +4462,9 @@ function LessonView({
           </Button>
         </div>
       </header>
+      <AiNote className="mt-3">
+        Written with AI. Leo can make mistakes, so check facts, answers and timings before you teach.
+      </AiNote>
       {error ? <ErrorNote className="mt-4" message={error} /> : null}
       {saving && plan.data ? (
         <SaveDialog

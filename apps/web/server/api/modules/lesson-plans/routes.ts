@@ -337,6 +337,33 @@ export async function lessonPlanRoutes(
     );
     return { plan: { ...plan, release } };
   });
+  /** Every saved version of a lesson: published releases and Study previews, oldest first. */
+  app.get('/learning/lesson-plans/:id/history', auth, async (request) => {
+    const p = request.principal!,
+      plan = await owned(p, idParams.parse(request.params).id);
+    const releases = await withTenant(p.tenantId, (db) =>
+      db.lessonPlanRelease.findMany({
+        where: { planId: plan.id },
+        orderBy: [{ revision: 'asc' }, { createdAt: 'asc' }],
+        select: {
+          id: true,
+          tenantId: true,
+          revision: true,
+          reviewed: true,
+          visibility: true,
+          licensing: true,
+          createdAt: true,
+        },
+      }),
+    );
+    return {
+      plan: { revision: plan.revision, createdAt: plan.createdAt, updatedAt: plan.updatedAt },
+      releases: releases.map(({ licensing, ...r }) => ({
+        ...r,
+        licenseStatus: (licensing as { status?: string } | null)?.status ?? null,
+      })),
+    };
+  });
   app.patch(
     '/learning/lesson-plans/:id',
     { ...auth, bodyLimit: 8 * 1024 * 1024 },
@@ -367,6 +394,59 @@ export async function lessonPlanRoutes(
       });
     },
   );
+  // Deletes a lesson and its releases. The 3D models it uses stay in the library, and the markers
+  // the lesson put on a model are copied onto that library model when it has none of its own.
+  app.delete('/learning/lesson-plans/:id', auth, async (request) => {
+    const p = request.principal!,
+      { id } = idParams.parse(request.params);
+    requirePrivateAuthor(p);
+    return withTenant(p.tenantId, async (db) => {
+      const plan = await ownedPlan(db, p, id);
+      const published = await db.lessonPlanRelease.findFirst({
+        where: { planId: id, visibility: { not: 'private' } },
+        select: { id: true },
+      });
+      if (published)
+        throw new ConflictError('This lesson is published. Make it private before deleting it.');
+      const parsed = lessonPlanSchema.safeParse(plan.definition);
+      let markersKept = 0;
+      if (parsed.success) {
+        for (const section of parsed.data.sections) {
+          const studio = section.annotationStudio;
+          const modelId =
+            section.visual?.kind === 'private'
+              ? section.visual.sourceId
+              : section.activity?.scene.kind === 'model'
+                ? section.activity.scene.privateModelId
+                : section.kind === 'exploration'
+                  ? parsed.data.privateModelId
+                  : undefined;
+          if (!studio?.annotations.length || !modelId) continue;
+          const model = await db.learningSource.findFirst({
+            where: { id: modelId, ownerId: p.userId, mime: 'model/gltf-binary' },
+            select: { id: true, metadata: true },
+          });
+          if (!model) continue;
+          const metadata = (model.metadata ?? {}) as Record<string, unknown>;
+          const existing = metadata.annotationStudio as { annotations?: unknown[] } | undefined;
+          if (existing?.annotations?.length) continue;
+          await db.learningSource.update({
+            where: { id: model.id },
+            data: {
+              metadata: json({
+                ...metadata,
+                annotationStudio: { ...studio, scene: { ...studio.scene, model_url: '' } },
+                studioRevision: Number(metadata.studioRevision ?? 0) + 1,
+              }),
+            },
+          });
+          markersKept += studio.annotations.length;
+        }
+      }
+      await db.lessonPlan.delete({ where: { id } });
+      return { deleted: true, markersKept };
+    });
+  });
   app.post('/learning/lesson-plans/:id/study', auth, async (request, reply) => {
     const p = request.principal!,
       { id } = idParams.parse(request.params),

@@ -16,8 +16,10 @@ import {
   X,
   MoveRight,
   Plus,
-  Layers,
+  Home,
   Files,
+  Trash2,
+  TriangleAlert,
 } from 'lucide-react';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { useListQuery } from '../lib/use-list-query';
@@ -33,10 +35,12 @@ export interface MaterialFile {
   status: string;
   modifiedAt: string;
   folderIds: string[];
+  /** Lessons only. */
+  publication?: 'draft' | 'published' | null;
 }
 type Edit =
   | { action: 'new' | 'rename' | 'move-folder' | 'delete-folder'; id?: string }
-  | { action: 'move' | 'add'; items: MaterialFile[] };
+  | { action: 'move' | 'add' | 'delete'; items: MaterialFile[] };
 export function MaterialFileBrowser({
   initialKind = 'all',
   actions,
@@ -220,8 +224,8 @@ export function MaterialFileBrowser({
           className={unfiled ? 'is-current' : ''}
           onClick={() => navigate(undefined, true)}
         >
-          <Layers size={17} />
-          Unfiled
+          <Home size={17} />
+          Home
         </button>
         <div className="file-navigation-label">
           <span>Folders</span>
@@ -258,7 +262,7 @@ export function MaterialFileBrowser({
             {unfiled && (
               <>
                 <ChevronRight size={14} />
-                <span>Unfiled</span>
+                <span>Home</span>
               </>
             )}
             {active &&
@@ -331,7 +335,7 @@ export function MaterialFileBrowser({
             </button>
           </div>
         )}
-        {!unfiled && view.selected.length < 2 && children.length > 0 && (
+        {!query && view.selected.length < 2 && children.length > 0 && (
           <div className="file-folder-grid" aria-label="Folders in this location">
             {children.map((f) => (
               <div className="file-folder-tile" key={f.id}>
@@ -369,6 +373,20 @@ export function MaterialFileBrowser({
             <button type="button" onClick={() => open({ action: 'add', items: chosen })}>
               <Plus size={15} />
               Add to folders…
+            </button>
+            <button
+              type="button"
+              className="file-delete-action"
+              disabled={!chosen.some((f) => f.kind === 'lesson')}
+              title={
+                chosen.some((f) => f.kind === 'lesson')
+                  ? 'Delete the selected lessons'
+                  : 'Only lessons can be deleted here'
+              }
+              onClick={() => open({ action: 'delete', items: chosen })}
+            >
+              <Trash2 size={15} />
+              Delete…
             </button>
             <button type="button" onClick={() => setSelected([])} aria-label="Clear file selection">
               <X size={16} />
@@ -531,11 +549,20 @@ export function MaterialFileBrowser({
                           </span>
                         </div>
                       </td>
-                      <td>{type}</td>
+                      <td>
+                        <span className="file-type-cell">
+                          {type}
+                          {f.kind === 'lesson' && f.publication && (
+                            <span className={`file-status-badge is-${f.publication}`}>
+                              {f.publication === 'published' ? 'Published' : 'Draft'}
+                            </span>
+                          )}
+                        </span>
+                      </td>
                       <td>
                         {f.folderIds.length
                           ? f.folderIds.map((id) => folderLabel(folders, id) || 'Folder').join(', ')
-                          : 'Unfiled'}
+                          : 'Home'}
                       </td>
                       <td>
                         <time dateTime={f.modifiedAt}>
@@ -620,6 +647,19 @@ export function MaterialFileBrowser({
                 else if (edit.action === 'delete-folder') {
                   await fetchRemoveFolder(edit.id!);
                   if (active?.id === edit.id) navigate();
+                } else if (edit.action === 'delete') {
+                  const lessons = edit.items.filter((f) => f.kind === 'lesson');
+                  const failed: string[] = [];
+                  for (const lesson of lessons) {
+                    try {
+                      await apiFetch(`/learning/lesson-plans/${lesson.id}`, { method: 'DELETE' });
+                    } catch (cause) {
+                      failed.push(`“${lesson.title}”: ${(cause as Error).message}`);
+                    }
+                  }
+                  await refresh();
+                  setSelected([]);
+                  if (failed.length) throw new Error(failed.join(' '));
                 } else if ('items' in edit)
                   await apiFetch('/learning/folders/organize', {
                     method: 'POST',
@@ -653,7 +693,9 @@ export function MaterialFileBrowser({
                       ? 'Move folder'
                       : edit.action === 'delete-folder'
                         ? 'Remove folder'
-                        : edit.action === 'move'
+                        : edit.action === 'delete'
+                          ? 'Delete lessons?'
+                          : edit.action === 'move'
                           ? 'Move selected files'
                           : 'Add files to folders'}
               </h2>
@@ -683,6 +725,43 @@ export function MaterialFileBrowser({
                 Remove “{folders.find((f) => f.id === edit.id)?.title}”? Files are kept. Subfolders
                 and conversations return to the top level.
               </p>
+            ) : edit.action === 'delete' ? (
+              (() => {
+                const lessons = edit.items.filter((f) => f.kind === 'lesson');
+                const others = edit.items.length - lessons.length;
+                return (
+                  <div className="file-delete-warning">
+                    <p className="file-delete-alert">
+                      <TriangleAlert size={18} aria-hidden />
+                      <span>
+                        {lessons.length === 1
+                          ? `“${lessons[0]!.title}” will be deleted for good, with its slides, notes and quiz.`
+                          : `${lessons.length} lessons will be deleted for good, with their slides, notes and quizzes.`}{' '}
+                        This can’t be undone.
+                      </span>
+                    </p>
+                    {lessons.length > 1 && (
+                      <ul>
+                        {lessons.slice(0, 6).map((l) => (
+                          <li key={l.id}>{l.title}</li>
+                        ))}
+                        {lessons.length > 6 && <li>and {lessons.length - 6} more</li>}
+                      </ul>
+                    )}
+                    <p>
+                      <strong>Your 3D models and their markers are kept.</strong> The models stay in your
+                      library, and markers a lesson added to a model are saved onto that model.
+                    </p>
+                    {others > 0 && (
+                      <p>
+                        {others} selected {others === 1 ? 'file is' : 'files are'} not a lesson and won’t be
+                        deleted.
+                      </p>
+                    )}
+                    <p className="file-delete-note">Published lessons must be made private first.</p>
+                  </div>
+                );
+              })()
             ) : edit.action === 'add' ? (
               <fieldset>
                 <legend>Choose one or more folders</legend>
@@ -708,7 +787,7 @@ export function MaterialFileBrowser({
                 <label>
                   Location
                   <select value={destination} onChange={(e) => setDestination(e.target.value)}>
-                    <option value="">{edit.action === 'move' ? 'Unfiled' : 'Top level'}</option>
+                    <option value="">{edit.action === 'move' ? 'Home' : 'Top level'}</option>
                     {folders
                       .filter(
                         (f) =>
@@ -739,7 +818,7 @@ export function MaterialFileBrowser({
                 Cancel
               </button>
               <button
-                className="file-confirm"
+                className={`file-confirm${edit.action === 'delete' ? ' is-danger' : ''}`}
                 disabled={
                   busy ||
                   ((edit.action === 'new' || edit.action === 'rename') && !name.trim()) ||
@@ -747,10 +826,14 @@ export function MaterialFileBrowser({
                 }
               >
                 {busy
-                  ? 'Saving…'
+                  ? edit.action === 'delete'
+                    ? 'Deleting…'
+                    : 'Saving…'
                   : edit.action === 'delete-folder'
                     ? 'Remove folder'
-                    : edit.action === 'new'
+                    : edit.action === 'delete'
+                      ? 'Delete for good'
+                      : edit.action === 'new'
                       ? 'Create folder'
                       : edit.action === 'rename'
                         ? 'Save name'

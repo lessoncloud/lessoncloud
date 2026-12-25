@@ -13,6 +13,18 @@ const key = z
  * still says how the platform renders it, so existing players keep working:
  *   hook → introduction · explore → exploration (with a 3D model) · flipped → practice · check → quiz
  */
+/** Where the lesson sits in a syllabus, read from the teacher's request (all optional). */
+export const lessonCurriculumSchema = z
+  .object({
+    board: z.string().trim().min(1).max(40).optional(),
+    subject: z.string().trim().min(1).max(80).optional(),
+    chapter: z.string().trim().min(1).max(20).optional(),
+    chapterTitle: z.string().trim().min(1).max(160).optional(),
+    textbook: z.string().trim().min(1).max(160).optional(),
+  })
+  .strict();
+export type LessonCurriculum = z.infer<typeof lessonCurriculumSchema>;
+
 export const lessonSectionRoles = ['hook', 'explore', 'flipped', 'check'] as const;
 export type LessonSectionRole = (typeof lessonSectionRoles)[number];
 export const lessonRoleKind = {
@@ -48,6 +60,8 @@ export const lessonPlanSchema = z
       .string()
       .regex(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/)
       .optional(),
+    /** Board, chapter and textbook, when the teacher named them. */
+    curriculum: lessonCurriculumSchema.optional(),
     sections: z
       .array(
         z

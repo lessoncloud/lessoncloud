@@ -1,4 +1,5 @@
 'use client';
+import { AiNote } from './ai-note';
 import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { lessonVisualSection, type AnnotationStudioDocument } from '@lessoncloud/types';
 import dynamic from 'next/dynamic';
@@ -16,8 +17,12 @@ import {
   Send,
   PencilLine,
   FilePenLine,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { BrandLogo } from './brand-logo';
+import { LessonHistory } from './lesson-history';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import {
@@ -157,7 +162,9 @@ export function LessonEditor({ id }: { id?: string }) {
         '',
     );
   }, [storageKey]);
-  const publishRef = useRef<HTMLDetailsElement>(null);
+  const publishRef = useRef<HTMLDialogElement>(null);
+  // Published and nothing changed since: there is nothing new to review or publish.
+  const upToDate = !!release && release.revision === revision && !dirty;
   const loaded = useRef('');
   const q = useQuery({
     queryKey: ['lesson-draft', id],
@@ -517,6 +524,7 @@ export function LessonEditor({ id }: { id?: string }) {
               the assistant works.
             </p>
           )}
+          <AiNote>The assistant uses AI and can make mistakes. Review its changes before you accept them.</AiNote>
           {task.data?.task.status === 'failed' && (
             <Notice error>
               {task.data.task.error ?? 'The assistant could not finish. Your lesson is unchanged.'}
@@ -609,11 +617,54 @@ export function LessonEditor({ id }: { id?: string }) {
           </button>
         )}
       </section>
-      {can('learning:generate-private') && (
-        <Panel>
-          <details ref={publishRef} className="lesson-publish">
-            <summary>Review and publish</summary>
-            <div className="grid gap-3 pt-4">
+      {can('learning:generate-private') &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <dialog
+            ref={publishRef}
+            className="lesson-publish-modal"
+            aria-labelledby="lesson-publish-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) e.currentTarget.close();
+            }}
+          >
+            <div className="lesson-publish-head">
+              <div>
+                <h2 id="lesson-publish-title">Review &amp; share</h2>
+                <p>
+                  <PublicationBadge release={release} />
+                </p>
+              </div>
+              <button
+                type="button"
+                className="lesson-publish-close"
+                aria-label="Close"
+                onClick={() => publishRef.current?.close()}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="lesson-publish-body grid gap-3">
+              {release && <PublicLink release={release} />}
+              {message && <Notice>{message}</Notice>}
+              {id && (
+                <details className="lesson-history-wrap" open>
+                  <summary>Version history</summary>
+                  <LessonHistory
+                    planId={id}
+                    revision={revision}
+                    dirty={dirty}
+                    refreshKey={release ? `${release.id}:${release.visibility}` : ''}
+                  />
+                </details>
+              )}
+              {upToDate && (
+                <p className="lesson-publish-current">
+                  This is the published version. Edit the lesson and come back here to publish your
+                  changes as a new version.
+                </p>
+              )}
+              {!upToDate && (
               <label className="grid gap-2">
                 Who can study this lesson?
                 <select
@@ -632,6 +683,7 @@ export function LessonEditor({ id }: { id?: string }) {
                   <option value="public">Public to everyone · listed in Discover lessons</option>
                 </select>
               </label>
+              )}
               {release && (
                 <>
                   <Link
@@ -687,7 +739,7 @@ export function LessonEditor({ id }: { id?: string }) {
                   Cancel public publication
                 </button>
               )}
-              {visibility === 'public' && (
+              {!upToDate && visibility === 'public' && (
                 <LessonLicenseTerms
                   value={licenseType}
                   onChange={setLicenseType}
@@ -698,13 +750,15 @@ export function LessonEditor({ id }: { id?: string }) {
                   }
                 />
               )}
-              {visibility === 'public' && (
+              {!upToDate && visibility === 'public' && (
                 <Notice>
                   Anyone can view this lesson’s approved content and visuals. Original PDFs and
                   notes stay private. Confirm that you have the right to share any model or image
                   used here.
                 </Notice>
               )}
+              {!upToDate && (
+              <>
               <p className="text-sm text-ink-dim">
                 Publication creates an immutable release. Later edits stay in a new draft. Uncited
                 facts require your independent verification.
@@ -762,10 +816,12 @@ export function LessonEditor({ id }: { id?: string }) {
               >
                 Publish reviewed lesson
               </button>
+              </>
+              )}
             </div>
-          </details>
-        </Panel>
-      )}
+          </dialog>,
+          document.body,
+        )}
     </>
   ) : null;
 
@@ -961,8 +1017,12 @@ export function LessonEditor({ id }: { id?: string }) {
               <Link href="/workspace/lessons" aria-label="Back to lessons">
                 <ArrowLeft size={18} />
               </Link>
+              <BrandLogo kind="icon" size={36} className="playground-brand" />
               <div>
-                <span>Lesson playground</span>
+                <span>
+                  Lesson playground
+                  <PublicationBadge release={release} />
+                </span>
                 <h1>{draft.title}</h1>
               </div>
             </div>
@@ -1028,21 +1088,7 @@ export function LessonEditor({ id }: { id?: string }) {
             </span>
             <button
               className={action}
-              onClick={() => {
-                // The publish panel lives in the assistant column, which Annotations hides.
-                setAnnotationsOpen(false);
-                setMobilePanel('assistant');
-                requestAnimationFrame(() => {
-                  const panel = publishRef.current;
-                  if (!panel) return;
-                  panel.open = true;
-                  panel.scrollIntoView({
-                    block: 'nearest',
-                    behavior: 'smooth',
-                  });
-                  panel.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
-                });
-              }}
+              onClick={() => publishRef.current?.showModal()}
             >
               Review &amp; share
             </button>
@@ -1314,5 +1360,57 @@ export function LessonEditor({ id }: { id?: string }) {
         </div>
       )}
     </LearningLayout>
+  );
+}
+
+type Release = NonNullable<Draft['release']>;
+
+/** Draft until a reviewed release exists; then who can see it. */
+function PublicationBadge({ release }: { release?: Release | null }) {
+  if (!release) return <span className="lesson-pub-badge">Draft</span>;
+  const pending = release.licensing?.status === 'pending';
+  const who =
+    release.visibility === 'public'
+      ? pending
+        ? 'Public · licence pending'
+        : 'Public'
+      : release.visibility === 'institution'
+        ? 'Institution'
+        : 'Private';
+  return (
+    <span className="lesson-pub-badge" data-state="published">
+      Published · {who}
+    </span>
+  );
+}
+
+/** The public page for a lesson released to everyone, with copy and open. */
+function PublicLink({ release }: { release: Release }) {
+  const [copied, setCopied] = useState(false);
+  if (release.visibility !== 'public') return null;
+  if (['pending', 'failed'].includes(release.licensing?.status ?? '')) return null;
+  const url = `${window.location.origin}/learn/lessons/${release.id}`;
+  return (
+    <div className="lesson-public-link">
+      <span>Public link · anyone can open it</span>
+      <div>
+        <input readOnly value={url} aria-label="Public link" onFocus={(e) => e.target.select()} />
+        <button
+          type="button"
+          className={action}
+          onClick={() =>
+            void navigator.clipboard.writeText(url).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            })
+          }
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+        <a className={action} href={url} target="_blank" rel="noreferrer">
+          Open
+        </a>
+      </div>
+    </div>
   );
 }

@@ -98,8 +98,9 @@ async function aiOutline(ai: AiConfig, input: OutlineRequest): Promise<LessonOut
         ? `Learning objectives: ${input.goal.objectives.map((o) => `"${o}"`).join('; ')}. Subject: ${input.goal.subject}. ` +
           'Every section must work towards these objectives.\n'
         : '') +
-      'Fill in this outline: keep the same number of sections in the same order, and write a lesson ' +
-      'title plus a specific title and summary for each section, about this topic and the named 3D model ' +
+      'Fill in this outline: keep the same number of sections in the same order, and write a short lesson ' +
+      'title (at most 8 words, like a textbook chapter title; never copy the request) plus a specific ' +
+      'title (at most 10 words) and summary for each section, about this topic and the named 3D model ' +
       `where there is one.\nSections: ${JSON.stringify(
         skeleton.sections.map((s) => ({
           ...(input.flow ? { purpose:s.title, teachingPlan:s.summary, objective:input.flow.objective, subject:input.flow.subject, gradeBand:input.flow.band } : {}),
@@ -127,8 +128,13 @@ async function aiOutline(ai: AiConfig, input: OutlineRequest): Promise<LessonOut
   }
   const wording = outlineWording.safeParse(answer);
   if (!wording.success || wording.data.sections.length !== skeleton.sections.length) return null;
+  // A title that copies the request is no title: use the topic instead.
+  const aiTitle = wording.data.title.trim();
   const outline: LessonOutline = {
-    title: wording.data.title,
+    title:
+      aiTitle.split(/\s+/).length <= 14 && aiTitle.length <= 90
+        ? aiTitle
+        : topicFromPrompt(input.prompt),
     sections: skeleton.sections.map((section, i) => ({
       ...section,
       title: wording.data.sections[i]!.title,
