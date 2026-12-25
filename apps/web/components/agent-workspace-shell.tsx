@@ -543,15 +543,42 @@ export function AgentWorkspaceShell({
               <Search size={17} />
             </button>
             {!assetPage && (
-              <button
-                type="button"
-                className="agent-chip-btn agent-chip-primary"
-                aria-haspopup="dialog"
-                onClick={() => setCreator('open')}
-              >
-                <Sparkles size={15} />
-                <span>Create lesson</span>
-              </button>
+              <details data-menu className="agent-create">
+                <summary className="agent-chip-btn agent-chip-primary" aria-label="Create">
+                  <Sparkles size={15} />
+                  <span>Create</span>
+                </summary>
+                <div className="agent-create-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={(e) => {
+                      (e.currentTarget.closest('details') as HTMLDetailsElement).open = false;
+                      setCreator('open');
+                    }}
+                  >
+                    <BookOpen size={18} />
+                    <span>
+                      <strong>Lesson</strong>
+                      <small>Plan a class with slides, 3D and a quiz</small>
+                    </span>
+                  </button>
+                  <Link role="menuitem" href={studioTools.scene.href}>
+                    <studioTools.scene.icon size={18} />
+                    <span>
+                      <strong>3D scene</strong>
+                      <small>{studioTools.scene.detail}</small>
+                    </span>
+                  </Link>
+                  <Link role="menuitem" href={studioTools.model.href}>
+                    <studioTools.model.icon size={18} />
+                    <span>
+                      <strong>3D model</strong>
+                      <small>{studioTools.model.detail}</small>
+                    </span>
+                  </Link>
+                </div>
+              </details>
             )}
             <Link href="/workspace/help" className="agent-icon-btn" aria-label="Help and support" title="Help">
               <CircleHelp size={17} />

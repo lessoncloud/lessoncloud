@@ -16,6 +16,8 @@ export type Part = {
   locked: boolean;
   label: string;
   asset?: string;
+  /** The library model this part shows, once it's saved to the library. */
+  source?: string;
   motion?: {
     clip: number;
     speed: number;
@@ -35,6 +37,8 @@ export type Shot = View & {
   answer?: string;
 };
 export type Project = {
+  /** The library scene this draft was saved as. */
+  sceneId?: string;
   title: string;
   goal?: string;
   parts: Part[];

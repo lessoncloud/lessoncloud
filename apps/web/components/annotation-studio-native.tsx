@@ -68,6 +68,7 @@ import { practiceModels } from '../lib/annotation-studio-practice-models';
 import { AnnotationStudioGuide, type AnnotationGuideStep } from './annotation-studio-guide';
 import { LibraryModelPicker, SketchfabModelPicker } from './studio-model-picker';
 import { StudioAiLabels, type PlacedAiLabel } from './studio-ai-labels';
+import { composeScene, manifestFromBlob } from '../lib/scene-manifest';
 
 type StudioDocument = AnnotationStudioDocument;
 type Annotation = StudioDocument['annotations'][number];
@@ -1343,10 +1344,28 @@ export function AnnotationStudioNative({
   );
 
   const load = useCallback(
-    async (blob: Blob, format: string, basePath = '', resources: ModelResources = new Map(), signal?: AbortSignal) => {
+    async (
+      blob: Blob,
+      format: string,
+      basePath = '',
+      resources: ModelResources = new Map(),
+      signal?: AbortSignal,
+      sourceUrl?: string,
+    ) => {
       setLoading(true);
       setError('');
       try {
+        // A Scene Builder scene is a description: its models load from the library, one by one.
+        const manifest = sourceUrl ? await manifestFromBlob(blob) : null;
+        if (manifest) {
+          const composed = await composeScene(manifest, sourceUrl!, signal);
+          if (signal?.aborted) return null;
+          const parsed: LoadedModel = { scene: composed.scene, animations: composed.animations };
+          setLoaded(parsed);
+          setModelBlob(blob);
+          setClipIndex(-1);
+          return { ...parsed, blob };
+        }
         if (blob.size > 200 * 1024 * 1024) throw new Error('Models must be 200 MB or smaller.');
         const parsed = await parseModel(await blob.arrayBuffer(), format, basePath, resources);
         const normalizedFormat = format.toLowerCase().replace(/^\./, '');
@@ -1399,7 +1418,14 @@ export function AnnotationStudioNative({
         if (controller.signal.aborted) return;
         setDecoding(true);
         const absoluteModelUrl = new URL(modelUrl, window.location.href);
-        const parsed = await load(blob, modelFormat, new URL('.', absoluteModelUrl).href, undefined, controller.signal);
+        const parsed = await load(
+          blob,
+          modelFormat,
+          new URL('.', absoluteModelUrl).href,
+          undefined,
+          controller.signal,
+          absoluteModelUrl.href,
+        );
         if (!parsed || controller.signal.aborted) return;
         if (!initial) {
           setDocument(initialDocument(title, null, parsed.animations));
@@ -1688,7 +1714,14 @@ export function AnnotationStudioNative({
         'experience.json': strToU8(JSON.stringify(experience)),
         'audio/index.json': strToU8('[]'),
         'attribution.json': strToU8(JSON.stringify(document.scene.model_attribution ?? null)),
-        'models/model.glb': new Uint8Array(await modelBlob.arrayBuffer()),
+        // A scene is stored as a description; the offline file packs its models into one GLB.
+        'models/model.glb': new Uint8Array(
+          await (
+            loaded?.scene.userData.lessonCloudScene
+              ? await exportGlb(loaded.scene, loaded.animations)
+              : modelBlob
+          ).arrayBuffer(),
+        ),
         ...translationFiles,
       };
       if (document.thumbnail) {

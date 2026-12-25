@@ -1,6 +1,7 @@
 'use client';
 import { getExperience, type Experience } from '../lib/experience-playback';
 import { ExperiencePlayer } from './experience-player';
+import { composeScene, sniffScene, type ComposedScene, type SceneManifest } from '../lib/scene-manifest';
 import type { CaptureLearningViews, LearningModelView } from '../lib/model-learning-views';
 
 /**
@@ -53,6 +54,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import {
   Component,
   Suspense,
+  use,
   useCallback,
   useEffect,
   useMemo,
@@ -797,7 +799,40 @@ interface FormatModelProps {
   readonly onClips: (clips: ClipHandle | null) => void;
 }
 
-function GlbModel({ url, onExperience, ...rest }: FormatModelProps) {
+const composed = new Map<string, Promise<ComposedScene>>();
+function composeOnce(manifest: SceneManifest, url: string) {
+  let found = composed.get(url);
+  if (!found) {
+    found = composeScene(manifest, url);
+    composed.set(url, found);
+    found.catch(() => composed.delete(url));
+  }
+  return found;
+}
+
+/** A Scene Builder scene: its models load from the library and are placed as saved. */
+function SceneModel({
+  url,
+  manifest,
+  onExperience,
+  ...rest
+}: FormatModelProps & { manifest: SceneManifest }) {
+  const { scene, animations } = use(composeOnce(manifest, url));
+  useEffect(() => {
+    if (!onExperience) return;
+    const experience = getExperience(scene, animations);
+    if (experience) onExperience({ url, experience });
+  }, [scene, animations, url, onExperience]);
+  return <ModelScene scene={scene} animations={animations} legacyDemoFaces={false} {...rest} />;
+}
+
+function GlbModel(props: FormatModelProps) {
+  // A library address can hold a scene description instead of a model file.
+  const manifest = use(sniffScene(props.url));
+  return manifest ? <SceneModel manifest={manifest} {...props} /> : <GlbFileModel {...props} />;
+}
+
+function GlbFileModel({ url, onExperience, ...rest }: FormatModelProps) {
   const { scene, animations, parser } = useGLTF(url);
   useEffect(() => {
     if (!onExperience) return;

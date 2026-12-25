@@ -316,14 +316,80 @@
   flex: 1;
 }
 .upload {
+  position: relative;
   height: 100%;
+  min-height: 320px;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center !important;
-  gap: 18px !important;
-  border: 2px dashed var(--edge);
-  border-radius: 14px;
+  gap: 10px !important;
+  padding: 32px;
+  border: 2px dashed #d6d9e3;
+  border-radius: 18px;
+  background:
+    radial-gradient(420px 220px at 50% 40%, #f3f2fe 0%, transparent 70%),
+    #fcfcfd;
+  text-align: center;
   cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+.upload:hover,
+.upload[data-dragging] {
+  border-color: #4338ca;
+  background-color: #f7f6ff;
+}
+.upload[data-dragging] {
+  transform: scale(0.99);
+}
+.upload:focus-within {
+  outline: 2px solid #4338ca;
+  outline-offset: 3px;
+}
+.upload strong {
+  color: #161b2e;
+  font-size: 18px;
+  font-weight: 700;
+}
+.uploadIcon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #4338ca, #7c3aed);
+  color: #fff;
+  box-shadow: 0 10px 24px rgb(67 56 202 / 0.28);
+  transition: transform 0.2s ease;
+}
+.upload:hover .uploadIcon,
+.upload[data-dragging] .uploadIcon {
+  transform: translateY(-3px) rotate(-4deg);
+}
+.uploadHint {
+  color: #6b6d78;
+  font-size: 14px;
+}
+.uploadButton {
+  margin-top: 10px;
+  padding: 10px 20px;
+  border-radius: 12px;
+  background: #161b2e;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.upload:hover .uploadButton {
+  background: #4338ca;
+}
+/* The native input stays usable (and focusable) but invisible. */
+.uploadInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 @media (max-width: 850px) {
   .studio main:not(.full) {
@@ -446,4 +512,15 @@
   background: #574be7;
   border-radius: 5px;
   min-width: 2px;
+}
+
+/* LessonCloud logo between the back arrow and the title. */
+.studio header a.brand {
+  padding: 0;
+  background: none;
+  border-radius: 10px;
+  transition: transform 0.15s ease;
+}
+.studio header a.brand:hover {
+  transform: scale(1.06);
 }

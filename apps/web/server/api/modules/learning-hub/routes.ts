@@ -1,4 +1,5 @@
 import { redirectModel } from '../learning-agent/model-storage';
+import { isScene, sendScene } from '../learning-agent/scenes';
 import {
   deleteLearningFile,
   isLearningStoragePath,
@@ -356,6 +357,8 @@ export async function learningHubRoutes(
     const source = await withTenant(p.tenantId, (db) =>
       db.learningSource.findFirst({ where: { id, ownerId: p.userId } }),
     );
+    if (isScene(source) && source!.status === 'ready' && source!.mime === 'model/gltf-binary')
+      return sendScene(env, request, reply, source!);
     if (
       source?.storagePath === 'mss:glb' &&
       source.status === 'ready' &&

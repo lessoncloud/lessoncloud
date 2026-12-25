@@ -2,6 +2,7 @@ import { maxBytes, modelTitle, inspectPrivateModel } from './model-inspection';
 export { modelTitle, inspectPrivateModel } from './model-inspection';
 import { mssRoutes, modelClient, redirectModel, importModel, startUpload } from './model-storage';
 import { annotationStudioRoutes } from './annotation-studio';
+import { isScene, sceneRoutes, sendScene } from './scenes';
 import { studioAiRoutes } from './studio-ai';
 import type { AuthPrincipal } from '@lessoncloud/types';
 import { sendPrivateFile } from '../../lib/private-files';
@@ -112,6 +113,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
   annotationStudioRoutes(app, env);
   studioAiRoutes(app, env);
   mssRoutes(app, env);
+  sceneRoutes(app);
   const auth = { preHandler: app.authenticate };
   /** The teacher's library copy of a Sketchfab model, so lessons show it in LessonCloud's viewer. */
   app.get('/learning/library/sketchfab/:uid', auth, async (request) => {
@@ -144,7 +146,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
         }),
       )
     ).map(({ metadata, ...model }) => {
-      const { annotationStudio: _studio, ...lightweight } = (metadata ?? {}) as Record<
+      const { annotationStudio: _studio, scene: _scene, ...lightweight } = (metadata ?? {}) as Record<
         string,
         unknown
       >;
@@ -266,6 +268,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
         where: { id, ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
       }),
     );
+    if (source && isScene(source)) return sendScene(env, request, reply, source);
     if (source?.storagePath === 'mss:glb') return redirectModel(env, source, reply, request.method);
     if (!source?.storagePath || !isLearningStoragePath(source.storagePath, env.STAGING_DIR))
       throw new NotFoundError('Private model');
@@ -299,6 +302,15 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
         .header('X-Content-Type-Options', 'nosniff')
         .type('image/jpeg')
         .send(Buffer.from(studioThumbnail.split(',')[1]!, 'base64'));
+    const sceneThumbnail = (model.metadata as { thumbnail?: string } | null)?.thumbnail;
+    if (isScene(model)) {
+      if (!sceneThumbnail?.startsWith('data:image/jpeg;base64,')) throw new NotFoundError('Scene thumbnail');
+      return reply
+        .header('Cache-Control', 'private, no-store')
+        .header('X-Content-Type-Options', 'nosniff')
+        .type('image/jpeg')
+        .send(Buffer.from(sceneThumbnail.split(',')[1]!, 'base64'));
+    }
     if (
       model.storagePath === 'mss:glb' &&
       (model.metadata as { thumbnailLink?: unknown })?.thumbnailLink

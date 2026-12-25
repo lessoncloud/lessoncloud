@@ -1,5 +1,5 @@
 'use client';
-import { experienceGalleryPath, savedModelPath } from '../lib/studio-paths';
+import { experienceGalleryPath, savedModelPath, sceneBuilderPath } from '../lib/studio-paths';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
@@ -21,6 +21,8 @@ interface Model {
   title: string;
   status: string;
   metadata: {
+    /** A Scene Builder scene: a description that uses other library models. */
+    kind?: 'scene';
     mss?: { kind: string };
     size?: number;
     parts?: { key: string; name: string }[];
@@ -191,8 +193,9 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   )}
                 </div>
                 <div className="library-heading-actions flex flex-wrap gap-2">
-                  {model.metadata.mss && (
+                  {(model.metadata.mss || model.metadata.kind === 'scene') && (
                     <>
+                      {model.metadata.mss && (
                       <button
                         className={action}
                         disabled={busy}
@@ -215,13 +218,16 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                       >
                         Duplicate
                       </button>
+                      )}
                       <button
                         className={action}
                         disabled={busy}
                         onClick={async () => {
                           if (
                             !window.confirm(
-                              'Remove this model from your library? Lessons using this copy may lose access. The stored file will remain on MSS.',
+                              model.metadata.kind === 'scene'
+                                ? 'Remove this scene from your library? Lessons using it will lose it. The models it uses stay in your library.'
+                                : 'Remove this model from your library? Lessons using this copy may lose access. The stored file will remain on MSS.',
                             )
                           )
                             return;
@@ -242,6 +248,11 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                       </button>
                     </>
                   )}
+                  {model.metadata.kind === 'scene' && (
+                    <Link className={action} href={`${sceneBuilderPath}?scene=${model.id}`}>
+                      Open in Scene Builder
+                    </Link>
+                  )}
                   <Link className={action} href={savedModelPath(model.id)}>
                     Open Annotation Studio
                   </Link>
@@ -249,14 +260,16 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                     <BookOpen size={16} />
                     Create a 3D lesson
                   </Link>
-                  <a
-                    className={action}
-                    href={`${API_PUBLIC_BASE}/learning/library/${model.id}/file`}
-                    download
-                  >
-                    <Download size={16} />
-                    Download model
-                  </a>
+                  {model.metadata.kind !== 'scene' && (
+                    <a
+                      className={action}
+                      href={`${API_PUBLIC_BASE}/learning/library/${model.id}/file`}
+                      download
+                    >
+                      <Download size={16} />
+                      Download model
+                    </a>
+                  )}
                 </div>
               </header>
               {activity && (

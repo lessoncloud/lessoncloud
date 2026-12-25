@@ -1,4 +1,5 @@
 import { redirectModel } from '../learning-agent/model-storage';
+import { isScene, sendScene } from '../learning-agent/scenes';
 import { changeLessonAudience } from './licensing';
 import { lessonLicenseTypeSchema } from '@lessoncloud/types';
 import { sendAssetContent } from '../content/routes';
@@ -778,6 +779,8 @@ export async function lessonPlanRoutes(
         where: { id: imageId, ownerId: release.ownerId, status: 'ready' },
       }),
     );
+    if (isScene(source) && source!.status === 'ready' && source!.mime === 'model/gltf-binary')
+      return sendScene(env, request, reply, source!);
     if (
       source?.storagePath === 'mss:glb' &&
       source.status === 'ready' &&

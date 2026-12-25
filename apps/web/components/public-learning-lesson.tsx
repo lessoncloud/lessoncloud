@@ -3,16 +3,46 @@ import { LoadingState } from './orbit-loader';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Globe,
+  Layers,
+  Maximize2,
+  Minimize2,
+  Play,
+  Users,
+  X,
+} from 'lucide-react';
 import { LessonLicenseStatus } from './lesson-license';
-import type { LessonLicense, LessonPlan } from '@lessoncloud/types';
+import { LESSON_LANGUAGES, type LessonLicense, type LessonPlan } from '@lessoncloud/types';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { Notice, action } from './learning-ui';
+import { BrandLogo } from './brand-logo';
+import { PresentationDeck } from './presentation-deck';
+
 const Visual = dynamic(() => import('./learning-visual'), { ssr: false });
+
+type Section = LessonPlan['sections'][number];
+
+const ROLE_LABEL: Record<string, string> = {
+  hook: 'Hook',
+  explore: '3D explore',
+  explain: 'Explain',
+  activity: 'Activity',
+  flipped: 'Flipped',
+  quiz: 'Check',
+  recap: 'Recap',
+};
+
+/** The public page a shared lesson link opens: an overview, and a full-screen presentation. */
 export function PublicLearningLesson({ id }: { id: string }) {
-  const [sectionId, setSectionId] = useState(''),
-    [selected, setSelected] = useState<string | null>(null);
+  const [index, setIndex] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [presenting, setPresenting] = useState(false);
   const q = useQuery({
     queryKey: ['public-lesson', id],
     queryFn: () =>
@@ -23,112 +53,334 @@ export function PublicLearningLesson({ id }: { id: string }) {
       }>(`/learning/public-lessons/${id}`),
     retry: false,
   });
-  const d = q.error ? undefined : q.data?.definition,
-    s = d?.sections.find((s) => s.id === sectionId) ?? d?.sections[0];
+  const d = q.error ? undefined : q.data?.definition;
+  const sections = d?.sections ?? [];
+  const s = sections[Math.min(index, Math.max(0, sections.length - 1))];
+  const go = (i: number) => {
+    setIndex(Math.max(0, Math.min(sections.length - 1, i)));
+    setSelected(null);
+  };
+  const visualUrl = (x: Section) =>
+    `${API_PUBLIC_BASE}/learning/public-lessons/${id}/visual?section=${x.id}`;
+
+  /** The section's 3D model or interactive scene, if it has one. */
+  const model = (x: Section) =>
+    x.annotationStudio ? (
+      <AnnotationStudioFrame
+        key={x.id}
+        title={x.title}
+        document={x.annotationStudio}
+        modelFormat={
+          x.visual?.kind === 'asset'
+            ? x.visual.media.format
+            : x.activity?.scene.kind === 'model'
+              ? x.activity.scene.media?.format
+              : undefined
+        }
+        mode="play"
+        modelUrl={visualUrl(x)}
+      />
+    ) : x.activity && x.activity.scene.kind !== 'none' ? (
+      <Visual
+        activity={x.activity}
+        selected={selected}
+        onSelect={setSelected}
+        exploded={false}
+        isolated={null}
+        visualUrl={visualUrl(x)}
+      />
+    ) : null;
+
+  const language = LESSON_LANGUAGES.find((l) => l.code === d?.language)?.label;
+
   return (
-    <main id="main" className="agent-workspace agent-onboarding">
-      <div className="mx-auto max-w-6xl space-y-6 rounded-2xl bg-white p-6 sm:p-10">
-        <nav className="flex gap-5 text-sm">
-          <Link href="/learn">LessonCloud</Link>
+    <main id="main" className="pub-lesson">
+      <header className="pub-bar">
+        <Link href="/" className="pub-brand" aria-label="LessonCloud home">
+          <BrandLogo kind="icon" size={30} />
+          <span>LessonCloud</span>
+        </Link>
+        <nav>
           <Link href="/learn/discover?tab=lessons">Explore lessons</Link>
+          <Link
+            className="pub-signin"
+            href={`/login?next=${encodeURIComponent(`/workspace/discover?lesson=${id}`)}`}
+          >
+            Sign in
+          </Link>
         </nav>
-        {q.isPending && <LoadingState variant="block" label="Loading lesson…" />}
-        {!q.isPending && !s && (
-          <section className="space-y-4">
-            <h1 className="text-2xl font-semibold">Lesson unavailable</h1>
-            <Notice error>
-              {q.error && 'status' in q.error && q.error.status === 404
-                ? 'Check the link or ask the author for a new one.'
-                : 'We couldn’t open this lesson. Try again or explore other lessons.'}
-            </Notice>
-            <button className={action} disabled={q.isFetching} onClick={() => void q.refetch()}>
-              {q.isFetching ? 'Trying again…' : 'Try again'}
-            </button>
+      </header>
+
+      {q.isPending && <LoadingState variant="page" label="Opening the lesson…" />}
+
+      {!q.isPending && !s && (
+        <section className="pub-missing">
+          <h1>Lesson unavailable</h1>
+          <Notice error>
+            {q.error && 'status' in q.error && q.error.status === 404
+              ? 'Check the link or ask the author for a new one.'
+              : 'We couldn’t open this lesson. Try again or explore other lessons.'}
+          </Notice>
+          <button className={action} disabled={q.isFetching} onClick={() => void q.refetch()}>
+            {q.isFetching ? 'Trying again…' : 'Try again'}
+          </button>
+        </section>
+      )}
+
+      {d && s && (
+        <>
+          <section className="pub-hero">
+            <div className="pub-hero-text">
+              {d.subject ? <span className="pub-eyebrow">{d.subject}</span> : null}
+              <h1>{d.title}</h1>
+              {d.summary ? <p>{d.summary}</p> : null}
+              <ul className="pub-meta">
+                <li>
+                  <Clock size={15} aria-hidden /> {d.durationMinutes} min
+                </li>
+                <li>
+                  <Layers size={15} aria-hidden /> {sections.length} sections
+                </li>
+                <li>
+                  <Users size={15} aria-hidden /> {d.audience}
+                </li>
+                {language ? (
+                  <li>
+                    <Globe size={15} aria-hidden /> {language}
+                  </li>
+                ) : null}
+              </ul>
+              <div className="pub-actions">
+                <button
+                  type="button"
+                  className="pub-present"
+                  onClick={() => {
+                    go(0);
+                    setPresenting(true);
+                  }}
+                >
+                  <Play size={18} fill="currentColor" aria-hidden />
+                  Present this lesson
+                </button>
+                <Link
+                  className="pub-secondary"
+                  href={`/login?next=${encodeURIComponent(`/workspace/discover?lesson=${id}`)}`}
+                >
+                  Sign in to practise
+                </Link>
+              </div>
+            </div>
           </section>
-        )}
-        {d && s && (
-          <>
-            <header className="space-y-3">
-              <h1 className="text-3xl font-semibold">{d.title}</h1>
-              <p className="max-w-prose text-ink-dim">{d.summary}</p>
-              <p className="text-sm text-ink-dim">
-                {d.durationMinutes} minutes · {d.audience} · Reviewed by its author
-              </p>
-              <LessonLicenseStatus license={q.data?.licensing} />
-              <Link
-                className={action + ' inline-block'}
-                href={`/login?next=${encodeURIComponent(`/workspace/discover?lesson=${id}`)}`}
-              >
-                Sign in to practise and save progress
-              </Link>
-            </header>
-            <div className="grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
-              <nav className="space-y-2" aria-label="Lesson sections">
-                {d.sections.map((x) => (
-                  <button
-                    key={x.id}
-                    className={action + ' w-full text-left'}
-                    aria-current={x.id === s.id ? 'step' : undefined}
-                    onClick={() => {
-                      setSectionId(x.id);
-                      setSelected(null);
-                    }}
-                  >
-                    {x.title} · {x.minutes}m
-                  </button>
-                ))}
-              </nav>
-              <article className="min-w-0 space-y-4">
-                <h2 className="text-2xl font-semibold">{s.title}</h2>
-                <p className="max-w-prose whitespace-pre-wrap leading-relaxed">{s.body}</p>
-                {s.annotationStudio && (
-                  <AnnotationStudioFrame
-                    key={s.id}
-                    title={s.title}
-                    document={s.annotationStudio}
-                    modelFormat={
-                      s.visual?.kind === 'asset'
-                        ? s.visual.media.format
-                        : s.activity?.scene.kind === 'model'
-                          ? s.activity.scene.media?.format
-                          : undefined
-                    }
-                    mode="play"
-                    modelUrl={`${API_PUBLIC_BASE}/learning/public-lessons/${id}/visual?section=${s.id}`}
-                  />
-                )}
-                {!s.annotationStudio && s.activity && s.activity.scene.kind !== 'none' && (
-                  <Visual
-                    activity={s.activity}
-                    selected={selected}
-                    onSelect={setSelected}
-                    exploded={false}
-                    isolated={null}
-                    visualUrl={`${API_PUBLIC_BASE}/learning/public-lessons/${id}/visual?section=${s.id}`}
-                  />
-                )}
-                <div className="flex flex-wrap gap-2">
-                  {s.activity?.targets.map((t) => (
-                    <button key={t.id} className={action} onClick={() => setSelected(t.id)}>
+
+          <section className="pub-body">
+            <nav className="pub-sections" aria-label="Lesson sections">
+              {sections.map((x, i) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  aria-current={i === index ? 'step' : undefined}
+                  onClick={() => go(i)}
+                >
+                  <span className="pub-num">{i + 1}</span>
+                  <span>
+                    <strong>{x.title}</strong>
+                    <small>
+                      {x.role ? `${ROLE_LABEL[x.role] ?? x.role} · ` : ''}
+                      {x.minutes} min
+                    </small>
+                  </span>
+                </button>
+              ))}
+            </nav>
+
+            <article className="pub-section">
+              <span className="pub-section-step">
+                Section {index + 1} of {sections.length} · {s.minutes} min
+              </span>
+              <h2>{s.title}</h2>
+              <p className="pub-section-body">{s.body}</p>
+              {model(s) ? <div className="pub-model">{model(s)}</div> : null}
+              {s.activity?.targets.length ? (
+                <div className="pub-targets">
+                  {s.activity.targets.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={selected === t.id}
+                      onClick={() => setSelected(t.id)}
+                    >
                       {t.label}
                     </button>
                   ))}
                 </div>
-                {selected && (
-                  <p>{s.activity?.targets.find((t) => t.id === selected)?.explanation}</p>
-                )}
-                {['quiz', 'practice'].includes(s.kind) && (
-                  <Notice>
-                    Sign in for interactive questions, feedback and your personal recap. Answer keys
-                    and private teaching notes are not included in this public view.
-                  </Notice>
-                )}
-              </article>
+              ) : null}
+              {selected && (
+                <p className="pub-target-note">
+                  {s.activity?.targets.find((t) => t.id === selected)?.explanation}
+                </p>
+              )}
+              {['quiz', 'practice'].includes(s.kind) && (
+                <Notice>
+                  Sign in for interactive questions, feedback and your personal recap. Answer keys
+                  and private teaching notes aren’t included in this public view.
+                </Notice>
+              )}
+              <div className="pub-section-nav">
+                <button type="button" disabled={index === 0} onClick={() => go(index - 1)}>
+                  <ChevronLeft size={16} /> Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={index === sections.length - 1}
+                  onClick={() => go(index + 1)}
+                >
+                  Next <ChevronRight size={16} />
+                </button>
+              </div>
+            </article>
+          </section>
+
+          <footer className="pub-foot">
+            <details>
+              <summary>Licence and credits</summary>
+              <LessonLicenseStatus license={q.data?.licensing} />
+              {d.attribution ? <p>{d.attribution}</p> : null}
+            </details>
+            <span>
+              Made with{' '}
+              <Link href="/" className="pub-foot-brand">
+                LessonCloud
+              </Link>
+            </span>
+          </footer>
+
+          {presenting && (
+            <PresentMode
+              title={d.title}
+              sections={sections}
+              index={index}
+              onIndex={go}
+              onClose={() => setPresenting(false)}
+              model={model}
+            />
+          )}
+        </>
+      )}
+    </main>
+  );
+}
+
+/** Full-screen presentation of the public lesson: one section per screen. */
+function PresentMode({
+  title,
+  sections,
+  index,
+  onIndex,
+  onClose,
+  model,
+}: {
+  title: string;
+  sections: Section[];
+  index: number;
+  onIndex: (i: number) => void;
+  onClose: () => void;
+  model: (s: Section) => React.ReactNode;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const s = sections[index]!;
+  const close = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    onClose();
+  }, [onClose]);
+
+  useEffect(() => {
+    root.current?.requestFullscreen?.().catch(() => {});
+    const onFull = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFull);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('fullscreenchange', onFull);
+      document.body.style.overflow = '';
+    };
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest('input, textarea, select')) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') onIndex(index + 1);
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') onIndex(index - 1);
+      else if (e.key === 'Escape' && !document.fullscreenElement) close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [index, onIndex, close]);
+
+  const visual = model(s);
+  return (
+    <div ref={root} className="pub-present-mode" role="dialog" aria-label={`Presenting ${title}`}>
+      <div
+        className="pub-present-progress"
+        style={{ width: `${((index + 1) / sections.length) * 100}%` }}
+      />
+      <div className="pub-present-stage" key={s.id}>
+        {s.slides ? (
+          <PresentationDeck deck={s.slides} title={s.title} model={visual ?? undefined} />
+        ) : (
+          <div className={`pub-slide${visual ? ' has-model' : ''}`}>
+            <div className="pub-slide-text">
+              <span>
+                {index + 1} · {s.title}
+              </span>
+              <h2>{s.title}</h2>
+              <p>{s.body}</p>
             </div>
-            <p className="text-sm text-ink-dim">{d.attribution}</p>
-          </>
+            {visual ? <div className="pub-slide-model">{visual}</div> : null}
+          </div>
         )}
       </div>
-    </main>
+      <div className="pub-present-strip">
+        <span className="pub-present-brand">
+          <BrandLogo kind="icon" size={22} />
+          <span>{title}</span>
+        </span>
+        <div className="pub-present-nav">
+          <button
+            type="button"
+            aria-label="Previous section"
+            disabled={index === 0}
+            onClick={() => onIndex(index - 1)}
+          >
+            <ChevronLeft size={18} />
+          </button>
+          <span>
+            {index + 1} / {sections.length}
+          </span>
+          <button
+            type="button"
+            aria-label="Next section"
+            disabled={index === sections.length - 1}
+            onClick={() => onIndex(index + 1)}
+          >
+            <ChevronRight size={18} />
+          </button>
+        </div>
+        <div className="pub-present-tools">
+          <button
+            type="button"
+            aria-label={full ? 'Exit full screen' : 'Full screen'}
+            onClick={() =>
+              full
+                ? void document.exitFullscreen()
+                : void root.current?.requestFullscreen?.().catch(() => {})
+            }
+          >
+            {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+          <button type="button" aria-label="Exit presentation" onClick={close}>
+            <X size={18} />
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

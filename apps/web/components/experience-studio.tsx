@@ -22,6 +22,7 @@ import {
   Box,
   Camera,
   Copy,
+  Download,
   Eye,
   EyeOff,
   Focus,
@@ -41,6 +42,7 @@ import {
 } from 'lucide-react';
 import { useSession } from '../lib/session';
 import { uploadStudioModel } from '../lib/annotation-studio';
+import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import {
   empty,
   example,
@@ -53,8 +55,10 @@ import {
   type Vec,
   type View,
   type Shape,
+  type Draft,
 } from '../lib/experience-scene';
 import { LibraryModelPicker, SketchfabModelPicker, type PickedModel } from './studio-model-picker';
+import { BrandLogo } from './brand-logo';
 import css from './experience-studio.module.css';
 
 type Tool = 'translate' | 'rotate' | 'scale';
@@ -164,6 +168,7 @@ function Editor({ storageKey }: { storageKey: string }) {
   const preview = !!student;
   const [guide, setGuide] = useState(false),
     [shot, setShot] = useState(-1);
+  const [dragging, setDragging] = useState(false);
   const [source, setSource] = useState('Upload'),
     dialog = useRef<HTMLDialogElement>(null);
   const [published, setPublished] = useState<{ id: string; project: Project }>();
@@ -195,7 +200,8 @@ function Editor({ storageKey }: { storageKey: string }) {
   }
   useEffect(() => {
     let live = true;
-    localDraft(storageKey)
+    const sceneId = new URLSearchParams(window.location.search).get('scene');
+    (sceneId ? openScene(sceneId) : localDraft(storageKey))
       .then(async (draft) => {
         if (!draft) return;
         const models = await Promise.all(
@@ -213,7 +219,7 @@ function Editor({ storageKey }: { storageKey: string }) {
         }
       })
       .catch(() => {
-        if (live) tell('Could not restore your local draft.');
+        if (live) tell('Could not open the scene. Check your connection and try again.');
       })
       .finally(() => {
         if (live) setBusy('');
@@ -285,9 +291,105 @@ function Editor({ storageKey }: { storageKey: string }) {
       setBusy('');
     }
   }
+  /**
+   * Saves the scene as a description: each model goes to the library once (a model that is already
+   * there is reused), and the scene stores only which models it uses and where they sit.
+   */
   async function publish() {
+    const title = doc.title.trim() || 'Scene';
+    try {
+      const pending = [
+        ...new Set(
+          doc.parts.flatMap((o) =>
+            o.shape === 'Model' && o.asset && !o.source && files.current[o.asset] ? [o.asset] : [],
+          ),
+        ),
+      ];
+      const sources: Record<string, string> = {};
+      for (const [i, asset] of pending.entries()) {
+        const name = doc.parts.find((o) => o.asset === asset)?.name || 'Model';
+        const step = pending.length > 1 ? ` ${i + 1} of ${pending.length}` : '';
+        setBusy(`Adding model${step} to Library…`);
+        const model = await uploadStudioModel(files.current[asset]!, { scene: { title: name } }, (f) =>
+          setBusy(`Adding model${step} to Library · ${Math.round(f * 100)}%`),
+        );
+        sources[asset] = model.id;
+      }
+      setBusy('Saving the scene…');
+      const project: Project = {
+        ...doc,
+        parts: doc.parts.map((o) => (o.asset && sources[o.asset] ? { ...o, source: sources[o.asset] } : o)),
+      };
+      const body = { title, project: { ...project, sceneId: undefined }, view: current.current };
+      const { scene: saved_ } = doc.sceneId
+        ? await apiFetch<{ scene: { id: string } }>('/learning/library/scenes/' + doc.sceneId, {
+            method: 'PUT',
+            body,
+          })
+        : await apiFetch<{ scene: { id: string } }>('/learning/library/scenes', {
+            method: 'POST',
+            body,
+          });
+      const next = { ...project, sceneId: saved_.id };
+      setDoc(next);
+      saved.current = next;
+      setPublished({ id: saved_.id, project: next });
+      const url = new URL(window.location.href);
+      url.searchParams.set('scene', saved_.id);
+      window.history.replaceState(null, '', url);
+      tell(
+        pending.length
+          ? 'Scene saved to Library. Its models are stored once and reused.'
+          : 'Scene saved to Library. Choose Use in lesson to teach with it.',
+      );
+    } catch (error) {
+      const reason = error instanceof Error && error.message ? ` ${error.message}` : '';
+      tell(`Could not save the scene to Library.${reason}`);
+    } finally {
+      setBusy('');
+    }
+  }
+  /** A saved scene: its description, with each model loaded from the library. */
+  async function openScene(id: string): Promise<Draft> {
+    setBusy('Opening scene…');
+    const saved_ = await apiFetch<{ title: string; project: Project; view: View }>(
+      '/learning/library/scenes/' + id,
+    );
+    const sources = [...new Set(saved_.project.parts.flatMap((o) => (o.source ? [o.source] : [])))];
+    const loadedFiles: Record<string, Blob> = {};
+    let done = 0;
+    await Promise.all(
+      sources.map(async (source) => {
+        const r = await fetch(`${API_PUBLIC_BASE}/learning/library/${source}/file`, {
+          credentials: 'same-origin',
+        });
+        if (r.ok) loadedFiles[source] = await r.blob();
+        done += 1;
+        setBusy(`Opening scene · model ${done} of ${sources.length}`);
+      }),
+    );
+    if (Object.keys(loadedFiles).length < sources.length)
+      tell('A model in this scene is no longer in your library.');
+    return {
+      project: {
+        ...saved_.project,
+        title: saved_.project.title || saved_.title,
+        sceneId: id,
+        parts: saved_.project.parts.map((o) =>
+          o.source && loadedFiles[o.source] ? { ...o, asset: o.source } : { ...o, asset: undefined },
+        ),
+      },
+      view: saved_.view,
+      files: loadedFiles,
+    };
+  }
+  /** One self-contained GLB of the scene, packed on request for offline use or sharing. */
+  async function exportFile() {
     if (!scene.current) return;
-    setBusy('Saving scene to Library…');
+    setBusy('Packing the scene…');
+    // Textures are written as JPEG unless they carry transparency: PNG re-encoding of large scanned
+    // textures is what made saving slow, and it multiplied the file size.
+    const restore: (() => void)[] = [];
     try {
       const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
       const { root, animations } = buildExperience(
@@ -296,9 +398,32 @@ function Editor({ storageKey }: { storageKey: string }) {
         current.current,
         assets.current,
       );
+      root.traverse((o) => {
+        const mats = (o as { material?: unknown }).material;
+        for (const m of (Array.isArray(mats) ? mats : mats ? [mats] : []) as Record<
+          string,
+          unknown
+        >[]) {
+          const seeThrough = !!m.transparent || Number(m.alphaTest) > 0;
+          for (const [key, value] of Object.entries(m)) {
+            const tex = value as { isTexture?: boolean; userData?: Record<string, unknown> } | null;
+            if (!tex?.isTexture || !tex.userData) continue;
+            if (key === 'alphaMap' || (key === 'map' && seeThrough)) continue;
+            const before = tex.userData.mimeType;
+            tex.userData.mimeType = 'image/jpeg';
+            restore.push(() => {
+              if (before === undefined) delete tex.userData!.mimeType;
+              else tex.userData!.mimeType = before;
+            });
+          }
+        }
+      });
+      // Let the "Packing" message paint before the exporter takes the main thread.
+      await new Promise((r) => setTimeout(r, 30));
       const result = await new GLTFExporter().parseAsync(root, {
         binary: true,
         onlyVisible: true,
+        maxTextureSize: 2048,
         animations,
       });
       if (!(result instanceof ArrayBuffer)) throw new Error();
@@ -306,14 +431,16 @@ function Editor({ storageKey }: { storageKey: string }) {
         tell('This scene exceeds 200 MB. Hide a model or use smaller files.');
         return;
       }
-      const model = await uploadStudioModel(new Blob([result], { type: 'model/gltf-binary' }), {
-        scene: { title: doc.title.trim() || 'Scene' },
-      });
-      setPublished({ id: model.id, project: doc });
-      tell('Experience saved to Library. Choose Use in lesson to teach with it.');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([result], { type: 'model/gltf-binary' }));
+      link.download = (doc.title.trim() || 'Scene').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.glb';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      tell('Scene exported as one GLB file.');
     } catch {
-      tell('Could not save the scene to Library. Save a local draft and try again.');
+      tell('Could not export the scene. Hide a large model and try again.');
     } finally {
+      for (const undo of restore) undo();
       setBusy('');
     }
   }
@@ -350,6 +477,9 @@ function Editor({ storageKey }: { storageKey: string }) {
         <a href={experienceGalleryPath} aria-label="Back to Experience Gallery">
           <ArrowLeft size={18} />
         </a>
+        <a className={css.brand} href="/workspace" aria-label="LessonCloud home" title="LessonCloud">
+          <BrandLogo kind="icon" size={34} />
+        </a>
         <div>
           <strong className="flex items-center gap-1"><SceneBuilderIcon size={16} /> Scene Builder</strong>
           <input
@@ -380,11 +510,19 @@ function Editor({ storageKey }: { storageKey: string }) {
               Save draft
             </button>
             <button
-              disabled={!doc.parts.some((o) => o.visible)}
-              title="Save visible models, animation clips and teaching views"
+              disabled={!doc.parts.some((o) => o.visible) || !!busy}
+              title="Pack the whole scene into one GLB file, for offline use"
+              onClick={exportFile}
+            >
+              <Download />
+              Export .glb
+            </button>
+            <button
+              disabled={!doc.parts.some((o) => o.visible) || !!busy}
+              title="Save the scene to your library. Each model is stored once; the scene keeps where they sit, the camera, lights and tour."
               onClick={publish}
             >
-              Save to Library
+              {doc.sceneId ? 'Update in Library' : 'Save to Library'}
             </button>
           </>
         )}
@@ -889,10 +1027,31 @@ function Editor({ storageKey }: { storageKey: string }) {
         </div>
         <div className="studio-import-body">
           {source === 'Upload' ? (
-            <label className={css.upload}>
-              <Box size={36} />
-              Choose a self-contained GLB (up to 200 MB)
+            <label
+              className={css.upload}
+              data-dragging={dragging || undefined}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                const file = e.dataTransfer.files?.[0];
+                if (!file) return;
+                if (!/\.glb$/i.test(file.name)) return tell('Choose a .glb file.');
+                void importModel({ file, title: file.name.replace(/\.glb$/i, ''), credit: null });
+              }}
+            >
+              <span className={css.uploadIcon}>
+                <Box size={30} />
+              </span>
+              <strong>Drop a 3D model here</strong>
+              <span className={css.uploadHint}>A self-contained .glb file, up to 200 MB</span>
+              <span className={css.uploadButton}>Choose a file</span>
               <input
+                className={css.uploadInput}
                 type="file"
                 accept=".glb"
                 onChange={(e) => {

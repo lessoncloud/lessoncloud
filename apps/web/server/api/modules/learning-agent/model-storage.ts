@@ -82,22 +82,30 @@ function validateSize(size: number) {
  * The teacher's existing library copy of a Sketchfab model. Each Sketchfab model is kept once per
  * teacher: picking it again reuses that copy instead of adding another row.
  */
-async function existingCopy(p: Principal, provenance?: Provenance) {
+async function existingCopy(p: Principal, provenance?: Provenance, sha256?: string) {
   const uid = provenance?.uid?.toLowerCase();
-  if (!uid) return null;
+  if (!uid && !sha256) return null;
   const own = await withTenant(p.tenantId, (db) =>
     db.learningSource.findMany({
-      where: { ...scope(p), status: 'ready' },
+      where: { ...scope(p), status: 'ready', storagePath: 'mss:glb' },
       select: { id: true, title: true, status: true, metadata: true },
       orderBy: { createdAt: 'asc' },
     }),
   );
   return (
-    own.find(
-      (m) =>
-        String((m.metadata as { provenance?: { uid?: unknown } } | null)?.provenance?.uid ?? '').toLowerCase() ===
-        uid,
-    ) ?? null
+    (uid
+      ? own.find(
+          (m) =>
+            String(
+              (m.metadata as { provenance?: { uid?: unknown } } | null)?.provenance?.uid ?? '',
+            ).toLowerCase() === uid,
+        )
+      : undefined) ??
+    // The same file uploaded again (for example by the Scene Builder) reuses the stored copy.
+    (sha256
+      ? own.find((m) => (m.metadata as { sha256?: unknown } | null)?.sha256 === sha256)
+      : undefined) ??
+    null
   );
 }
 async function reserve(p: Principal, id: string, title: string, size: number) {
@@ -346,8 +354,9 @@ export async function startUpload(
   provenance?: Provenance,
 ) {
   requirePrivateAuthor(p);
-  const kept = await existingCopy(p, provenance);
-  if (kept) return { backend: 'mss' as const, result: kept };
+  const kept = await existingCopy(p, provenance, input.sha256);
+  // Same shape as a finished upload, so the browser gets the reused model back.
+  if (kept) return { backend: 'mss' as const, result: { model: kept } };
   const sourceId = randomUUID(),
     title = modelTitle(input.fileName),
     size = input.sizeBytes;
@@ -481,7 +490,7 @@ export function mssRoutes(app: ApiApp, env: ApiEnv) {
         select: { metadata: true, storagePath: true },
       }),
     );
-    const legacy = rows.filter((r) => r.storagePath !== 'mss:glb');
+    const legacy = rows.filter((r) => r.storagePath !== 'mss:glb' && r.storagePath !== 'scene:json');
     const usage = await required(env).ownerUsage(p.userId);
     return {
       logicalBytes:
@@ -627,6 +636,11 @@ export function mssRoutes(app: ApiApp, env: ApiEnv) {
     const p = request.principal!,
       { id } = params.parse(request.params);
     requirePrivateAuthor(p);
+    // A scene is only a description: deleting it leaves its models in the library.
+    const scene = await withTenant(p.tenantId, (db) =>
+      db.learningSource.deleteMany({ where: { ...scope(p), id, storagePath: 'scene:json' } }),
+    );
+    if (scene.count) return { removed: true };
     const client = required(env);
     // A lost detach response can be retried. The tombstone prevents reuse of this scene.
     const lock = await withTenant(p.tenantId, (db) =>
