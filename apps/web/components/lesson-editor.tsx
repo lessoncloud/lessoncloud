@@ -768,7 +768,9 @@ export function LessonEditor({ id }: { id?: string }) {
       {q.error && draft && (
         <Notice error>Unable to refresh this draft. Your edits are still visible.</Notice>
       )}
-      {id && q.isPending && <LoadingState variant="block" label="Loading lesson draft…" />}
+      {id && q.isPending && (
+        <LoadingState variant="page" className="!min-h-[calc(100dvh-140px)]" label="Loading lesson draft…" />
+      )}
       {restore && (
         <Notice>
           Unsaved work is available from this browser.{' '}

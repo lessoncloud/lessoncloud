@@ -123,7 +123,7 @@ export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: strin
       const picked = models.slice(0, maxModelsFor(minutes));
       const { outline: drafted } = await draftLessonOutline(
         {
-          prompt: context.message.slice(0, 600).padEnd(3, '.'),
+          prompt: context.message.slice(0, 2000).padEnd(3, '.'),
           format: 'presentation',
           audience: context.audience,
           minutes,

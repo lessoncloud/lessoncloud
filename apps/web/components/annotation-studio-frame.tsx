@@ -16,6 +16,7 @@ export function AnnotationStudioFrame({
   onChange,
   onClose,
   attribution,
+  minimal,
 }: {
   document?: AnnotationStudioDocument | null;
   modelUrl?: string;
@@ -26,6 +27,8 @@ export function AnnotationStudioFrame({
   attribution?: AnnotationStudioDocument['scene']['model_attribution'];
   onChange?: (document: AnnotationStudioDocument, model: Blob, newModel: boolean) => void;
   onClose?: () => void;
+  /** Model first, with tools on hover (see AnnotationStudioNative). */
+  minimal?: boolean;
 }) {
   const sceneDocument = useMemo(
     () =>
@@ -45,6 +48,7 @@ export function AnnotationStudioFrame({
         modelFormat={modelFormat}
         onChange={onChange}
         onClose={onClose}
+        minimal={minimal}
       />
     </div>
   );

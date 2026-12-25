@@ -88,6 +88,8 @@ type StudioProps = {
   modelFormat: string;
   onChange?: (document: StudioDocument, model: Blob, newModel: boolean) => void;
   onClose?: () => void;
+  /** Model first: no header, tools and the guide panel appear on hover. For lessons and slides. */
+  minimal?: boolean;
 };
 
 function newId() {
@@ -1058,6 +1060,7 @@ export function AnnotationStudioNative({
   modelFormat,
   onChange,
   onClose,
+  minimal = false,
 }: StudioProps) {
   const [document, setDocument] = useState<StudioDocument | null>(initial ?? null);
   const [loaded, setLoaded] = useState<LoadedModel | null>(null);
@@ -2543,7 +2546,11 @@ export function AnnotationStudioNative({
   }
 
   return (
-    <div ref={studioRef} className={`annotation-native ${learningMode ? 'is-learning' : ''}`}>
+    <div
+      ref={studioRef}
+      className={`annotation-native ${learningMode ? 'is-learning' : ''} ${minimal && mode === 'play' ? 'is-minimal' : ''}`}
+      data-points={ordered.length ? 'yes' : 'no'}
+    >
       <input
         ref={packageInput}
         type="file"

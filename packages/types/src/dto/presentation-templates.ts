@@ -144,9 +144,10 @@ export function presentationTemplate(id: string | undefined): PresentationTempla
 
 /** What every template shares, for the gallery and the docs. */
 export const PRESENTATION_PRINCIPLES = [
-  ['One question per slide.', 'Large enough to read from the back row.'],
+  ['One idea on screen.', 'A question or a phrase, large enough for the back row. Explanations live in the teacher notes.'],
+  ['One thing at a time.', 'Each click brings in the next point, so the class stays with the teacher.'],
+  ['Every slide looks different.', 'The model takes the stage, waits in a corner, or makes way for a game.'],
   ['Hands before answers.', 'The answer stays hidden until the teacher shows it.'],
-  ['The model never leaves.', 'Slides change around it, so students keep their bearings.'],
   ['No student devices.', 'The teacher counts hands and types what students say.'],
   ['Bright flat grounds.', 'Dark text on colour holds up in a sunlit room.'],
   ['Credits stay on the photo.', 'Name and licence show on every slide that uses one.'],
@@ -173,7 +174,14 @@ export const slideBlockSchema = z.discriminatedUnion('kind', [
   /** A hidden answer behind a button. */
   z.object({ kind: z.literal('reveal'), label: text(40), answer: text(600) }).strict(),
   /** The model's labelled parts, one shown at a time, with its text from the 3D labels. */
-  z.object({ kind: z.literal('parts'), prompt: z.string().trim().max(160).default('') }).strict(),
+  z
+    .object({
+      kind: z.literal('parts'),
+      prompt: z.string().trim().max(160).default(''),
+      /** Guess the part: its description shows first, and the class names it before the reveal. */
+      quiz: z.boolean().optional(),
+    })
+    .strict(),
   /** Short prompts or questions, as a list. */
   z.object({ kind: z.literal('list'), items: z.array(text(200)).min(1).max(6) }).strict(),
   /** A photo with its credit, which always stays on screen. */
@@ -185,8 +193,51 @@ export const slideBlockSchema = z.discriminatedUnion('kind', [
       credit: text(200),
     })
     .strict(),
+  // Rich content Leo writes for the topic. Each is a card beside the slide's activity.
+  /** A surprising, true fact ("Did you know?"). */
+  z.object({ kind: z.literal('fact'), text: text(280) }).strict(),
+  /** An everyday comparison ("Think of it like…"). */
+  z.object({ kind: z.literal('analogy'), text: text(280) }).strict(),
+  /** Where students meet this in daily life ("In real life"). */
+  z.object({ kind: z.literal('example'), text: text(280) }).strict(),
+  /** A common wrong idea and the truth, shown as a card the teacher flips. */
+  z.object({ kind: z.literal('myth'), myth: text(200), truth: text(300) }).strict(),
+  /** Key words with short meanings; the teacher opens each one. */
+  z
+    .object({
+      kind: z.literal('terms'),
+      items: z.array(z.object({ term: text(40), meaning: text(160) }).strict()).min(1).max(4),
+    })
+    .strict(),
+  /** A process in order, revealed one step at a time. */
+  z.object({ kind: z.literal('steps'), items: z.array(text(120)).min(2).max(5) }).strict(),
+  /** A story or puzzle that opens the section; the lesson solves it. `answer` stays hidden. */
+  z.object({ kind: z.literal('mystery'), text: text(280), answer: text(300).optional() }).strict(),
+  /** Quick-fire statements: the class shows thumbs up or down, then the teacher reveals each. */
+  z
+    .object({
+      kind: z.literal('truefalse'),
+      items: z
+        .array(z.object({ text: text(140), answer: z.boolean(), why: text(200).optional() }).strict())
+        .min(1)
+        .max(5),
+    })
+    .strict(),
+  /** One striking number, shown huge ("1,00,000 km of blood vessels"). */
+  z.object({ kind: z.literal('bignumber'), value: text(16), label: text(120) }).strict(),
 ]);
 export type SlideBlock = z.infer<typeof slideBlockSchema>;
+
+/**
+ * How a slide is laid out. Slides vary so the class never sees the same screen twice in a row:
+ * - stage: the 3D model fills the screen with one big question over it;
+ * - split: words on one side, the model on the other;
+ * - spotlight: one huge idea, number or card in the middle; the model waits small in a corner;
+ * - mystery: a dark, story-like opener with a puzzle the lesson will solve;
+ * - game: the whole screen is a class game (vote, true or false, guess the part).
+ */
+export const slideScenes = ['stage', 'split', 'spotlight', 'mystery', 'game'] as const;
+export type SlideScene = (typeof slideScenes)[number];
 
 export const slideSchema = z
   .object({
@@ -197,10 +248,39 @@ export const slideSchema = z
     text: z.string().trim().max(400).default(''),
     /** What the teacher says or does here. Shown only in Teacher note. */
     say: z.string().trim().max(400).default(''),
-    blocks: z.array(slideBlockSchema).max(4).default([]),
+    blocks: z.array(slideBlockSchema).max(6).default([]),
+    /** The layout; when absent it is chosen from what the slide holds (see `sceneFor`). */
+    scene: z.enum(slideScenes).optional(),
   })
   .strict();
 export type Slide = z.infer<typeof slideSchema>;
+
+/** The layout a slide uses: its own `scene`, or one that fits what it holds and where it sits. */
+export function sceneFor(slide: Slide, index: number): SlideScene {
+  if (slide.scene) return slide.scene;
+  const kinds = new Set(slide.blocks.map((b) => b.kind));
+  if (kinds.has('mystery')) return 'mystery';
+  if (kinds.has('truefalse') || kinds.has('vote')) return 'game';
+  if (kinds.has('parts') && (slide.blocks.find((b) => b.kind === 'parts') as { quiz?: boolean }).quiz) return 'game';
+  if (kinds.has('bignumber')) return 'spotlight';
+  const core = slide.blocks.filter((b) => !(ENRICHMENT_KINDS as readonly string[]).includes(b.kind));
+  if (core.every((b) => b.kind === 'timer') && (index === 0 || !core.length)) return 'stage';
+  if (core.length === 1 && core[0]!.kind === 'reveal') return 'spotlight';
+  return 'split';
+}
+
+/** The kinds of rich content Leo adds to slides. */
+export const ENRICHMENT_KINDS = [
+  'fact',
+  'analogy',
+  'example',
+  'myth',
+  'terms',
+  'steps',
+  'mystery',
+  'truefalse',
+  'bignumber',
+] as const;
 
 export const presentationDeckSchema = z
   .object({
@@ -476,4 +556,27 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
       ];
   }
   return presentationDeckSchema.parse({ template, slides });
+}
+
+export type EnrichmentBlock = Extract<SlideBlock, { kind: (typeof ENRICHMENT_KINDS)[number] }>;
+
+/**
+ * Adds rich content to a deck: `extras[i]` goes on slide i, at most two cards per slide and never
+ * past the slide's block limit. Invalid cards are dropped, so a weak answer never breaks the deck.
+ */
+export function enrichDeck(deck: PresentationDeck, extras: readonly (readonly unknown[] | undefined)[]): PresentationDeck {
+  const slides = deck.slides.map((slide, i) => {
+    const kept: SlideBlock[] = [];
+    for (const raw of extras[i] ?? []) {
+      const b = slideBlockSchema.safeParse(raw);
+      if (!b.success || !(ENRICHMENT_KINDS as readonly string[]).includes(b.data.kind)) continue;
+      if (kept.some((k) => k.kind === b.data.kind)) continue;
+      kept.push(b.data);
+      if (kept.length === 2) break;
+    }
+    const room = Math.max(0, 6 - slide.blocks.length);
+    return { ...slide, blocks: [...slide.blocks, ...kept.slice(0, room)] };
+  });
+  const checked = presentationDeckSchema.safeParse({ ...deck, slides });
+  return checked.success ? checked.data : deck;
 }

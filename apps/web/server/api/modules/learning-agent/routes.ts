@@ -10,6 +10,7 @@ import type { ApiApp } from '@/server/api/lib/router';
 import { confirmedOutlineSchema, outlineProblems } from '@lessoncloud/types';
 import { lessonWizardRoutes } from './lesson-wizard';
 import { homeIntentRoutes } from './home-intent';
+import { modelPlanRoutes } from './model-plan';
 import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
@@ -18,6 +19,8 @@ import { enqueueLearningTask } from '../learning-hub/tasks';
 import { startAgentTurn } from './agent-runner';
 import { lessonAsset } from '../lesson-plans/service';
 import { resolveAgentMode } from '@lessoncloud/types';
+import { importModel, modelClient } from './model-storage';
+import { sketchfabModel } from '../tools/sketchfab';
 const uuid = z.string().uuid(),
   params = z.object({ id: uuid });
 export async function learningAgentRoutes(
@@ -55,6 +58,7 @@ export async function learningAgentRoutes(
   await learningFolderRoutes(app);
   lessonWizardRoutes(app, env);
   homeIntentRoutes(app, env);
+  modelPlanRoutes(app, env);
   app.get('/learning/progress', auth, async (request) => {
     const p = request.principal!,
       grants = await withTenant(p.tenantId, (db) =>
@@ -356,6 +360,94 @@ export async function learningAgentRoutes(
       .strict()
       .parse(request.body);
     if (input.outline) {
+      // Lessons only show models from the teacher's own library, in LessonCloud's viewer: never a
+      // Sketchfab embed. A Sketchfab pick is swapped for the library copy the wizard saved; one
+      // that was never saved stops the build with a clear message.
+      const isSketchfab = (r: string | null | undefined): r is string => !!r && /^sketchfab:/i.test(r);
+      const outline = input.outline;
+      if ([...outline.models.map((m) => m.reference), ...outline.sections.map((s) => s.modelReference)].some(isSketchfab)) {
+        const own = await withTenant(p.tenantId, (db) =>
+          db.learningSource.findMany({
+            where: { ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
+            select: { id: true, metadata: true },
+            orderBy: { createdAt: 'desc' },
+          }),
+        );
+        const byUid = new Map<string, string>();
+        for (const source of own) {
+          const uid = (source.metadata as { provenance?: { uid?: unknown } } | null)?.provenance?.uid;
+          if (typeof uid === 'string' && !byUid.has(uid.toLowerCase())) byUid.set(uid.toLowerCase(), source.id);
+        }
+        const titleOf = (ref: string) => outline.models.find((m) => m.reference === ref)?.title ?? 'A model';
+        // A model MSS already holds (picked from the shared catalogue) joins the teacher's library
+        // here, from MSS's own copy: nothing is downloaded from Sketchfab.
+        const client = modelClient(env);
+        const missing = [
+          ...new Set(
+            [...outline.models.map((m) => m.reference), ...outline.sections.map((s) => s.modelReference)]
+              .filter(isSketchfab)
+              .map((r) => r.slice('sketchfab:'.length).toLowerCase())
+              .filter((uid) => !byUid.has(uid)),
+          ),
+        ];
+        if (client)
+          await Promise.all(
+            missing.map(async (uid) => {
+              const title = titleOf(outline.models.find((m) => m.reference.toLowerCase() === `sketchfab:${uid}`)?.reference ?? '');
+              const meta = await fetch(`https://api.sketchfab.com/v3/models/${uid}`, {
+                signal: AbortSignal.timeout(15_000),
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((raw) => (raw ? sketchfabModel(raw) : null))
+                .catch(() => null);
+              const model = await importModel(
+                p,
+                client,
+                `${meta?.name ?? title}.glb`,
+                async () => {
+                  throw new ValidationError(
+                    `“${title}” isn’t in MSS yet. Go back to the 3D models step and press Plan the class to add it.`,
+                  );
+                },
+                {
+                  provider: 'sketchfab',
+                  uid,
+                  url: meta?.url ?? `https://sketchfab.com/3d-models/${uid}`,
+                  author: meta?.author ?? '',
+                  license: meta?.license ?? '',
+                  ...(meta ? { thumbnail: meta.thumbnail, aiUseAllowed: meta.aiUseAllowed } : {}),
+                  name: meta?.name ?? title,
+                },
+              ).catch(() => null);
+              if (model?.id) byUid.set(uid, model.id);
+            }),
+          );
+        const swap = (ref: string) => {
+          const id = byUid.get(ref.slice('sketchfab:'.length).toLowerCase());
+          if (!id)
+            throw new ValidationError(
+              `“${titleOf(ref)}” isn’t in your library yet. Go back to the 3D models step and press Plan the class to add it, or choose another model.`,
+            );
+          return `private:${id}`;
+        };
+        input.outline = {
+          ...outline,
+          models: outline.models.map((m) => (isSketchfab(m.reference) ? { ...m, reference: swap(m.reference) } : m)),
+          sections: outline.sections.map((s) =>
+            isSketchfab(s.modelReference) ? { ...s, modelReference: swap(s.modelReference) } : s,
+          ),
+        };
+        const known = new Set(
+          [
+            ...(input.privateModelId ? [`private:${input.privateModelId}`] : []),
+            ...(input.additionalModels ?? []).map((m) => m.reference),
+          ].map((r) => r.toLowerCase()),
+        );
+        const added = input.outline.models
+          .filter((m) => m.reference.startsWith('private:') && !known.has(m.reference.toLowerCase()))
+          .map((m) => ({ reference: m.reference }));
+        if (added.length) input.additionalModels = [...(input.additionalModels ?? []), ...added];
+      }
       // The confirmed outline is checked here too, so a hand-crafted request cannot skip the rules
       // the wizard enforces before its Confirm button turns on.
       const problems = outlineProblems(

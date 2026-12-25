@@ -9,7 +9,7 @@ import { aiConfig, chat, parseJsonAnswer } from '../../lib/ai';
  */
 const intents = ['lesson', 'model', 'find', 'help'] as const;
 type Intent = (typeof intents)[number];
-const request = z.object({ prompt: z.string().trim().min(2).max(600) }).strict();
+const request = z.object({ prompt: z.string().trim().min(2).max(2000) }).strict();
 const answer = z.object({
   intent: z.enum(intents),
   topic: z.string().trim().max(200).optional().nullable(),

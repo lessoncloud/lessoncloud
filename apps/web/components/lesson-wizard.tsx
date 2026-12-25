@@ -7,6 +7,7 @@ import {
   ArrowUp,
   Box,
   Check,
+  Lightbulb,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -31,7 +32,7 @@ import { OrbitMark } from './orbit-loader';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
   CLASS_CHOICES,
@@ -53,6 +54,7 @@ import {
   type OutlineSection,
   type WizardModel,
   maxModelsFor,
+  modelSubjectsFromPrompt,
 } from '@lessoncloud/types';
 
 import { API_PUBLIC_BASE, ApiRequestError, apiFetch, apiUploadLearningFile } from '../lib/api';
@@ -120,6 +122,7 @@ interface SketchfabItem {
 interface Task {
   id: string;
   status: string;
+  createdAt?: string;
   error?: string | null;
   progress?: AgentActivityStep[];
   result?: { planId?: string; message?: string } | null;
@@ -128,7 +131,7 @@ interface Task {
 /** Words worth searching the model libraries for: the topic, not the class or the verbs. */
 export function modelSearchTerms(prompt: string) {
   const stop = new Set(
-    'a an and the of for to in on with how it its is are what why teach teaching explain lesson about class grade year std students learners minutes minute min hour hindi odia english marathi telugu tamil kannada gujarati bengali malayalam punjabi indonesian malay flows through using into from by 1st 2nd 3rd 4th first second third ug pg engineering mechanical'.split(
+    'a an and the of for to in on with how it its is are what why teach teaching explain lesson about class grade year std students learners minutes minute min hour hindi odia english marathi telugu tamil kannada gujarati bengali malayalam punjabi indonesian malay flows through using into from by 1st 2nd 3rd 4th first second third ug pg engineering mechanical create make build plan design interactive presentation slides deck cbse icse ncert board chapter unit textbook science maths math subject cover covering embed these this that model models labelled labeled hotspots ask question questions section sections break timed'.split(
       ' ',
     ),
   );
@@ -136,7 +139,7 @@ export function modelSearchTerms(prompt: string) {
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, ' ')
     .split(/\s+/)
-    .filter((word) => word.length > 2 && !stop.has(word) && !/^\d+$/.test(word))
+    .filter((word) => word.length > 2 && !stop.has(word) && !/^\d/.test(word))
     .slice(0, 3)
     .join(' ');
 }
@@ -342,7 +345,7 @@ function Composer({
         id="lesson-reply"
         value={value}
         rows={1}
-        maxLength={1000}
+        maxLength={2000}
         disabled={disabled}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
@@ -552,7 +555,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   useEffect(() => {
     // A prompt from the workspace home: record it as step 1 and go straight on to step 2.
     if (startPrompt.current?.trim()) {
-      setPrompt(startPrompt.current.trim().slice(0, 600));
+      setPrompt(startPrompt.current.trim().slice(0, 2000));
       setIntro(2);
       setRestored(true);
       return;
@@ -566,7 +569,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     const saved = q.get('session');
     const start = sessionStorage.getItem('void-start-prompt');
     if (start) {
-      setDraft(start.slice(0, 600));
+      setDraft(start.slice(0, 2000));
       sessionStorage.removeItem('void-start-prompt');
     }
     if (lesson && SESSION_RE.test(lesson)) {
@@ -979,11 +982,14 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
 
   /**
    * Download each model picked from the Sketchfab tab and save it in MSS as a private library
-   * model, so the lesson is built from stored copies. Models already in MSS are skipped. Returns false if any could not be saved;
+   * model, so the lesson is built from stored copies. A model MSS already holds is attached from MSS's
+   * copy without downloading it again. Returns false if any could not be saved;
    * the picker stays open so the teacher can fix it and press Next again.
    */
   async function saveSketchfabModels(): Promise<boolean> {
-    const pending = live.current.chosen.filter((m) => m.source === 'sketchfab' && !m.inMss);
+    // Every Sketchfab pick, including ones MSS already holds, must become a library model: lessons
+    // show models only from the teacher's library, never from Sketchfab.
+    const pending = live.current.chosen.filter((m) => m.source === 'sketchfab');
     if (!pending.length) return true;
     const activity = uid();
     const count = pending.length === 1 ? 'your 3D model' : `${pending.length} 3D models`;
@@ -1414,7 +1420,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
               <textarea
                 id="lesson-prompt"
                 rows={3}
-                maxLength={600}
+                maxLength={2000}
                 required
                 minLength={3}
                 value={text}
@@ -2434,6 +2440,8 @@ function EntryView({
     case 'models':
       return entry.open && session.brief ? (
         <ModelPicker
+          prompt={session.entries.find((e) => e.kind === 'user')?.text ?? session.brief.topic}
+          audience={session.brief.audience ?? undefined}
           terms={entry.terms}
           topic={session.brief.topic}
           chosen={session.chosen}
@@ -2483,6 +2491,8 @@ function EntryView({
           onStartOver={onStartOver}
           title={session.outline?.title ?? 'Your lesson'}
           meta={session.brief ? briefLine(session.brief) : ''}
+          sections={session.outline?.sections ?? []}
+          models={session.chosen.map((m) => m.title)}
           onRetry={() => onRetry('build')}
           onReady={onReady}
           onOpen={onOpenLesson}
@@ -2634,7 +2644,125 @@ function DetailsCard({
 
 /* ——— 3D models ————————————————————————————————————————————————————————————————————— */
 
+type ModelNeed = { name: string; search: string; why: string };
+
+/** The planned models as numbered steps, with what to do next in plain words. */
+function PlannedSteps({
+  loading,
+  needs,
+  active,
+  pickFor,
+  skipped,
+  max,
+  picked,
+  onSelect,
+  onSkip,
+  onNext,
+}: {
+  loading: boolean;
+  needs: ModelNeed[];
+  active: number;
+  pickFor: (n: ModelNeed) => WizardModel | undefined;
+  skipped: string[];
+  max: number;
+  picked: number;
+  onSelect: (i: number) => void;
+  onSkip: () => void;
+  onNext: () => void;
+}) {
+  if (loading)
+    return (
+      <div className="flex items-center gap-3 px-5 pt-4 text-sm text-ink-dim" role="status">
+        <OrbitMark size={22} />
+        Reading your request to work out which 3D models this lesson needs…
+      </div>
+    );
+  const i = Math.min(active, needs.length - 1);
+  const need = needs[i]!;
+  const pick = pickFor(need);
+  const done = needs.every((n) => pickFor(n) || skipped.includes(n.name));
+  return (
+    <div className="px-5 pt-4">
+      <p className="text-[13px] leading-relaxed text-ink-dim">
+        {done ? (
+          <>All set. Press <strong className="text-ink">Plan the class</strong>, or open any step to change its model.</>
+        ) : (
+          <>
+            This lesson needs <strong className="text-ink">{needs.length} model{needs.length === 1 ? '' : 's'}</strong>. Go through them one at a
+            time: check the best match we picked, tap another to swap it, or search for a different one. Then move to the next.
+          </>
+        )}
+      </p>
+      <ol className="mt-3 flex flex-wrap gap-2" aria-label="Models for this lesson">
+        {needs.map((n, k) => {
+          const got = pickFor(n);
+          const skip = skipped.includes(n.name);
+          return (
+            <li key={n.name}>
+              <button
+                type="button"
+                aria-current={k === i ? 'step' : undefined}
+                onClick={() => onSelect(k)}
+                className={cn(
+                  'inline-flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-[13px] font-semibold transition-colors',
+                  k === i ? 'border-brand bg-brand/5 text-brand' : 'border-hairline text-ink hover:border-hairline-strong',
+                )}
+              >
+                <span
+                  className={cn(
+                    'grid h-6 w-6 place-items-center rounded-full text-[12px]',
+                    got ? 'bg-brand text-white' : skip ? 'bg-surface-raised text-ink-faint' : k === i ? 'bg-brand/15 text-brand' : 'bg-surface-raised text-ink-dim',
+                  )}
+                >
+                  {got ? <Check size={13} strokeWidth={3} /> : k + 1}
+                </span>
+                <span className={cn(skip && 'text-ink-faint line-through')}>{n.name}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-control bg-surface-raised px-4 py-3">
+        <div className="mr-auto min-w-0">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-brand">
+            Step {i + 1} of {needs.length}
+          </p>
+          <p className="text-[15px] font-semibold text-ink">
+            {pick ? `${need.name}: ${pick.title}` : `Choose a model for: ${need.name}`}
+          </p>
+          {need.why && <p className="text-[12.5px] text-ink-dim">{need.why}</p>}
+        </div>
+        <button type="button" className="text-[13px] font-semibold text-ink-dim hover:text-ink" onClick={onSkip}>
+          Skip this one
+        </button>
+        {i < needs.length - 1 && (
+          <Button variant="outline" onClick={onNext} disabled={!pick && picked >= max}>
+            Next model
+            <ChevronRight size={15} className="ml-1" aria-hidden />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Leo's plan of the models this lesson needs, from the teacher's whole request. */
+function useModelPlan(prompt: string, audience: string | undefined, max: number) {
+  return useQuery({
+    queryKey: ['wizard-model-plan', prompt, audience ?? '', max],
+    staleTime: Infinity,
+    retry: 0,
+    queryFn: () =>
+      apiFetch<{ models: ModelNeed[]; source: 'ai' | 'rules' }>('/learning/lesson-wizard/model-plan', {
+        method: 'POST',
+        body: { prompt: prompt.slice(0, 4000), ...(audience ? { audience: audience.slice(0, 200) } : {}), max: Math.min(10, Math.max(1, max)) },
+      }),
+  });
+}
+
 function ModelPicker({
+  prompt,
+  audience,
   terms,
   topic,
   chosen,
@@ -2646,6 +2774,8 @@ function ModelPicker({
   format,
   onSubmit,
 }: {
+  prompt: string;
+  audience?: string;
   format: string;
   terms: string;
   topic: string;
@@ -2667,10 +2797,70 @@ function ModelPicker({
     return () => clearTimeout(id);
   }, [query, terms]);
 
-  const [tab, setTab] = useState<Catalog>('MSS');
-  const browsing = tab === 'MSS' && browseAll && !query.trim();
-  const suggesting = tab === 'MSS' && !browsing && !query.trim();
+  const plan = useModelPlan(prompt, audience, max);
+  // If the plan request fails, the models named in the prompt still make a plan.
+  const namedNeeds = useMemo<ModelNeed[]>(
+    () =>
+      modelSubjectsFromPrompt(prompt)
+        .slice(0, max)
+        .map((name) => ({ name, search: name.toLowerCase(), why: 'Named in your request' })),
+    [prompt, max],
+  );
+  const needs = plan.data?.models?.length ? plan.data.models : plan.isLoading ? [] : namedNeeds;
+  const [view, setView] = useState<'lesson' | Catalog>('lesson');
+  // Without a plan (Leo unavailable and nothing named), fall back to the catalog search.
+  const planless = !plan.isLoading && !needs.length;
+  const lessonView = view === 'lesson' && !planless;
+  const tab: Catalog = view === 'lesson' ? 'MSS' : view;
+  const setTab = (next: Catalog) => setView(next);
+  const browsing = !lessonView && tab === 'MSS' && browseAll && !query.trim();
+  const suggesting = !lessonView && tab === 'MSS' && !browsing && !query.trim();
   const results = useCatalog(tab, browsing ? '' : term, suggesting);
+
+  // Step by step: one planned model at a time, library matches first, then Sketchfab.
+  const [active, setActive] = useState(0);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const autoPicked = useRef(new Set<string>());
+  const need = lessonView ? needs[Math.min(active, needs.length - 1)] : undefined;
+  const needTerm = need ? (query.trim() ? term : need.search) : '';
+  const needLibrary = useCatalog('MSS', needTerm, !query.trim());
+  const needSketchfab = useCatalog('Sketchfab', needTerm);
+  const pickFor = (n: ModelNeed) => chosen.find((c) => c.pickedFor === n.name);
+  const needResults = (() => {
+    const library = (needLibrary.data ?? []).slice(0, 4);
+    const seenRef = new Set(library.map((m) => m.reference));
+    return [...library, ...(needSketchfab.data ?? []).filter((m) => !seenRef.has(m.reference))].slice(0, 12);
+  })();
+  const needLoading = !!need && (needLibrary.isLoading || needSketchfab.isLoading);
+
+  // Pre-select the best match for the step on screen, once, unless the teacher chose or skipped.
+  useEffect(() => {
+    if (!need || needLoading || query.trim()) return;
+    if (pickFor(need) || skipped.includes(need.name) || autoPicked.current.has(need.name)) return;
+    autoPicked.current.add(need.name);
+    const top = needResults[0];
+    if (!top || chosen.length >= max || chosen.some((c) => c.reference === top.reference)) return;
+    onChange([...chosen, { ...top, suggested: true, pickedFor: need.name }]);
+  }, [need?.name, needLoading, needResults[0]?.reference]);
+
+  const nextOpen = (from: number) => {
+    for (let i = from + 1; i < needs.length; i++) if (!pickFor(needs[i]!) && !skipped.includes(needs[i]!.name)) return i;
+    return -1;
+  };
+  const pickForNeed = (m: WizardModel) => {
+    if (!need) return;
+    const current = pickFor(need);
+    if (current && (current.reference === m.reference || current.pickedAs === m.reference)) {
+      onChange(chosen.filter((c) => c !== current));
+      return;
+    }
+    const rest = chosen.filter((c) => c !== current && c.reference !== m.reference);
+    if (rest.length >= max) return;
+    onChange([...rest, { ...m, suggested: false, pickedFor: need.name }]);
+    setSkipped((s) => s.filter((x) => x !== need.name));
+    const next = nextOpen(active);
+    if (next >= 0) setTimeout(() => { setActive(next); setQuery(''); }, 380);
+  };
 
   useEffect(() => {
     if (seeded.current || !results.data || !suggesting || term !== terms) return;
@@ -2706,10 +2896,28 @@ function ModelPicker({
     <TurnCard>
       <div className="flex flex-wrap items-center gap-3 border-b border-hairline px-5 py-3">
         <div className="mr-auto">
-          <CatalogTabs value={tab} change={(next) => {
-            if (next !== tab) seeded.current = true;
-            setTab(next);
-          }} />
+          <div role="group" aria-label="Where to find models" className="inline-flex rounded-control bg-surface-raised p-1">
+            {(planless ? (['MSS', 'Sketchfab'] as const) : (['lesson', 'MSS', 'Sketchfab'] as const)).map((v) => {
+              const on = view === v || (planless && view === 'lesson' && v === 'MSS');
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    if (v !== view) seeded.current = true;
+                    setView(v);
+                  }}
+                  className={cn(
+                    'rounded-md px-4 py-2 text-sm font-semibold transition-colors',
+                    on ? 'bg-surface text-brand shadow-sm' : 'text-ink-dim hover:text-ink',
+                  )}
+                >
+                  {v === 'lesson' ? 'For this lesson' : v}
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="relative w-full sm:w-[260px]">
           <Search
@@ -2718,18 +2926,80 @@ function ModelPicker({
             className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-faint"
           />
           <label htmlFor="model-search" className="sr-only">
-            Search {tab} models
+            {lessonView && need ? `Search for a different ${need.name}` : `Search ${tab} models`}
           </label>
           <input
             id="model-search"
             value={query}
-            placeholder={`Search, e.g. ${terms || lower(topic).split(' ').slice(0, 2).join(' ')}`}
+            placeholder={
+              lessonView && need
+                ? `Search for another ${lower(need.name)}`
+                : `Search, e.g. ${terms || lower(topic).split(' ').slice(0, 2).join(' ')}`
+            }
             onChange={(e) => setQuery(e.target.value)}
             className="h-8 w-full rounded-control border border-hairline-strong bg-surface pl-8 pr-3 text-[13px] text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-brand focus:outline-none focus-visible:!outline-none focus-visible:ring-[3px] focus-visible:ring-heat-12"
           />
         </div>
       </div>
-      {tab === 'MSS' && !query.trim() && results.isSuccess && (
+      {!lessonView && (plan.isLoading || needs.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-5 py-2.5">
+          <span className="text-[12px] font-semibold text-ink-dim">Suggested for this lesson:</span>
+          {plan.isLoading ? (
+            <span className="text-[12px] text-ink-faint">Working out which models fit…</span>
+          ) : (
+            needs.map((n: ModelNeed) => {
+              const on = query.trim().toLowerCase() === n.search.toLowerCase();
+              return (
+                <button
+                  key={n.name}
+                  type="button"
+                  title={n.why ? `${n.why}. Search for “${n.search}”` : `Search for “${n.search}”`}
+                  aria-pressed={on}
+                  onClick={() => setQuery(on ? '' : n.search)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium transition-colors',
+                    on
+                      ? 'border-brand bg-brand text-white'
+                      : 'border-hairline-strong bg-surface text-ink hover:border-brand hover:text-brand',
+                  )}
+                >
+                  <Search size={12} aria-hidden />
+                  {n.name}
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+      {view === 'lesson' && !planless && (
+        <PlannedSteps
+          loading={plan.isLoading}
+          needs={needs}
+          active={active}
+          pickFor={pickFor}
+          skipped={skipped}
+          max={max}
+          picked={chosen.length}
+          onSelect={(i) => {
+            setActive(i);
+            setQuery('');
+          }}
+          onSkip={() => {
+            if (!need) return;
+            const current = pickFor(need);
+            if (current) onChange(chosen.filter((c) => c !== current));
+            setSkipped((s) => [...s.filter((x) => x !== need.name), need.name]);
+            const next = nextOpen(active);
+            if (next >= 0) setActive(next);
+          }}
+          onNext={() => {
+            const next = nextOpen(active);
+            setActive(next >= 0 ? next : Math.min(active + 1, needs.length - 1));
+            setQuery('');
+          }}
+        />
+      )}
+      {!lessonView && tab === 'MSS' && !query.trim() && results.isSuccess && (
         <div className="flex flex-wrap items-center gap-3 px-5 pt-3 text-sm text-ink-dim">
           {suggesting && !visible.length && (
             <>
@@ -2750,9 +3020,9 @@ function ModelPicker({
           'grid max-h-[56vh] grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3 md:grid-cols-4',
           busy && 'pointer-events-none',
         )}
-        aria-busy={results.isLoading}
+        aria-busy={lessonView ? needLoading || plan.isLoading : results.isLoading}
       >
-        {results.isLoading
+        {(lessonView ? needLoading || plan.isLoading : results.isLoading)
           ? [0, 1, 2, 3].map((i) => (
               <li key={i} className="overflow-hidden rounded-control border border-hairline">
                 <Skeleton className="aspect-[4/3] w-full rounded-none" />
@@ -2762,9 +3032,13 @@ function ModelPicker({
                 </div>
               </li>
             ))
-          : visible.map((m) => {
-              const selected = isChosen(m);
-              const full = !selected && chosen.length >= max;
+          : (lessonView ? needResults : visible).map((m) => {
+              const current = need ? pickFor(need) : undefined;
+              const selected = lessonView
+                ? !!current && (current.reference === m.reference || current.pickedAs === m.reference)
+                : isChosen(m);
+              const usedElsewhere = lessonView && !selected && isChosen(m);
+              const full = !selected && (usedElsewhere || (chosen.length >= max && !(lessonView && current)));
               const state = saveState(m);
               return (
                 <li key={m.reference}>
@@ -2772,7 +3046,7 @@ function ModelPicker({
                     type="button"
                     aria-pressed={selected}
                     disabled={full}
-                    onClick={() => toggle(m)}
+                    onClick={() => (lessonView ? pickForNeed(m) : toggle(m))}
                     title={m.license ? `${m.title} — ${m.license}` : m.title}
                     className={cn(
                       'block h-full w-full overflow-hidden rounded-control border bg-surface text-left transition-[border-color,box-shadow] duration-150 ease-standard disabled:cursor-not-allowed disabled:!opacity-50',
@@ -2790,9 +3064,13 @@ function ModelPicker({
                           className="h-full w-full object-cover"
                         />
                       ) : null}
-                      {m.suggested ? (
+                      {(lessonView ? selected && current?.suggested : m.suggested) ? (
                         <span className="absolute left-2 top-2 rounded-[5px] bg-white px-1.5 py-0.5 text-[11px] font-semibold text-brand shadow-panel">
-                          Suggested
+                          Best match
+                        </span>
+                      ) : lessonView && m.inMss ? (
+                        <span className="absolute left-2 top-2 rounded-[5px] bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-ink shadow-panel">
+                          In your library
                         </span>
                       ) : null}
                       {state ? <SaveOverlay status={state} uid={uidOf(m.reference)} /> : null}
@@ -2813,9 +3091,10 @@ function ModelPicker({
                         {m.title}
                       </span>
                       <span className="mt-0.5 block truncate text-[12px] text-ink-dim">
-                        {tab} · {tab === 'Sketchfab'
+                        {m.inMss ? 'MSS' : 'Sketchfab'} · {!m.inMss
                           ? m.noDerivatives ? 'view only' : (m.author ?? 'credited')
                           : `${m.hotspots} hotspot${m.hotspots === 1 ? '' : 's'}`}
+                        {usedElsewhere ? ' · picked for another step' : ''}
                       </span>
                     </span>
                   </button>
@@ -2823,7 +3102,12 @@ function ModelPicker({
               );
             })}
       </ul>
-      {results.isError || (!suggesting && results.data?.length === 0) ? (
+      {lessonView && need && !needLoading && !needResults.length ? (
+        <p className="px-5 pb-4 text-sm text-ink-dim" role="status">
+          No models found for “{needTerm}”. Try another word in the search box, or skip this one.
+        </p>
+      ) : null}
+      {!lessonView && (results.isError || (!suggesting && results.data?.length === 0)) ? (
         <CatalogNotice tab={tab} term={term} failed={results.isError} />
       ) : null}
       {saving ? <SaveTray items={saving} format={format} /> : null}
@@ -3380,7 +3664,11 @@ function BuildCard({
   onReady,
   onOpen,
   onOpenEditor,
+  sections,
+  models,
 }: {
+  sections: readonly OutlineSection[];
+  models: readonly string[];
   taskId: string;
   revision: boolean;
   latest: boolean;
@@ -3469,72 +3757,139 @@ function BuildCard({
       </div>
     );
 
-  const doneSteps = steps.filter((s) => s.status === 'complete').length;
   return (
-    <div>
-      <div className="flex items-center gap-3 text-[13.5px] text-ink-dim">
-        {/* Slow orbit while the job waits in the queue for Leo; brisk once Leo is writing. The
-            ring fills as Leo reports finished steps. */}
+    <BuildStory
+      queued={queued}
+      revision={revision}
+      steps={steps}
+      startedAt={t?.createdAt}
+      sections={sections}
+      models={models}
+    />
+  );
+}
+
+/** Each phase Leo reports, told the way a colleague would say it. */
+const PHASE_LINES: Record<string, { working: string; done: string }> = {
+  write: { working: 'Writing your sections, teacher notes and questions…', done: 'Wrote every section' },
+  check: { working: 'Double-checking facts, timings and the quiz answers…', done: 'Checked facts and timings' },
+  slides: { working: 'Laying it out as slides and picking a design for each one…', done: 'Designed the slides' },
+};
+const WAIT_TIPS = [
+  'Every slide stays editable afterwards: wording, timing and models.',
+  'Labels on each 3D model can be read aloud in 13 languages.',
+  'Present mode keeps the controls out of the way until you hover.',
+  'Nothing is shared until you choose to publish it.',
+];
+
+function BuildStory({
+  queued,
+  revision,
+  steps,
+  startedAt,
+  sections,
+  models,
+}: {
+  queued: boolean;
+  revision: boolean;
+  steps: readonly { id: string; label: string; status: string; detail?: string | null }[];
+  startedAt?: string;
+  sections: readonly OutlineSection[];
+  models: readonly string[];
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const since = startedAt ? Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000)) : 0;
+  const elapsed = `${Math.floor(since / 60)}:${String(since % 60).padStart(2, '0')}`;
+  const tip = WAIT_TIPS[Math.floor(since / 8) % WAIT_TIPS.length]!;
+
+  const done = steps.filter((s) => s.status === 'complete');
+  const current = steps.find((s) => s.status === 'working');
+  const failedStep = steps.find((s) => s.status === 'failed');
+  const writing = !queued && (!steps.length || steps.some((s) => s.id === 'write' && s.status === 'working'));
+  const written = steps.some((s) => s.id === 'write' && s.status === 'complete');
+  const total = sections.reduce((sum, x) => sum + x.minutes, 0);
+
+  const opener = revision
+    ? 'Got it. I’m making that change to your lesson now.'
+    : `Thanks, the outline looks good. I’m turning it into ${sections.length || 'your'} sections${
+        total ? ` across ${total} minutes` : ''
+      }${models.length ? `, with ${listOf([...models])} to explore in 3D` : ''}.`;
+  const live = queued
+    ? 'Waiting for a free writer. This usually takes a few seconds…'
+    : current
+      ? (PHASE_LINES[current.id]?.working ?? `${current.label}…`)
+      : 'Getting started…';
+
+  return (
+    <div className="build-story" role="status" aria-live="polite">
+      <div className="build-story-head">
         <OrbitMark
           size={44}
           tempo={queued ? 'wait' : 'work'}
-          progress={steps.length ? doneSteps / steps.length : undefined}
+          progress={steps.length ? done.length / Math.max(steps.length, 3) : undefined}
         />
-        <div role="status" aria-live="polite">
-          <p className="lc-shimmer text-[14px] font-medium text-ink">
-            {queued
-              ? 'Queued for Leo, the lesson writer…'
-              : revision
-                ? 'Updating the lesson'
-                : 'Writing the lesson'}
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-ink">Leo · lesson writer</p>
+          <p className="text-[12px] text-ink-faint">
+            {queued ? 'Queued' : 'Working'} · {elapsed}
           </p>
-          {steps.length ? (
-            <p className="text-[12.5px] text-ink-faint">
-              {doneSteps} of {steps.length} steps done
-            </p>
-          ) : null}
         </div>
       </div>
-      {steps.length ? (
-        <ol className="ml-[7px] mt-2.5 space-y-2 border-l border-hairline-strong pl-4">
-          {steps.map((step) => (
-            <li key={step.id} className="flex items-start gap-2 text-[13.5px]">
-              <span className="mt-[3px] shrink-0" aria-hidden>
-                {step.status === 'complete' ? (
-                  <Check size={13} strokeWidth={2.5} className="text-state-approved" />
-                ) : step.status === 'failed' ? (
-                  <CircleAlert size={13} className="text-state-rejected" />
-                ) : (
-                  <OrbitMark size={15} intro={false} />
-                )}
-              </span>
-              <span className={step.status === 'working' ? 'text-ink' : 'text-ink-dim'}>
-                {step.label}
-                {step.detail && step.status === 'working' ? (
-                  <span className="text-ink-faint"> · {step.detail}</span>
-                ) : null}
-              </span>
-            </li>
-          ))}
-        </ol>
-      ) : !revision ? (
-        <ul className="mt-5 space-y-3 text-ink-dim" aria-label="Planned lesson tasks">
-          {[
-            'Writing the lesson and teacher notes',
-            'Placing the selected 3D models',
-            'Adding hotspots and annotations',
-            'Building the teach-back and quiz',
-          ].map((label) => (
-            <li key={label} className="flex items-center gap-3">
-              <span aria-hidden className="h-5 w-5 rounded-full border-2 border-hairline-strong" />
-              {label}
-            </li>
-          ))}
-        </ul>
+
+      <div className="build-thread">
+        <p className="build-bubble">{opener}</p>
+        {done.map((step) => (
+          <p key={step.id} className="build-bubble is-done">
+            <Check size={14} strokeWidth={2.6} aria-hidden />
+            {PHASE_LINES[step.id]?.done ?? step.label}
+          </p>
+        ))}
+        {failedStep ? (
+          <p className="build-bubble is-failed">
+            <CircleAlert size={14} aria-hidden />
+            {failedStep.label} ran into a problem. I’ll keep going with the rest.
+          </p>
+        ) : null}
+        <p className="build-bubble is-live">
+          <span className="lc-shimmer">{live}</span>
+          {current?.detail ? <span className="text-ink-faint"> · {current.detail}</span> : null}
+          <span className="build-typing" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+        </p>
+      </div>
+
+      {sections.length ? (
+        <div className="build-board" aria-label="Your lesson, section by section">
+          {sections.map((x, i) => {
+            const tone = ROLE_TONE[x.role] ?? NEUTRAL_TONE;
+            return (
+              <div
+                key={`${x.title}-${i}`}
+                className={cn('build-tile', tone.tint, writing && 'is-writing', written && 'is-written')}
+                style={{ flexGrow: x.minutes, animationDelay: `${i * 0.35}s` }}
+              >
+                <span className={cn('build-tile-time', tone.text)}>{x.minutes} min</span>
+                <span className="build-tile-title">{x.title}</span>
+                {written ? <Check size={13} strokeWidth={2.6} className="build-tile-check" aria-hidden /> : null}
+              </div>
+            );
+          })}
+        </div>
       ) : null}
-      <p className="mt-3 text-[12.5px] text-ink-faint">
-        You can leave this page and check progress in History.
-      </p>
+
+      <div className="build-foot">
+        <span>
+          <Lightbulb size={13} aria-hidden /> {tip}
+        </span>
+        <span className="text-ink-faint">You can leave this page. I’ll keep going, and it’ll be in History.</span>
+      </div>
     </div>
   );
 }

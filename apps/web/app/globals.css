@@ -11348,7 +11348,8 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
   flex: 1;
   min-width: 0;
   min-height: 40px;
-  max-height: 180px;
+  /* Four lines (16px × 1.45) plus padding; longer prompts scroll inside the box. */
+  max-height: calc(4 * 1.45em + 18px);
   padding: 9px 4px;
   border: 0;
   outline: 0;
@@ -11945,6 +11946,19 @@ body:has(.agent-shell-v2) {
   color: #15161c;
   opacity: 0.09;
   pointer-events: none;
+  /* Keep the pattern out from behind the text column, so its lines never cross the words; it
+     still shows along the top and bottom edges and beside the text. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0 50%, #000 66%),
+    linear-gradient(180deg, #000 0, transparent 13%, transparent 87%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0 50%, #000 66%),
+    linear-gradient(180deg, #000 0, transparent 13%, transparent 87%, #000 100%);
+}
+@media (max-width: 900px) {
+  /* One column: the text spans the slide, so the pattern keeps to the edges. */
+  .deck-shapes {
+    -webkit-mask-image: linear-gradient(180deg, #000 0, transparent 12%, transparent 88%, #000 100%);
+    mask-image: linear-gradient(180deg, #000 0, transparent 12%, transparent 88%, #000 100%);
+  }
 }
 .deck-body {
   flex: 1;
@@ -12635,4 +12649,1590 @@ body:has(.agent-shell-v2) {
   inset: 0;
   opacity: 0;
   cursor: pointer;
+}
+
+/* Landing: no square ring on the prompt box; the rounded box itself shows focus. */
+.learning-site .learning-site-composer textarea:focus,
+.learning-site .learning-site-composer textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+.learning-site .learning-site-composer:focus-within {
+  border-color: #6d64e8;
+  box-shadow: 0 0 0 4px rgb(67 56 202 / 0.12), 0 8px 26px #1923510a;
+}
+
+/* Landing: what you can make */
+.learning-showcase {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding: 10px 0 60px;
+}
+.learning-show {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #fff;
+  border: 1px solid #ebe9f6;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.learning-show:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px -18px rgb(49 41 150 / 0.28);
+}
+.learning-show > div {
+  position: relative;
+  z-index: 1;
+  padding: 28px 30px 0;
+}
+.learning-show img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 4px;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  object-position: 70% 50%;
+}
+.learning-show-wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+}
+.learning-show-wide > div {
+  flex: 0 1 42%;
+  padding: 44px 0 44px 48px;
+}
+.learning-show-wide img {
+  flex: 1 1 58%;
+  min-width: 0;
+  margin: 0;
+}
+.learning-show-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 99px;
+  background: #fff;
+  color: #3c33c9;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(30 27 75 / 0.08);
+}
+.learning-show h3 {
+  margin: 16px 0 10px;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.8px;
+  font-weight: 550;
+  color: #14152b;
+  text-wrap: balance;
+}
+.learning-show-wide h3 {
+  font-size: 34px;
+  letter-spacing: -1.3px;
+}
+.learning-show p {
+  max-width: 420px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #5b5d70;
+}
+.learning-how-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 44px;
+  list-style: none;
+  padding: 0;
+}
+.learning-how-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid #e7e7ee;
+  border-radius: 99px;
+  font-size: 13px;
+  color: #33344a;
+}
+.learning-how-facts svg {
+  color: #4338ca;
+}
+@media (max-width: 860px) {
+  .learning-showcase {
+    grid-template-columns: 1fr;
+  }
+  .learning-show-wide {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .learning-show-wide > div {
+    padding: 28px 26px 0;
+  }
+  .learning-show-wide h3 {
+    font-size: 26px;
+  }
+  .learning-show > div {
+    padding: 24px 24px 0;
+  }
+}
+@media (max-width: 760px) {
+  .learning-audiences {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 10px 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .learning-show {
+    transition: none;
+  }
+  .learning-show:hover {
+    transform: none;
+  }
+}
+.learning-show:not(.learning-show-wide) img,
+.learning-show-wide img {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%);
+  mask-image: linear-gradient(to bottom, transparent, #000 22%);
+}
+@media (min-width: 861px) {
+  .learning-show-wide img {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 18%);
+    mask-image: linear-gradient(to right, transparent, #000 18%);
+  }
+}
+
+/* ── Slides: entrance, and Leo's rich content cards ── */
+.deck-slide {
+  animation: deck-in 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes deck-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.deck-extras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  align-items: start;
+  margin-top: 6px;
+}
+.deck-extra {
+  display: grid;
+  animation: deck-card-in 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+@keyframes deck-card-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.deck-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: 0 1px 0 rgb(20 20 40 / 0.05), 0 10px 26px -16px rgb(20 20 60 / 0.35);
+  text-align: left;
+  color: #15161c;
+}
+.deck-card > p {
+  margin: 0;
+  font-size: clamp(15px, 1.2vw, 19px);
+  line-height: 1.42;
+  font-weight: 560;
+}
+.deck-card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  background: rgb(21 22 28 / 0.07);
+  color: rgb(21 22 28 / 0.78);
+}
+/* Did you know: a sticky note, slightly turned */
+.deck-fact {
+  background: #fff4b8;
+  transform: rotate(-0.8deg);
+  box-shadow: 0 14px 24px -18px rgb(120 90 0 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.04);
+}
+.deck-fact::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 70px;
+  height: 18px;
+  margin-left: -35px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.65);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  transform: rotate(2deg);
+}
+.deck-fact .deck-card-tag { background: #ffd84f; color: #5a4300; }
+/* Think of it like: a big quote */
+.deck-analogy {
+  background: linear-gradient(150deg, #ffffff, #f1efff);
+  border-left: 5px solid #6d5df5;
+}
+.deck-analogy .deck-card-tag { background: #e7e3ff; color: #3f32c4; }
+.deck-analogy > p { font-style: italic; }
+/* In real life */
+.deck-example {
+  background: linear-gradient(150deg, #ffffff, #e9f8ef);
+  border-left: 5px solid #1f9d5a;
+}
+.deck-example .deck-card-tag { background: #d3f1df; color: #146a3c; }
+/* Myth or fact: a card that flips */
+.deck-myth {
+  display: grid;
+  min-height: 150px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  perspective: 900px;
+  cursor: pointer;
+}
+.deck-myth-face {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  backface-visibility: hidden;
+  transition: transform 0.55s cubic-bezier(0.3, 0.7, 0.2, 1);
+  box-shadow: 0 10px 26px -16px rgb(20 20 60 / 0.4);
+}
+.deck-myth-face p {
+  margin: 0;
+  font-size: clamp(15px, 1.2vw, 19px);
+  line-height: 1.42;
+  font-weight: 620;
+}
+.deck-myth-front { background: #ffe1db; }
+.deck-myth-front .deck-card-tag { background: #ffc2b6; color: #8a2414; }
+.deck-myth-front small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: auto;
+  font-size: 12px;
+  font-weight: 650;
+  color: rgb(138 36 20 / 0.8);
+}
+.deck-myth-back {
+  background: #d9f5e3;
+  transform: rotateY(180deg);
+}
+.deck-myth-back .deck-card-tag { background: #1f9d5a; color: #fff; }
+.deck-myth[data-flipped] .deck-myth-front { transform: rotateY(-180deg); }
+.deck-myth[data-flipped] .deck-myth-back { transform: rotateY(0deg); }
+/* Key words: pills that open */
+.deck-terms ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deck-terms li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.deck-terms li[data-open] { flex-basis: 100%; }
+.deck-terms li button {
+  align-self: flex-start;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #15161c;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.deck-terms li button[aria-expanded='false'] {
+  background: #fff;
+  color: #15161c;
+  box-shadow: inset 0 0 0 1.5px #15161c;
+}
+.deck-terms li span {
+  padding-left: 4px;
+  font-size: clamp(14px, 1.1vw, 17px);
+  line-height: 1.4;
+  animation: deck-in 0.25s ease both;
+}
+/* Step by step: a numbered path revealed one step at a time */
+.deck-steps ol {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deck-steps li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0 0 12px;
+  opacity: 0.35;
+  transition: opacity 0.3s ease;
+}
+.deck-steps li[data-shown] { opacity: 1; }
+.deck-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 30px;
+  bottom: 2px;
+  width: 2px;
+  background: rgb(21 22 28 / 0.15);
+}
+.deck-steps li b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #15161c;
+  color: #fff;
+  font-size: 14px;
+}
+.deck-steps li span {
+  padding-top: 4px;
+  font-size: clamp(14px, 1.15vw, 18px);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.deck-steps li[data-shown] span { animation: deck-in 0.3s ease both; }
+.deck-steps .deck-btn { align-self: flex-start; }
+@media (prefers-reduced-motion: reduce) {
+  .deck-slide,
+  .deck-extra,
+  .deck-terms li span,
+  .deck-steps li[data-shown] span { animation: none; }
+  .deck-myth-face { transition: none; }
+}
+
+/* ── Present mode: the stage is the slide; the header floats in only when needed ── */
+.lesson-experience.is-presenting .playground-header {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 70;
+  width: min(1180px, calc(100% - 24px));
+  min-height: 56px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid rgb(20 20 40 / 0.08);
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.9);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 18px 50px -20px rgb(20 20 60 / 0.4);
+  transform: translateX(-50%);
+  transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lesson-experience.is-presenting .playground-header[data-hidden]:not(:focus-within) {
+  opacity: 0;
+  transform: translate(-50%, calc(-100% - 20px));
+  pointer-events: none;
+}
+.lesson-experience.is-presenting .playground-header h1 {
+  font-size: 15px;
+}
+/* A thin line across the top shows how far through the lesson the class is. */
+.present-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 71;
+  height: 4px;
+  background: rgb(20 20 40 / 0.06);
+  pointer-events: none;
+}
+.present-progress::after {
+  content: '';
+  display: block;
+  width: var(--p, 0%);
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(90deg, #6366f1, #f59e0b);
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* With the header out of the way, the slide fills the screen. */
+.lesson-experience.is-presenting .lesson-reading-stage {
+  padding: 14px 14px 12px;
+}
+.lesson-experience.is-presenting .deck {
+  min-height: calc(100dvh - 30px);
+}
+.lesson-experience.is-presenting .deck-model {
+  min-height: 0;
+}
+
+/* ── Minimal 3D viewer: the model fills the space; tools appear on hover ── */
+.annotation-native.is-minimal {
+  background: transparent;
+}
+.annotation-native.is-minimal .annotation-learning-grid {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+}
+.annotation-native.is-minimal .annotation-learning-canvas {
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 60%, #ffffff 0%, #f3f1ec 70%);
+}
+/* Tools: a small glass pill in the top-right corner */
+.annotation-native.is-minimal .annotation-learning-toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 8;
+  min-height: 0;
+  gap: 6px;
+  padding: 5px;
+  border: 1px solid rgb(20 20 40 / 0.08);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.82);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px -14px rgb(20 20 60 / 0.4);
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.25s ease;
+}
+.annotation-native.is-minimal .annotation-learning-toolbar > div:first-child {
+  display: none;
+}
+.annotation-native.is-minimal .annotation-learning-toolbar nav:not(:has(button + button)) {
+  display: none;
+}
+.annotation-native.is-minimal .annotation-learning-toolbar nav,
+.annotation-native.is-minimal .annotation-learner-tools {
+  border: 0;
+  background: transparent;
+}
+.annotation-native.is-minimal .annotation-learning-toolbar .annotation-toolbar-button {
+  border-color: transparent;
+  background: transparent;
+}
+.annotation-native.is-minimal .annotation-learning-toolbar .annotation-toolbar-button:hover {
+  background: rgb(20 20 40 / 0.06);
+}
+/* Guide panel: a floating card, only when the model has guided points */
+.annotation-native.is-minimal .annotation-learning-panel {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 7;
+  width: min(320px, calc(100% - 24px));
+  max-height: calc(100% - 80px);
+  padding: 16px;
+  border: 1px solid rgb(20 20 40 / 0.08);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.92);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 40px -20px rgb(20 20 60 / 0.45);
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.25s ease;
+}
+.annotation-native.is-minimal[data-points='no'] .annotation-learning-panel {
+  display: none;
+}
+.annotation-native.is-minimal:is(:hover, :focus-within) .annotation-learning-toolbar,
+.annotation-native.is-minimal:is(:hover, :focus-within) .annotation-learning-panel {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+/* Touch screens have no hover: keep the tools visible but light. */
+@media (hover: none) {
+  .annotation-native.is-minimal .annotation-learning-toolbar {
+    opacity: 0.92;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+/* Inside a slide, the viewer sits flush in the model area. */
+.deck-model .lesson-interaction,
+.deck-model .annotation-studio-frame {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.deck-model .lesson-interaction {
+  display: flex;
+  flex-direction: column;
+}
+.deck-model {
+  background: transparent;
+  box-shadow: none;
+}
+.deck-model .annotation-native.is-minimal .annotation-learning-canvas {
+  border-radius: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lesson-experience.is-presenting .playground-header,
+  .annotation-native.is-minimal .annotation-learning-toolbar,
+  .annotation-native.is-minimal .annotation-learning-panel,
+  .present-progress::after {
+    transition: none;
+  }
+}
+
+/* ── Present mode v2: one screen, no scrolling; controls live in the top-right corner ── */
+.lesson-playground.lesson-experience.is-presenting {
+  height: 100dvh;
+  overflow: hidden;
+}
+.lesson-experience.is-presenting .playground-playback-body {
+  flex: 1;
+  min-height: 0;
+}
+.lesson-experience.is-presenting .lesson-reading-stage {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 14px;
+  scrollbar-gutter: auto;
+}
+.lesson-experience.is-presenting .lesson-content:has(> .deck) {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+}
+.lesson-experience.is-presenting .lesson-content > .deck {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+.lesson-experience.is-presenting .deck-body {
+  min-height: 0;
+  grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.2fr);
+}
+.lesson-experience.is-presenting .deck-slide {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.lesson-experience.is-presenting .deck-slide::-webkit-scrollbar {
+  display: none;
+}
+.lesson-experience.is-presenting .deck-question {
+  font-size: clamp(24px, min(3vw, 5.6vh), 58px);
+}
+.lesson-experience.is-presenting .deck-card > p,
+.lesson-experience.is-presenting .deck-myth-face p {
+  font-size: clamp(14px, min(1.15vw, 2.1vh), 20px);
+}
+/* Header: a small icon pill in the top-right corner */
+.lesson-experience.is-presenting .playground-header {
+  left: auto;
+  right: 14px;
+  top: 14px;
+  width: auto;
+  min-height: 0;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 14px;
+  transform: none;
+}
+.lesson-experience.is-presenting .playground-header[data-hidden]:not(:focus-within) {
+  transform: translateY(calc(-100% - 24px));
+}
+.lesson-experience.is-presenting .playground-title {
+  gap: 0;
+}
+.lesson-experience.is-presenting .playground-title > div {
+  display: none;
+}
+.lesson-experience.is-presenting .playground-title > a,
+.lesson-experience.is-presenting .playground-header > button,
+.lesson-experience.is-presenting .playground-fullscreen-control > button {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+}
+.lesson-experience.is-presenting .playground-title > a:hover,
+.lesson-experience.is-presenting .playground-header > button:hover,
+.lesson-experience.is-presenting .playground-fullscreen-control > button:hover,
+.lesson-experience.is-presenting .playground-header > button[aria-pressed='true'] {
+  background: rgb(20 20 40 / 0.07);
+}
+.lesson-experience.is-presenting .present-tools-btn > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.lesson-experience.is-presenting .playground-modes {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgb(20 20 40 / 0.05);
+}
+.lesson-experience.is-presenting .playground-modes :is(a, button) {
+  min-height: 30px;
+  padding: 0 8px;
+  gap: 0;
+  font-size: 0;
+}
+.lesson-experience.is-presenting .playground-fullscreen-control > span {
+  display: none;
+}
+/* Section controls: a second small pill just below, on the same hover */
+.present-dock {
+  position: fixed;
+  top: 64px;
+  right: 14px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid rgb(20 20 40 / 0.08);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.9);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 18px 50px -20px rgb(20 20 60 / 0.4);
+  color: #252527;
+  transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.present-dock[data-hidden]:not(:focus-within) {
+  opacity: 0;
+  transform: translateY(calc(-100% - 80px));
+  pointer-events: none;
+}
+.present-pause-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.present-pause-btn:hover {
+  background: rgb(20 20 40 / 0.07);
+}
+.present-dock .lesson-presentation-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.present-dock .lesson-presentation-controls > progress,
+.present-dock .presentation-playback-status {
+  display: none;
+}
+.present-dock .presentation-navigation {
+  gap: 4px;
+}
+.present-dock .presentation-navigation select {
+  max-width: 220px;
+  height: 34px;
+  padding: 0 28px 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.present-dock .presentation-navigation > button {
+  min-height: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.present-dock .presentation-navigation output {
+  padding: 0 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.present-dock .presentation-playback-options > summary {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+/* The model's own tools move to its bottom-left, away from the corner controls. */
+.annotation-native.is-minimal .annotation-learning-toolbar {
+  top: auto;
+  right: auto;
+  bottom: 12px;
+  left: 12px;
+  transform: translateY(6px);
+}
+@media (max-width: 760px) {
+  .lesson-experience.is-presenting .deck-body {
+    grid-template-columns: 1fr;
+  }
+  .present-dock .presentation-navigation select {
+    max-width: 130px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .present-dock {
+    transition: none;
+  }
+}
+
+/* ── Present mode v3: one quiet strip along the bottom, full strength on hover ── */
+.lesson-experience.is-presenting .lesson-reading-stage {
+  padding: 14px 14px 64px;
+}
+.lesson-experience.is-presenting .playground-header,
+.present-dock {
+  position: fixed;
+  top: auto;
+  bottom: 10px;
+  z-index: 70;
+  height: 46px;
+  min-height: 46px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  opacity: 0.38;
+  transform: none;
+  transition: opacity 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.present-dock {
+  left: 14px;
+  right: auto;
+}
+.lesson-experience.is-presenting .playground-header {
+  right: 14px;
+  left: auto;
+}
+.lesson-experience.is-presenting .playground-header:is(:hover, :focus-within),
+.present-dock:is(:hover, :focus-within, :has([open])) {
+  opacity: 1;
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 10px 30px -16px rgb(20 20 60 / 0.4);
+}
+/* The old hide-and-slide states no longer apply. */
+.lesson-experience.is-presenting .playground-header[data-hidden],
+.present-dock[data-hidden] {
+  opacity: 0.38;
+  transform: none;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .lesson-experience.is-presenting .playground-header,
+  .present-dock {
+    opacity: 0.8;
+  }
+}
+@media (max-width: 760px) {
+  .lesson-experience.is-presenting .lesson-reading-stage {
+    padding-bottom: 112px;
+  }
+  .present-dock {
+    bottom: 60px;
+    right: 14px;
+  }
+}
+
+/* Lesson build: Leo narrates while a storyboard of the outline fills in. */
+.build-story {
+  max-width: 760px;
+  padding: 18px 20px 16px;
+  border: 1px solid #ececf2;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #fff 0%, #fbfaff 100%);
+  box-shadow: 0 14px 36px -24px rgba(67, 56, 202, 0.35);
+}
+.build-story-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.build-thread {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 14px 0 0 56px;
+}
+.build-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 9px 14px;
+  border-radius: 4px 16px 16px 16px;
+  background: #f3f2fb;
+  color: #1d1f2b;
+  font-size: 14px;
+  line-height: 1.45;
+  animation: build-bubble-in 0.35s ease-out both;
+}
+.build-bubble.is-done {
+  background: #ecf8f1;
+  color: #17603a;
+  font-size: 13px;
+}
+.build-bubble.is-failed {
+  background: #fdf1f1;
+  color: #9b2c2c;
+  font-size: 13px;
+}
+.build-bubble.is-live {
+  background: #fff;
+  border: 1px solid #e4e1fb;
+}
+.build-typing {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 2px;
+}
+.build-typing i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #8b83e8;
+  animation: build-dot 1.2s ease-in-out infinite;
+}
+.build-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.build-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.build-board {
+  display: flex;
+  gap: 6px;
+  margin: 18px 0 0;
+}
+.build-tile {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-basis: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 10px 12px;
+  overflow: hidden;
+  border-radius: 12px;
+  animation: build-bubble-in 0.4s ease-out both;
+}
+.build-tile-time {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.build-tile-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #2a2c38;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.build-tile.is-writing::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.75) 50%, transparent 80%);
+  content: '';
+  transform: translateX(-100%);
+  animation: build-sweep 2.4s ease-in-out infinite;
+  animation-delay: inherit;
+}
+.build-tile-check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  color: #17803f;
+}
+.build-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #e6e4f2;
+  color: #5b5d6a;
+  font-size: 12.5px;
+}
+.build-foot > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@keyframes build-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes build-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+@keyframes build-sweep {
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (max-width: 640px) {
+  .build-thread {
+    margin-left: 0;
+  }
+  .build-board {
+    flex-wrap: wrap;
+  }
+  .build-tile {
+    flex-basis: calc(50% - 3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .build-bubble,
+  .build-tile,
+  .build-typing i,
+  .build-tile.is-writing::after {
+    animation: none;
+  }
+}
+
+/* ── Slide scenes: the same deck, laid out differently for each moment ──
+   The model element never moves in the DOM; each scene only re-places it, so it never reloads. */
+.deck {
+  --deck-bar-h: 62px;
+}
+.deck[data-scene] .deck-body {
+  position: relative;
+}
+.lesson-experience.is-presenting .deck[data-scene='stage'] .deck-body,
+.lesson-experience.is-presenting .deck[data-scene='spotlight'] .deck-body,
+.lesson-experience.is-presenting .deck[data-scene='game'] .deck-body,
+.lesson-experience.is-presenting .deck[data-scene='mystery'] .deck-body,
+.deck[data-scene='stage'] .deck-body,
+.deck[data-scene='spotlight'] .deck-body,
+.deck[data-scene='game'] .deck-body,
+.deck[data-scene='mystery'] .deck-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Stage: the model fills the slide; one big question floats over it. */
+.deck[data-scene='stage'][data-model='yes'] .deck-body {
+  padding: 0;
+}
+.deck[data-scene='stage'][data-model='yes'] .deck-model {
+  grid-area: 1 / 1;
+  min-height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.deck[data-scene='stage'][data-model='yes'] .deck-slide {
+  grid-area: 1 / 1;
+  z-index: 2;
+  align-self: start;
+  justify-self: start;
+  max-width: min(600px, 52%);
+  margin: clamp(14px, 2.4vw, 36px);
+  padding: clamp(14px, 1.6vw, 24px) clamp(16px, 2vw, 28px);
+  border-radius: 20px;
+  background: rgb(255 255 255 / 0.84);
+  box-shadow: 0 18px 40px -24px rgb(20 20 50 / 0.45);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+.deck[data-scene='stage'][data-model='yes'] .deck-slide > * {
+  pointer-events: auto;
+}
+.deck[data-scene='stage'] .deck-question {
+  font-size: clamp(26px, min(3.2vw, 5.8vh), 60px);
+}
+
+/* Spotlight and game: the content takes the whole slide; the model waits in a corner. */
+.deck[data-scene='spotlight'] .deck-model,
+.deck[data-scene='game'] .deck-model {
+  position: absolute;
+  right: clamp(12px, 1.6vw, 24px);
+  bottom: clamp(12px, 1.6vw, 24px);
+  z-index: 3;
+  width: clamp(170px, 21%, 320px);
+  min-height: 0;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: 0 16px 36px -18px rgb(20 20 50 / 0.5), 0 0 0 1px rgb(20 20 40 / 0.08);
+  transition: width 0.3s ease;
+}
+.deck[data-scene='spotlight'] .deck-slide {
+  align-items: center;
+  justify-content: center;
+  max-width: 1080px;
+  width: 100%;
+  margin: 0 auto;
+  text-align: center;
+}
+.deck[data-scene='spotlight'] .deck-question {
+  font-size: clamp(32px, min(4.6vw, 8vh), 88px);
+  line-height: 1.05;
+}
+.deck[data-scene='spotlight'] .deck-text {
+  font-size: clamp(18px, min(1.8vw, 3vh), 30px);
+}
+.deck[data-scene='spotlight'] .deck-blocks,
+.deck[data-scene='spotlight'] .deck-extras {
+  align-items: center;
+  justify-content: center;
+}
+.deck[data-scene='game'] .deck-slide {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-right: clamp(0px, 22%, 340px);
+}
+.deck[data-scene='game'] .deck-question {
+  font-size: clamp(24px, min(2.8vw, 5vh), 52px);
+}
+.deck[data-scene='game'] .deck-vote li {
+  min-height: clamp(48px, 7vh, 72px);
+  font-size: clamp(16px, min(1.6vw, 2.8vh), 26px);
+}
+.deck-vote li > em {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 50%;
+  background: #15161c;
+  color: #fff;
+  font-size: 0.8em;
+  font-style: normal;
+  font-weight: 800;
+}
+
+/* Mystery: a dark, story-like opener. The model is hidden until the class moves on. */
+.deck[data-scene='mystery'] {
+  background: radial-gradient(circle at 28% 30%, #2f2a6e 0%, #15123a 52%, #0a0918 100%);
+  color: #f5f4ff;
+}
+.deck[data-scene='mystery'] .deck-shapes {
+  display: none;
+}
+.deck[data-scene='mystery'] .deck-model {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  pointer-events: none;
+}
+.deck[data-scene='mystery'] .deck-slide {
+  justify-content: center;
+  max-width: 980px;
+  margin: 0 auto;
+}
+.deck[data-scene='mystery'] .deck-kicker {
+  color: rgb(245 244 255 / 0.6);
+}
+.deck[data-scene='mystery'] .deck-question {
+  font-size: clamp(30px, min(4vw, 7vh), 74px);
+  color: #fff;
+}
+.deck[data-scene='mystery'] .deck-text {
+  color: rgb(245 244 255 / 0.8);
+}
+.deck[data-scene='mystery'] .deck-bar {
+  background: rgb(10 9 24 / 0.6);
+  border-top-color: rgb(255 255 255 / 0.08);
+  color: #fff;
+}
+.deck[data-scene='mystery'] .deck-bar button,
+.deck[data-scene='mystery'] .deck-bar select {
+  color: #f5f4ff;
+}
+.deck[data-scene='mystery'] .deck-dots i {
+  background: rgb(255 255 255 / 0.25);
+}
+.deck[data-scene='mystery'] .deck-dots i[data-on] {
+  background: #ffd84f;
+}
+.deck[data-scene='mystery'] .deck-note {
+  color: #15161c;
+}
+.deck-mystery {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.deck-scene-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #ffd84f;
+  color: #1a1636;
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+.deck-mystery-text {
+  margin: 0;
+  font-size: clamp(20px, min(2.2vw, 3.8vh), 38px);
+  font-style: italic;
+  line-height: 1.4;
+  color: #fff;
+  animation: deck-fade-up 0.8s ease-out both;
+}
+.deck[data-scene='mystery'] .deck-reveal p {
+  color: #fff;
+}
+.deck[data-scene='mystery'] .deck-btn {
+  background: #ffd84f;
+  color: #1a1636;
+}
+
+/* Builds: each new point slides in. */
+.deck-in {
+  animation: deck-fade-up 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.deck-extra,
+.deck-blocks > * {
+  animation: deck-fade-up 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.deck-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 7px 14px 7px 10px;
+  border: 1px dashed rgb(20 20 40 / 0.25);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.5);
+  color: rgb(21 22 28 / 0.7);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.deck[data-scene='mystery'] .deck-more {
+  border-color: rgb(255 255 255 / 0.3);
+  background: rgb(255 255 255 / 0.08);
+  color: rgb(255 255 255 / 0.85);
+}
+.deck[data-scene='spotlight'] .deck-more {
+  align-self: center;
+}
+.deck-more:hover {
+  border-style: solid;
+}
+.deck-dots {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 4px;
+}
+.deck-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgb(20 20 40 / 0.18);
+  transition: background 0.2s, transform 0.2s;
+}
+.deck-dots i[data-on] {
+  background: #4338ca;
+  transform: scale(1.15);
+}
+
+/* True or false: big statements, thumbs up or down, then the reveal. */
+.deck-tf {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deck-tf li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: clamp(12px, 1.4vw, 20px) clamp(14px, 1.8vw, 24px);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: 0 1px 0 rgb(20 20 40 / 0.06), 0 10px 24px -18px rgb(20 20 50 / 0.4);
+  transition: background 0.25s;
+}
+.deck-tf li > p {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: clamp(17px, min(1.7vw, 3vh), 30px);
+  font-weight: 650;
+  line-height: 1.3;
+}
+.deck-tf-ask {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.deck-tf-ask > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgb(21 22 28 / 0.45);
+  font-size: 13px;
+}
+.deck-tf-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 420px;
+  animation: deck-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.deck-tf-verdict b {
+  font-size: clamp(20px, min(2vw, 3.4vh), 34px);
+  font-weight: 850;
+  letter-spacing: -0.01em;
+}
+.deck-tf-verdict span {
+  font-size: clamp(13px, 1.1vw, 18px);
+  line-height: 1.35;
+  color: rgb(21 22 28 / 0.75);
+}
+.deck-tf li[data-state='true'] {
+  background: #dcf5e5;
+}
+.deck-tf li[data-state='true'] b {
+  color: #15803d;
+}
+.deck-tf li[data-state='false'] {
+  background: #ffe1df;
+}
+.deck-tf li[data-state='false'] b {
+  color: #c2261b;
+}
+
+/* One huge number. */
+.deck-bignum {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  animation: deck-pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.deck-bignum b {
+  font-size: clamp(64px, min(10vw, 17vh), 200px);
+  font-weight: 850;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  background: linear-gradient(120deg, #4338ca, #c026d3 55%, #f59e0b);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.deck-bignum span {
+  max-width: 28ch;
+  font-size: clamp(18px, min(1.8vw, 3vh), 32px);
+  font-weight: 600;
+  color: rgb(21 22 28 / 0.75);
+}
+.deck[data-scene='split'] .deck-bignum {
+  align-items: flex-start;
+  text-align: left;
+}
+
+/* Guess the part. */
+.deck-parts[data-quiz] .deck-part-hidden {
+  color: #4338ca;
+}
+.deck-parts[data-quiz] .deck-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Team scores, kept for the whole lesson. */
+.deck-teams {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px clamp(14px, 2vw, 28px);
+  background: rgb(21 22 28 / 0.9);
+  color: #fff;
+}
+.deck-teams > svg {
+  color: #ffd84f;
+}
+.deck-team {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.1);
+}
+.deck-team b {
+  font-size: 13px;
+  font-weight: 650;
+}
+.deck-team button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  cursor: pointer;
+}
+.deck-team button:hover {
+  background: rgb(255 255 255 / 0.28);
+}
+.deck-team-score {
+  min-width: 1.6em;
+  font-size: 18px;
+  font-style: normal;
+  font-weight: 850;
+  text-align: center;
+  color: #ffd84f;
+  animation: deck-pop 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.deck-team-add {
+  padding: 4px 10px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(255 255 255 / 0.8);
+  font-size: 12px;
+  cursor: pointer;
+}
+.deck-timer[data-running] {
+  animation: deck-pulse 1s ease-in-out infinite;
+}
+
+@keyframes deck-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes deck-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes deck-pulse {
+  50% {
+    box-shadow: 0 0 0 8px rgb(67 56 202 / 0.12);
+  }
+}
+@media (max-width: 900px) {
+  .deck[data-scene='stage'][data-model='yes'] .deck-slide {
+    max-width: none;
+  }
+  .deck[data-scene='spotlight'] .deck-model,
+  .deck[data-scene='game'] .deck-model {
+    width: 40%;
+  }
+  .deck[data-scene='game'] .deck-slide {
+    padding-right: 0;
+    padding-bottom: 32%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-in,
+  .deck-extra,
+  .deck-blocks > *,
+  .deck-mystery-text,
+  .deck-tf-verdict,
+  .deck-bignum,
+  .deck-team-score,
+  .deck-timer[data-running] {
+    animation: none;
+  }
+}
+.deck[data-scene='mystery'] .deck-bar > .deck-note-btn,
+.deck[data-scene='mystery'] .deck-bar > button:not(.deck-next) {
+  border-color: rgb(255 255 255 / 0.16);
+  background: rgb(255 255 255 / 0.08);
+  color: #f5f4ff;
+}
+.deck[data-scene='mystery'] .deck-bar ol button {
+  color: rgb(245 244 255 / 0.7);
+}
+.deck[data-scene='mystery'] .deck-bar ol button[aria-current='step'] {
+  background: #ffd84f;
+  color: #1a1636;
+}
+.deck[data-scene='mystery'] .deck-template select {
+  background: rgb(255 255 255 / 0.08);
+}
+/* Centred content keeps clear of the corner model on both sides. */
+.deck[data-scene='spotlight'][data-model='yes'] .deck-slide {
+  padding-inline: clamp(0px, 22%, 340px);
+  max-width: none;
+}
+@media (max-width: 900px) {
+  .deck[data-scene='spotlight'][data-model='yes'] .deck-slide {
+    padding-inline: 0;
+    padding-bottom: 32%;
+  }
+}
+.section-model-missing {
+  display: grid;
+  place-items: center;
+  min-height: 300px;
+  padding: 24px;
+  border: 1px dashed rgb(20 20 40 / 0.2);
+  border-radius: 16px;
+  text-align: center;
+}
+.section-model-missing > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+}
+.section-model-missing p {
+  margin: 0;
+  color: rgb(21 22 28 / 0.7);
+  font-size: 14px;
+}
+
+/* ── Present mode: sections without slides fit the screen too ──
+   Nothing may run under the bottom strip; if a long section still overflows, only its content
+   scrolls, never the page. */
+.lesson-experience.is-presenting .lesson-content:not(:has(> .deck)) {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.lesson-experience.is-presenting .lesson-content:not(:has(> .deck))::-webkit-scrollbar {
+  display: none;
+}
+/* Quiz: the model on the left, the question and answers on the right, all on one screen. */
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 1600px;
+  margin-inline: auto;
+  overflow: hidden;
+}
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] > header p {
+  margin: 0;
+}
+.lesson-experience.is-presenting.lesson-experience .lesson-content[data-kind='quiz'] h2 {
+  margin-top: 2px;
+  font-size: clamp(22px, min(2.4vw, 4.4vh), 40px);
+}
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .lesson-interaction {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: clamp(16px, 2.4vw, 40px);
+  align-items: stretch;
+}
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .lesson-interaction > *:not(.audience-question) {
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .model-stage,
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .learning-model-canvas {
+  height: 100%;
+}
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .audience-question {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .audience-question h3 {
+  margin: 10px 0 16px;
+  font-size: clamp(20px, min(2.1vw, 3.8vh), 36px);
+  line-height: 1.25;
+}
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .audience-choices {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .audience-choices button {
+  min-height: clamp(48px, 7vh, 68px);
+  padding: 10px 16px;
+  font-size: clamp(15px, min(1.4vw, 2.6vh), 22px);
+}
+.lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .audience-question footer {
+  position: static;
+  margin-top: auto;
+  padding-top: 14px;
+  background: transparent;
+}
+@media (max-width: 900px) {
+  .lesson-experience.is-presenting .lesson-content[data-kind='quiz'] .lesson-interaction {
+    grid-auto-flow: row;
+    grid-auto-rows: minmax(0, 1fr);
+  }
 }

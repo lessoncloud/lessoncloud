@@ -166,8 +166,22 @@ export function WorkspaceHome() {
   useEffect(() => {
     const area = box.current;
     if (!area) return;
-    area.style.height = 'auto';
-    area.style.height = `${Math.min(area.scrollHeight, 180)}px`;
+    const fit = () => {
+      area.style.height = 'auto';
+      // Grow with the prompt up to four lines, then scroll inside the box.
+      const line = parseFloat(getComputedStyle(area).lineHeight) || 23;
+      const most = Math.ceil(line * 4 + 18);
+      area.style.height = `${Math.min(area.scrollHeight, most)}px`;
+      area.style.overflowY = area.scrollHeight > most ? 'auto' : 'hidden';
+    };
+    fit();
+    // Fonts can load after the first measure, and a narrower window wraps more lines.
+    const frame = requestAnimationFrame(fit);
+    window.addEventListener('resize', fit);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', fit);
+    };
   }, [text]);
 
   function startLesson(prompt: string) {
@@ -267,7 +281,7 @@ export function WorkspaceHome() {
             ref={box}
             rows={1}
             value={text}
-            maxLength={600}
+            maxLength={2000}
             aria-label="Describe the lesson you want"
             placeholder={PLACEHOLDERS[placeholder]}
             onChange={(event) => setText(event.target.value)}

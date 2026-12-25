@@ -113,6 +113,26 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
   studioAiRoutes(app, env);
   mssRoutes(app, env);
   const auth = { preHandler: app.authenticate };
+  /** The teacher's library copy of a Sketchfab model, so lessons show it in LessonCloud's viewer. */
+  app.get('/learning/library/sketchfab/:uid', auth, async (request) => {
+    const uid = z
+      .string()
+      .regex(/^[a-f0-9]{32}$/i)
+      .parse((request.params as { uid: string }).uid)
+      .toLowerCase();
+    const own = await withTenant(request.principal!.tenantId, (db) =>
+      db.learningSource.findMany({
+        where: { ownerId: request.principal!.userId, mime: 'model/gltf-binary', status: 'ready' },
+        select: { id: true, title: true, metadata: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+    const found = own.find(
+      (m) =>
+        String((m.metadata as { provenance?: { uid?: unknown } } | null)?.provenance?.uid ?? '').toLowerCase() === uid,
+    );
+    return { model: found ? { id: found.id, title: found.title } : null };
+  });
   app.get('/learning/library', auth, async (request) => ({
     models: (
       await withTenant(request.principal!.tenantId, (db) =>

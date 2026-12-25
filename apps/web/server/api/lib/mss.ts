@@ -126,7 +126,7 @@ type Listing = Model & {
   annotationLanguages: string[];
 };
 type Page<T> = { items: T[]; nextCursor: string | null };
-type Attachment = { id: string; kind: Kind; modelId: string; detachedAt?: string | null };
+type Attachment = { id: string; kind: Kind; modelId: string; detachedAt?: string | null; createdAt?: string };
 export type Completed = {
   /** MSS reports the stored file's SHA-256, which it checks when an upload is finalized. */
   model: { id: string; sha256?: string };

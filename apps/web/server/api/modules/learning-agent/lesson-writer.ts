@@ -11,6 +11,7 @@
 import {
   annotationStudioDocumentSchema,
   chooseTemplate,
+  enrichDeck,
   lessonLanguageName,
   presentationDeckSchema,
   presentationTemplate,
@@ -93,7 +94,13 @@ const teachBackAnswer = z.object({
   guidance: z.string().trim().min(3).max(2000),
 });
 
-async function ask<T>(ai: AiConfig, schema: z.ZodType<T>, system: string, prompt: string) {
+async function ask<T>(
+  ai: AiConfig,
+  schema: z.ZodType<T>,
+  system: string,
+  prompt: string,
+  temperature = 0.4,
+) {
   try {
     const parsed = schema.safeParse(
       parseJsonAnswer(
@@ -103,7 +110,7 @@ async function ask<T>(ai: AiConfig, schema: z.ZodType<T>, system: string, prompt
             { role: 'system', content: system },
             { role: 'user', content: prompt },
           ],
-          { json: true, maxTokens: 3500, temperature: 0.4, timeoutMs: 90_000 },
+          { json: true, maxTokens: 3500, temperature, timeoutMs: 90_000 },
         ),
       ),
     );
@@ -330,9 +337,6 @@ export async function writeLesson(
       : {}),
     sections: outline.sections.map((s, i) => {
       const model = modelOf(briefing, s.modelReference);
-      const sketchfab = s.modelReference?.startsWith('sketchfab:')
-        ? s.modelReference.slice('sketchfab:'.length)
-        : null;
       const body = (words?.[i]?.body ?? s.summary).padEnd(10, '.').slice(0, 8000);
       return {
         id: `section_${i + 1}`,
@@ -346,9 +350,8 @@ export async function writeLesson(
         ...(s.role === 'check' ? { activity: checkActivity } : {}),
         ...(s.role === 'flipped' ? { activity: teachBackActivity } : {}),
         ...(model ? { visual: model.visual } : {}),
-        ...(!model && sketchfab
-          ? { visual: { kind: 'sketchfab' as const, uid: sketchfab, title: s.title.slice(0, 200) } }
-          : {}),
+        // Sketchfab picks are swapped for library copies before the build, so a lesson never
+        // embeds Sketchfab's own viewer.
         // The model's saved labels travel with it, when they are a valid studio document.
         ...(model?.annotationStudio &&
         annotationStudioDocumentSchema.safeParse(model.annotationStudio).success
@@ -377,7 +380,8 @@ export async function writeLesson(
           ...(teachBack ? { teachBack } : {}),
         };
         const base = scaffoldDeck(template, src);
-        const deck = (await rewordDeck(ai, system, context, section.title, base)) ?? base;
+        const worded = (await rewordDeck(ai, system, context, section.title, base)) ?? base;
+        const deck = await enrichSlides(ai, system, context, section, worded);
         return { ...section, slides: deck };
       }),
     );
@@ -457,9 +461,11 @@ async function rewordDeck(
     system,
     `${context}You are writing projected classroom slides for the section "${title}", using the ` +
       `"${t.name}" template: ${t.headline}. Students answer by raising hands or talking in pairs; ` +
-      'they have no devices. Rules: each slide asks ONE question in at most 15 words, readable from ' +
-      'the back row; "text" is one optional short line; "say" tells the teacher, in one sentence, ' +
-      'what to do or ask; "options" are short vote choices (keep exactly one correct one if the ' +
+      'they have no devices. The screen shows almost no text: the teacher does the explaining. ' +
+      'Rules: each slide asks ONE question in at most 12 words, readable from the back row, and ' +
+      'phrased to make students curious (a puzzle, a challenge or "what would happen if…"); ' +
+      '"text" is empty or at most 10 words; "say" is the teacher\'s private note, up to two ' +
+      'sentences: what to say, ask or do, including any explanation; "options" are short vote choices (keep exactly one correct one if the ' +
       'slide checks a fact); "items" are short prompts; "reveal" is the hidden answer, one or two ' +
       'sentences; "board" names the two columns the teacher fills in. Keep every slide, its order ' +
       'and its purpose (its "step"), and keep only the fields each slide already has. Make it ' +
@@ -501,4 +507,208 @@ async function rewordDeck(
   };
   const checked = presentationDeckSchema.safeParse(deck);
   return checked.success ? checked.data : null;
+}
+
+/**
+ * Leo's rich content for each slide. Small models answer in different shapes, so this accepts both
+ * `{"fact": "..."}` keys and a `{"cards": [{"type": "fact", "text": "..."}]}` list; enrichDeck
+ * then checks every card against the slide schema.
+ */
+const enrichAnswer = z.object({ slides: z.array(z.record(z.string(), z.unknown())) });
+const CARD_KINDS = [
+  'fact',
+  'analogy',
+  'example',
+  'myth',
+  'terms',
+  'steps',
+  'mystery',
+  'truefalse',
+  'bignumber',
+] as const;
+
+function enrichmentCards(slide: Record<string, unknown>): unknown[] {
+  const found: [string, unknown][] = CARD_KINDS.filter((k) => slide[k] !== undefined).map((k) => [k, slide[k]]);
+  if (Array.isArray(slide.cards))
+    for (const c of slide.cards) {
+      if (!c || typeof c !== 'object') continue;
+      const card = c as Record<string, unknown>;
+      const kind = String(card.type ?? card.kind ?? '').toLowerCase();
+      if (!(CARD_KINDS as readonly string[]).includes(kind)) continue;
+      found.push([kind, card.text ?? card.value ?? card.items ?? card.content ?? card]);
+    }
+  const cards: unknown[] = [];
+  for (const [kind, v] of found) {
+    if (kind === 'fact' || kind === 'analogy' || kind === 'example') {
+      if (typeof v === 'string') cards.push({ kind, text: v.trim() });
+    } else if (kind === 'myth') {
+      const m = v as { myth?: unknown; truth?: unknown } | null;
+      if (m && typeof m.myth === 'string' && typeof m.truth === 'string')
+        cards.push({ kind, myth: m.myth.trim(), truth: m.truth.trim() });
+    } else if (kind === 'terms' && Array.isArray(v)) {
+      const items = v
+        .map((x) => x as { term?: unknown; meaning?: unknown })
+        .filter((x) => typeof x?.term === 'string' && typeof x?.meaning === 'string')
+        .map((x) => ({ term: String(x.term).trim(), meaning: String(x.meaning).trim() }))
+        .slice(0, 4);
+      if (items.length) cards.push({ kind, items });
+    } else if (kind === 'steps' && Array.isArray(v)) {
+      const items = v.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).slice(0, 5);
+      if (items.length >= 2) cards.push({ kind, items });
+    } else if (kind === 'mystery') {
+      const m = (typeof v === 'string' ? { text: v } : v) as { text?: unknown; answer?: unknown } | null;
+      if (m && typeof m.text === 'string')
+        cards.push({ kind, text: m.text.trim(), ...(typeof m.answer === 'string' ? { answer: m.answer.trim() } : {}) });
+    } else if (kind === 'truefalse' && Array.isArray(v)) {
+      const items = v
+        .map((x) => x as { text?: unknown; answer?: unknown; why?: unknown })
+        .filter((x) => typeof x?.text === 'string' && (typeof x.answer === 'boolean' || /^(true|false)$/i.test(String(x.answer))))
+        .map((x) => ({
+          text: String(x.text).trim(),
+          answer: x.answer === true || String(x.answer).toLowerCase() === 'true',
+          ...(typeof x.why === 'string' ? { why: x.why.trim() } : {}),
+        }))
+        .slice(0, 4);
+      if (items.length) cards.push({ kind, items });
+    } else if (kind === 'bignumber') {
+      const b = v as { value?: unknown; label?: unknown } | null;
+      if (b && (typeof b.value === 'string' || typeof b.value === 'number') && typeof b.label === 'string')
+        cards.push({ kind, value: String(b.value).trim(), label: b.label.trim() });
+    }
+  }
+  return cards;
+}
+
+/** Slide steps that ask the class to guess before anything is shown: no spoilers there. */
+const GUESS_STEPS = new Set(['Predict', 'Persuade', 'Estimate', 'Claim', 'Look', 'Observe', 'See', 'Wonder']);
+
+/**
+ * Ask Leo for rich, topic-specific content around each slide's activity: a surprising fact, an
+ * everyday analogy, a real-life example, a myth to bust, key words, or a process in steps. The deck
+ * keeps working without it; whatever comes back is checked card by card.
+ */
+async function enrichSlides(
+  ai: AiConfig,
+  system: string,
+  context: string,
+  section: { title: string; body: string },
+  deck: PresentationDeck,
+): Promise<PresentationDeck> {
+  const t = presentationTemplate(deck.template);
+  const shown = deck.slides.map((slide, i) => ({
+    n: i + 1,
+    step: slide.step,
+    question: slide.question,
+    ...(GUESS_STEPS.has(slide.step) || slide.blocks.some((b) => b.kind === 'vote' && b.answer === undefined)
+      ? { noSpoilers: true }
+      : {}),
+    has: slide.blocks.map((b) => b.kind),
+  }));
+  const answer = await ask(
+    ai,
+    enrichAnswer,
+    system,
+    `${context}These are projected slides for the section "${section.title}" (template "${t.name}": ` +
+      `${t.headline}). What the section teaches:\n${section.body.slice(0, 1500)}\n` +
+      'Make the slides rich and memorable by adding, for EACH slide, one or two of these cards that ' +
+      'help that slide\'s question (choose the kinds that fit; vary them across the deck):\n' +
+      '- "fact": one surprising, true and checkable fact, with a number or a vivid detail;\n' +
+      '- "analogy": "Think of it like…" comparing the idea to something from a student\'s daily life in India;\n' +
+      '- "example": where students meet this in real life, specific and local where possible;\n' +
+      '- "myth": {"myth": a common wrong idea students hold, "truth": the correct idea, one sentence};\n' +
+      '- "terms": up to four key words, each {"term", "meaning"} with a meaning of at most 15 words;\n' +
+      '- "steps": a process in order, two to five short steps;\n' +
+      '- "mystery" (FIRST slide only): {"text": a two-sentence story or puzzle about a real person, ' +
+      'place or event that this section will explain, ending with a question; "answer": the ' +
+      'solution in one sentence};\n' +
+      '- "truefalse": two to four quick statements for thumbs up or down, each {"text", "answer": ' +
+      'true or false, "why": one short sentence}; mix true and false;\n' +
+      '- "bignumber": {"value": one striking number with its unit, at most 12 characters, ' +
+      '"label": what it measures, at most 12 words}.\n' +
+      'Aim for a deck that feels like a game show and a story, not a textbook: use a mystery on the ' +
+      'first slide, at least one truefalse or bignumber somewhere, and never more than two cards ' +
+      'on a slide.\n' +
+      'Rules: every statement must be scientifically and historically accurate; if unsure, leave it out. ' +
+      'Each card is at most 30 words, plain and readable from the back row. On a slide marked ' +
+      '"noSpoilers", never state or hint at the answer the class is about to guess: use terms, an ' +
+      'analogy or a mystery that sets up the question instead (no truefalse or bignumber there). ' +
+      'Do not repeat the slide question.\n' +
+      `Slides: ${JSON.stringify(shown)}\n` +
+      `Answer with exactly ${shown.length} items, in order, like this example for two slides: ` +
+      '{"slides": [{"terms": [{"term": "Valve", "meaning": "A flap that lets blood flow one way"}], ' +
+      '"analogy": "Think of it like…"}, {"fact": "…", "myth": {"myth": "…", "truth": "…"}}]}',
+  );
+  if (!answer || answer.slides.length !== deck.slides.length) return deck;
+  // Guess slides keep only cards that cannot give the answer away.
+  const cards = answer.slides.map((a, i) =>
+    enrichmentCards(a)
+      // A mystery opens the section; anywhere else it would interrupt.
+      .filter((c) => i === 0 || (c as { kind: string }).kind !== 'mystery')
+      .filter(
+      (c) =>
+        !shown[i]!.noSpoilers ||
+        ['terms', 'example'].includes((c as { kind: string }).kind) ||
+        // A mystery poses the puzzle; its answer stays hidden behind "Solve it".
+        (i === 0 && (c as { kind: string }).kind === 'mystery'),
+    ),
+  );
+  return enrichDeck(deck, await keepAccurate(ai, system, cards));
+}
+
+/** The checkable statements on a card, for the accuracy check. */
+function claimsOf(card: unknown): string | null {
+  const c = card as { kind: string; text?: string; myth?: string; truth?: string; items?: unknown[] };
+  if (c.kind === 'fact' || c.kind === 'example') return c.text ?? null;
+  if (c.kind === 'myth') return `It is false that "${c.myth}". The truth: ${c.truth}`;
+  if (c.kind === 'steps') return `In order: ${(c.items as string[]).join('; ')}`;
+  if (c.kind === 'terms')
+    return (c.items as { term: string; meaning: string }[]).map((t) => `${t.term} means ${t.meaning}`).join('; ');
+  if (c.kind === 'truefalse')
+    return (c.items as { text: string; answer: boolean; why?: string }[])
+      .map((t) => `"${t.text}" is ${t.answer ? 'true' : 'false'}${t.why ? ` (${t.why})` : ''}`)
+      .join('; ');
+  if (c.kind === 'bignumber') {
+    const b = c as unknown as { value: string; label: string };
+    return `${b.label}: ${b.value}`;
+  }
+  if (c.kind === 'mystery') {
+    const m = c as unknown as { text: string; answer?: string };
+    return m.answer ? `${m.text} Answer: ${m.answer}` : m.text;
+  }
+  return null; // Analogies are comparisons, not claims.
+}
+
+/**
+ * A second, separate pass in which Leo checks each fact, myth, example, process and definition.
+ * Only statements it confirms as accurate are kept; a failed check keeps nothing checkable.
+ */
+async function keepAccurate(ai: AiConfig, system: string, cards: unknown[][]): Promise<unknown[][]> {
+  const claims: { id: number; text: string }[] = [];
+  const idOf = new Map<unknown, number>();
+  for (const card of cards.flat()) {
+    const text = claimsOf(card);
+    if (!text) continue;
+    idOf.set(card, claims.length + 1);
+    claims.push({ id: claims.length + 1, text: text.slice(0, 600) });
+  }
+  if (!claims.length) return cards;
+  const verdicts = await ask(
+    ai,
+    z.object({
+      verdicts: z.array(z.object({ id: z.coerce.number(), accurate: z.union([z.boolean(), z.string()]) })),
+    }),
+    system,
+    'You are a strict fact-checker for school lessons. For each statement, answer "accurate": true ' +
+      'only if a standard school textbook would confirm it exactly as written. Answer false if any ' +
+      'part is wrong, exaggerated, oversimplified to the point of being untrue, or if you are not ' +
+      `sure.\nStatements: ${JSON.stringify(claims)}\n` +
+      'Answer {"verdicts": [{"id": 1, "accurate": true}, ...]} with one verdict per statement.',
+    0,
+  );
+  const ok = new Set(
+    (verdicts?.verdicts ?? [])
+      .filter((v) => v.accurate === true || String(v.accurate).toLowerCase() === 'true')
+      .map((v) => v.id),
+  );
+  return cards.map((list) => list.filter((card) => !idOf.has(card) || ok.has(idOf.get(card)!)));
 }

@@ -21,7 +21,7 @@ export function MarketHeader() {
           <Link href="/#how-it-works">How it works</Link>
           <Link href="/learn/discover">Explore</Link>
         </div>
-        <Link className="learning-outline" href="/login?next=/workspace/lessons">
+        <Link className="learning-outline" href="/login?next=/workspace">
           Sign in
           <ArrowUpRight size={17} />
         </Link>
@@ -38,7 +38,7 @@ export function MarketFooter() {
       <nav aria-label="Footer">
         <Link href="/learn/discover?tab=lessons">Lessons</Link>
         <Link href="/login">Sign in</Link>
-        <Link href="/workspace/lessons">Workspace</Link>
+        <Link href="/workspace">Workspace</Link>
       </nav>
       <span>Learn through exploration.</span>
     </footer>

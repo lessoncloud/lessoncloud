@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import {
-  sketchfabEmbedUrl,
   sketchfabModelId,
   type LessonPlan,
   type SketchfabModel,
@@ -22,28 +21,7 @@ type Section = LessonPlan['sections'][number];
 type Visual = NonNullable<Section['visual']>;
 export function LessonSectionVisual({ visual, sourceUrl }: { visual: Visual; sourceUrl?: string }) {
   if (visual.kind === 'none') return null;
-  if (visual.kind === 'sketchfab')
-    return (
-      <figure className="section-model-view">
-        <iframe
-          key={visual.uid}
-          src={sketchfabEmbedUrl(visual.uid)}
-          title={`3D model: ${visual.title}`}
-          allow="autoplay; fullscreen; xr-spatial-tracking"
-          allowFullScreen
-        />
-        <figcaption>
-          {visual.title} ·{' '}
-          <a
-            href={`https://sketchfab.com/3d-models/${visual.uid}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Model credits &amp; license on Sketchfab
-          </a>
-        </figcaption>
-      </figure>
-    );
+  if (visual.kind === 'sketchfab') return <LibraryCopy uid={visual.uid} title={visual.title} />;
   return (
     <figure className="section-model-view">
       <ModelStage
@@ -282,5 +260,75 @@ export function LessonSectionVisualPicker({
       )}
       {error && <p role="alert">{error}</p>}
     </section>
+  );
+}
+
+/**
+ * A Sketchfab model, shown from the teacher's own library in LessonCloud's viewer. If it hasn't
+ * been saved yet, the teacher can save it here: it is downloaded into MSS once, then shown from
+ * there. Sketchfab's own player is never embedded.
+ */
+export function LibraryCopy({ uid, title }: { uid: string; title: string }) {
+  const [state, setState] = useState<
+    { kind: 'looking' } | { kind: 'ready'; id: string; title: string } | { kind: 'missing' } | { kind: 'adding' } | { kind: 'failed'; message: string }
+  >({ kind: 'looking' });
+  useEffect(() => {
+    let live = true;
+    setState({ kind: 'looking' });
+    apiFetch<{ model: { id: string; title: string } | null }>(`/learning/library/sketchfab/${uid}`)
+      .then((r) => live && setState(r.model ? { kind: 'ready', ...r.model } : { kind: 'missing' }))
+      .catch(() => live && setState({ kind: 'missing' }));
+    return () => {
+      live = false;
+    };
+  }, [uid]);
+  const add = async () => {
+    setState({ kind: 'adding' });
+    try {
+      const { saveSketchfabModel } = await import('../lib/annotation-studio');
+      const id = await saveSketchfabModel(uid, title);
+      setState({ kind: 'ready', id, title });
+    } catch (error) {
+      setState({ kind: 'failed', message: (error as Error).message });
+    }
+  };
+  if (state.kind === 'ready')
+    return (
+      <figure className="section-model-view">
+        <ModelStage
+          className="lesson-model-canvas"
+          key={state.id}
+          presentation
+          cid={null}
+          sourceUrl={`${API_PUBLIC_BASE}/learning/library/${state.id}/file`}
+          format="glb"
+          name={state.title}
+          polycount={null}
+        />
+        <figcaption>{state.title}</figcaption>
+      </figure>
+    );
+  if (state.kind === 'looking' || state.kind === 'adding')
+    return (
+      <LoadingState
+        variant="block"
+        label={state.kind === 'adding' ? `Adding “${title}” to your library…` : 'Loading section model…'}
+        hints={MODEL_HINTS}
+      />
+    );
+  return (
+    <figure className="section-model-view section-model-missing">
+      <div>
+        <strong>“{title}” isn’t in your library yet</strong>
+        <p>
+          {state.kind === 'failed'
+            ? state.message
+            : 'Add it once and it will show here in LessonCloud’s viewer, with its labels.'}
+        </p>
+        <button type="button" className={action} onClick={() => void add()}>
+          Add it to my library
+        </button>
+      </div>
+    </figure>
   );
 }

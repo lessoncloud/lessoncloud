@@ -12,11 +12,11 @@ export default function IndividualSignup() {
   const ready = useClientReady();
   const destination = ready
     ? safeNextPath(new URLSearchParams(window.location.search).get('next') ?? undefined)
-    : '/workspace/lessons';
+    : '/workspace';
   const next =
     destination === '/workspace/join' || destination.startsWith('/workspace/join?')
       ? destination
-      : '/workspace/lessons';
+      : '/workspace';
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   return (

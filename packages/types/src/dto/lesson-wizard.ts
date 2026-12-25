@@ -167,6 +167,8 @@ export interface WizardModel {
   readonly inMss?: boolean;
   /** The catalog reference it was picked as, kept after saving to MSS gives it a new reference. */
   readonly pickedAs?: string;
+  /** The planned model ("Telescope") this pick fills, when picked step by step. */
+  readonly pickedFor?: string;
 }
 
 
@@ -183,7 +185,7 @@ export function maxModelsFor(minutes: number | null | undefined): number {
 
 export const outlineRequestSchema = z
   .object({
-    prompt: z.string().trim().min(3).max(600),
+    prompt: z.string().trim().min(3).max(2000),
     format: z.enum(['presentation', 'document']),
     audience: z.string().trim().min(2).max(200),
     minutes: z.number().int().min(10).max(180),
@@ -362,7 +364,7 @@ export type LessonTurnStage = (typeof lessonTurnStages)[number];
 
 export const lessonTurnRequestSchema = z
   .object({
-    message: z.string().trim().min(1).max(1000),
+    message: z.string().trim().min(1).max(2000),
     stage: z.enum(lessonTurnStages),
     brief: lessonBriefSchema.optional(),
   })
@@ -544,4 +546,44 @@ export function lessonSessionStatus(
   if (session.entries.some((entry) => entry.kind === 'build')) return 'building';
   if (session.outline) return 'outline';
   return 'started';
+}
+
+/**
+ * The 3D models a teacher names in the prompt, in their order, e.g. "Embed these 3D models …:
+ * Compound microscope, Telescope, Magnifying glass" or "3D models of the heart, lungs and kidneys".
+ * Empty when the prompt names none; the picker then searches the topic instead.
+ */
+export function modelSubjectsFromPrompt(prompt: string): string[] {
+  const text = prompt.replace(/\s+/g, ' ');
+  const lists: string[] = [];
+  const patterns = [
+    // "… models (with anything but a full stop) …: A, B, C."
+    /\bmodels?\b[^.:;!?]{0,160}?:\s*([^.;!?\n]+)/gi,
+    // "3D models of / showing / such as / like A, B and C"
+    /\b(?:3d\s+)?models?\s+(?:of|showing|such as|like|for)\s+([^.;:!?\n]+)/gi,
+  ];
+  for (const pattern of patterns) for (const m of text.matchAll(pattern)) if (m[1]) lists.push(m[1]);
+  const seen = new Set<string>();
+  const subjects: string[] = [];
+  for (const list of lists) {
+    for (const raw of list.split(/,|;|\/|\band\b|\bor\b|&/i)) {
+      const name = raw
+        .replace(/\(.*?\)/g, ' ')
+        .replace(/["“”'‘’]/g, '')
+        .replace(/^\s*(?:a|an|the|each|one|two|three|four|five|its|their)\s+/i, '')
+        .replace(/^\s*(?:3d\s+)?models?\s+(?:of\s+)?/i, '')
+        .replace(/\s+(?:with|to|for|in|on|that|which|so)\b.*$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const words = name.split(' ').length;
+      if (name.length < 3 || name.length > 60 || words > 6) continue;
+      if (/\b(?:hotspots?|labels?|questions?|class|lesson|minutes?|sections?|slides?|activity)\b/i.test(name)) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      subjects.push(name.charAt(0).toUpperCase() + name.slice(1));
+      if (subjects.length === 8) return subjects;
+    }
+  }
+  return subjects;
 }

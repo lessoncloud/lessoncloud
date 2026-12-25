@@ -52,9 +52,9 @@ function firstHeader(value: string | string[] | undefined): string | undefined {
  * leave the product.
  */
 export function safeOAuthNext(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 200) return '/workspace/lessons';
-  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/workspace/lessons';
-  if (value.startsWith('/login')) return '/workspace/lessons';
+  if (typeof value !== 'string' || value.length === 0 || value.length > 200) return '/workspace';
+  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/workspace';
+  if (value.startsWith('/login')) return '/workspace';
   return value;
 }
 
@@ -143,7 +143,7 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
       // A replayed callback after a completed sign-in (back button, refresh) is not an attack:
       // the browser already holds a session, so continue to the workspace instead of failing.
       if (request.cookies[ACCESS_COOKIE] && env.GOOGLE_REDIRECT_URI) {
-        return reply.redirect(`${webOrigin(env.GOOGLE_REDIRECT_URI)}/workspace/lessons`, 302);
+        return reply.redirect(`${webOrigin(env.GOOGLE_REDIRECT_URI)}/workspace`, 302);
       }
       // Login-CSRF attempt, or a stale callback.
       return loginError(reply, 'OAuth state mismatch', 'GOOGLE_STATE_MISMATCH');

@@ -1,7 +1,7 @@
 'use client';
 import { useLessonModels } from '../lib/use-lesson-models';
 import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
-import { type LessonLicense, type LessonLicenseType } from '@lessoncloud/types';
+import { sketchfabModelId, type LessonLicense, type LessonLicenseType } from '@lessoncloud/types';
 import { useLearningProfile } from '../lib/learning-profile';
 import { useSession } from '../lib/session';
 import Link from 'next/link';
@@ -27,6 +27,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -38,7 +39,7 @@ import {
 import { apiFetch, apiDownload, API_PUBLIC_BASE } from '../lib/api';
 import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { LessonActivity, type LessonAction } from './lesson-activity';
-import { SketchfabWorkbench } from './sketchfab-workbench';
+import { LibraryCopy } from './lesson-section-visual';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
 import { PresentationDeck } from './presentation-deck';
 const AnnotationStudioFrame = dynamic(
@@ -95,6 +96,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
   const [licenseType, setLicenseType] = useState<LessonLicenseType>('All-Rights-Reserved');
   // A template the teacher picked for a section while presenting (not saved).
   const [deckTemplate, setDeckTemplate] = useState<Record<string, PresentationTemplateId>>({});
+
   const [tenant, setTenant] = useState(''),
     [present, setPresent] = useState(false),
     [presenterTools, setPresenterTools] = useState(false),
@@ -281,6 +283,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                     mode="play"
                     modelUrl={companionUrl}
                     modelCache={modelCache}
+                    minimal
                   />
                 )}
                 {!companionSection?.annotationStudio && companionSection?.visual && (
@@ -333,9 +336,12 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                       }
                     />
                   )}
-                {!companionSection?.visual && def.sketchfabUrl && s.kind === 'exploration' && (
-                  <SketchfabWorkbench compact initialLink={def.sketchfabUrl} />
-                )}
+                {!companionSection?.visual &&
+                  def.sketchfabUrl &&
+                  s.kind === 'exploration' &&
+                  sketchfabModelId(def.sketchfabUrl) && (
+                    <LibraryCopy uid={sketchfabModelId(def.sketchfabUrl)!} title={def.title} />
+                  )}
                 {present &&
                   s.activity &&
                   s.kind !== 'exploration' &&
@@ -448,6 +454,17 @@ export function LessonPlanPlayer({ id }: { id: string }) {
             (outlineOpen ? ' outline-open' : '')
           }
         >
+          {present && (
+            <div
+              className="present-progress"
+              role="progressbar"
+              aria-label="Lesson progress"
+              aria-valuemin={1}
+              aria-valuemax={def.sections.length}
+              aria-valuenow={index + 1}
+              style={{ ['--p' as string]: `${((index + 1) / def.sections.length) * 100}%` }}
+            />
+          )}
           <header className="playground-header">
             <div className="playground-title">
               <Link href="/workspace/lessons" aria-label="Back to lessons">
@@ -498,11 +515,14 @@ export function LessonPlanPlayer({ id }: { id: string }) {
             </nav>
             {present && (
               <button
-                className={action}
+                className={action + ' present-tools-btn'}
                 aria-pressed={presenterTools}
+                aria-label={presenterTools ? 'Hide presenter tools' : 'Presenter tools'}
+                title={presenterTools ? 'Hide presenter tools' : 'Presenter tools'}
                 onClick={() => setPresenterTools(!presenterTools)}
               >
-                {presenterTools ? 'Hide presenter tools' : 'Presenter tools'}
+                <SlidersHorizontal size={16} aria-hidden />
+                <span>{presenterTools ? 'Hide presenter tools' : 'Presenter tools'}</span>
               </button>
             )}
             <PlaygroundFullscreen />
@@ -985,12 +1005,31 @@ export function LessonPlanPlayer({ id }: { id: string }) {
             </footer>
           )}
           {present && (
-            <div className="presentation-focus-control">
-              <button type="button" onClick={() => setPausedStage(true)}>
+            <div className="present-dock">
+              <button
+                type="button"
+                className="present-pause-btn"
+                aria-label="Pause screen"
+                title="Pause screen"
+                onClick={() => setPausedStage(true)}
+              >
                 <EyeOff size={16} />
-                Pause screen
               </button>
-              <span>← → to change sections</span>
+              <LessonPresentationControls
+                section={s}
+                index={index}
+                sections={def.sections}
+                targets={
+                  ['exploration', 'explanation', 'practice'].includes(s.kind)
+                    ? ((s.activity ?? companionSection?.activity)?.targets.filter(
+                        (t) => t.placement !== 'unplaced',
+                      ) ?? [])
+                    : []
+                }
+                paused={pausedStage}
+                onNavigate={setSectionId}
+                onTarget={setPresentationTarget}
+              />
             </div>
           )}
           {present && (
@@ -1014,23 +1053,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 Resume presentation
               </button>
             </dialog>
-          )}
-          {present && (
-            <LessonPresentationControls
-              section={s}
-              index={index}
-              sections={def.sections}
-              targets={
-                ['exploration', 'explanation', 'practice'].includes(s.kind)
-                  ? ((s.activity ?? companionSection?.activity)?.targets.filter(
-                      (t) => t.placement !== 'unplaced',
-                    ) ?? [])
-                  : []
-              }
-              paused={pausedStage}
-              onNavigate={setSectionId}
-              onTarget={setPresentationTarget}
-            />
           )}
         </div>
       )}

@@ -23,6 +23,21 @@ export const savedLink = z.object({
 export function completedLink(value: Completed, kind: Kind): Link {
   return savedLink.parse({ modelId: value.model.id, attachmentId: value.attachment.id, kind });
 }
+/**
+ * The scene's attachment that is live now. A model saved again, or re-imported, gets a new
+ * attachment in MSS while our record still names the old one; match it by its file first, then
+ * take the newest live attachment of the same kind, rather than failing with "not found".
+ */
+export async function liveLink(client: MssClient, sceneId: string, link: Link): Promise<Link> {
+  const live = (await client.listSceneAttachments(sceneId)).filter((a) => !a.detachedAt && a.kind === link.kind);
+  const exact = live.find((a) => a.id === link.attachmentId && a.modelId === link.modelId);
+  const sameFile = live.find((a) => a.modelId === link.modelId);
+  const newest = [...live].sort((x, y) => String(y.createdAt ?? '').localeCompare(String(x.createdAt ?? '')))[0];
+  const found = exact ?? sameFile ?? newest;
+  if (!found) throw new NotFoundError('Model attachment');
+  return { ...link, attachmentId: found.id, modelId: found.modelId };
+}
+
 export async function activeUrl(
   client: MssClient,
   sceneId: string,
@@ -30,18 +45,7 @@ export async function activeUrl(
   method: 'GET' | 'HEAD' = 'GET',
   ttl: 300 | 900 = 300,
 ) {
-  const links = await client.listSceneAttachments(sceneId);
-  if (
-    !links.some(
-      (a) =>
-        !a.detachedAt &&
-        a.kind === link.kind &&
-        a.id === link.attachmentId &&
-        a.modelId === link.modelId,
-    )
-  )
-    throw new NotFoundError('Model attachment');
-  return client.readUrl(link.modelId, ttl, method);
+  return client.readUrl((await liveLink(client, sceneId, link)).modelId, ttl, method);
 }
 
 // The caller authorizes the owner and job before opening an export. Stage the
