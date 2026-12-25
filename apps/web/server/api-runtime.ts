@@ -47,6 +47,12 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         throw error;
       }));
     } catch (error) {
+      // Say why in the response and the server log, without secrets: the gateway's own error
+      // code (bad_signature, unknown_env…) or the HTTP status it answered with.
+      const reason = String((error as Error)?.message ?? error)
+        .replace(/https?:\/\/\S+/g, '[url]')
+        .slice(0, 240);
+      console.error('[api] database preflight failed:', reason);
       if (pathname === '/api/v1/auth/google/callback') {
         return new Response(null, {
           status: 302,
@@ -56,7 +62,10 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           },
         });
       }
-      throw error;
+      return Response.json(
+        { error: { code: 'DATABASE_UNAVAILABLE', message: 'The database gateway did not answer.', reason } },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      );
     }
   }
   return app.fetch(request);
