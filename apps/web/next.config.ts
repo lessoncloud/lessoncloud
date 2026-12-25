@@ -2,6 +2,7 @@ import type { NextConfig } from 'next';
 import { loadEnvConfig } from '@next/env';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PrismaPlugin } from '@prisma/nextjs-monorepo-workaround-plugin';
 
 // One .env.local lives at the repository root; Next.js only reads its own app folder by default.
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -13,6 +14,9 @@ const nextConfig: NextConfig = {
   // Development chunks have stable filenames across server restarts.
   ...(process.env.NODE_ENV === 'development' && { deploymentId: `dev-${process.pid}` }),
   webpack(config, { dev, isServer }) {
+    // The Prisma client is generated inside packages/db and bundled; copy its query engine next to
+    // the server output so the deployed functions can find it.
+    if (isServer && !dev) config.plugins = [...(config.plugins ?? []), new PrismaPlugin()];
     // App Router internals also embed installation-specific module IDs.
     // Keep Next's runtime and Pages Router filenames intact for hot reload.
     if (dev && !isServer && typeof config.output.filename === 'string') {
