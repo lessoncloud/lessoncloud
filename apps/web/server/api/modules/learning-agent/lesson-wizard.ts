@@ -17,6 +17,7 @@
 import { withTenant, type Prisma } from '@lessoncloud/db';
 import {
   fallbackOutline,
+  sectionBloom, inferBloom, bloomEvidence, LESSON_OUTLINE_VERSION,
   lessonOutlineSchema,
   outlineProblems,
   lessonSessionSchema,
@@ -96,7 +97,12 @@ async function aiOutline(ai: AiConfig, input: OutlineRequest): Promise<LessonOut
     : `Lesson request: "${input.prompt}". Class: ${input.audience}, ${input.minutes} minutes.\n` +
       (input.goal
         ? `Learning objectives: ${input.goal.objectives.map((o) => `"${o}"`).join('; ')}. Subject: ${input.goal.subject}. ` +
-          'Every section must work towards these objectives.\n'
+          'Align each section with the selected outcomes. Use the observable Bloom task in the plan. ' +
+          JSON.stringify({ topic: input.goal.topic, template: input.goal.templateId,
+            outcomes: input.goal.objectives.map((objective, i) => {
+              const level = input.goal?.bloomLevels?.[i] ?? inferBloom(objective);
+              return { objective, level, task: bloomEvidence[level] };
+            }) }) + '\n'
         : '') +
       'Fill in this outline: keep the same number of sections in the same order, and write a short lesson ' +
       'title (at most 8 words, like a textbook chapter title; never copy the request) plus a specific ' +
@@ -148,11 +154,18 @@ export async function draftLessonOutline(
   input: OutlineRequest,
   ai: AiConfig | null = null,
 ): Promise<OutlineResult> {
-  if (ai) {
-    const outline = await aiOutline(ai, input).catch(() => null);
-    if (outline) return { outline, mode: 'ai' };
+  const generated = ai ? await aiOutline(ai, input).catch(() => null) : null;
+  const outline = generated ?? fallbackOutline(input);
+  if (generated) outline.outlineProvenance = { ...LESSON_OUTLINE_VERSION, generatedAt: new Date().toISOString() };
+  const levels = input.goal?.bloomLevels ?? input.goal?.objectives.map(inferBloom);
+  if (levels?.length) {
+    let explore = 0;
+    outline.sections = outline.sections.map(section => ({
+      ...section,
+      bloomLevel: section.bloomLevel ?? sectionBloom(section.role, levels, section.role === 'explore' ? explore++ : 0),
+    }));
   }
-  return { outline: fallbackOutline(input), mode: 'template' };
+  return { outline, mode: generated ? 'ai' : 'template' };
 }
 
 /* ——— One turn of the conversation ——————————————————————————————————————————————— */

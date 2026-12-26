@@ -1,3 +1,4 @@
+import { storageUsage } from './storage-usage';
 import { redirectModel } from '../learning-agent/model-storage';
 import { isScene, sendScene } from '../learning-agent/scenes';
 import {
@@ -33,6 +34,10 @@ export async function learningHubRoutes(
   const root = learningStorageRoot(env.STAGING_DIR);
   const enqueue = (p: AuthPrincipal, kind: string, input: unknown) =>
     enqueueLearningTask(env, producer, p, kind, input);
+  app.get('/learning/storage/usage', auth, async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return storageUsage(request.principal!, env);
+  });
   app.get('/learning/sources', auth, async (request) => ({
     sources: await withTenant(request.principal!.tenantId, (db) =>
       db.learningSource.findMany({
@@ -209,6 +214,7 @@ export async function learningHubRoutes(
     fileName: string,
     mime: string,
     path: string,
+    size: number,
   ) {
     try {
       const source = await withTenant(p.tenantId, (db) =>
@@ -221,6 +227,7 @@ export async function learningHubRoutes(
             mime,
             status: mime.startsWith('image/') ? 'ready' : 'extracting',
             storagePath: path,
+            metadata: { size },
             passages: [],
           },
         }),
@@ -326,7 +333,7 @@ export async function learningHubRoutes(
     }
     return reply
       .code(201)
-      .send(await finalizeUploadedSource(p, input.sourceId, input.fileName, input.mime, path));
+      .send(await finalizeUploadedSource(p, input.sourceId, input.fileName, input.mime, path, bytes.length));
   });
 
   app.post('/learning/sources/upload', auth, async (request, reply) => {
@@ -349,7 +356,7 @@ export async function learningHubRoutes(
     );
     return reply
       .code(201)
-      .send(await finalizeUploadedSource(p, id, part.filename, part.mimetype, path));
+      .send(await finalizeUploadedSource(p, id, part.filename, part.mimetype, path, bytes.length));
   });
   app.get('/learning/sources/:id/file', auth, async (request, reply) => {
     const { id } = params.parse(request.params),

@@ -208,10 +208,6 @@ export function PresentationDeck({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  const ground = useMemo(
-    () => (t.split ? `linear-gradient(90deg, ${t.ground} 50%, ${t.split} 50%)` : t.ground),
-    [t],
-  );
   const toggle = (k: string) => setShown((s) => ({ ...s, [k]: !s[k] }));
 
   const block = (b: SlideBlock, n: number, upTo: number) => {
@@ -329,7 +325,9 @@ export function PresentationDeck({
         );
       }
       case 'parts': {
-        if (!parts.length) return null;
+        if (!parts.length) return <p key={key} className="deck-text">
+          {b.prompt || 'Sketch one feature and explain how it contributes to the whole.'}
+        </p>;
         const i = Math.min(part, parts.length - 1);
         const p = parts[i]!;
         const named = !b.quiz || !!shown[`part:${key}:${i}`];
@@ -539,11 +537,8 @@ export function PresentationDeck({
       data-template={t.id}
       data-scene={shownScene}
       data-model={model ? 'yes' : 'no'}
-      style={{ background: shownScene === 'mystery' ? undefined : ground }}
+      style={{ background: shownScene === 'mystery' ? undefined : '#fff' }}
     >
-      <svg className="deck-shapes" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden>
-        {SHAPES[t.id]}
-      </svg>
       {teams && (
         <div className="deck-teams" aria-label="Team scores">
           <Trophy size={16} aria-hidden />
@@ -587,6 +582,7 @@ export function PresentationDeck({
         <section
           key={si}
           className="deck-slide"
+          data-density={slide.question.length > 80 ? "long" : undefined}
           data-text-size={slide.textSize ?? 'regular'}
           data-alignment={slide.alignment ?? 'left'}
           aria-live="polite"
@@ -695,90 +691,3 @@ export function PresentationDeck({
     </div>
   );
 }
-
-/** Faint line drawings behind each template, so the subject is recognisable at a glance. */
-const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 3 } as const;
-const SHAPES: Record<string, ReactNode> = {
-  'look-closely': (
-    <g {...line}>
-      {[90, 170, 250, 330].map((r) => (
-        <circle key={r} cx="1320" cy="760" r={r} />
-      ))}
-      <path d="M60 120h220M60 160h140" />
-    </g>
-  ),
-  'predict-first': (
-    <g {...line}>
-      {[
-        [1260, 700, 120],
-        [1440, 560, 80],
-        [180, 140, 70],
-      ].map(([x, y, r]) => (
-        <g key={x}>
-          <circle cx={x} cy={y} r={r} />
-          <circle cx={x} cy={y} r={r! * 0.3} />
-          {Array.from({ length: 12 }, (_, i) => {
-            const a = (i / 12) * Math.PI * 2;
-            return (
-              <path
-                key={i}
-                d={`M${x! + Math.cos(a) * r!} ${y! + Math.sin(a) * r!}L${x! + Math.cos(a) * (r! + 22)} ${y! + Math.sin(a) * (r! + 22)}`}
-              />
-            );
-          })}
-        </g>
-      ))}
-    </g>
-  ),
-  'side-by-side': (
-    <g {...line}>
-      <rect x="120" y="620" width="300" height="200" rx="30" />
-      <circle cx="270" cy="720" r="40" />
-      <ellipse cx="1330" cy="720" rx="170" ry="120" />
-      <circle cx="1330" cy="720" r="40" />
-    </g>
-  ),
-  'take-a-side': (
-    <g {...line}>
-      <path d="M1300 860V520M1160 560h280M1160 560l-60 140h120zM1440 560l-60 140h120z" />
-      <path d="M80 820c120-80 240-80 360 0s240 80 360 0" />
-    </g>
-  ),
-  'teach-back': (
-    <g {...line}>
-      <path d="M1120 600h300a30 30 0 0 1 30 30v130a30 30 0 0 1-30 30h-200l-70 60v-60h-30a30 30 0 0 1-30-30V630a30 30 0 0 1 30-30z" />
-      <path d="M120 100h220a24 24 0 0 1 24 24v90a24 24 0 0 1-24 24H200l-50 44v-44h-30a24 24 0 0 1-24-24v-90a24 24 0 0 1 24-24z" />
-    </g>
-  ),
-  'find-the-rule': (
-    <g {...line}>
-      <path d="M1180 820l140-300 140 300zM1180 820h280" />
-      <ellipse cx="1320" cy="820" rx="140" ry="30" />
-      <path d="M80 90h120v120H80zM80 90l120 120" />
-    </g>
-  ),
-  'zoom-in': (
-    <g {...line}>
-      {[
-        [1260, 640],
-        [1380, 710],
-        [1300, 800],
-        [1440, 590],
-      ].map(([x, y]) => (
-        <g key={`${x}${y}`}>
-          <circle cx={x} cy={y} r="34" />
-          <circle cx={x! + 40} cy={y! - 26} r="16" />
-          <circle cx={x! - 40} cy={y! - 26} r="16" />
-        </g>
-      ))}
-    </g>
-  ),
-  'read-the-evidence': (
-    <g {...line}>
-      <path d="M1140 840V600h360v240M1140 600l180-90 180 90" />
-      {[1190, 1270, 1350, 1430].map((x) => (
-        <path key={x} d={`M${x} 840V640`} />
-      ))}
-    </g>
-  ),
-};

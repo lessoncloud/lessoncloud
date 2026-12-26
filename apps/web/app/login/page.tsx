@@ -60,6 +60,13 @@ export default async function LoginPage({
       error={error}
       resume={searchParams.resume === '1' || hasSessionCookie}
       demo={process.env.NODE_ENV !== 'production' ? LOCAL_DEMO : undefined}
+      notice={
+        searchParams.reset === '1'
+          ? 'Password reset. Sign in with your new password.'
+          : searchParams.changed === '1'
+            ? 'Password changed. Sign in again with your new password.'
+            : undefined
+      }
     />
   );
 }

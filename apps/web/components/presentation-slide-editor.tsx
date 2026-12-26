@@ -13,6 +13,8 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import {
   PRESENTATION_TEMPLATES,
@@ -22,12 +24,16 @@ import {
   removePresentationSlide,
   scaffoldDeck,
   slideScenes,
+  sceneFor,
+  teachingLayouts,
+  teachingSlide,
+  type TeachingLayout,
   type LessonPlan,
   type PresentationDeck,
   type Slide,
 } from '@lessoncloud/types';
 import { LessonSectionVisualPicker } from './lesson-section-visual';
-import { LessonSectionVisual } from './lesson-section-visual';
+import { LessonModelView } from './lesson-model-view';
 
 type Section = LessonPlan['sections'][number];
 
@@ -39,15 +45,21 @@ export function PresentationSlideEditor({
   activeSlide,
   setSlideIndex,
   leoDisabled = false,
+  onUndo,
+  onRedo,
 }: {
   section: Section;
   onChange: (section: Section) => void;
-  onCreateWithLeo: () => void;
+  onCreateWithLeo?: () => void;
   onEditModel: () => void;
   activeSlide: number;
   setSlideIndex: (index: number) => void;
   leoDisabled?: boolean;
+  /** Absent when there is nothing to undo or redo. */
+  onUndo?: () => void;
+  onRedo?: () => void;
 }) {
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const deck = section.slides ?? scaffoldDeck('freeform', {
     title: section.title,
     body: section.body,
@@ -110,6 +122,19 @@ export function PresentationSlideEditor({
     <div className="presentation-editor" aria-label="Presentation slide editor">
       <div className="presentation-editor-toolbar" role="toolbar" aria-label="Slide tools">
         <div className="presentation-editor-tool-group">
+          <button type="button" className="presentation-tool-button presentation-history-button"
+            onClick={onUndo} disabled={!onUndo}
+            aria-label="Undo" aria-keyshortcuts={mac ? 'Meta+Z' : 'Control+Z'}
+            title={mac ? 'Undo (⌘Z)' : 'Undo (Ctrl+Z)'}>
+            <Undo2 size={16} aria-hidden />
+          </button>
+          <button type="button" className="presentation-tool-button presentation-history-button"
+            onClick={onRedo} disabled={!onRedo}
+            aria-label="Redo" aria-keyshortcuts={mac ? 'Meta+Shift+Z' : 'Control+Y Control+Shift+Z'}
+            title={mac ? 'Redo (⇧⌘Z)' : 'Redo (Ctrl+Y)'}>
+            <Redo2 size={16} aria-hidden />
+          </button>
+          <span className="presentation-tool-divider" aria-hidden />
           {deck.template !== 'freeform' && (
             <button type="button" className="presentation-tool-button" title="Keep slide content and use plain layouts"
               onClick={() => updateDeck({ template: 'freeform', slides: deck.slides.map(item => ({
@@ -120,7 +145,7 @@ export function PresentationSlideEditor({
             <LayoutTemplate size={16} aria-hidden />
             <span className="sr-only">Slide layout</span>
             <select
-              value={slide.scene ?? 'split'}
+              value={sceneFor(slide, slideIndex)}
               onChange={(event) => updateSlide({ ...slide, scene: event.target.value as NonNullable<Slide['scene']> })}
             >
               {slideScenes.map((scene) => <option key={scene} value={scene}>{scene[0]!.toUpperCase() + scene.slice(1)} layout</option>)}
@@ -163,9 +188,22 @@ export function PresentationSlideEditor({
           </button>
         </div>
         <div className="presentation-editor-tool-group">
-          <button type="button" className="presentation-tool-button" onClick={onCreateWithLeo} disabled={leoDisabled}>
+          <label className="presentation-layout-control">
+            <select aria-label="Insert teaching layout" value="" disabled={deck.slides.length >= 6}
+              onChange={(event) => {
+                const layout = event.target.value as TeachingLayout;
+                if (!layout) return;
+                const labels = section.annotationStudio?.annotations.map(a => a.label.trim()).filter(Boolean) ?? [];
+                const next = teachingSlide(layout, section.title, section.body, labels);
+                updateDeck(appendPresentationSlide(deck, next), deck.slides.length);
+              }}>
+              <option value="" disabled>{deck.slides.length >= 6 ? 'Slide limit reached' : 'Insert teaching layout'}</option>
+              {Object.entries(teachingLayouts).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          {onCreateWithLeo && <button type="button" className="presentation-tool-button" onClick={onCreateWithLeo} disabled={leoDisabled}>
             <Sparkles size={15} aria-hidden /> Create slide with Leo
-          </button>
+          </button>}
           <button type="button" className="presentation-tool-button" onClick={addSlide} disabled={deck.slides.length >= 6}>
             <Plus size={15} aria-hidden /> Add slide
           </button>
@@ -186,7 +224,7 @@ export function PresentationSlideEditor({
               aria-current={index === slideIndex ? 'true' : undefined}
               onClick={() => setSlideIndex(index)}
             >
-              <span className="presentation-slide-thumb-preview" data-layout={item.scene ?? 'split'}>
+              <span className="presentation-slide-thumb-preview" data-layout={sceneFor(item, index)}>
                 <b>{item.question || item.step}</b>
                 {section.visual?.kind !== 'none' && section.visual ? <span className="presentation-slide-thumb-model"><Box size={18} /></span> : null}
               </span>
@@ -209,7 +247,7 @@ export function PresentationSlideEditor({
             </div>
           </div>
 
-          <div className="presentation-slide-canvas" data-layout={slide.scene ?? 'split'} data-text-size={slide.textSize ?? 'regular'} data-alignment={slide.alignment ?? 'left'}>
+          <div className="presentation-slide-canvas" data-layout={sceneFor(slide, slideIndex)} data-text-size={slide.textSize ?? 'regular'} data-alignment={slide.alignment ?? 'left'}>
             <div className="presentation-slide-canvas-copy">
               <label className="presentation-slide-step">
                 <span>Slide label</span>
@@ -231,29 +269,52 @@ export function PresentationSlideEditor({
                 value={slide.text}
                 onChange={(event) => updateSlide({ ...slide, text: event.target.value })}
               />
-              {slide.blocks.filter((block) => block.kind === 'list').map((block, blockIndex) => (
-                <label className="presentation-slide-list-editor" key={blockIndex}>
-                  <span>Bullet points</span>
-                  <textarea
-                    aria-label="Slide bullet points, one per line"
-                    value={block.items.join('\n')}
-                    onChange={(event) => {
-                      const items = event.target.value.split('\n').map((item) => item.trim()).filter(Boolean).slice(0, 6);
-                      const blocks = slide.blocks.flatMap((candidate) =>
-                        candidate !== block || !items.length
-                          ? candidate === block ? [] : [candidate]
-                          : [{ kind: 'list', items } as Slide['blocks'][number]],
-                      );
-                      updateSlide({ ...slide, blocks });
-                    }}
-                  />
-                  <button type="button" className="presentation-inline-remove" onClick={() => updateSlide({ ...slide, blocks: slide.blocks.filter((candidate) => candidate !== block) })}>Remove list</button>
-                </label>
-              ))}
+              {slide.blocks.map((block, index) => {
+                function replace(next?: Slide['blocks'][number]) {
+                  updateSlide({ ...slide, blocks: slide.blocks.flatMap((item, i) =>
+                    i !== index ? [item] : next ? [next] : []) });
+                }
+                if (block.kind === 'steps' || block.kind === 'list') {
+                  const minimum = block.kind === 'steps' ? 2 : 1;
+                  const limit = block.kind === 'steps' ? 5 : 6;
+                  return (
+                    <div className="presentation-slide-list-editor" key={index}>
+                      <span>{block.kind === 'steps' ? 'Process steps' : 'Bullet points'}</span>
+                      {block.items.map((value, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <input className="min-w-0 flex-1" aria-label={`Point ${i + 1}`}
+                            maxLength={block.kind === 'steps' ? 120 : 200} value={value}
+                            onChange={e => replace({ ...block, items: block.items.map((v, j) => j === i ? e.target.value : v) })} />
+                          <button type="button" disabled={block.items.length <= minimum} aria-label={`Remove point ${i + 1}`}
+                            onClick={() => replace({ ...block, items: block.items.filter((_, j) => i !== j) })}>×</button>
+                        </div>
+                      ))}
+                      <button type="button" disabled={block.items.length >= limit}
+                        onClick={() => replace({ ...block, items: [...block.items, 'New point'] })}>Add point</button>
+                      <button type="button" onClick={() => replace()}>Remove list</button>
+                    </div>
+                  );
+                }
+                if (block.kind === 'board' || block.kind === 'reveal' || block.kind === 'parts') {
+                  const fields = block.kind === 'board' ? ['left', 'right']
+                    : block.kind === 'reveal' ? ['label', 'answer'] : ['prompt'];
+                  return <div key={index} className="presentation-slide-list-editor">
+                    {fields.map(field => <label key={field}>
+                      {field === 'left' ? 'Left column' : field === 'right' ? 'Right column'
+                        : field === 'answer' ? 'Hidden answer' : field === 'label' ? 'Reveal button' : 'Detail prompt'}
+                      <textarea value={String(Reflect.get(block, field) ?? '')}
+                        maxLength={field === 'answer' ? 600 : field === 'prompt' ? 160 : 40}
+                        onChange={e => replace({ ...block, [field]: e.target.value })} />
+                    </label>)}
+                    <button type="button" onClick={() => replace()}>Remove {block.kind}</button>
+                  </div>;
+                }
+                return null;
+              })}
             </div>
             {section.visual && section.visual.kind !== 'none' ? (
               <div className="presentation-slide-model-preview relative isolate" aria-label="Selected 3D model preview">
-                <LessonSectionVisual visual={section.visual} />
+                <LessonModelView section={section} minimal />
                 <button
                   type="button"
                   aria-label="Edit 3D model"

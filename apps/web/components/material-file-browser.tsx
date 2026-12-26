@@ -37,6 +37,22 @@ export interface MaterialFile {
   folderIds: string[];
   /** Lessons only. */
   publication?: 'draft' | 'published' | null;
+  /** Lessons only: who can open the latest published version. */
+  audience?: 'private' | 'link' | 'institution' | 'public' | null;
+  /** Lessons only: the draft has changes the published version lacks. */
+  outdated?: boolean;
+  createdAt?: string;
+}
+const AUDIENCE_LABEL = {
+  private: 'Ready · only you',
+  link: 'Shared by link',
+  institution: 'Institution',
+  public: 'Public in Discover',
+} as const;
+function draftAge(createdAt?: string) {
+  if (!createdAt) return '';
+  const days = Math.floor((Date.now() - new Date(createdAt).getTime()) / 86_400_000);
+  return days < 1 ? 'today' : days === 1 ? '1 day' : `${days} days`;
 }
 type Edit =
   | { action: 'new' | 'rename' | 'move-folder' | 'delete-folder'; id?: string }
@@ -553,10 +569,37 @@ export function MaterialFileBrowser({
                         <span className="file-type-cell">
                           {type}
                           {f.kind === 'lesson' && f.publication && (
-                            <span className={`file-status-badge is-${f.publication}`}>
-                              {f.publication === 'published' ? 'Published' : 'Draft'}
+                            <span
+                              className={`file-status-badge is-${f.publication}`}
+                              data-audience={f.audience ?? undefined}
+                            >
+                              {f.publication === 'published'
+                                ? AUDIENCE_LABEL[f.audience ?? 'private']
+                                : `Draft · ${draftAge(f.createdAt)}`}
                             </span>
                           )}
+                          {f.kind === 'lesson' &&
+                            (f.publication === 'draft' ||
+                              f.outdated ||
+                              f.audience === 'private') && (
+                              <Link
+                                className="file-publish-link"
+                                href={`/workspace/drafts/${f.id}?publish=1`}
+                                title={
+                                  f.publication === 'draft'
+                                    ? 'Publish so students can open it'
+                                    : f.outdated
+                                      ? 'Publish your latest changes'
+                                      : 'Share it with students'
+                                }
+                              >
+                                {f.publication === 'draft'
+                                  ? 'Publish'
+                                  : f.outdated
+                                    ? 'Publish changes'
+                                    : 'Share'}
+                              </Link>
+                            )}
                         </span>
                       </td>
                       <td>

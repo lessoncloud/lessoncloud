@@ -8,9 +8,9 @@ import { z } from 'zod';
  */
 export const LESSON_CONTENT_GENERATION_VERSION = {
   serviceId: 'lesson.content',
-  serviceVersion: '1.2.0',
-  promptSetVersion: '1.1.0',
-  outputSchemaVersion: 2,
+  serviceVersion: '1.4.0',
+  promptSetVersion: '1.3.0',
+  outputSchemaVersion: 3,
 } as const;
 
 const version = z.string().regex(/^\d+\.\d+\.\d+$/);
@@ -29,3 +29,10 @@ export const aiGenerationProvenanceSchema = z
   .strict();
 
 export type AiGenerationProvenance = z.infer<typeof aiGenerationProvenanceSchema>;
+
+export const LESSON_FOCUS_VERSION = {
+  serviceId: 'lesson.focus', serviceVersion: '1.1.0', promptSetVersion: '1.1.0', outputSchemaVersion: 2,
+} as const;
+export const LESSON_OUTLINE_VERSION = {
+  serviceId: 'lesson.outline', serviceVersion: '1.1.0', promptSetVersion: '1.1.0', outputSchemaVersion: 2,
+} as const;

@@ -154,7 +154,14 @@ export function refreshSession(): Promise<boolean> {
 }
 
 /** Paths where a 401 is the answer rather than a cue to refresh. */
-const NO_REFRESH_PATHS = ['/auth/refresh', '/auth/login', '/auth/register', '/auth/invite'];
+const NO_REFRESH_PATHS = [
+  '/auth/refresh',
+  '/auth/login',
+  '/auth/register',
+  '/auth/invite',
+  '/auth/email-code',
+  '/auth/password/reset',
+];
 
 /**
  * Calls the API. `credentials: 'include'` is what makes cookie auth work from the browser;

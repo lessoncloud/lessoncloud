@@ -33,6 +33,8 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(200),
+  /** Cloudflare Turnstile token, required when the server has a Turnstile secret. */
+  turnstileToken: z.string().max(2048).optional(),
   /** Optional explicit tenant when the user belongs to more than one (FR-1.4). */
   tenantId: z.string().uuid().optional(),
 });
@@ -44,6 +46,32 @@ export const changePasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+/** A six-digit one-time code sent by email. */
+export const emailCodeSchema = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
+
+/** Ask for an email code before signing up or resetting a password. */
+export const requestEmailCodeSchema = z.object({
+  email: emailSchema,
+  purpose: z.enum(['signup', 'password_reset']),
+  turnstileToken: z.string().max(2048).optional(),
+});
+export type RequestEmailCodeInput = z.infer<typeof requestEmailCodeSchema>;
+
+/** Forgotten password: prove the email with a code and choose a new password. */
+export const resetPasswordSchema = z.object({
+  email: emailSchema,
+  code: emailCodeSchema,
+  newPassword: passwordSchema,
+});
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/** Signed-in password change, verified with a code sent to the account email. */
+export const changePasswordWithCodeSchema = z.object({
+  code: emailCodeSchema,
+  newPassword: passwordSchema,
+});
+export type ChangePasswordWithCodeInput = z.infer<typeof changePasswordWithCodeSchema>;
 
 /** FR-2.6 invitation acceptance: the invitee sets their name and password. */
 export const acceptInviteSchema = z.object({

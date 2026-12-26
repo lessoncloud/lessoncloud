@@ -216,7 +216,15 @@ export async function learningFolderRoutes(app: ApiApp) {
         WITH material AS (
           SELECT l.id, l.title, 'lesson' AS kind, 'lesson' AS mime, 'ready' AS status, l.updated_at AS modifiedAt,
             (SELECT JSON_ARRAYAGG(fi.folder_id) FROM learning_folder_items fi WHERE fi.plan_id = l.id) AS folderIds,
-            IF(EXISTS(SELECT 1 FROM lesson_plan_releases r WHERE r.plan_id = l.id AND r.reviewed = 1), 'published', 'draft') AS publication
+            IF(EXISTS(SELECT 1 FROM lesson_plan_releases r WHERE r.plan_id = l.id AND r.reviewed = 1), 'published', 'draft') AS publication,
+            (SELECT CASE WHEN r.visibility <> 'private' THEN r.visibility
+                WHEN EXISTS(SELECT 1 FROM lesson_shares sh WHERE sh.release_id = r.id AND sh.revoked_at IS NULL) THEN 'link'
+                ELSE 'private' END
+              FROM lesson_plan_releases r WHERE r.plan_id = l.id AND r.reviewed = 1
+              ORDER BY r.revision DESC LIMIT 1) AS audience,
+            l.revision > COALESCE((SELECT MAX(r.revision) FROM lesson_plan_releases r
+              WHERE r.plan_id = l.id AND r.reviewed = 1), l.revision) AS outdated,
+            l.created_at AS createdAt
           FROM lesson_plans l
           WHERE l.tenant_id = ${p.tenantId} AND l.owner_id = ${p.userId}
             AND ${q.kind === 'all' || q.kind === 'lesson'}
@@ -225,7 +233,7 @@ export async function learningFolderRoutes(app: ApiApp) {
           UNION ALL
           SELECT s.id, s.title, 'source', s.mime, s.status, s.created_at,
             (SELECT JSON_ARRAYAGG(fi.folder_id) FROM learning_folder_items fi WHERE fi.source_id = s.id),
-            NULL
+            NULL, NULL, 0, s.created_at
           FROM learning_sources s
           WHERE s.tenant_id = ${p.tenantId} AND s.owner_id = ${p.userId}
             AND ${q.publication === 'all'} AND s.mime <> 'application/x-void-model-views'
@@ -248,13 +256,19 @@ export async function learningFolderRoutes(app: ApiApp) {
           modifiedAt: Date;
           folderIds: string | null;
           publication: 'draft' | 'published' | null;
+          audience: 'private' | 'link' | 'institution' | 'public' | null;
+          outdated: number | bigint | boolean | null;
+          createdAt: Date;
         }[]
       >(
         Prisma.sql`${material} SELECT * FROM filtered ORDER BY modifiedAt DESC, id DESC LIMIT 50 OFFSET ${(q.page - 1) * 50}`,
       );
       return {
-        items: page.map((row) => ({
+        items: page.map(({ outdated, createdAt, audience, ...row }) => ({
           ...row,
+          ...(row.kind === 'lesson'
+            ? { audience, outdated: Number(outdated ?? 0) > 0, createdAt: new Date(createdAt).toISOString() }
+            : {}),
           modifiedAt: new Date(row.modifiedAt).toISOString(),
           folderIds: row.folderIds ? (JSON.parse(row.folderIds) as string[]) : [],
         })),

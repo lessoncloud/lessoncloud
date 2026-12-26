@@ -64,13 +64,12 @@ export function LessonHome() {
       (p) => matchesLessonFilter(p, search, filter) && folders.matches(p.id, 'lesson'),
     ) ?? [];
   const shared =
-    folders.selected.length || filter === 'drafts' || filter === 'published'
+    (folders.selected.length && filter !== 'shared') || filter === 'drafts' || filter === 'published'
       ? []
       : (q.data?.shared.filter((s) =>
           s.title.toLowerCase().includes(search.trim().toLowerCase()),
         ) ?? []);
   const count = plans.length + shared.length;
-  const clearFilters = () => update({ q: null, filter: null, folders: null });
   const filterControl = (
     <label className="lesson-shelf-filter">
       <span className="sr-only">Show lessons</span>
@@ -89,9 +88,13 @@ export function LessonHome() {
   );
   return (
     <LearningLayout
-      title={teacher ? 'Teaching materials' : 'My lessons'}
+      title={filter === 'drafts' ? 'Drafts' : filter === 'shared' ? 'Shared with me' : 'My lessons'}
       description={
-        teacher
+        filter === 'shared'
+          ? 'Lessons others have shared with you.'
+          : filter === 'drafts'
+          ? 'Pick up where you left off.'
+          : teacher
           ? 'Prepare, review and share lessons for your learners.'
           : 'Create a lesson around an asset or an idea. Study it and keep what you learn.'
       }
@@ -152,9 +155,9 @@ export function LessonHome() {
       )}
       {shared.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-xl font-semibold">
+          {filter !== 'shared' && <h2 className="text-xl font-semibold">
             {teacher ? 'Shared teaching materials' : 'Continue learning'}
-          </h2>
+          </h2>}
           <div className="learning-lesson-grid">
             {shared.map((s) => (
               <Link
@@ -200,12 +203,16 @@ export function LessonHome() {
           <p className="text-ink-dim">
             {filter === 'shared' && !search.trim()
               ? 'Lessons shared with you will appear here, or explore public lessons.'
-              : 'Try a different subject or clear your filters to see all your lessons.'}
+              : 'Try another search or clear it to see all shared lessons.'}
           </p>
           <div className="learning-inline-actions">
-            <button type="button" className={action} onClick={clearFilters}>
-              Clear filters
-            </button>
+            {search.trim() ? (
+              <button type="button" className={action} onClick={() => update({ q: null, page: null })}>
+                Clear search
+              </button>
+            ) : (
+              <Link href="/workspace/discover" className={action}>Discover lessons</Link>
+            )}
           </div>
         </Panel>
       )}

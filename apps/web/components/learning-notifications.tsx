@@ -3,10 +3,10 @@ import { useListQuery } from '../lib/use-list-query';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '../lib/session';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, CheckCheck, BookOpen, Users, Box, ArrowUpRight } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { formatRelative } from '../lib/format';
+import { useRegionalSettings } from '../lib/regional-settings';
 import { LearningLayout, Notice } from './learning-ui';
 interface Item {
   id: string;
@@ -16,6 +16,7 @@ interface Item {
   createdAt: string;
 }
 export function LearningNotifications() {
+  const { formatter } = useRegionalSettings();
   const { params, update } = useListQuery();
   const unreadOnly = params.get('view') === 'unread';
   const client = useQueryClient(),
@@ -72,6 +73,7 @@ export function LearningNotifications() {
           Mark all read
         </button>
       </div>
+      <ReminderSetting />
       {error && <Notice error>{error}</Notice>}
       {q.error && !q.isFetchNextPageError && (
         <Notice error>
@@ -116,9 +118,22 @@ export function LearningNotifications() {
                 <Icon size={21} />
               </div>
               <div>
-                <h2>{title}</h2>
+                <h2>
+                  {typeof i.payload.href === 'string' && i.payload.href.startsWith('/workspace/') ? (
+                    <Link
+                      href={i.payload.href}
+                      onClick={() => {
+                        if (!i.readAt) void read([i.id]);
+                      }}
+                    >
+                      {title}
+                    </Link>
+                  ) : (
+                    title
+                  )}
+                </h2>
                 {typeof i.payload.body === 'string' && <p>{i.payload.body}</p>}
-                <time dateTime={i.createdAt}>{formatRelative(i.createdAt)}</time>
+                <time dateTime={i.createdAt}>{formatter?.format(new Date(i.createdAt)) ?? '…'}</time>
               </div>
               {!i.readAt && (
                 <button
@@ -155,5 +170,41 @@ export function LearningNotifications() {
         </div>
       )}
     </LearningLayout>
+  );
+}
+
+/** Email and in-app reminders about lessons that were created but never published. */
+function ReminderSetting() {
+  const { session } = useSession();
+  const client = useQueryClient();
+  const key = ['notification-preferences', session?.tenant.id, session?.user.id];
+  const prefs = useQuery({
+    queryKey: key,
+    enabled: !!session,
+    queryFn: () => apiFetch<{ publishReminders: boolean }>('/notifications/preferences'),
+  });
+  const save = useMutation({
+    mutationFn: (publishReminders: boolean) =>
+      apiFetch<{ publishReminders: boolean }>('/notifications/preferences', {
+        method: 'PUT',
+        body: { publishReminders },
+      }),
+    onSuccess: (data) => client.setQueryData(key, data),
+  });
+  if (!prefs.data) return null;
+  return (
+    <label className="learning-reminder-setting">
+      <input
+        type="checkbox"
+        checked={prefs.data.publishReminders}
+        disabled={save.isPending || !!session?.readOnly}
+        onChange={(e) => save.mutate(e.target.checked)}
+      />
+      <span>
+        <strong>Remind me about unpublished lessons</strong>
+        <small>One reminder per lesson, at most once a week, here and by email.</small>
+      </span>
+      {save.isError && <small role="alert">Couldn’t save. Try again.</small>}
+    </label>
   );
 }

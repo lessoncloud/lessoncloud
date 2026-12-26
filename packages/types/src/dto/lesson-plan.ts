@@ -1,3 +1,4 @@
+import { bloomLevels, designFields } from './lesson-design';
 import { z } from 'zod';
 import { annotationStudioDocumentSchema } from './annotation-studio';
 import { experienceMediaSchema } from './experience';
@@ -37,6 +38,9 @@ export const lessonRoleKind = {
 export const lessonPlanSchema = z
   .object({
     schemaVersion: z.literal(1),
+    ...designFields,
+    focusProvenance: aiGenerationProvenanceSchema.optional(),
+    outlineProvenance: aiGenerationProvenanceSchema.optional(),
     title: z.string().trim().min(3).max(200),
     summary: z.string().trim().min(10).max(2000),
     audience: z.string().trim().min(3).max(200),
@@ -81,6 +85,7 @@ export const lessonPlanSchema = z
               'recap',
             ]),
             role: z.enum(lessonSectionRoles).optional(),
+            bloomLevel: z.enum(bloomLevels).optional(),
             title: z.string().trim().min(3).max(160),
             minutes: z.number().int().min(1).max(180),
             body: z.string().trim().min(10).max(8000),

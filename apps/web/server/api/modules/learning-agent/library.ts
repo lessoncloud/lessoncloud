@@ -417,7 +417,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
               mime: 'application/x-void-model-views',
               storagePath: storedPath,
               passages: [],
-              metadata: { modelId: id },
+              metadata: { modelId: id, size: Buffer.byteLength(JSON.stringify(input)) },
             },
           });
           await db.learningSource.update({

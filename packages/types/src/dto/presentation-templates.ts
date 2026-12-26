@@ -62,7 +62,7 @@ export const PRESENTATION_TEMPLATES: readonly PresentationTemplate[] = [
     photoJob: 'A clue from the real world that the model alone cannot give.',
     alsoSuits: 'The heart, a volcano, a flower, a car engine',
     ground: '#ffffff',
-    steps: ['Look', 'Wonder', 'Explain', 'Decide'],
+    steps: ['Look', 'Wonder', 'Explain', 'Infer'],
   },
   {
     id: 'predict-first',
@@ -74,7 +74,7 @@ export const PRESENTATION_TEMPLATES: readonly PresentationTemplate[] = [
     photoJob: 'The same idea at work outside the classroom.',
     alsoSuits: 'Circuits, levers, sinking and floating, shadows',
     ground: '#ffd84f',
-    steps: ['Predict', 'Persuade', 'Run', 'Explain'],
+    steps: ['Predict', 'Compare reasons', 'Test', 'Transfer'],
   },
   {
     id: 'side-by-side',
@@ -87,7 +87,7 @@ export const PRESENTATION_TEMPLATES: readonly PresentationTemplate[] = [
     alsoSuits: 'Artery and vein, monocot and dicot, two shapes',
     ground: '#c9efd6',
     split: '#ffd3cd',
-    steps: ['Look', 'Sort', 'Discuss', 'Decide'],
+    steps: ['Align', 'Compare', 'Explain', 'Classify'],
   },
   {
     id: 'take-a-side',
@@ -99,7 +99,7 @@ export const PRESENTATION_TEMPLATES: readonly PresentationTemplate[] = [
     photoJob: 'A real case where this happened.',
     alsoSuits: 'Deforestation, a new highway, nuclear power, city growth',
     ground: '#cbe6fb',
-    steps: ['Claim', 'Evidence', 'Real case', 'Vote again'],
+    steps: ['Claim', 'Reasons', 'Evidence', 'Reconsider'],
   },
   {
     id: 'teach-back',
@@ -111,7 +111,7 @@ export const PRESENTATION_TEMPLATES: readonly PresentationTemplate[] = [
     photoJob: 'What the part looks like in life.',
     alsoSuits: 'Digestion, the water cycle, parts of a flower, a computer',
     ground: '#ddd8ff',
-    steps: ['Prepare', 'Teach', 'Question', 'Check'],
+    steps: ['Prepare', 'Reconstruct', 'Question', 'Apply'],
   },
   {
     id: 'find-the-rule',
@@ -123,7 +123,7 @@ export const PRESENTATION_TEMPLATES: readonly PresentationTemplate[] = [
     photoJob: 'A real object to use the rule on.',
     alsoSuits: 'Area of a circle, nets of solids, Pythagoras, symmetry',
     ground: '#ffc9b3',
-    steps: ['Estimate', 'Measure', 'Rule', 'Use it'],
+    steps: ['Estimate', 'Work it out', 'Rule', 'Apply'],
   },
   {
     id: 'zoom-in',
@@ -135,7 +135,7 @@ export const PRESENTATION_TEMPLATES: readonly PresentationTemplate[] = [
     photoJob: 'It leads. The lesson opens and closes on what students can see for themselves.',
     alsoSuits: 'Rusting, dissolving salt, metals bending, soap',
     ground: '#c4eef0',
-    steps: ['See', 'Zoom', 'Explain', 'What if'],
+    steps: ['Whole', 'Detail', 'Mechanism', 'Consequence'],
   },
   {
     id: 'read-the-evidence',
@@ -147,7 +147,7 @@ export const PRESENTATION_TEMPLATES: readonly PresentationTemplate[] = [
     photoJob: 'A second source to weigh against the first.',
     alsoSuits: 'Ashokan pillars, a fort, a coin, the Rosetta Stone',
     ground: '#f4dfb4',
-    steps: ['Observe', 'Inspect', 'Claim', 'Doubt'],
+    steps: ['Observe', 'Interpret', 'Justify', 'Limits'],
   },
 ];
 
@@ -333,12 +333,21 @@ export function removePresentationSlide(deck: PresentationDeck, index: number): 
 export function chooseTemplate(
   role: 'hook' | 'explore' | 'flipped' | 'check' | undefined,
   topic: string,
-  _hasQuestion = false,
+  hasQuestion = false,
+  purpose = '',
 ): PresentationTemplateId | null {
   const t = topic.toLowerCase();
   if (role === 'flipped') return 'teach-back';
   if (role === 'check' || !role) return null;
   if (role === 'hook') return 'freeform';
+  // A section's teaching purpose takes priority over broad lesson keywords.
+  if (/\b(compare|contrast|distinguish|versus|differences?)\b/i.test(purpose)) return 'side-by-side';
+  if (/\b(revise (?:a |the )?claim|debate|defend|trade-offs?)\b/i.test(purpose)) return 'take-a-side';
+  if (/\b(predict|prediction|hypothesis|forecast)\b/i.test(purpose)) return 'predict-first';
+  if (/\b(calculate|estimate|derive|generalize|formula)\b/i.test(purpose)) return 'find-the-rule';
+  if (/\b(evidence|infer|sources?|interpretations?)\b/i.test(purpose)) return 'read-the-evidence';
+  if (/\b(microscopic|particles?|molecular|zoom)\b/i.test(purpose)) return 'zoom-in';
+  if (/\b(observe|notice|inspect|identify|label)\b/i.test(purpose)) return 'look-closely';
   if (/\b(area|volume|formula|angle|triangle|circle|fraction|equation|theorem|pattern|symmetry|geometry|algebra|perimeter)(?:s|es)?\b/.test(t))
     return 'find-the-rule';
   if (/\b(history|ancient|empire|civili[sz]ation|harappa\w*|indus|mughal|fort|temple|pillar|coin|archaeolog\w*|dynasty|king)(?:s|es)?\b/.test(t))
@@ -351,7 +360,7 @@ export function chooseTemplate(
     return 'side-by-side';
   if (/\b(gear|lever|pulley|circuit|force|motion|magnet|light|lens|sound|pressure|machine|engine|electric\w*)(?:s|es)?\b/.test(t))
     return 'predict-first';
-  return 'freeform';
+  return hasQuestion && /\btest\b/i.test(purpose) ? 'predict-first' : 'freeform';
 }
 
 export type DeckSource = {
@@ -386,9 +395,11 @@ const firstLine = (body: string, fallback: string) =>
 export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource): PresentationDeck {
   const t = presentationTemplate(template);
   const name = clip(src.title, 120);
-  const parts = src.parts.slice(0, 6);
-  const partVote = parts.length >= 2 ? parts : ['Strongly agree', 'Not sure', 'Disagree'];
-  const q = src.question && src.question.choices.length >= 2 ? src.question : undefined;
+  const parts = src.parts.map(p => p.trim()).filter(Boolean).slice(0, 6).map(p => clip(p, 80));
+  const q = src.question && src.question.choices.length >= 2 &&
+    src.question.choices.length <= 6 && src.question.choices.every(c => c.trim()) &&
+    Number.isInteger(src.question.answer) && src.question.answer >= 0 &&
+    src.question.answer < src.question.choices.length && src.question.explanation.trim() ? src.question : undefined;
   const qVote = q
     ? { options: q.choices.slice(0, 6).map((c) => clip(c, 80)), answer: q.answer < 6 ? q.answer : undefined }
     : { options: ['Yes', 'No', 'Not sure'], answer: undefined };
@@ -423,36 +434,32 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
           say: 'Pause for a student question before adding more detail.',
         }));
       }
-      const endings = [
-        'What evidence would change your explanation?',
-        'Sketch a change and predict its effect.',
-        'Which question would you investigate next, and how?',
-        'Give a different explanation that fits the same evidence.',
-      ];
-      const index = Array.from(name).reduce((sum, c) => sum + c.charCodeAt(0), 0) % endings.length;
-      slides.push(S('Your idea', endings[index]!, { scene: 'stage', say: 'Accept a drawing, a written response or a partner discussion.' }));
+      slides.push(S('Transfer', 'What would change in a different case?', {
+        scene: 'spotlight', text: 'Change one condition. Sketch the result and justify your prediction.',
+        say: 'Ask for an individual explanation before partners compare their reasoning.',
+      }));
       break;
     }
     case 'predict-first':
       slides = [
-        S(s1, q ? q.question : `What do you think will happen with ${name}?`, {
-          say: 'Count hands for each choice. Do not hint. Every student must pick one.',
-          blocks: [{ kind: 'vote', id: 'guess', options: qVote.options }],
+        S(s1, q ? q.question : `What change do you predict for ${name}?`, {
+          say: 'Give everyone time to predict independently. Ask for a reason before sharing the outcome.',
+          blocks: q ? [{ kind: 'vote', id: 'guess', options: qVote.options }] : [{ kind: 'board', left: 'Prediction', right: 'Reason' }],
         }),
-        S(s2, 'Find someone who disagrees. Change their mind.', {
-          say: 'Pair students who disagree. After the timer, count hands again.',
-          blocks: [{ kind: 'timer', seconds: 120 }, { kind: 'vote', id: 'guess', options: qVote.options }],
+        S(s2, 'Which reason could change your prediction?', {
+          say: 'Compare two explanations with a partner. Keep the original prediction visible.',
+          blocks: [{ kind: 'timer', seconds: 60 }],
         }),
-        S(s3, 'Watch the model. Were you right?', {
-          say: 'Pause before you show it. Ask everyone to point to their answer first.',
-          blocks: [
-            { kind: 'vote', id: 'guess', options: qVote.options, ...(qVote.answer !== undefined ? { answer: qVote.answer } : {}) },
-            ...(q ? [{ kind: 'reveal' as const, label: 'Show why', answer: clip(q.explanation, 600) }] : []),
-          ],
+        S(s3, 'Which observation tests your prediction?', {
+          say: 'Demonstrate the outcome or read the evidence. Compare it with the original prediction.',
+          blocks: q ? [
+            { kind: 'vote', id: 'guess', options: qVote.options, answer: q.answer },
+            { kind: 'reveal', label: 'Show why', answer: clip(q.explanation, 600) },
+          ] : [explain],
         }),
-        S(s4, `What is the rule behind ${name}?`, {
-          say: 'Let the class say the rule first, then show it.',
-          blocks: [explain],
+        S(s4, 'Change one condition. What happens next?', {
+          say: 'Ask for an independent prediction and the rule behind it.',
+          blocks: [{ kind: 'board', left: 'New condition', right: 'Expected result' }],
         }),
       ];
       break;
@@ -464,25 +471,26 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
         }),
         S(s2, 'Pick a part. Where does it belong?', {
           say: 'Pick a part and wait for hands before you show the answer.',
-          blocks: [{ kind: 'parts', prompt: 'Both, or only one?' }],
+          blocks: parts.length ? [{ kind: 'parts', prompt: 'Both, or only one?' }]
+            : [{ kind: 'board', left: 'First case', right: 'Second case' }],
         }),
         S(s3, 'Why are they different?', {
           say: 'Give pairs one minute, then take two answers.',
           blocks: [{ kind: 'timer', seconds: 60 }, { kind: 'board', left: 'The same', right: 'Different' }],
         }),
-        S(s4, q ? q.question : 'Which one is it?', {
-          say: 'Take a vote, then ask what evidence they used.',
-          blocks: [
-            { kind: 'vote', id: 'decide', options: qVote.options, ...(qVote.answer !== undefined ? { answer: qVote.answer } : {}) },
-            ...(q ? [{ kind: 'reveal' as const, label: 'Show the answer', answer: clip(q.explanation, 600) }] : []),
-          ],
+        S(s4, q ? q.question : 'How would you classify a new example?', {
+          say: 'Ask for one distinguishing feature that supports each choice.',
+          blocks: q ? [
+            { kind: 'vote', id: 'decide', options: qVote.options, answer: q.answer },
+            { kind: 'reveal', label: 'Show the answer', answer: clip(q.explanation, 600) },
+          ] : [{ kind: 'board', left: 'Classification', right: 'Evidence' }],
         }),
       ];
       break;
     case 'take-a-side':
       slides = [
         S(s1, `Is ${name} worth it?`, {
-          text: 'First vote. Go with your gut.',
+          text: 'Choose a position and write down one reason.',
           say: 'Count the first vote and leave it. You will compare it at the end.',
           blocks: [{ kind: 'vote', id: 'first', options: ['For', 'Against'] }],
         }),
@@ -490,13 +498,13 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
           say: 'Split the room. Each side picks its strongest point and one student speaks for it.',
           blocks: [{ kind: 'board', left: 'For', right: 'Against' }, { kind: 'timer', seconds: 180 }],
         }),
-        S(s3, 'Where has this really happened?', {
-          text: firstLine(src.body, name),
+        S(s3, 'Who benefits and who bears the cost?', {
           say: 'Ask who gained, who lost, and who should decide.',
           blocks: [explain],
         }),
         S(s4, `Is ${name} worth it?`, {
-          say: 'Ask someone who changed sides to explain what moved them.',
+          text: 'Which evidence changed or strengthened your view?',
+          say: 'Ask for a reason from each side, including students who kept their position.',
           blocks: [{ kind: 'vote', id: 'second', options: ['For', 'Against'], compareWith: 'first' }],
         }),
       ];
@@ -505,16 +513,16 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
       slides = [
         S(s1, 'Learn your part. You teach it next.', {
           text: src.teachBack ? clip(src.teachBack.task, 400) : '',
-          say: 'Give each group one part. They use the textbook page and the model.',
+          say: 'Assign one idea per group. Ask each group to prepare a sketch.',
           blocks: [
             parts.length
               ? { kind: 'list', items: parts.map((p, i) => `Group ${i + 1}: ${p}`) }
-              : { kind: 'list', items: ['Group 1', 'Group 2', 'Group 3'] },
+              : { kind: 'list', items: ['Define the idea', 'Give an example', 'Explain why it works'] },
             { kind: 'timer', seconds: 180 },
           ],
         }),
-        S(s2, 'Teach us your part.', {
-          say: 'Hand over the pointer. The group turns the model itself.',
+        S(s2, 'Explain your part from memory.', {
+          say: 'Invite a sketch. Ask a partner to add a missing connection.',
           blocks: [
             { kind: 'list', items: ['What is it?', 'What does it do?', 'What happens if it stops working?'] },
             { kind: 'timer', seconds: 60 },
@@ -525,12 +533,12 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
           say: 'The teaching group must answer. If they cannot, any student may help.',
           blocks: src.teachBack ? [{ kind: 'reveal', label: 'What a good answer covers', answer: clip(src.teachBack.guidance, 600) }] : [],
         }),
-        S(s4, q ? q.question : `How well can you explain ${name} now?`, {
-          say: 'Let them argue first, then show the answer.',
-          blocks: [
-            { kind: 'vote', id: 'check', options: qVote.options, ...(qVote.answer !== undefined ? { answer: qVote.answer } : {}) },
-            ...(q ? [{ kind: 'reveal' as const, label: 'Show the answer', answer: clip(q.explanation, 600) }] : []),
-          ],
+        S(s4, q ? q.question : 'How would you teach this idea using a new example?', {
+          say: 'Collect an individual answer before comparing explanations.',
+          blocks: q ? [
+            { kind: 'vote', id: 'check', options: qVote.options, answer: q.answer },
+            { kind: 'reveal', label: 'Show the answer', answer: clip(q.explanation, 600) },
+          ] : [{ kind: 'board', left: 'Example', right: 'Reason' }],
         }),
       ];
       break;
@@ -538,19 +546,19 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
       slides = [
         S(s1, q ? q.question : `Estimate first: what do you expect for ${name}?`, {
           say: 'Make clear what stays the same. Then count hands.',
-          blocks: [{ kind: 'vote', id: 'estimate', options: qVote.options }],
+          blocks: q ? [{ kind: 'vote', id: 'estimate', options: qVote.options }] : [{ kind: 'board', left: 'Estimate', right: 'Assumption' }],
         }),
-        S(s2, 'Measure it on the model. Do you want to change your guess?', {
+        S(s2, 'Which quantities do you need?', {
           say: 'Do one step at a time and stop. Ask who wants to change their estimate.',
-          blocks: [{ kind: 'timer', seconds: 90 }],
+          blocks: [{ kind: 'steps', items: ['List the known values.', 'Choose a relationship.', 'Check the units.'] }],
         }),
         S(s3, 'Say the rule in your own words.', {
           say: 'Ask a student to say the rule aloud before you show it.',
-          blocks: [{ kind: 'reveal', label: 'Show the rule', answer: firstLine(src.body, name) }],
+          blocks: [{ kind: 'reveal', label: 'Show the rule', answer: firstLine(src.body, name) }, ...(q ? [{ kind: 'reveal' as const, label: 'Show the working', answer: clip(q.explanation, 600) }] : [])],
         }),
         S(s4, 'Use the rule on a new example.', {
           say: 'Let groups name what they must measure first. Then work it together.',
-          blocks: q ? [{ kind: 'reveal', label: 'Show the working', answer: clip(q.explanation, 600) }] : [explain],
+          blocks: [{ kind: 'board', left: 'Changed input', right: 'New result' }],
         }),
       ];
       break;
@@ -561,7 +569,7 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
           blocks: [{ kind: 'timer', seconds: 60 }],
         }),
         S(s2, 'Zoom in. What changed, and what stayed the same?', {
-          say: 'Turn the model slowly and name each part as you reach it.',
+          say: 'Isolate one detail. Ask how it explains the larger pattern.',
           blocks: parts.length ? [{ kind: 'parts', prompt: '' }] : [explain],
         }),
         S(s3, `“${clip(name, 60)} happens because…”`, {
@@ -569,7 +577,7 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
           say: 'Ask pairs to finish the sentence in words, then compare with the answer.',
           blocks: [{ kind: 'timer', seconds: 60 }, { kind: 'reveal', label: 'Show one answer', answer: firstLine(src.body, name) }],
         }),
-        S(s4, 'What if it were different? What would happen next?', {
+        S(s4, 'If that detail changed, what would we see?', {
           say: 'Follow each idea one step further: “and then what would happen?”',
           blocks: [{ kind: 'board', left: 'First…', right: 'And then…' }],
         }),
@@ -586,10 +594,10 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
           say: 'Send one student to the board for each clue. Ask what the clue tells us.',
           blocks: parts.length ? [{ kind: 'parts', prompt: 'What does this clue tell us?' }] : [explain],
         }),
-        S(s3, q ? q.question : 'What was it for?', {
+        S(s3, q ? q.question : 'What conclusion can you defend?', {
           text: 'Name the clue that supports you.',
-          say: 'Ask for the clue behind each vote.',
-          blocks: [{ kind: 'vote', id: 'claim', options: qVote.options }, { kind: 'timer', seconds: 120 }],
+          say: 'Ask which clue rules out a competing interpretation.',
+          blocks: [{ kind: 'board', left: 'Claim', right: 'Supporting clue' }],
         }),
         S(s4, 'What can we still not know?', {
           say: 'End on what is unknown, and how we might find out.',
@@ -601,7 +609,7 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
       slides = [
         S(s1, `Look closely at ${name}.`, {
           text: 'Look for 30 seconds. No talking yet.',
-          say: 'Start the timer and say nothing. Turn the model slowly.',
+          say: 'Allow quiet observation. Ask students to record one precise detail.',
           blocks: [{ kind: 'timer', seconds: 30 }],
         }),
         S(s2, 'What do you notice? What do you wonder?', {
@@ -609,16 +617,23 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
           blocks: [{ kind: 'board', left: 'We notice', right: 'We wonder' }],
         }),
         S(s3, name, {
-          text: firstLine(src.body, ''),
+          text: 'How does your observation support the explanation?',
           say: 'Show one part at a time. Ask the question before you move on.',
           blocks: parts.length ? [{ kind: 'parts', prompt: '' }] : [explain],
         }),
         S(s4, parts.length >= 2 ? 'Which part matters most, and why?' : 'What is the most important idea here?', {
           text: 'Tell your neighbour your reason, then raise your hand.',
-          say: 'There is no single right answer. Ask one student from each choice to defend it.',
-          blocks: [{ kind: 'vote', id: 'decide', options: partVote }, { kind: 'timer', seconds: 120 }],
+          say: 'Ask which observation supports each explanation.',
+          blocks: [{ kind: 'board', left: 'What I noticed', right: 'What I infer' }],
         }),
       ];
+  }
+  // Keep longer passages available to the teacher without projecting a paragraph.
+  for (const slide of slides) {
+    if (slide.text.length > 150) {
+      slide.blocks.push({ kind: 'reveal', label: 'Read the detail', answer: slide.text });
+      slide.text = '';
+    }
   }
   return presentationDeckSchema.parse({ template, slides });
 }
@@ -626,18 +641,19 @@ export function scaffoldDeck(template: PresentationTemplateId, src: DeckSource):
 export type EnrichmentBlock = Extract<SlideBlock, { kind: (typeof ENRICHMENT_KINDS)[number] }>;
 
 /**
- * Adds rich content to a deck: `extras[i]` goes on slide i, at most two cards per slide and never
+ * Adds rich content to a deck: `extras[i]` goes on slide i, at most one supporting card per slide and never
  * past the slide's block limit. Invalid cards are dropped, so a weak answer never breaks the deck.
  */
 export function enrichDeck(deck: PresentationDeck, extras: readonly (readonly unknown[] | undefined)[]): PresentationDeck {
   const slides = deck.slides.map((slide, i) => {
+    if (slide.blocks.some(b => ['vote', 'board', 'steps', 'reveal'].includes(b.kind))) return slide;
     const kept: SlideBlock[] = [];
     for (const raw of extras[i] ?? []) {
       const b = slideBlockSchema.safeParse(raw);
       if (!b.success || !(ENRICHMENT_KINDS as readonly string[]).includes(b.data.kind)) continue;
       if (kept.some((k) => k.kind === b.data.kind)) continue;
       kept.push(b.data);
-      if (kept.length === 2) break;
+      break;
     }
     const room = Math.max(0, 6 - slide.blocks.length);
     return { ...slide, blocks: [...slide.blocks, ...kept.slice(0, room)] };

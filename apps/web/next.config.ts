@@ -67,7 +67,7 @@ const nextConfig: NextConfig = {
     const hosts = [...origins].join(' ');
     const hotReload = process.env.NODE_ENV === 'development' ? ' ws: wss:' : '';
     const policy = [
-      `connect-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com${hotReload}`,
+      `connect-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com https://challenges.cloudflare.com${hotReload}`,
       `img-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com https://*.googleusercontent.com`,
     ].join('; ');
     return ['/workspace/:path*', '/learn/:path*'].map((source) => ({

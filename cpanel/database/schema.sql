@@ -649,6 +649,21 @@ CREATE TABLE `platform_console_sessions` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS `email_codes` (
+    `id` CHAR(36) NOT NULL,
+    `email` VARCHAR(254) NOT NULL,
+    `purpose` VARCHAR(32) NOT NULL,
+    `code_hash` VARCHAR(64) NOT NULL,
+    `attempts` INTEGER NOT NULL DEFAULT 0,
+    `expires_at` DATETIME(3) NOT NULL,
+    `consumed_at` DATETIME(3) NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    INDEX `email_codes_email_purpose_created_at_idx`(`email`, `purpose`, `created_at`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
 CREATE TABLE `platform_events` (
     `id` CHAR(36) NOT NULL,
     `actor_id` CHAR(36) NOT NULL,

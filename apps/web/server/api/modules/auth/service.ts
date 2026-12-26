@@ -6,6 +6,7 @@
  * happen before any tenant context exists. Everything else runs inside
  * `withTenant(...)` under RLS.
  */
+import { FREE_CREDITS } from '../../../../lib/free-credits';
 import { profilePhoto } from './google-photo';
 import type { WorkspaceInput } from './workspace-profile';
 import { randomUUID } from 'node:crypto';
@@ -145,6 +146,15 @@ export interface AuthService {
   logout(token: string | undefined): Promise<void>;
   logoutAll(principal: AuthPrincipal): Promise<number>;
   changePassword(principal: AuthPrincipal, input: ChangePasswordInput): Promise<number>;
+  /**
+   * Sets a new password on every active account for an email whose ownership was just proven by
+   * an email code, and signs all of them out. Returns the number of sessions revoked.
+   */
+  setPasswordForVerifiedEmail(
+    email: string,
+    newPassword: string,
+    reason: 'password_reset' | 'password_changed',
+  ): Promise<number>;
   /**
    * Issues a session for an identity whose authenticity was established elsewhere
    * (Google SSO, or a future SIWE verification). Kept internal to the module: it is
@@ -461,9 +471,13 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           passwordHash,
           ...(identity ? { supabaseId: identity.id } : {}),
           status: 'active',
-          ...(mode
-            ? { learningProfile: { classes: input.classes, subjects: input.subjects, goal: input.goal, persona: mode, language: 'en' } }
-            : {}),
+          learningProfile: {
+            freeCredits: FREE_CREDITS,
+            ...(mode ? {
+              classes: input.classes, subjects: input.subjects, goal: input.goal,
+              persona: mode, language: 'en',
+            } : {}),
+          },
         },
         select: { id: true },
       });
@@ -863,6 +877,43 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     });
   }
 
+  async function setPasswordForVerifiedEmail(
+    email: string,
+    newPassword: string,
+    reason: 'password_reset' | 'password_changed',
+  ): Promise<number> {
+    const passwordHash = await hashPassword(newPassword);
+    const accounts = await withPlatform((db) =>
+      db.user.findMany({
+        where: { email, status: 'active' },
+        select: { id: true, tenantId: true, fullName: true },
+      }),
+    );
+    let revoked = 0;
+    for (const account of accounts)
+      revoked += await withTenant(account.tenantId, async (db) => {
+        await db.user.update({ where: { id: account.id }, data: { passwordHash } });
+        const count = await revokeSessionsForUser(db, {
+          tenantId: account.tenantId,
+          userId: account.id,
+          reason,
+        });
+        await recordAudit(
+          {
+            action: reason === 'password_reset' ? 'auth.password_reset' : 'auth.password_changed',
+            entityType: 'user',
+            entityId: account.id,
+            actorId: account.id,
+            actorLabel: `${account.fullName} <${email}>`,
+            afterState: { method: 'email_code', sessionsRevoked: count },
+          },
+          db,
+        );
+        return count;
+      });
+    return revoked;
+  }
+
   /** FR-1.4 — switching workspaces issues a new tenant-scoped session. */
   async function switchTenant(
     principal: AuthPrincipal,
@@ -993,6 +1044,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
             data: {
               tenantId: invite.tenantId,
               email: invite.email,
+              learningProfile: { freeCredits: FREE_CREDITS },
               fullName: input.fullName,
               passwordHash,
               status: 'active',
@@ -1096,6 +1148,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     logout,
     logoutAll,
     changePassword,
+    setPasswordForVerifiedEmail,
     switchTenant,
     acceptInvite,
     loginWithTenant,

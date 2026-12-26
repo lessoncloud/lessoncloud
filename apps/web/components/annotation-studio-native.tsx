@@ -136,12 +136,6 @@ function hasSeparateParts(scene: THREE.Object3D) {
 }
 
 /** The effect a new marker starts with: a pulse only when its part can move on its own. */
-function defaultEffect(scene: THREE.Object3D | undefined, path: string[] | null) {
-  return scene && path && hasSeparateParts(scene) && isOwnPart(scene, findByPath(scene, path))
-    ? ('pulse' as const)
-    : ('none' as const);
-}
-
 function initialDocument(title: string, filename: string | null, clips: THREE.AnimationClip[]) {
   const id = newId();
   const now = new Date().toISOString();
@@ -1947,7 +1941,8 @@ export function AnnotationStudioNative({
       color: annotationColors[document.annotations.length % annotationColors.length],
       trigger_animation_index: -1,
       loop_animation: false,
-      visual_effect: defaultEffect(loaded?.scene, newPointPinMode === 'world' ? null : hit.path),
+      // New markers start with no effect; the author picks one if they want it.
+      visual_effect: 'none' as const,
     };
     const translation = {
       id: newId(),
@@ -1991,7 +1986,8 @@ export function AnnotationStudioNative({
       color: annotationColors[(start + offset) % annotationColors.length],
       trigger_animation_index: -1,
       loop_animation: false,
-      visual_effect: defaultEffect(loaded?.scene, item.part ? item.hit.path : null),
+      // New markers start with no effect; the author picks one if they want it.
+      visual_effect: 'none' as const,
     }));
     const translations = items.map((item, offset) => ({
       id: newId(),
@@ -2540,16 +2536,52 @@ export function AnnotationStudioNative({
 
   const focusRef = useRef<(id: string) => void>(() => undefined);
   focusRef.current = focusPoint;
+  // The running camera glide, so a new focus (or the author grabbing the model) can stop it.
+  const focusGlide = useRef<(() => void) | null>(null);
+  useEffect(() => () => focusGlide.current?.(), []);
   function focusPoint(id: string) {
     const point = document?.annotations.find((item) => item.id === id);
     const controls = orbitRef.current;
     if (!point || !controls) return;
+    focusGlide.current?.();
     const target = new THREE.Vector3(point.position.x, point.position.y, point.position.z);
     const offset = controls.object.position.clone().sub(controls.target);
     if (offset.length() < 0.1) offset.set(2.5, 1.8, 3);
-    controls.target.copy(target);
-    controls.object.position.copy(target).add(offset);
-    controls.update();
+    const fromTarget = controls.target.clone();
+    const fromPosition = controls.object.position.clone();
+    const toPosition = target.clone().add(offset);
+    const jump = () => {
+      controls.target.copy(target);
+      controls.object.position.copy(toPosition);
+      controls.update();
+    };
+    if (
+      fromTarget.distanceToSquared(target) < 1e-8 ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return jump();
+    // Pan camera and target together, so the view angle and distance stay the same.
+    const duration = 650;
+    const started = performance.now();
+    let frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      controls.removeEventListener('start', stop);
+      if (focusGlide.current === stop) focusGlide.current = null;
+    };
+    const step = (now: number) => {
+      const t = Math.min(1, (now - started) / duration);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      controls.target.lerpVectors(fromTarget, target, eased);
+      controls.object.position.lerpVectors(fromPosition, toPosition, eased);
+      controls.update();
+      if (t < 1) frame = requestAnimationFrame(step);
+      else stop();
+    };
+    // Grabbing the model hands the camera back to the author straight away.
+    controls.addEventListener('start', stop);
+    focusGlide.current = stop;
+    frame = requestAnimationFrame(step);
   }
 
   function selectLearnerPoint(id: string) {

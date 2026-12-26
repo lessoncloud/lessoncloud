@@ -19,3 +19,5 @@ export * from './annotation-studio';
 export * from './lesson-wizard';
 export * from './presentation-templates';
 export * from './presentation-flow';
+export * from './slide-layouts';
+export * from './lesson-design';

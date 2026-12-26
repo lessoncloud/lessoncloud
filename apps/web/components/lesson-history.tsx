@@ -1,4 +1,5 @@
 'use client';
+import { useRegionalSettings } from '../lib/regional-settings';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Eye, GitBranch, Globe, Lock, PencilLine, Sparkles, Users } from 'lucide-react';
@@ -18,13 +19,6 @@ type History = {
   releases: HistoryRelease[];
 };
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
 const AUDIENCE = {
   public: { label: 'Public', Icon: Globe },
   institution: { label: 'Institution', Icon: Users },
@@ -47,6 +41,8 @@ export function LessonHistory({
   dirty: boolean;
   refreshKey?: string;
 }) {
+  const { formatter } = useRegionalSettings();
+  const when = (iso: string) => formatter?.format(new Date(iso)) ?? '…';
   const q = useQuery({
     queryKey: ['lesson-history', planId, revision, refreshKey],
     queryFn: () => apiFetch<History>(`/learning/lesson-plans/${planId}/history`),

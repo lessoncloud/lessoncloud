@@ -189,7 +189,7 @@ export function AgentLessonResult({
               <p>{lesson.summary}</p>
             </details>
           </div>
-          <nav className="ai-preview-navigation" aria-label="Preview lesson sections">
+          <nav className="ai-preview-navigation" aria-label="Preview sections">
             <button
               type="button"
               aria-label="Previous preview section"

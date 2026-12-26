@@ -4,7 +4,7 @@
  * them automatically; the teacher can switch a section's template while presenting.
  */
 import { useState } from 'react';
-import { Box } from 'lucide-react';
+import { SampleFigure } from './presentation-sample-figure';
 import {
   PRESENTATION_PRINCIPLES,
   PRESENTATION_TEMPLATES,
@@ -63,7 +63,7 @@ const SAMPLES: Record<PresentationTemplateId, Sample> = {
   },
   'predict-first': {
     title: 'Gear trains',
-    body: 'Gears pass turning on\n- Gears that touch turn opposite ways\n- A small gear driven by a big one turns faster\n- Count the gears to find the last one’s direction',
+    body: 'Gears transmit rotation\n- Gears that touch turn opposite ways\n- A small gear driven by a big one turns faster\n- Count the gears to find the last one’s direction',
     parts: ['Gear A', 'Gear B', 'Gear C', 'Gear D'],
     question: {
       question: 'Gear A turns clockwise. Which way does gear D turn?',
@@ -88,7 +88,7 @@ const SAMPLES: Record<PresentationTemplateId, Sample> = {
   },
   'side-by-side': {
     title: 'Plant and animal cells',
-    body: 'Two kinds of cell\n- Both have a nucleus, mitochondria and a membrane\n- Only plant cells have a wall, chloroplasts and a large vacuole',
+    body: 'Two kinds of cell\n- Both have a nucleus, mitochondria and a membrane\n- Typical leaf cells have a wall, chloroplasts and a large central vacuole',
     parts: ['Nucleus', 'Mitochondria', 'Cell membrane', 'Cell wall', 'Chloroplasts', 'Large vacuole'],
     bodies: [
       'Both. It holds the instructions for the cell.',
@@ -132,7 +132,7 @@ const SAMPLES: Record<PresentationTemplateId, Sample> = {
       guidance: 'Say what the part is, what it does, and what happens if it stops working.',
     },
     question: {
-      question: 'Which part bends light the most?',
+      question: 'Which part of the eye bends incoming light the most?',
       choices: ['Cornea', 'Lens', 'Retina'],
       answer: 0,
       explanation: 'The cornea does about two thirds of the bending. The lens fine-tunes the focus.',
@@ -212,12 +212,15 @@ export default function PresentationTemplatesGallery() {
   const [id, setId] = useState<PresentationTemplateId>('freeform');
   const t = PRESENTATION_TEMPLATES.find((x) => x.id === id)!;
   const sample = SAMPLES[id];
-  const deck = enrichDeck(scaffoldDeck(id, sample), sample.extras ?? []);
+  const base = scaffoldDeck(id, sample);
+  // The sample diagram takes the same space as the live model. Keep it visible for predictions.
+  base.slides[0]!.scene = 'split';
+  const deck = enrichDeck(base, sample.extras ?? []);
   const parts: DeckPart[] = sample.parts.map((label, i) => ({ label, body: sample.bodies?.[i] ?? '' }));
   return (
     <LearningLayout
       title="Presentation templates"
-      description="Start with Freeform 3D or choose a structure for your discussion."
+      description="Choose what students will do. Try the slides with a sample lesson."
     >
       <nav className="tpl-tabs" aria-label="Templates">
         {PRESENTATION_TEMPLATES.map((x) => (
@@ -229,24 +232,22 @@ export default function PresentationTemplatesGallery() {
             onClick={() => setId(x.id)}
           >
             {x.name}
-            <small>{x.sample}</small>
+            <small>{x.steps.length ? x.steps[0] + ' → ' + x.steps.at(-1) : 'Explore → Transfer'}</small>
           </button>
         ))}
       </nav>
-      <PresentationDeck
-        key={id}
-        deck={deck}
-        parts={parts}
-        title={sample.title}
-        model={
-          <div className="tpl-model">
-            <Box size={34} strokeWidth={1.4} />
-            <p>The section’s 3D model stays here while the slides change.</p>
+      <div className="template-preview">
+        <header>
+          <div>
+            <p>{t.sample} · {sample.title}</p>
+            <h2>{t.headline}</h2>
           </div>
-        }
-      />
+          <span>{deck.slides.length} slides</span>
+        </header>
+        <PresentationDeck key={id} deck={deck} parts={parts} model={<SampleFigure id={id} />} />
+      </div>
       <section className="tpl-about">
-        <h2>{t.name}: {t.headline.toLowerCase()}</h2>
+        <h2>Planning with {t.name}</h2>
         <dl>
           <div>
             <dt>Use it for</dt>
@@ -275,7 +276,7 @@ export default function PresentationTemplatesGallery() {
         </ul>
         <p className="tpl-note">
           When a lesson is made as slides, each hook, explore and teach-back section gets the template
-          that suits its subject. While presenting, the template menu in the slide bar switches it.
+          that fits its teaching purpose. While presenting, the template menu in the slide bar switches it.
         </p>
       </section>
     </LearningLayout>

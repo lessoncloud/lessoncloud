@@ -230,6 +230,7 @@ export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: strin
           title: s.title,
           summary: s.body.slice(0, 400).padEnd(3, '.'),
           minutes: s.minutes,
+          bloomLevel: s.bloomLevel,
           modelReference: modelReferenceForSection(s, models),
         })),
       };

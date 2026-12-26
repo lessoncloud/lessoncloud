@@ -8,6 +8,12 @@ import { useState } from 'react';
 import { apiFetch } from '../../../lib/api';
 import { control, primaryAction, Notice } from '../../../components/learning-ui';
 import { BrandLogo } from '../../../components/brand-logo';
+import { TurnstileWidget, turnstileEnabled } from '../../../components/turnstile';
+import {
+  EmailCodeField,
+  codeErrorMessage,
+  useResendTimer,
+} from '../../../components/email-code-field';
 export default function IndividualSignup() {
   const ready = useClientReady();
   const destination = ready
@@ -19,6 +25,97 @@ export default function IndividualSignup() {
       : '/workspace';
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  // Step 2: the account details wait here while the person enters the code we emailed.
+  const [pending, setPending] = useState<Record<string, FormDataEntryValue> | null>(null);
+  const [code, setCode] = useState('');
+  const [token, setToken] = useState<string | null>(null);
+  const [tokenKey, setTokenKey] = useState(0);
+  const [wait, setWait] = useResendTimer();
+  const challengePending = turnstileEnabled && !token;
+
+  async function create(body: Record<string, FormDataEntryValue>, emailCode?: string) {
+    await apiFetch('/auth/individuals', {
+      method: 'POST',
+      body: { ...body, ...(emailCode ? { emailCode } : {}) },
+    });
+    localStorage.setItem('void-workspace-mode', 'learning');
+    location.assign(next);
+  }
+
+  /** Emails a code; with email delivery off (local development) creates the account directly. */
+  async function sendCode(body: Record<string, FormDataEntryValue>) {
+    const result = await apiFetch<{ sent: boolean }>('/auth/email-code', {
+      method: 'POST',
+      body: { email: body.email, purpose: 'signup', ...(token ? { turnstileToken: token } : {}) },
+    });
+    if (turnstileEnabled) setTokenKey((key) => key + 1);
+    if (!result.sent) return create(body);
+    setPending(body);
+    setCode('');
+    setWait(60);
+    setBusy(false);
+  }
+
+  if (pending)
+    return (
+      <main id="main" className="agent-workspace agent-onboarding">
+        <div className="agent-onboarding-card">
+          <Link href="/" className="inline-flex items-center gap-2 text-sm text-ink-dim hover:text-ink">
+            <BrandLogo variant="light" size={26} />
+            <span>LessonCloud</span>
+          </Link>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Check your email</h1>
+          <p className="text-ink-dim">
+            We sent a 6-digit code to <b>{String(pending.email)}</b>. It expires in 10 minutes.
+          </p>
+          <form
+            className="grid gap-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              setError('');
+              try {
+                await create(pending, code);
+              } catch (err) {
+                setError(codeErrorMessage(err));
+                setBusy(false);
+              }
+            }}
+          >
+            <EmailCodeField value={code} onChange={setCode} disabled={busy} />
+            {error && <Notice error>{error}</Notice>}
+            <button type="submit" className={primaryAction} disabled={busy || code.length !== 6}>
+              {busy ? 'Creating your space…' : 'Verify and create account'}
+            </button>
+          </form>
+          <TurnstileWidget action="signup" onToken={setToken} resetKey={tokenKey} />
+          <p className="text-sm text-ink-dim">
+            No code?{' '}
+            <button
+              type="button"
+              className="underline disabled:no-underline disabled:opacity-60"
+              disabled={busy || wait > 0 || challengePending}
+              onClick={async () => {
+                setBusy(true);
+                setError('');
+                try {
+                  await sendCode(pending);
+                } catch (err) {
+                  setError(codeErrorMessage(err, setWait));
+                  setBusy(false);
+                }
+              }}
+            >
+              {wait > 0 ? `Resend in ${wait}s` : 'Resend code'}
+            </button>
+            {' · '}
+            <button type="button" className="underline" disabled={busy} onClick={() => setPending(null)}>
+              Change email
+            </button>
+          </p>
+        </div>
+      </main>
+    );
   return (
     <main id="main" className="agent-workspace agent-onboarding">
       <div className="agent-onboarding-card">
@@ -47,16 +144,11 @@ export default function IndividualSignup() {
             setError('');
             const data = new FormData(e.currentTarget);
             try {
-              const body = Object.fromEntries(data);
-              await apiFetch('/auth/individuals', {
-                method: 'POST',
-                body,
-              });
-              localStorage.setItem('void-workspace-mode', 'learning');
-              location.assign(next);
+              await sendCode(Object.fromEntries(data));
             } catch (err) {
-              setError((err as Error).message);
+              setError(codeErrorMessage(err, setWait));
               setBusy(false);
+              if (turnstileEnabled) setTokenKey((key) => key + 1);
             }
           }}
         >
@@ -91,10 +183,19 @@ export default function IndividualSignup() {
                 <NewPasswordField disabled={!ready || busy} />
               </>
             }
-            feedback={error && <Notice error>{error}</Notice>}
+            feedback={
+              <>
+                <TurnstileWidget action="signup" onToken={setToken} resetKey={tokenKey} />
+                {error && <Notice error>{error}</Notice>}
+              </>
+            }
           >
-            <button type="submit" className={primaryAction} disabled={busy || !ready}>
-              {busy ? 'Creating your space…' : 'Create account'}
+            <button
+              type="submit"
+              className={primaryAction}
+              disabled={busy || !ready || challengePending}
+            >
+              {busy ? 'Sending your code…' : 'Create account'}
             </button>
           </WorkspaceQuestions>
         </form>

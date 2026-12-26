@@ -23,13 +23,28 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.2.0` | `1.1.0` | `LessonPlan` schema `2` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.4.0` | `1.3.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
-| Lesson prompt interpretation / focus | Not yet persisted as content provenance | Not centrally versioned | Wizard/focus DTOs | `lesson-wizard.ts`, `lesson-focus.ts`, and `home-intent.ts`; mostly suggestions or rule fallbacks. Add job and prompt-set IDs when these become durable generated artifacts. |
+| `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
+| `lesson.outline` | `1.1.0` | `1.1.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
+| Prompt interpretation | Unversioned | Unversioned | Intent | Existing intent parsing and rules are unchanged. |
 | Image generation and 3D processing | Worker-owned; not reliably recorded in this repo | Worker-owned | Asset/media schemas | Queued to Leo/Mig. Version worker prompts, model revisions, preprocessing and postprocessing in the worker registry, then return provenance with outputs. |
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
+| `worker.media` (image + speech job types) | `1.0.0` | None (caller supplies the prompt or text) | `{ mime, base64, bytes, size \| voice }` | `cpanel/gateway/worker/worker.php` job types `image` (`/v1/images/generations`, PNG, sizes 256–2048) and `speech` (`/v1/audio/speech`, WAV, optional voice). Files return inline, capped at 3 MB base64 to fit jobs.php's 4 MB limit. No app feature queues them yet; the model revision is the AI service's and is not yet returned. Existing `chat` jobs are unchanged. |
 
 `presentationEditorVersion` is an editor-format marker. It is intentionally independent from `generationProvenance`; changing the slide editor does not claim that the model generated the content again.
+
+### Worker media jobs
+
+Contract 1.0.0 (2026-12-26) adds the `image` and `speech` job types to the AI worker on the `ai_enrichment` queue. These are new payload types, so existing queued `chat` jobs and stored content are unaffected. Replace every running worker before anything queues them: an older worker fails unknown types without retrying. No content schema or editor version changes.
+
+### Lesson design metadata
+
+Service 1.4.0 and prompt set 1.3.0 carry topic, validated classification, selected template and objective levels through lesson creation. Practice tasks reference the objective they cover. The lesson writer saves the focus and outline version stamps for AI suggestions, plus its own generation provenance. Rules fallbacks do not claim AI focus or outline provenance. Output revision 3 adds optional fields to LessonPlan. The lesson format remains 1 and the editor remains 2. Existing queued jobs and published definitions require no migration. Deploy updated strict readers before writers. No worker or model changes.
+
+### Teaching layouts and section purpose
+
+Service 1.3.0 and prompt set 1.2.0 prioritize each confirmed section’s teaching purpose, age band, evidence and available visual cues. New scaffolds use independent responses and avoid unsupported model actions. Rewording keeps keyed checks intact. New generated headings and cues have shorter limits, with a validated scaffold fallback. Enrichment is limited to one supporting card and skips busy activities. The thirteen editor recipes compose existing blocks and scenes. An optional teachingStage on outline sections preserves the selected flow through reordering. Guided stages use a focused prompt and a reasoning task. Final checks remain activities. Older queued inputs without the field retain the role-based path. LessonPlan output schema 2 and editor version 2 are unchanged. Previously saved decks are read without regeneration.
 
 ### Freeform 3D
 

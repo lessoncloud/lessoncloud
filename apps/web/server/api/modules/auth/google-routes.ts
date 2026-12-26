@@ -224,6 +224,12 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
       password: true,
       google: google.isConfigured(),
       googleClientId: google.isConfigured() ? env.GOOGLE_CLIENT_ID : null,
+      emailCodes: Boolean(
+        env.Microsoft_Graph_API_Tenant_ID &&
+          env.Microsoft_Graph_API_Client_ID &&
+          env.Microsoft_Graph_API_Client_Secret &&
+          env.Microsoft_Graph_API_Platform_EMAIL,
+      ),
     });
   });
 }

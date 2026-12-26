@@ -1,3 +1,4 @@
+import { accompanyingWrites } from './extension-write';
 /**
  * Prisma driver adapter that runs every SQL statement through the cPanel MySQL gateway
  * (cpanel-api/public/index.php) instead of a database socket.
@@ -197,7 +198,10 @@ class GatewayQueryable {
   protected async run(query: SqlQuery): Promise<GatewayResult> {
     const params = query.args.map((arg, i) => toGatewayArg(arg, query.argTypes[i]));
     try {
-      const [result] = await gatewayQuery([{ sql: query.sql, params }], { config: this.config });
+      const extra = accompanyingWrites(query.sql, params);
+      const [result] = await gatewayQuery([{ sql: query.sql, params }, ...extra], {
+        config: this.config, transaction: extra.length > 0,
+      });
       return result!;
     } catch (error) {
       return toDriverError(error);
