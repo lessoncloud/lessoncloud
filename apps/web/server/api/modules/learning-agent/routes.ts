@@ -74,15 +74,20 @@ export async function learningAgentRoutes(
         30,
       ),
       rows = [];
-    for (const tenant of tenants) {
-      const studies = await withTenant(tenant, (db) =>
-        db.lessonStudy.findMany({
-          where: { ownerId: p.userId },
-          include: { release: { select: { id: true, definition: true } } },
-          orderBy: { updatedAt: 'desc' },
-          take: 50,
-        }),
-      );
+    const studied = await Promise.all(
+      tenants.map((tenant) =>
+        withTenant(tenant, (db) =>
+          db.lessonStudy.findMany({
+            where: { ownerId: p.userId },
+            include: { release: { select: { id: true, definition: true } } },
+            orderBy: { updatedAt: 'desc' },
+            take: 50,
+          }),
+        ),
+      ),
+    );
+    for (const [index, studies] of studied.entries()) {
+      const tenant = tenants[index]!;
       for (const s of studies) {
         const definition = s.release.definition as { title: string; sections: unknown[] };
         const state = s.state as {
@@ -198,20 +203,23 @@ export async function learningAgentRoutes(
     const p = request.principal!;
     const { cursor } = z.object({ cursor: uuid.optional() }).parse(request.query);
     return withTenant(p.tenantId, async (db) => {
-      const rows = await db.learningThread.findMany({
-        where: { ownerId: p.userId },
-        select: { id: true, title: true, folderId: true, updatedAt: true },
-        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-        take: 51,
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      });
-      return {
-        threads: rows.slice(0, 50),
-        nextCursor: rows.length > 50 ? rows[49]!.id : null,
-        folders: await db.learningFolder.findMany({
+      const [rows, folders] = await Promise.all([
+        db.learningThread.findMany({
+          where: { ownerId: p.userId },
+          select: { id: true, title: true, folderId: true, updatedAt: true },
+          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+          take: 51,
+          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        }),
+        db.learningFolder.findMany({
           where: { ownerId: p.userId },
           orderBy: { createdAt: 'desc' },
         }),
+      ]);
+      return {
+        threads: rows.slice(0, 50),
+        nextCursor: rows.length > 50 ? rows[49]!.id : null,
+        folders,
       };
     });
   });

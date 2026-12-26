@@ -4,7 +4,6 @@ import type { ApiEnv } from './api/env';
 import { ACCESS_COOKIE } from './api/lib/cookies';
 import { parseCookieHeader } from './api/lib/router';
 
-let databaseReady: Promise<string[]> | undefined;
 let appPromise: Promise<Awaited<ReturnType<typeof buildApp>>> | undefined;
 
 async function getApi(): Promise<Awaited<ReturnType<typeof buildApp>>> {
@@ -39,13 +38,13 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     (!anonymousProbe &&
       pathname !== '/api/v1/auth/providers' &&
       pathname !== '/api/v1/auth/google/start');
-  if (needsDatabase) {
+  // The database is only checked on its own after a failure, to say why. Checking first would add
+  // a round trip to every cold start.
+  const response = await app.fetch(request);
+  if (needsDatabase && response.status >= 500) {
     const { preflight } = await import('./api/app');
     try {
-      await (databaseReady ??= preflight().catch((error) => {
-        databaseReady = undefined;
-        throw error;
-      }));
+      await preflight();
     } catch (error) {
       // Say why in the response and the server log, without secrets: the gateway's own error
       // code (bad_signature, unknown_env…) or the HTTP status it answered with.
@@ -68,5 +67,5 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       );
     }
   }
-  return app.fetch(request);
+  return response;
 }

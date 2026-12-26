@@ -201,8 +201,9 @@ export async function learningFolderRoutes(app: ApiApp) {
       .parse(q.folders?.split(',').filter(Boolean) ?? []);
     return withTenant(p.tenantId, async (db) => {
       if (
+        ids.length &&
         (await db.learningFolder.count({ where: { id: { in: ids }, ownerId: p.userId } })) !==
-        new Set(ids).size
+          new Set(ids).size
       )
         throw new NotFoundError('Folder');
       const folderFilter = (column: Prisma.Sql) =>
@@ -235,10 +236,10 @@ export async function learningFolderRoutes(app: ApiApp) {
             AND (${q.kind !== 'source'} OR s.mime <> 'model/gltf-binary')
             AND ${folderFilter(Prisma.sql`fi.source_id = s.id`)}
         ), filtered AS (SELECT * FROM material WHERE LOCATE(LOWER(${q.q}), LOWER(title)) > 0)`;
-      const [counted] = await db.$queryRaw<{ total: bigint }[]>(
+      const counting = db.$queryRaw<{ total: bigint }[]>(
         Prisma.sql`${material} SELECT COUNT(*) AS total FROM filtered`,
       );
-      const page = await db.$queryRaw<
+      const listing = db.$queryRaw<
         {
           id: string;
           title: string;
@@ -252,6 +253,7 @@ export async function learningFolderRoutes(app: ApiApp) {
       >(
         Prisma.sql`${material} SELECT * FROM filtered ORDER BY modifiedAt DESC, id DESC LIMIT 50 OFFSET ${(q.page - 1) * 50}`,
       );
+      const [[counted], page] = await Promise.all([counting, listing]);
       return {
         items: page.map((row) => ({
           ...row,

@@ -69,12 +69,11 @@ function extractToken(request: ApiRequest): string | null {
 /**
  * Reads the caller's current tenant, account state and membership.
  *
- * All three live in one tenant-scoped transaction, so RLS applies exactly as it
- * does for business queries.
+ * This runs on every API request, so the three reads go together in one round trip.
  */
 export async function hydratePrincipal(payload: AccessTokenPayload): Promise<AuthPrincipal> {
   return withTenant(payload.tid, async (db) => {
-    const [tenant, user, memberships] = await Promise.all([
+    const [tenant, user, held] = await Promise.all([
       db.tenant.findUnique({
         where: { id: payload.tid },
         select: { id: true, name: true, slug: true, kind: true, status: true },
@@ -83,9 +82,10 @@ export async function hydratePrincipal(payload: AccessTokenPayload): Promise<Aut
         where: { id: payload.sub },
         select: { id: true, email: true, fullName: true, status: true },
       }),
-      db.userRole.findMany({
-        where: { userId: payload.sub },
-        select: { role: { select: { name: true } } },
+      // Asked from the role's side so it is one query; a nested select would need a second trip.
+      db.role.findMany({
+        where: { userRoles: { some: { userId: payload.sub, tenantId: payload.tid } } },
+        select: { name: true },
       }),
     ]);
 
@@ -103,7 +103,7 @@ export async function hydratePrincipal(payload: AccessTokenPayload): Promise<Aut
       throw new UnauthenticatedError('Account is not active', 'ACCOUNT_INACTIVE');
     }
 
-    const roles = memberships.map((membership) => membership.role.name as Role);
+    const roles = held.map((role) => role.name as Role);
     if (roles.length === 0) {
       throw new ForbiddenError('No role in this workspace', 'NO_MEMBERSHIP');
     }
@@ -212,17 +212,17 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
       throw new UnauthenticatedError('Authentication required', 'NO_TOKEN');
     }
 
+    let payload: AccessTokenPayload;
     try {
-      const payload = app.jwt.verify<AccessTokenPayload>(token);
-      if (payload.typ !== 'access') {
-        throw new UnauthenticatedError('Wrong token type', 'TOKEN_INVALID');
-      }
-      request.principal = await hydratePrincipal(payload);
-    } catch (error) {
-      // Our own errors (suspended tenant, missing role, …) pass through as-is.
-      if (error instanceof UnauthenticatedError || error instanceof ForbiddenError) throw error;
+      payload = app.jwt.verify<AccessTokenPayload>(token);
+    } catch {
       throw new UnauthenticatedError('Invalid or expired token', 'TOKEN_INVALID');
     }
+    if (payload.typ !== 'access') {
+      throw new UnauthenticatedError('Wrong token type', 'TOKEN_INVALID');
+    }
+    // Outside the try: a database that did not answer is a 5xx, not a reason to sign someone out.
+    request.principal = await hydratePrincipal(payload);
   });
 
   app.decorate(

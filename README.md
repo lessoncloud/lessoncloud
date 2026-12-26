@@ -55,6 +55,6 @@ npm run build
 
 ## Deployment
 
-Vercel builds `main`. In the Vercel project set **Root Directory** to `apps/web` (its `vercel.json` pins the Tokyo region). Set the production variables there, with `DB_GATEWAY_ENV=prod`, then run `npm run deploy:check` against a local `.env.production` copy.
+Vercel builds `main`. In the Vercel project set **Root Directory** to `apps/web` (its `vercel.json` pins the Mumbai region, near the database). Set the production variables there, with `DB_GATEWAY_ENV=prod`, then run `npm run deploy:check` against a local `.env.production` copy.
 
 Other docs: [annotation workspace](docs/ANNOTATION-WORKSPACE.md), [Sketchfab setup](docs/SKETCHFAB-OAUTH-REGISTRATION.md).

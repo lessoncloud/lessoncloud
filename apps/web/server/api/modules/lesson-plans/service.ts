@@ -187,14 +187,23 @@ export async function validatePlan(p: AuthPrincipal, plan: LessonPlan, publicati
   return excerpts;
 }
 /** Cross-tenant access is an explicit lesson grant, never an email-based identity match. */
-export async function accessibleRelease(p: AuthPrincipal, tenantId: string, id: string) {
-  const grants = await withTenant(p.tenantId, (db) =>
-    db.lessonGrant.findMany({
-      where: { ownerId: p.userId, releaseTenantId: tenantId, releaseId: id },
-    }),
-  );
+export async function accessibleRelease(
+  p: AuthPrincipal,
+  tenantId: string,
+  id: string,
+  /** The caller's own grants, when they are already loaded. */
+  loaded?: readonly { releaseTenantId: string; releaseId: string; shareId: string }[],
+) {
+  const [grants, release] = await Promise.all([
+    loaded?.filter((g) => g.releaseTenantId === tenantId && g.releaseId === id) ??
+      withTenant(p.tenantId, (db) =>
+        db.lessonGrant.findMany({
+          where: { ownerId: p.userId, releaseTenantId: tenantId, releaseId: id },
+        }),
+      ),
+    withTenant(tenantId, (db) => db.lessonPlanRelease.findUnique({ where: { id } })),
+  ]);
   return withTenant(tenantId, async (db) => {
-    const release = await db.lessonPlanRelease.findUnique({ where: { id } });
     if (!release) throw new NotFoundError('Lesson release');
     if (release.ownerId !== p.userId) {
       if (

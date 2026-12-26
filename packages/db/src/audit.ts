@@ -9,6 +9,7 @@
  * The table is append-only at the database-permission level: the runtime role
  * has no UPDATE/DELETE grant on `audit_logs` (see prisma/sql/rls.sql).
  */
+import { randomUUID } from 'node:crypto';
 import type { Prisma } from './generated/client';
 import { currentTenantId, tenantDb, type TenantClient } from './tenant';
 
@@ -51,8 +52,11 @@ export async function recordAudit(
   input: AuditEventInput,
   db: TenantClient = tenantDb(),
 ): Promise<AuditLogRow> {
-  return db.auditLog.create({
+  // `createMany` is one statement; `create` would read the row back in a second round trip.
+  const row = { id: randomUUID(), createdAt: new Date() };
+  await db.auditLog.createMany({
     data: {
+      ...row,
       tenantId: currentTenantId(),
       actorId: input.actorId ?? null,
       actorLabel: input.actorLabel ?? null,
@@ -67,8 +71,8 @@ export async function recordAudit(
       ipfsCid: input.ipfsCid ?? null,
       requestId: input.requestId ?? null,
     },
-    select: { id: true, createdAt: true },
   });
+  return row;
 }
 
 /** Convenience wrapper for status transitions (FR-13.1 before/after state). */

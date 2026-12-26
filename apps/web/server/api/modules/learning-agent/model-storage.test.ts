@@ -44,7 +44,7 @@ test('private library verifies the owner before MSS and never saves capabilities
   };
   // Inject before the DB package is loaded in this isolated node:test process.
   const fake = {
-    $transaction: (work: (db: unknown) => unknown) => work({ learningSource: sources }),
+    learningSource: sources,
   };
   Object.assign(globalThis, { __lessonCloudPrisma: fake, __lessonCloudPlatformPrisma: fake });
   const load = createRequire(import.meta.url);

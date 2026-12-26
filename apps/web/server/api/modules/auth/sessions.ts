@@ -15,7 +15,7 @@
  *   so the whole family for that user/tenant is revoked (reuse detection).
  */
 
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import type { Prisma } from '@lessoncloud/db';
 
@@ -87,8 +87,11 @@ export async function createSession(
   },
 ): Promise<{ id: string; expiresAt: Date }> {
   const expiresAt = new Date(Date.now() + params.ttlSeconds * 1000);
-  const session = await db.session.create({
+  // `createMany` is one statement; `create` would read the row back in a second round trip.
+  const id = randomUUID();
+  await db.session.createMany({
     data: {
+      id,
       tenantId: params.tenantId,
       userId: params.userId,
       tokenHash: params.tokenHash,
@@ -96,9 +99,8 @@ export async function createSession(
       userAgent: params.context.userAgent?.slice(0, 300) ?? null,
       ipAddress: params.context.ipAddress?.slice(0, 64) ?? null,
     },
-    select: { id: true, expiresAt: true },
   });
-  return session;
+  return { id, expiresAt };
 }
 
 export interface SessionLookupResult {
@@ -166,14 +168,17 @@ export async function revokeSession(
     readonly sessionId: string;
     readonly reason: string;
     readonly replacedById?: string | undefined;
+    /** Also record that the session was just used, as a rotation does. */
+    readonly used?: boolean;
   },
 ): Promise<void> {
-  await db.session.update({
+  await db.session.updateMany({
     where: { id: params.sessionId },
     data: {
       revokedAt: new Date(),
       revokedReason: params.reason.slice(0, 120),
       replacedById: params.replacedById ?? null,
+      ...(params.used ? { lastUsedAt: new Date() } : {}),
     },
   });
 }

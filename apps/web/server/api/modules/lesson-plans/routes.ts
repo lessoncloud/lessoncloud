@@ -75,7 +75,7 @@ export async function lessonPlanRoutes(
     withTenant(p.tenantId, (db) => ownedPlan(db, p, id));
   app.get('/learning/lesson-plans', auth, async (request) => {
     const p = request.principal!;
-    const [plans, grants] = await Promise.all([
+    const [plans, grants, legacyLessons] = await Promise.all([
       withTenant(p.tenantId, (db) =>
         db.lessonPlan.findMany({
           where: { ownerId: p.userId },
@@ -102,38 +102,44 @@ export async function lessonPlanRoutes(
           orderBy: { createdAt: 'desc' },
         }),
       ),
+      withTenant(p.tenantId, (db) =>
+        db.lesson.findMany({
+          where: { OR: [{ createdById: p.userId }, { isPublished: true }] },
+          select: { id: true, title: true, isPublished: true },
+          orderBy: { updatedAt: 'desc' },
+          take: 100,
+        }),
+      ),
     ]);
-    const shared = [];
-    for (const g of grants) {
-      try {
-        const r = await accessibleRelease(p, g.releaseTenantId, g.releaseId);
-        const study = await withTenant(r.tenantId, (db) =>
-          db.lessonStudy.findUnique({
-            where: { releaseId_ownerId: { releaseId: r.id, ownerId: p.userId } },
-          }),
-        );
-        const def = parsePlan(r.definition);
-        shared.push({
-          id: r.id,
-          tenantId: r.tenantId,
-          title: def.title,
-          durationMinutes: def.durationMinutes,
-          preview: lessonPreview(def),
-          completed: (study?.state as unknown as StudyState)?.completed.length ?? 0,
-          total: def.sections.length,
-        });
-      } catch (e) {
-        if (!(e instanceof NotFoundError)) throw e;
-      }
-    }
-    const legacyLessons = await withTenant(p.tenantId, (db) =>
-      db.lesson.findMany({
-        where: { OR: [{ createdById: p.userId }, { isPublished: true }] },
-        select: { id: true, title: true, isPublished: true },
-        orderBy: { updatedAt: 'desc' },
-        take: 100,
+    // Checked side by side: the reads of all shared lessons travel together.
+    const opened = await Promise.all(
+      grants.map(async (g) => {
+        try {
+          const [r, study] = await Promise.all([
+            accessibleRelease(p, g.releaseTenantId, g.releaseId, grants),
+            withTenant(g.releaseTenantId, (db) =>
+              db.lessonStudy.findUnique({
+                where: { releaseId_ownerId: { releaseId: g.releaseId, ownerId: p.userId } },
+              }),
+            ),
+          ]);
+          const def = parsePlan(r.definition);
+          return {
+            id: r.id,
+            tenantId: r.tenantId,
+            title: def.title,
+            durationMinutes: def.durationMinutes,
+            preview: lessonPreview(def),
+            completed: (study?.state as unknown as StudyState)?.completed.length ?? 0,
+            total: def.sections.length,
+          };
+        } catch (e) {
+          if (!(e instanceof NotFoundError)) throw e;
+          return null;
+        }
       }),
     );
+    const shared = opened.filter((lesson) => lesson !== null);
     return {
       plans: plans.map(({ definition, ...p }) => ({
         ...p,
@@ -637,16 +643,18 @@ export async function lessonPlanRoutes(
     const p = request.principal!,
       { id } = idParams.parse(request.params),
       { tenant } = releaseQuery.parse(request.query);
-    const r = await accessibleRelease(p, tenant, id),
+    const [r, study] = await Promise.all([
+        accessibleRelease(p, tenant, id),
+        withTenant(tenant, (db) =>
+          db.lessonStudy.findUnique({
+            where: { releaseId_ownerId: { releaseId: id, ownerId: p.userId } },
+          }),
+        ),
+      ]),
       def = parsePlan(r.definition),
       owner = r.ownerId === p.userId;
     if ((request.query as { present?: string }).present === 'true' && !owner)
       throw new ForbiddenError('Presentation notes are available only to the lesson owner.');
-    const study = await withTenant(tenant, (db) =>
-      db.lessonStudy.findUnique({
-        where: { releaseId_ownerId: { releaseId: id, ownerId: p.userId } },
-      }),
-    );
     return {
       release: {
         id,

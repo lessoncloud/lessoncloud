@@ -7,38 +7,30 @@ export async function learningWorkspaceRoutes(app: ApiApp) {
   app.get('/learning/workspace/profile', auth, async (request, reply) => {
     reply.header('cache-control', 'private, no-store');
     const p = request.principal!;
-    const workspace = await withTenant(p.tenantId, (db) =>
-      db.tenant.findUniqueOrThrow({
-        where: { id: p.tenantId },
-        select: { id: true, name: true, kind: true },
-      }),
-    );
+    // The sign-in check has just read these from the database.
+    const workspace = { id: p.tenantId, name: p.tenantName, kind: p.tenantKind };
     const persona = p.permissions.includes('learning:manage') ? 'teacher' : 'learner';
     return { workspace, persona };
   });
   app.get('/learning/workspace', auth, async (request) => {
     const p = request.principal!;
-    return withTenant(p.tenantId, async (db) => ({
-      workspace: await db.tenant.findUniqueOrThrow({
-        where: { id: p.tenantId },
-        select: { id: true, name: true, kind: true },
+    const rows = await withTenant(p.tenantId, (db) =>
+      db.lessonPlanRelease.findMany({
+        where: { visibility: 'institution', reviewed: true },
+        select: { id: true, tenantId: true, definition: true },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
       }),
-      lessons: await db.lessonPlanRelease
-        .findMany({
-          where: { visibility: 'institution', reviewed: true },
-          select: { id: true, tenantId: true, definition: true },
-          orderBy: { createdAt: 'desc' },
-          take: 100,
-        })
-        .then((rows) =>
-          rows.map((r) => ({
-            id: r.id,
-            tenantId: r.tenantId,
-            title: (r.definition as { title: string }).title,
-            summary: (r.definition as { summary: string }).summary,
-          })),
-        ),
-    }));
+    );
+    return {
+      workspace: { id: p.tenantId, name: p.tenantName, kind: p.tenantKind },
+      lessons: rows.map((r) => ({
+        id: r.id,
+        tenantId: r.tenantId,
+        title: (r.definition as { title: string }).title,
+        summary: (r.definition as { summary: string }).summary,
+      })),
+    };
   });
   app.post('/learning/workspace/institution', auth, async (request, reply) => {
     const p = request.principal!,

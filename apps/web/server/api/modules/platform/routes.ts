@@ -23,16 +23,15 @@ export const requirePlatformConsole = async (
   const token = request.cookies[cookieName];
   if (!token || !/^[a-f0-9]{64}$/.test(token))
     throw new ForbiddenError('Verify your authenticator to open platform administration');
-  const result = await platformTransaction(async (db) => {
+  const result = await withPlatform(async (db) => {
     const session = await db.platformConsoleSession.findUnique({
       where: { tokenHash: digest(token) },
     });
     if (!session || session.expiresAt.getTime() <= Date.now()) return null;
-    const access = await db.platformAccess.findUnique({ where: { userId: session.userId } });
-    const user = await db.user.findUnique({
-      where: { id: session.userId },
-      include: { tenant: true },
-    });
+    const [access, user] = await Promise.all([
+      db.platformAccess.findUnique({ where: { userId: session.userId } }),
+      db.user.findUnique({ where: { id: session.userId }, include: { tenant: true } }),
+    ]);
     if (
       !access ||
       access.revokedAt ||

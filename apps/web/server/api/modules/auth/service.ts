@@ -197,33 +197,25 @@ export function slugify(value: string): string {
  * switcher (FR-1.4) has to survive a page reload, and it cannot do that from memory.
  */
 export async function loadMemberships(email: string): Promise<PersonMembership[]> {
-  const rows = await withPlatform((db) =>
-    db.user.findMany({
-      where: { email },
-      select: {
-        id: true,
-        tenantId: true,
-        email: true,
-        fullName: true,
-        status: true,
-        tenant: { select: { id: true, name: true, slug: true, status: true } },
-        roles: { select: { role: { select: { name: true } } } },
-      },
-      orderBy: { createdAt: 'asc' },
-    }),
+  // One join instead of nested selects, which would need a round trip per level.
+  const rows = await withPlatform(
+    (db) => db.$queryRaw<(Omit<PersonMembership, 'roles' | 'avatarUrl'> & { role: string | null })[]>`
+      SELECT u.id AS userId, u.tenant_id AS tenantId, t.name AS tenantName, t.slug AS tenantSlug,
+             t.status AS tenantStatus, u.email, u.full_name AS fullName, u.status, r.name AS role
+        FROM users u
+        JOIN tenants t ON t.id = u.tenant_id
+        LEFT JOIN user_roles ur ON ur.user_id = u.id
+        LEFT JOIN roles r ON r.id = ur.role_id
+       WHERE u.email = ${email}
+       ORDER BY u.created_at, u.id`,
   );
 
-  return rows.map((row) => ({
-    userId: row.id,
-    tenantId: row.tenantId,
-    tenantName: row.tenant.name,
-    tenantSlug: row.tenant.slug,
-    tenantStatus: row.tenant.status,
-    email: row.email,
-    fullName: row.fullName,
-    status: row.status,
-    roles: row.roles.map((membership) => membership.role.name),
-  }));
+  const people = new Map<string, PersonMembership>();
+  for (const { role, ...person } of rows) {
+    const roles = people.get(person.userId)?.roles ?? [];
+    people.set(person.userId, { ...person, roles: role ? [...roles, role] : roles });
+  }
+  return [...people.values()];
 }
 
 /** A shared email is discovery data, never proof that two tenant accounts have one owner. */
@@ -232,7 +224,7 @@ export async function loadVerifiedMemberships(identity: {
   userId: string;
   tenantId: string;
 }): Promise<PersonMembership[]> {
-  const [source, memberships] = await Promise.all([
+  const [source, memberships, candidates] = await Promise.all([
     withTenant(identity.tenantId, (db) =>
       db.user.findUniqueOrThrow({
         where: { id: identity.userId },
@@ -240,13 +232,13 @@ export async function loadVerifiedMemberships(identity: {
       }),
     ),
     loadMemberships(identity.email),
+    withPlatform((db) =>
+      db.user.findMany({
+        where: { email: identity.email },
+        select: { id: true, googleId: true, passwordHash: true, learningProfile: true },
+      }),
+    ),
   ]);
-  const candidates = await withPlatform((db) =>
-    db.user.findMany({
-      where: { id: { in: memberships.map((m) => m.userId) } },
-      select: { id: true, googleId: true, passwordHash: true, learningProfile: true },
-    }),
-  );
   const current = candidates.find((c) => c.id === source.id);
   const avatarUrl = profilePhoto(current?.learningProfile);
   return memberships.filter((m) => {
@@ -304,13 +296,13 @@ export function buildAuthService(
 export function createAuthService(deps: AuthServiceDeps): AuthService {
   /** Roles held in a specific tenant, read fresh from the database. */
   async function rolesInTenant(tenantId: string, userId: string): Promise<Role[]> {
-    const memberships = await withTenant(tenantId, (db) =>
-      db.userRole.findMany({
-        where: { userId },
-        select: { role: { select: { name: true } } },
+    const held = await withTenant(tenantId, (db) =>
+      db.role.findMany({
+        where: { userRoles: { some: { userId, tenantId } } },
+        select: { name: true },
       }),
     );
-    return memberships.map((membership) => membership.role.name as Role);
+    return held.map((role) => role.name as Role);
   }
 
   async function buildSessionUser(params: {
@@ -318,8 +310,9 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     readonly userId: string;
     readonly tenantId: string;
     readonly roles: readonly Role[];
+    readonly memberships: readonly PersonMembership[];
   }): Promise<SessionUser> {
-    const memberships = await loadVerifiedMemberships(params);
+    const { memberships } = params;
     const current = memberships.find((membership) => membership.userId === params.userId);
 
     return {
@@ -348,7 +341,10 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     readonly amr: AccessTokenPayloadShape['amr'];
     readonly apiKeyId?: string | undefined;
   }): Promise<{ accessToken: string; session: SessionUser }> {
-    const roles = await rolesInTenant(params.tenantId, params.userId);
+    const [roles, memberships] = await Promise.all([
+      rolesInTenant(params.tenantId, params.userId),
+      loadVerifiedMemberships(params),
+    ]);
     if (roles.length === 0) {
       throw new ForbiddenError('No role in this workspace', 'NO_MEMBERSHIP');
     }
@@ -368,6 +364,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         userId: params.userId,
         tenantId: params.tenantId,
         roles,
+        memberships,
       }),
     };
   }
@@ -614,28 +611,33 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       throw new ForbiddenError('Account is not active', 'ACCOUNT_INACTIVE');
     }
 
-    await withTenant(chosen.tenantId, async (db) => {
-      await db.user.update({ where: { id: chosen.id }, data: { lastLoginAt: new Date() } });
-      await recordAudit(
-        {
-          action: 'auth.login',
-          entityType: 'user',
-          entityId: chosen.id,
-          actorId: chosen.id,
-          actorLabel: `${chosen.tenant.name} login`,
-          afterState: { method: 'password', tenantId: chosen.tenantId },
-        },
-        db,
-      );
-    });
-
-    return issueSession({
-      tenantId: chosen.tenantId,
-      userId: chosen.id,
-      email: input.email,
-      amr: 'password',
-      context,
-    });
+    // Independent of each other; the session is only handed out once the sign-in is recorded.
+    const [issued] = await Promise.all([
+      issueSession({
+        tenantId: chosen.tenantId,
+        userId: chosen.id,
+        email: input.email,
+        amr: 'password',
+        context,
+      }),
+      withTenant(chosen.tenantId, (db) =>
+        Promise.all([
+          db.user.updateMany({ where: { id: chosen.id }, data: { lastLoginAt: new Date() } }),
+          recordAudit(
+            {
+              action: 'auth.login',
+              entityType: 'user',
+              entityId: chosen.id,
+              actorId: chosen.id,
+              actorLabel: `${chosen.tenant.name} login`,
+              afterState: { method: 'password', tenantId: chosen.tenantId },
+            },
+            db,
+          ),
+        ]),
+      ),
+    ]);
+    return issued;
   }
 
   // ------------------------------------------------------------------- refresh
@@ -710,8 +712,8 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           sessionId: session.id,
           reason: 'rotated',
           replacedById: created.id,
+          used: true,
         });
-        await db.session.update({ where: { id: session.id }, data: { lastUsedAt: new Date() } });
       }
 
       return {

@@ -30,6 +30,7 @@ import {
   type GatewayConfig,
   type GatewayParam,
   type GatewayResult,
+  type GatewayStatement,
 } from './db-gateway';
 
 const ADAPTER_NAME = 'lessoncloud-mysql-gateway';
@@ -188,16 +189,71 @@ function toDriverError(error: unknown): never {
   throw error;
 }
 
+/** How long a read waits for others to share its round trip. A round trip costs 100 times more. */
+const BATCH_WINDOW_MS = 2;
+const BATCH_LIMIT = 50;
+/** Reads only: a write must never be repeated, and locks only mean something on their own. */
+export const BATCHABLE = /^\s*(?:SELECT|WITH)\b(?![\s\S]*\b(?:FOR\s+(?:UPDATE|SHARE)|GET_LOCK|RELEASE_LOCK|SLEEP)\b)/i;
+
+interface PendingRead {
+  readonly statement: GatewayStatement;
+  readonly resolve: (result: GatewayResult) => void;
+  readonly reject: (error: unknown) => void;
+}
+
+/**
+ * Sends reads that start at about the same moment as one gateway request. Every gateway request
+ * is an HTTPS round trip, and twenty statements in one take about as long as a single statement.
+ */
+export class ReadBatcher {
+  private pending: PendingRead[] = [];
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    private readonly send: (statements: GatewayStatement[]) => Promise<GatewayResult[]>,
+  ) {}
+
+  run(statement: GatewayStatement): Promise<GatewayResult> {
+    return new Promise((resolve, reject) => {
+      this.pending.push({ statement, resolve, reject });
+      if (this.pending.length >= BATCH_LIMIT) void this.flush();
+      else this.timer ??= setTimeout(() => void this.flush(), BATCH_WINDOW_MS);
+    });
+  }
+
+  private async flush(): Promise<void> {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    const batch = this.pending;
+    this.pending = [];
+    try {
+      const results = await this.send(batch.map((read) => read.statement));
+      batch.forEach((read, i) => read.resolve(results[i]!));
+    } catch (error) {
+      // One bad statement fails the whole request, so each read finds out its own result.
+      if (batch.length > 1 && error instanceof GatewayError && error.code === 'query_failed')
+        for (const read of batch)
+          this.send([read.statement]).then(([result]) => read.resolve(result!), read.reject);
+      else for (const read of batch) read.reject(error);
+    }
+  }
+}
+
 class GatewayQueryable {
   readonly provider = 'mysql' as const;
   readonly adapterName = ADAPTER_NAME;
 
-  constructor(protected readonly config: GatewayConfig | undefined) {}
+  constructor(
+    protected readonly config: GatewayConfig | undefined,
+    protected readonly reads = new ReadBatcher((statements) => gatewayQuery(statements, { config })),
+  ) {}
 
   protected async run(query: SqlQuery): Promise<GatewayResult> {
     const params = query.args.map((arg, i) => toGatewayArg(arg, query.argTypes[i]));
     try {
-      const [result] = await gatewayQuery([{ sql: query.sql, params }], { config: this.config });
+      const statement = { sql: query.sql, params };
+      if (BATCHABLE.test(query.sql)) return await this.reads.run(statement);
+      const [result] = await gatewayQuery([statement], { config: this.config });
       return result!;
     } catch (error) {
       return toDriverError(error);
@@ -240,7 +296,7 @@ class GatewayAdapter extends GatewayQueryable implements SqlDriverAdapter {
   }
 
   async startTransaction(_isolationLevel?: IsolationLevel): Promise<Transaction> {
-    return new GatewayPassThroughTransaction(this.config);
+    return new GatewayPassThroughTransaction(this.config, this.reads);
   }
 
   getConnectionInfo(): ConnectionInfo {

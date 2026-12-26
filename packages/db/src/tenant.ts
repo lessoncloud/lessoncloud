@@ -2,14 +2,17 @@
  * Tenant context: the single way application code reaches tenant-scoped data
  * (SRS §3.5, FR-1.6, NFR-SEC.5).
  *
- * `withTenant(tenantId, fn)` publishes the tenant on AsyncLocalStorage and runs `fn` with a
- * Prisma transaction client. The tenant-isolation extension in `./client` then limits every
+ * `withTenant(tenantId, fn)` publishes the tenant on AsyncLocalStorage and runs `fn` with the
+ * Prisma client. The tenant-isolation extension in `./client` then limits every
  * query on a tenant-owned table to that tenant and refuses writes for any other tenant, the rule
  * Postgres Row-Level Security used to enforce. Calling `tenantDb()` outside a context throws
  * instead of silently issuing an unscoped query.
  *
  * The MySQL gateway cannot hold a transaction open, so statements inside `fn` each commit on
- * their own (see ./gateway-adapter).
+ * their own (see ./gateway-adapter). `fn` is deliberately not wrapped in `prisma.$transaction`:
+ * that would add no safety here, and Prisma runs a transaction's queries strictly one at a time,
+ * which costs a full round trip to the gateway for each. Run independent reads with `Promise.all`
+ * and they share one round trip.
  */
 import type { Prisma } from './generated/client';
 import { platformPrisma, prisma, tenantStorage as storage } from './client';
@@ -39,15 +42,8 @@ function assertUuid(tenantId: string): void {
   }
 }
 
-export interface WithTenantOptions {
-  /** Interactive-transaction timeout in ms (default 20 s; uploads may need more). */
-  readonly timeoutMs?: number;
-  /** Max time to wait for a pooled connection (default 5 s). */
-  readonly maxWaitMs?: number;
-}
-
 /**
- * Runs `fn` with tenant isolation enforced by the database.
+ * Runs `fn` with every query limited to one tenant.
  *
  * @example
  *   const assets = await withTenant(tenantId, (db) =>
@@ -57,20 +53,11 @@ export interface WithTenantOptions {
 export async function withTenant<T>(
   tenantId: string,
   fn: (db: TenantClient) => Promise<T>,
-  options: WithTenantOptions = {},
 ): Promise<T> {
   assertUuid(tenantId);
 
-  return prisma.$transaction(
-    async (tx) => {
-      // Await inside the context: Prisma queries are lazy and run when awaited.
-      return storage.run({ tenantId, db: tx }, async () => await fn(tx));
-    },
-    {
-      maxWait: options.maxWaitMs ?? 5_000,
-      timeout: options.timeoutMs ?? 20_000,
-    },
-  );
+  // Await inside the context: Prisma queries are lazy and run when awaited.
+  return storage.run({ tenantId, db: prisma }, async () => await fn(prisma));
 }
 
 /**
