@@ -37,5 +37,7 @@ export function clientIp(headers: { get(name: string): string | null }): string 
     headers.get('x-real-ip')?.trim() ||
     headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     '127.0.0.1'
-  ).slice(0, 64);
+  )
+    .replace(/^::ffff:(?=\d+\.)/i, '') // an IPv4 address written the IPv6 way
+    .slice(0, 64);
 }

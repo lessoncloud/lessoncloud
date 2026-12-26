@@ -4,7 +4,7 @@ import {
   base32, hashRecoveryCode, newRecoveryCodes, newSessionToken, newTotpSecret, readSessionToken, sealer, totp, totpStep,
 } from './crypto';
 import { csvCell } from './csv';
-import { ipAllowed } from './ip';
+import { clientIp, ipAllowed } from './ip';
 import { can } from './permissions';
 
 test('TOTP matches the RFC 6238 SHA-1 vectors', () => {
@@ -72,4 +72,10 @@ test('CSV cells cannot become formulas or break out of quotes', () => {
   assert.equal(csvCell('=1+1'), `"'=1+1"`);
   assert.equal(csvCell('a"b'), '"a""b"');
   assert.equal(csvCell(null), '""');
+});
+
+test('an IPv4 visitor is recorded the plain way', () => {
+  const from = (ip: string) => clientIp(new Headers({ 'x-forwarded-for': ip }));
+  assert.equal(from('::ffff:203.0.113.7'), '203.0.113.7');
+  assert.equal(from('2001:db8::1'), '2001:db8::1');
 });
