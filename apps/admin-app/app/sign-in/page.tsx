@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
-import { currentSession, readPending } from '@/server/auth';
+import { currentSession, hasAuthenticator, readPending } from '@/server/auth';
 import { env } from '@/server/env';
+import { confirmMethods, passkeysReady } from '@/server/passkeys';
 import { param, type Search } from '@/server/queries';
 import { SignIn } from './sign-in';
 
@@ -17,6 +18,8 @@ const REASONS: Record<string, string> = {
 
 export default async function Page({ searchParams }: { searchParams: Promise<Search> }) {
   const [search, session, pending] = [await searchParams, await currentSession(), await readPending()];
+  const verifying = pending?.secretCipher ? pending : null;
+  const [passkeys, methods] = await Promise.all([passkeysReady(), verifying ? confirmMethods(verifying) : null]);
   return (
     <main className="grid min-h-dvh place-items-center p-4">
       <div className="w-full max-w-md rounded-card border border-line bg-surface p-7">
@@ -30,6 +33,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
           stage={!pending ? (session ? 'done' : 'credentials') : pending.enrollExpired ? 'expired' : pending.secretCipher ? 'verify' : 'enroll'}
           email={pending?.email ?? ''}
           google={!!env().google}
+          passkeys={methods ? methods.passkey : passkeys}
+          authenticator={hasAuthenticator(verifying?.secretCipher ?? null)}
           note={REASONS[param(search, 'reason')] ?? ''}
         />
       </div>

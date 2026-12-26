@@ -51,10 +51,11 @@ const names = () => {
     pending: `${prefix}lc_admin_pending`,
     fresh: `${prefix}lc_admin_fresh`,
     google: `${prefix}lc_admin_google`,
+    passkey: `${prefix}lc_admin_passkey`,
   };
 };
 
-async function setCookie(
+export async function setCookie(
   name: keyof ReturnType<typeof names>,
   value: string,
   maxAgeMs: number,
@@ -68,15 +69,15 @@ async function setCookie(
     maxAge: Math.floor(maxAgeMs / 1000),
   });
 }
-const dropCookie = (name: keyof ReturnType<typeof names>) => setCookie(name, '', 0);
-const getCookie = async (name: keyof ReturnType<typeof names>) =>
+export const dropCookie = (name: keyof ReturnType<typeof names>) => setCookie(name, '', 0);
+export const getCookie = async (name: keyof ReturnType<typeof names>) =>
   (await cookies()).get(names()[name])?.value;
 
 export const requestIp = async () => clientIp(await headers());
 
-const box = (purpose: 'mfa' | 'pending' | 'fresh' | 'google') => sealer(env().secret, purpose);
+export const box = (purpose: 'mfa' | 'pending' | 'fresh' | 'google' | 'passkey') => sealer(env().secret, purpose);
 
-/** Changing the password, Google link or authenticator ends every admin session at once. */
+/** Changing the password, Google link or second step ends every admin session at once. */
 const credentialHash = (row: Row) =>
   digest(`admin-app:${str(row.password_hash)}:${str(row.google_id)}:${str(row.secret_cipher)}`);
 
@@ -174,10 +175,10 @@ const maskEmail = (email: string) => email.replace(/^(.).*(@.*)$/, '$1***$2').sl
  * Returns how to forget the attempt once it turns out to be genuine. The count lives in the
  * database because serverless instances share no memory.
  */
-async function reserveAttempt(input: {
+export async function reserveAttempt(input: {
   key: string;
   actorId?: string;
-  stage: 'password' | 'google' | 'code';
+  stage: 'password' | 'google' | 'code' | 'passkey';
   email?: string;
   accountLimit: number;
 }): Promise<() => ReturnType<typeof sql>> {
@@ -301,7 +302,7 @@ export async function googleFinish(code: string | null, state: string | null): P
 
 // ---------------------------------------------------- step 2: prove it is you
 
-interface Pending {
+export interface Pending {
   userId: string;
   email: string;
   via: string;
@@ -362,16 +363,24 @@ export async function startEnrollment(): Promise<{ secret: string; uri: string }
   };
 }
 
+/**
+ * `secret_cipher` marks that someone has finished setup. It holds their authenticator secret, or
+ * `{ passkey }` when they set up with a passkey and have no authenticator app.
+ */
+const openCipher = (cipher: string | null) =>
+  box('mfa').open(cipher) as { secret?: string; passkey?: string } | null;
 const secretOf = (cipher: string | null) => {
-  const opened = box('mfa').open(cipher) as { secret?: string } | null;
-  return typeof opened?.secret === 'string' ? opened.secret : null;
+  const secret = openCipher(cipher)?.secret;
+  return typeof secret === 'string' ? secret : null;
 };
+export const hasAuthenticator = (cipher: string | null) => secretOf(cipher) !== null;
+export const passkeyOnlyCipher = () => box('mfa').seal({ passkey: randomUUID() });
 
 /** Uses up a code: each authenticator step and each recovery code works once. */
 async function consumeCode(userId: string, cipher: string, code: string): Promise<'code' | 'recovery' | null> {
-  const secret = secretOf(cipher);
-  if (!secret) throw new AuthError('This authenticator can’t be read any more. Ask an administrator to reset it.');
-  const step = totpStep(secret, code.replace(/\s/g, ''));
+  const opened = openCipher(cipher);
+  if (!opened) throw new AuthError('This authenticator can’t be read any more. Ask an administrator to reset it.');
+  const step = opened.secret ? totpStep(opened.secret, code.replace(/\s/g, '')) : null;
   if (step !== null) {
     const [result] = await transaction([
       sql(
@@ -428,37 +437,48 @@ export async function finishSignIn(code: string): Promise<{ recoveryCodes: strin
     ]);
     if (!result?.affectedRows) throw new AuthError('This setup was replaced by a newer one. Start again.');
   }
+  await openSession({ ...pending.row, secret_cipher: cipher }, forget(), action, { via: pending.via });
+  return { recoveryCodes };
+}
+
+/** Signs in the person in `row`, once everything about them has been checked. */
+export async function openSession(
+  row: Row,
+  forget: ReturnType<typeof sql>,
+  action: string,
+  details: Record<string, unknown>,
+): Promise<void> {
+  const userId = str(row.id);
   const { cookie, tokenHash } = newSessionToken(env().secret);
   const agent = ((await headers()).get('user-agent') ?? '').slice(0, 200);
   await transaction([
-    forget(),
+    forget,
     sql('DELETE FROM platform_console_sessions WHERE expires_at < UTC_TIMESTAMP(3)'),
     sql(
       `INSERT INTO platform_console_sessions (token_hash, user_id, credential_hash, expires_at, created_at)
        VALUES (?, ?, ?, ?, UTC_TIMESTAMP(3))`,
       [
         tokenHash,
-        pending.userId,
-        credentialHash({ ...pending.row, secret_cipher: cipher }),
+        userId,
+        credentialHash(row),
         stamp(new Date(Date.now() + IDLE_MS)),
       ],
     ),
     eventStatement({
-      actorId: pending.userId,
+      actorId: userId,
       action,
-      targetId: pending.userId,
-      details: { ip: await requestIp(), agent, via: pending.via, session: tokenHash.slice(0, 16) },
+      targetId: userId,
+      details: { ip: await requestIp(), agent, ...details, session: tokenHash.slice(0, 16) },
     }),
   ]);
   await setCookie('session', cookie, ABSOLUTE_MS);
   await markFresh(tokenHash);
   await dropCookie('pending');
-  return { recoveryCodes };
 }
 
 // ------------------------------------------- step-up for sensitive actions
 
-const markFresh = (tokenHash: string) =>
+export const markFresh = (tokenHash: string) =>
   setCookie('fresh', box('fresh').seal({ tokenHash, exp: Date.now() + FRESH_MS }), FRESH_MS, 'strict');
 
 export async function isFresh(session: AdminSession): Promise<boolean> {

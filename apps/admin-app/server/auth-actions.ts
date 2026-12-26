@@ -5,6 +5,10 @@ import { z } from 'zod';
 import {
   cancelPending, currentSession, finishSignIn, signInWithPassword, signOut, startEnrollment, stepUp,
 } from './auth';
+import {
+  confirmMethods as methodsOf, passkeyAnswer, finishAdd, finishPasskeySetup, finishPasskeySignIn, finishPasskeyStepUp,
+  startAdd, startPasskeySetup, startPasskeySignIn, startPasskeyStepUp,
+} from './passkeys';
 import { failure, run, sameOrigin, type Result } from './run';
 
 async function open<T>(work: () => Promise<T>): Promise<Result<T>> {
@@ -64,4 +68,41 @@ export async function keepAlive(): Promise<boolean> {
 
 export async function confirmIdentity(input: unknown): Promise<Result> {
   return run({ schema: codeSchema, refresh: false }, input, async (session, { code }) => stepUp(session, code));
+}
+
+// Each passkey step is a pair: `begin…` makes a challenge for the browser, `finish…` checks the answer.
+
+export async function beginPasskeySignIn() {
+  return open(startPasskeySignIn);
+}
+export async function finishPasskeySignInAction(input: unknown): Promise<Result<void>> {
+  return open(async () => finishPasskeySignIn(passkeyAnswer.parse(input)));
+}
+
+export async function beginPasskeySetup() {
+  return open(startPasskeySetup);
+}
+export async function finishPasskeySetupAction(input: unknown): Promise<Result<{ recoveryCodes: string[] }>> {
+  return open(async () => finishPasskeySetup(passkeyAnswer.parse(input)));
+}
+
+export async function confirmMethods(): Promise<Result<{ passkey: boolean; authenticator: boolean }>> {
+  return run({ schema: z.undefined(), refresh: false }, undefined, async (me) => ({ data: await methodsOf(me) }));
+}
+export async function beginPasskeyConfirm() {
+  return run({ schema: z.undefined(), refresh: false }, undefined, async (me) => ({ data: await startPasskeyStepUp(me) }));
+}
+export async function finishPasskeyConfirm(input: unknown): Promise<Result> {
+  return run({ schema: passkeyAnswer, refresh: false }, input, finishPasskeyStepUp);
+}
+
+export async function beginPasskeyAdd() {
+  return run({ sensitive: true, schema: z.undefined(), refresh: false }, undefined, async (me) => ({ data: await startAdd(me) }));
+}
+/** Needs no fresh code of its own: its challenge is only given out by `beginPasskeyAdd`, which does. */
+export async function finishPasskeyAdd(input: unknown): Promise<Result> {
+  return run({ schema: passkeyAnswer }, input, async (me, answer) => {
+    await finishAdd(me, answer);
+    return { message: 'Passkey added. You can sign in with it from now on.' };
+  });
 }

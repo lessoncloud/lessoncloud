@@ -1,12 +1,13 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
-import { confirmIdentity } from '@/server/auth-actions';
+import { CheckCircle2, Fingerprint, X } from 'lucide-react';
+import { beginPasskeyConfirm, confirmIdentity, confirmMethods, finishPasskeyConfirm } from '@/server/auth-actions';
 import type { Result } from '@/server/run';
+import { passkeysSupported, withPasskey } from './passkeys';
 
 type Work<T> = () => Promise<Result<T>>;
 interface Runner {
-  /** Runs an action; asks for an authenticator code first when the server wants one. */
+  /** Runs an action; asks for a passkey or authenticator code first when the server wants one. */
   perform<T>(work: Work<T>): Promise<Result<T>>;
 }
 const Context = createContext<Runner | null>(null);
@@ -73,6 +74,7 @@ export function ActionProvider({ children }: { children: ReactNode }) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [methods, setMethods] = useState({ passkey: false, authenticator: true });
   const answer = useRef<((confirmed: boolean) => void) | null>(null);
 
   useEffect(() => {
@@ -80,6 +82,21 @@ export function ActionProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    if (!asking) return;
+    let open = true;
+    confirmMethods().then(
+      (result) => {
+        if (open && result.ok && result.data)
+          setMethods({ ...result.data, passkey: result.data.passkey && passkeysSupported() });
+      },
+      () => undefined, // The code form is already there.
+    );
+    return () => {
+      open = false;
+    };
+  }, [asking]);
 
   const finish = (confirmed: boolean) => {
     answer.current?.(confirmed);
@@ -107,12 +124,16 @@ export function ActionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  async function verify(event: FormEvent<HTMLFormElement>) {
+  function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const code = String(new FormData(event.currentTarget).get('code') ?? '').replace(/\s/g, '');
+    return confirm(() => confirmIdentity({ code }));
+  }
+
+  async function confirm(work: () => Promise<Result<unknown>>) {
     setBusy(true);
     setError('');
-    const result = await confirmIdentity({ code }).catch(() => ({ ok: false as const, error: 'The portal didn’t answer. Try again.' }));
+    const result = await work().catch(() => ({ ok: false as const, error: 'The portal didn’t answer. Try again.' }));
     setBusy(false);
     if (result.ok) finish(true);
     else setError(result.error);
@@ -122,12 +143,21 @@ export function ActionProvider({ children }: { children: ReactNode }) {
     <Context.Provider value={{ perform }}>
       {children}
       <Modal open={asking} onClose={() => finish(false)} title="Confirm it’s you">
-        <form onSubmit={verify} className="grid gap-4">
-          <p className="text-ink-dim">This change is sensitive. Enter a new code from your authenticator app; you won’t be asked again for 10 minutes.</p>
-          <CodeInput label="6-digit code" />
+        <div className="grid gap-4">
+          <p className="text-ink-dim">This change is sensitive. {methods.authenticator ? `${methods.passkey ? 'Use your passkey or enter' : 'Enter'} a new code from your authenticator app` : 'Use your passkey'}; you won’t be asked again for 10 minutes.</p>
+          {methods.passkey && (
+            <button type="button" className={`btn ${methods.authenticator ? 'btn-plain' : 'btn-primary'}`} disabled={busy} onClick={() => confirm(() => withPasskey(beginPasskeyConfirm, finishPasskeyConfirm))}>
+              <Fingerprint size={16} aria-hidden /> Use a passkey
+            </button>
+          )}
           {error && <p role="alert" className="font-semibold text-bad">{error}</p>}
-          <button className="btn btn-primary" disabled={busy}>{busy ? 'Checking…' : 'Confirm'}</button>
-        </form>
+          {methods.authenticator && (
+            <form onSubmit={verify} className="grid gap-4">
+              <CodeInput label="6-digit code" />
+              <button className="btn btn-primary" disabled={busy}>{busy ? 'Checking…' : 'Confirm'}</button>
+            </form>
+          )}
+        </div>
       </Modal>
       <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center">
         {toast && (
@@ -261,7 +291,7 @@ export function CopyText({ text, label }: { text: string; label: string }) {
 export function RecoveryCodes({ codes }: { codes: string[] }) {
   return (
     <div className="grid gap-3">
-      <p className="text-ink-dim">Each code signs you in once if you lose your authenticator. They are shown only now, so keep them somewhere private, such as a password manager.</p>
+      <p className="text-ink-dim">Each code signs you in once if you lose your passkey or authenticator. They are shown only now, so keep them somewhere private, such as a password manager.</p>
       <CopyText text={codes.join('\n')} label="Copy codes" />
     </div>
   );

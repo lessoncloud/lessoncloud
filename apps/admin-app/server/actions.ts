@@ -6,6 +6,7 @@ import { plural } from '@/lib/format';
 import { can, PLATFORM_ROLES, ROLE_LABEL } from '@/lib/permissions';
 import { APPLIED, commit, eventStatement, maybe, read, sql, stamp, str, transaction, workspaceAudit } from './db';
 import { env } from './env';
+import { deletePasskey } from './passkeys';
 import { AUDIENCES, searchEverything, type Audience } from './queries';
 import { Refused, run, type Result } from './run';
 
@@ -496,7 +497,7 @@ export async function grantAccess(input: unknown): Promise<Result> {
       ],
     );
     if (!done) throw new Refused('Nothing changed. They already have this role, or their account or workspace is suspended.');
-    return { message: `${ROLE_LABEL[data.role]} access given. They have 72 hours to sign in and set up an authenticator.` };
+    return { message: `${ROLE_LABEL[data.role]} access given. They have 72 hours to sign in and finish setup.` };
   });
 }
 
@@ -535,7 +536,7 @@ export async function resetAuthenticator(input: unknown): Promise<Result> {
       ],
     );
     if (!done) throw new Refused('This person no longer has admin access.');
-    return { message: 'Authenticator reset. They have 72 hours to sign in and set up a new one.' };
+    return { message: 'Authenticator reset. They have 72 hours to sign in and set up again.' };
   });
 }
 
@@ -580,6 +581,14 @@ export async function replaceRecoveryCodes(): Promise<Result<{ codes: string[] }
       eventStatement({ actorId: me.userId, action: 'platform.mfa.recovery_regenerated', targetId: me.userId }),
     ]);
     return { message: 'New recovery codes created. The old ones no longer work.', data: { codes } };
+  });
+}
+
+export async function removePasskey(input: unknown): Promise<Result> {
+  const schema = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+  return run({ sensitive: true, schema }, input, async (me, data) => {
+    await deletePasskey(me, data.id);
+    return { message: 'Passkey removed. Your other sessions were ended.' };
   });
 }
 

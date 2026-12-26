@@ -79,7 +79,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </Section>
         {!self && !a.platformRole && a.status === 'active' && a.workspaceStatus === 'active' && (
           <Section title="Admin portal access">
-            <p className="mb-3 max-w-2xl text-ink-dim">Lets this person into this portal. It’s separate from their workspace role and needs its own authenticator.</p>
+            <p className="mb-3 max-w-2xl text-ink-dim">Lets this person into this portal. It’s separate from their workspace role and needs its own passkey or authenticator.</p>
             <ActionButton
               label="Give admin access" title={`Give ${a.name} admin access?`} confirm="Give access" action={grantAccess} input={{ id }}
               text="Administrators can do everything here, including managing other administrators. Moderators handle public lessons, feedback and AI jobs."

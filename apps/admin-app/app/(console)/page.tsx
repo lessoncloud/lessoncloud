@@ -32,7 +32,7 @@ export default async function Page() {
   if (can(me.role, 'team.manage')) {
     if (data.failedSignins >= 5) todo.push({ href: '/audit?action=platform.signin.failed', urgent: true, text: `${count(data.failedSignins)} failed admin sign-ins in the last 24 hours.` });
     if (data.admins < 2) todo.push({ href: '/team', text: 'Only one administrator can sign in. Add a second, so a lost phone can’t lock everyone out.' });
-    if (data.unenrolled) todo.push({ href: '/team', text: `${plural(data.unenrolled, 'person', 'people')} still ${data.unenrolled === 1 ? 'has' : 'have'} to set up an authenticator.` });
+    if (data.unenrolled) todo.push({ href: '/team', text: `${plural(data.unenrolled, 'person', 'people')} still ${data.unenrolled === 1 ? 'has' : 'have'} to finish setup.` });
   }
   return (
     <>
