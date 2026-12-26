@@ -25,12 +25,15 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
   const { previous, next } = docNeighbors(doc.slug);
 
   return (
-    <article className="max-w-3xl space-y-8">
+    <article className="w-full min-w-0 max-w-3xl space-y-8">
       <header>
         <p className="text-sm font-semibold text-brand">{doc.group}</p>
         <h1 className="mt-2 font-serif text-4xl text-ink">{doc.title}</h1>
         <p className="mt-3 text-lg leading-8 text-ink-dim">{doc.summary}</p>
         <p className="mt-2 text-sm text-ink-faint">For {doc.audience}</p>
+        <p className="mt-3 text-sm leading-6 text-ink-dim">
+          Read the sections in order. Use Check this before you move on. Practice happens in LessonCloud.
+        </p>
       </header>
 
       <nav aria-label="On this page" className="rounded-card border border-hairline p-4">

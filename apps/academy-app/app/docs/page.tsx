@@ -10,30 +10,40 @@ export default function DocsIndexPage() {
       <header className="max-w-3xl">
         <h1 className="font-serif text-4xl text-ink">Handbook</h1>
         <p className="mt-3 text-lg leading-8 text-ink-dim">
-          Read a short article, then do the same task in LessonCloud. Official certification
-          names are still pending.
+          Every article uses the same shape: what it is, what to do, and what to check.
+          Then do the task in LessonCloud.
         </p>
       </header>
 
       <section className="rounded-surface bg-surface p-6">
-        <h2 className="text-xl font-semibold text-ink">Start in three steps</h2>
-        <ol className="mt-4 list-decimal space-y-2 pl-5 text-ink-dim">
+        <h2 className="text-xl font-semibold text-ink">Start with the path that fits you</h2>
+        <ul className="mt-4 space-y-2 text-ink-dim">
           <li>
-            Read{' '}
+            Teachers new to 3D: read{' '}
             <Link href="/docs/getting-started" className="font-semibold text-brand">
               Getting started
+            </Link>
+            , then{' '}
+            <Link href="/docs/course-1-1" className="font-semibold text-brand">
+              Course 1.1
             </Link>
             .
           </li>
           <li>
-            Open the{' '}
+            Teachers who already make lessons: open the{' '}
             <Link href="/paths" className="font-semibold text-brand">
               learning path
             </Link>{' '}
-            and pick a level.
+            and pick Level 2 or Level 3.
           </li>
-          <li>Follow each module, then practise in LessonCloud.</li>
-        </ol>
+          <li>
+            Learners: read{' '}
+            <Link href="/docs/study-a-lesson" className="font-semibold text-brand">
+              Study a lesson
+            </Link>
+            .
+          </li>
+        </ul>
       </section>
 
       <section>
@@ -53,8 +63,8 @@ export default function DocsIndexPage() {
       </section>
 
       <p className="text-sm text-ink-dim">
-        Use the handbook contents to open any article. Reference articles cover terms,
-        troubleshooting, and pending certification names.
+        Use the handbook contents to open any article. Teacher courses hold the Explorer
+        lessons. Reference articles cover terms, troubleshooting, and level names.
       </p>
     </div>
   );

@@ -1,0 +1,93 @@
+# LessonCloud Academy
+
+Academy is the public Teacher Academy handbook and learning-path site. The signed-in LessonCloud workspace is a different app: that is where people create, present, and study lessons.
+
+Local Academy: `npm run academy:dev` → [http://localhost:3100](http://localhost:3100).  
+Local workspace: `npm run dev` → [http://localhost:3000/workspace](http://localhost:3000/workspace).
+
+The documented production host is `academy.lessoncloud.app`.
+
+Level 1 is named **Explorer** in the Teacher Academy course drafts dated 26 December 2026. Level 2 and Level 3 names are still pending. Academy does not mark quizzes or issue certificates yet.
+
+## Where the content lives
+
+| File | Role |
+| --- | --- |
+| `apps/academy-app/lib/docs.ts` | Handbook articles, including workspace screenshots |
+| `apps/academy-app/lib/explorer-courses.ts` | Level 1 Explorer courses 1.1, 1.2 and 1.3 |
+| `apps/academy-app/lib/catalog.ts` | Levels and modules |
+| `apps/academy-app/public/docs/` | Screenshots captured from the local workspace |
+| `apps/academy-app/components/doc-blocks.tsx` | Renders paragraphs, lists, steps, notes, tables, and screenshots |
+
+Keep article slugs and level ids stable.
+
+## Learning path
+
+One path, three starting levels:
+
+- **Level 1 · Explorer** — three teacher courses, then a first lesson and study session
+- **Level 2** — models, labels, scenes, presenting, sharing
+- **Level 3** — sources, languages, review, progress and Discover
+
+Each module opens one handbook article. Practice happens in LessonCloud, not in Academy.
+
+Articles use the same shape wherever it fits: what this is, who it is for, do this, check this, and what to try if something fails. Teachers follow a level. Learners start at Study a lesson.
+
+## Level 1 Explorer courses
+
+These articles follow the draft courses. They keep the cautious research wording from those drafts.
+
+| Course | Outcome | Running example |
+| --- | --- | --- |
+| 1.1 Your first 3D lesson | Plan and run a 10-minute 3D moment on one screen | Human heart |
+| 1.2 Questions that get students talking | Start and keep real student talk around a model | Phases of the Moon |
+| 1.3 Hold attention without distraction | Hook, guide attention, and cut extras | Why volcanoes explode |
+
+Each course is two hours: five units, then practice and a self-check quiz. The drafts use a pass mark of 7 out of 10. The live site does not mark that quiz yet.
+
+## Handbook index
+
+Start here: `overview`, `getting-started`, `accounts`, `academy-site`  
+Learning path: `learning-paths`, `certification-levels`, `level-1`, `level-2`, `level-3`  
+Teacher courses: `course-1-1`, `course-1-2`, `course-1-3`  
+Create and teach: `create-a-lesson`, `lesson-planner`, `edit-a-draft`, `study-a-lesson`, `present-a-lesson`, `share-and-join`, `languages`, `review-before-teaching`, `progress-and-discover`  
+Models and sources: `model-lab`, `labels-and-studio`, `scene-builder`, `sources-and-folders`  
+Reference: `glossary`, `troubleshooting`, `update-levels`
+
+## Workspace labels the handbook follows
+
+These names come from the signed-in teacher workspace:
+
+- Sidebar: Home, Teaching materials, Library, My sources, Discover lessons, Slide templates
+- 3D Studio: Model Lab, Scene Builder, Experience Gallery
+- Learners see My lessons instead of Teaching materials, and My progress under 3D Studio
+- Home prompt: “What shall we teach today?”
+- Planner steps: Prompt, Format, Audience, 3D models, Timed outline, Interactive lesson
+- Model Lab chooser: Upload a file, Model library, Sketchfab, plus practice models
+- Teachers who open `/workspace/progress` see Teaching workspace, not learner progress
+
+In-app Docs at `/workspace/docs` are short guides. Academy holds the longer handbook and the teacher courses.
+
+## Screenshots
+
+Captured from `http://localhost:3000/workspace` on 26 December 2026, signed in as a new teacher workspace.
+
+| File | Screen |
+| --- | --- |
+| `public/docs/home.png` | Home |
+| `public/docs/planner.png` | Lesson planner, step 1 |
+| `public/docs/lessons.png` | Teaching materials |
+| `public/docs/library.png` | Library |
+| `public/docs/sources.png` | My sources |
+| `public/docs/discover.png` | Discover lessons |
+| `public/docs/templates.png` | Slide templates |
+| `public/docs/model-lab.png` | Model Lab chooser |
+| `public/docs/scene-builder.png` | Scene Builder |
+| `public/docs/gallery.png` | Experience Gallery |
+| `public/docs/workspace-docs.png` | In-app Docs |
+
+Refresh a screenshot when the matching workspace screen changes, then update the article caption if the labels changed.
+
+## Hosting
+
+Academy is a separate Next.js app (`apps/academy-app`) with its own `vercel.json`. It does not sign users in and does not store lesson files.

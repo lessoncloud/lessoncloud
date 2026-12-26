@@ -16,6 +16,7 @@
     "build": "npm run build:web && npm run build:admin",
     "build:web": "npm run build -w apps/web",
     "build:admin": "npm run build -w apps/admin-app",
+    "academy:dev": "npm run dev -w apps/academy-app",
     "start": "npm run start -w apps/web",
     "lint": "npm run lint -w apps/web && npm run lint -w apps/admin-app",
     "typecheck": "npm run typecheck -w apps/web && npm run typecheck -w apps/admin-app && npm run typecheck -w packages/types && npm run typecheck -w packages/storage && npm run typecheck -w packages/db && tsc --noEmit",

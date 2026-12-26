@@ -1,21 +1,35 @@
+import { EXPLORER_COURSES } from './explorer-courses';
+
 /**
  * Learner-facing Academy handbook.
  *
- * Official certification names are pending. Do not invent credential titles.
+ * Level 1 is named Explorer in the Teacher Academy course drafts.
+ * Level 2 and Level 3 names are still pending. Do not invent those titles.
  * Keep slugs stable so module links and bookmarks continue to work.
+ *
+ * Every article uses the same shape where it fits:
+ * What this is → Who this is for → Do this → Check this → If something fails.
  */
 
 export type DocBlock =
   | { type: 'p'; text: string }
   | { type: 'steps'; items: string[] }
   | { type: 'list'; items: string[] }
-  | { type: 'note'; text: string };
+  | { type: 'note'; text: string }
+  | { type: 'image'; src: string; alt: string; caption: string }
+  | { type: 'table'; headers: string[]; rows: string[][] };
 
 export type AcademyDoc = {
   slug: string;
   title: string;
   summary: string;
-  group: 'Start here' | 'Learning path' | 'Create and teach' | 'Models and sources' | 'Reference';
+  group:
+    | 'Start here'
+    | 'Learning path'
+    | 'Teacher courses'
+    | 'Create and teach'
+    | 'Models and sources'
+    | 'Reference';
   audience: string;
   related: string[];
   practicePath?: string;
@@ -27,46 +41,59 @@ const p = (text: string): DocBlock => ({ type: 'p', text });
 const steps = (...items: string[]): DocBlock => ({ type: 'steps', items });
 const list = (...items: string[]): DocBlock => ({ type: 'list', items });
 const note = (text: string): DocBlock => ({ type: 'note', text });
+const image = (src: string, alt: string, caption: string): DocBlock => ({
+  type: 'image',
+  src,
+  alt,
+  caption,
+});
+const table = (headers: string[], rows: string[][]): DocBlock => ({
+  type: 'table',
+  headers,
+  rows,
+});
 
-export const ACADEMY_DOCS: AcademyDoc[] = [
+const HANDBOOK_DOCS: AcademyDoc[] = [
   {
     slug: 'overview',
     title: 'What Academy is',
-    summary: 'Academy is the guide. LessonCloud is where you make and study lessons.',
+    summary: 'Academy is the guide. LessonCloud is where you make, teach, and study lessons.',
     group: 'Start here',
-    audience: 'Everyone',
-    related: ['getting-started', 'learning-paths', 'academy-site'],
+    audience: 'Teachers, learners, and anyone new to LessonCloud',
+    related: ['getting-started', 'learning-paths', 'study-a-lesson', 'academy-site'],
     sections: [
       {
         heading: 'What this is',
         blocks: [
           p(
-            'LessonCloud Academy is the learning site at academy.lessoncloud.app. Use it to follow a path, read the handbook, and decide what to practise next.',
+            'LessonCloud Teacher Academy is the public guide at academy.lessoncloud.app. Read here. Practise in LessonCloud.',
           ),
           p(
-            'The main LessonCloud app is a different site. That is where you sign in, create a 3D lesson, label a model, present, and study.',
+            'LessonCloud is the signed-in app. That is where you create a lesson, open a 3D model, present to a class, or study a shared lesson.',
           ),
         ],
       },
       {
-        heading: 'Who it is for',
+        heading: 'Choose your path',
         blocks: [
-          list(
-            'Teachers who want a clear path from a first lesson to a class.',
-            'Learners who need to open and finish a shared lesson.',
-            'People who already know some of LessonCloud and want the matching starting level.',
+          table(
+            ['If you are', 'Start here', 'Then'],
+            [
+              ['A teacher, and 3D is new', 'Getting started, then Level 1 Explorer', 'Course 1.1, then 1.2, then 1.3'],
+              ['A teacher who already makes lessons', 'Level 2 or Level 3', 'The matching skill articles'],
+              ['A learner with a link or lesson code', 'Study a lesson, then Share and join', 'My progress after you save work'],
+            ],
           ),
         ],
       },
       {
-        heading: 'How to use it',
+        heading: 'How to read an article',
         blocks: [
           steps(
-            'Read Getting started.',
-            'Open Learning path and pick Level 1, Level 2, or Level 3.',
-            'Work through that level’s modules in order.',
-            'After each article, do the same task in LessonCloud.',
-            'Use Glossary or Troubleshooting when you need a term or a fix.',
+            'Read What this is, so you know the job of the page.',
+            'Follow Do this in LessonCloud.',
+            'Use Check this before you move on.',
+            'If something fails, open Troubleshooting.',
           ),
         ],
       },
@@ -74,13 +101,23 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What Academy does not do',
         blocks: [
           list(
-            'It does not create, edit, or present a lesson.',
+            'It does not create, edit, present, or study a lesson.',
             'It does not sign you in to LessonCloud.',
-            'It does not award a certificate, badge, or exam result.',
+            'It does not mark a course quiz or print a certificate yet.',
             'It does not save your progress yet.',
           ),
           note(
-            'Official certification names are pending. Level 1, Level 2, and Level 3 are temporary labels, not credentials.',
+            'Level 1 is named Explorer in the course drafts. Level 2 and Level 3 names are still pending. None of these labels is a live credential.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You can say which site is Academy and which site is LessonCloud.',
+            'You know which of the three paths above is yours.',
+            'You know that practice happens in LessonCloud.',
           ),
         ],
       },
@@ -89,20 +126,55 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'getting-started',
     title: 'Getting started',
-    summary: 'Your first hour: pick a level, sign in, and finish one small lesson.',
+    summary: 'Pick your path, sign in if you need to, and finish one small first task.',
     group: 'Start here',
     audience: 'New visitors',
-    related: ['accounts', 'level-1', 'create-a-lesson'],
+    related: ['overview', 'accounts', 'study-a-lesson', 'level-1', 'create-a-lesson'],
     practicePath: '/learn/signup',
     practiceLabel: 'Create a LessonCloud account',
     sections: [
+      {
+        heading: 'What this is',
+        blocks: [
+          p(
+            'This page is the first hour. Teachers make one short private lesson. Learners open a shared lesson and study it. Academy stays the place to read. LessonCloud stays the place to practise.',
+          ),
+        ],
+      },
       {
         heading: 'What you need',
         blocks: [
           list(
             'A modern browser.',
-            'A LessonCloud account for practice. Academy itself can be read without signing in.',
-            'One topic you know, such as photosynthesis, the human heart, or a gear train.',
+            'Academy can be read without an account.',
+            'LessonCloud needs an account for practice, creating, and saving study progress.',
+            'Teachers: one topic you know, such as the human heart, photosynthesis, or a gear train.',
+            'Learners: the teacher’s link or lesson code.',
+          ),
+        ],
+      },
+      {
+        heading: 'If you are a teacher',
+        blocks: [
+          steps(
+            'Create or sign in to a LessonCloud account.',
+            'Open Home. You should see “What shall we teach today?”',
+            'If 3D teaching is new, read Course 1.1 before you plan a class.',
+            'Make one short private lesson. A first Explorer prompt can be: “Class 10, human heart, 10 minutes, one question: why is the left wall thicker?”',
+            'Open the saved draft. Read every section. Correct anything that is wrong.',
+            'Study the lesson once as a learner would.',
+          ),
+        ],
+      },
+      {
+        heading: 'If you are a learner',
+        blocks: [
+          steps(
+            'Open the teacher’s link, Discover, or Join with a lesson code.',
+            'Sign in or create an account if LessonCloud asks.',
+            'Start at the first section. Read, look at the model, then answer.',
+            'Use Save & continue so your place is kept.',
+            'Open My progress if you want to see what you finished.',
           ),
         ],
       },
@@ -110,23 +182,11 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Pick a starting level',
         blocks: [
           list(
-            'Level 1 if you have never made a LessonCloud lesson.',
+            'Level 1 Explorer if 3D teaching is new, or if you have never made a LessonCloud lesson.',
             'Level 2 if you can already open a lesson and now need models, labels, presenting, and sharing.',
             'Level 3 if you already teach with LessonCloud and need sources, languages, review, and progress.',
           ),
-          note('These levels are a holding structure. They are not credentials.'),
-        ],
-      },
-      {
-        heading: 'Do this first',
-        blocks: [
-          steps(
-            'Create or sign in to a LessonCloud account.',
-            'On Home, write one topic and class, for example “Photosynthesis for Class 7, 40 minutes”.',
-            'Confirm the planner choices and wait for the draft to save.',
-            'Open the draft, read every section, and correct anything that is wrong.',
-            'Study the lesson once as a learner would.',
-          ),
+          note('Learners do not need a level. Use Study a lesson and Share and join.'),
         ],
       },
       {
@@ -134,9 +194,16 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         blocks: [
           list(
             'You can say how Academy and LessonCloud differ.',
-            'You have one private draft that you have opened and reviewed.',
-            'You know which level you will follow next.',
+            'Teachers: you have one private draft that you have opened.',
+            'Learners: you can open the shared lesson and move to the next section.',
+            'You know which article to read next.',
           ),
+        ],
+      },
+      {
+        heading: 'If something fails',
+        blocks: [
+          p('Open Troubleshooting. Start with I cannot sign in, or Study or share is blocked.'),
         ],
       },
     ],
@@ -144,9 +211,9 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'accounts',
     title: 'Accounts and signing in',
-    summary: 'How to sign in, what the workspace holds, and what stays private.',
+    summary: 'How to sign in, what teachers and learners see, and what stays private.',
     group: 'Start here',
-    audience: 'Anyone who will practise in LessonCloud',
+    audience: 'Anyone who will practise, teach, or study in LessonCloud',
     related: ['getting-started', 'share-and-join', 'troubleshooting'],
     practicePath: '/login',
     practiceLabel: 'Sign in to LessonCloud',
@@ -163,7 +230,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Do this',
         blocks: [
           steps(
-            'Open LessonCloud and choose sign up or sign in.',
+            'Open LessonCloud, not Academy, and choose sign up or sign in.',
             'Use email and password, or Google if that option is offered.',
             'If Google sign-in is new, finish the workspace setup the site asks for.',
             'After sign-in, LessonCloud opens Home at /workspace.',
@@ -171,15 +238,28 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         ],
       },
       {
-        heading: 'What the workspace holds',
+        heading: 'What teachers and learners see',
         blocks: [
+          image(
+            '/docs/home.png',
+            'LessonCloud Home with the lesson prompt, Lesson, Model Lab, and Scene Builder cards',
+            'Home is the starting point. Type a topic and class, or choose Lesson, Model Lab, or Scene Builder.',
+          ),
+          table(
+            ['Place', 'Teachers see', 'Learners see'],
+            [
+              ['Home', '“What shall we teach today?”', 'The same Home prompt'],
+              ['Lessons list', 'Teaching materials', 'My lessons'],
+              ['3D Studio', 'Model Lab, Scene Builder, Experience Gallery', 'The same studio tools, plus My progress'],
+              ['Other sidebar items', 'Library, My sources, Discover lessons, Slide templates', 'The same items'],
+            ],
+          ),
           list(
-            'Home: start a lesson, open Model Lab, or continue recent work.',
-            'Teaching materials or My lessons: drafts and lessons you own.',
-            'Library: private 3D models.',
-            'My sources: PDFs, slides, notes, links, and images.',
-            'Discover: lessons and models you are allowed to explore.',
-            'Progress, notifications, settings, help, and docs.',
+            'Library holds private 3D models.',
+            'My sources holds PDFs, slides, notes, links, and images.',
+            'Discover lessons lists public lessons.',
+            'Slide templates shows the eight classroom layouts.',
+            'Docs in the workspace are short guides. Academy is the longer handbook.',
           ),
         ],
       },
@@ -194,12 +274,28 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           ),
         ],
       },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You signed in on LessonCloud, not on Academy.',
+            'You can find Home and your lessons list.',
+            'You know that a new draft is private until you share it.',
+          ),
+        ],
+      },
+      {
+        heading: 'If something fails',
+        blocks: [
+          p('Open Troubleshooting, then I cannot sign in.'),
+        ],
+      },
     ],
   },
   {
     slug: 'academy-site',
     title: 'How this site is organised',
-    summary: 'The Academy pages, and the order to use them.',
+    summary: 'The Academy pages, the handbook groups, and the order to use them.',
     group: 'Start here',
     audience: 'Everyone',
     related: ['overview', 'learning-paths', 'troubleshooting'],
@@ -207,12 +303,33 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
       {
         heading: 'Pages',
         blocks: [
+          table(
+            ['Page', 'Use it to'],
+            [
+              ['Home', 'Choose a path, see the three levels, and open LessonCloud'],
+              ['Learning path', 'See every level and its modules in order'],
+              ['A level page', 'Work through that level from top to bottom'],
+              ['Docs', 'Open any handbook article or teacher course'],
+              ['An article', 'Read one skill, then practise in LessonCloud'],
+            ],
+          ),
+          image(
+            '/docs/workspace-docs.png',
+            'In-app LessonCloud Docs with short guides',
+            'LessonCloud Docs at /workspace/docs are short in-app guides. This Academy handbook is the longer version.',
+          ),
+        ],
+      },
+      {
+        heading: 'Handbook groups',
+        blocks: [
           list(
-            'Home: what Academy is, the three levels, and the link to LessonCloud.',
-            'Learning path: every level and its modules.',
-            'A level page: the modules for that level, in order.',
-            'Docs: the handbook, grouped by topic.',
-            'An article: one skill, with steps, a practice link, and the next article.',
+            'Start here: what Academy is, accounts, and how the site works.',
+            'Learning path: levels and the Explorer guide.',
+            'Teacher courses: Course 1.1, 1.2, and 1.3.',
+            'Create and teach: lessons, study, present, share, language, review, progress.',
+            'Models and sources: Model Lab, labels, Scene Builder, My sources.',
+            'Reference: glossary, troubleshooting, and how editors update level names.',
           ),
         ],
       },
@@ -221,7 +338,8 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         blocks: [
           steps(
             'Read What Academy is, then Getting started.',
-            'Open Learning path and pick a level.',
+            'Open Learning path and pick a level, or open Study a lesson if you are a learner.',
+            'If you start at Level 1, read Course 1.1, then 1.2, then 1.3.',
             'Complete that level’s modules from top to bottom.',
             'Practise in LessonCloud before the next module.',
           ),
@@ -231,7 +349,17 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'If a page is missing',
         blocks: [
           p(
-            'An unknown level or article shows Page not found. Use Learning path or Docs to return. The current level ids are level-1, level-2, and level-3.',
+            'An unknown level or article shows Page not found. Use Learning path or Docs to return. The current level ids are level-1, level-2, and level-3. Course ids are course-1-1, course-1-2, and course-1-3.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You can open Home, Learning path, and Docs.',
+            'You know which handbook group holds the article you need.',
+            'Learners: you can open Study a lesson without picking a teacher level.',
           ),
         ],
       },
@@ -242,17 +370,20 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
     title: 'How the learning path works',
     summary: 'One path, three starting levels, modules, articles, and practice.',
     group: 'Learning path',
-    audience: 'Learners and teachers',
-    related: ['certification-levels', 'level-1', 'level-2', 'level-3'],
+    audience: 'Teachers and anyone following a level',
+    related: ['certification-levels', 'level-1', 'level-2', 'level-3', 'study-a-lesson'],
     sections: [
       {
         heading: 'What this is',
         blocks: [
           p(
-            'Academy has one learning path. It is split into levels so you can start at the point that matches your experience. Everyone still uses the same LessonCloud product.',
+            'Academy has one learning path. Levels let you start at the point that matches your experience. Everyone still uses the same LessonCloud product.',
           ),
           p(
-            'A level is a chapter. A module is one skill. Each module opens the handbook article that teaches that skill.',
+            'A level is a chapter. A module is one skill or one teacher course. Each module opens one article.',
+          ),
+          p(
+            'Level 1 Explorer is built around three teacher courses. Level 2 and Level 3 are product skills until those later course drafts exist.',
           ),
         ],
       },
@@ -262,8 +393,8 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           steps(
             'Read the module title and summary on the level page.',
             'Open the article and read every section.',
-            'Follow the numbered steps in LessonCloud.',
-            'Use the Check this list before you continue.',
+            'Follow Do this in LessonCloud.',
+            'Use Check this before you continue.',
             'If something fails, open Troubleshooting before you skip ahead.',
           ),
         ],
@@ -280,7 +411,17 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What will change later',
         blocks: [
           p(
-            'When official certification names are confirmed, level labels and module order may change. The skill articles will stay.',
+            'Level 1 already uses the draft name Explorer. When Level 2 and Level 3 names are confirmed, those labels may change. The skill articles will stay.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You know which level you are on.',
+            'You know that a module is not finished until you have practised it.',
+            'Learners: you can skip the teacher levels and open Study a lesson.',
           ),
         ],
       },
@@ -289,50 +430,56 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'certification-levels',
     title: 'Certification levels',
-    summary: 'The current placeholder levels, and what they are allowed to mean.',
+    summary: 'Level 1 Explorer, the pending later names, and what a level means today.',
     group: 'Learning path',
-    audience: 'Learners, teachers, and editors',
-    related: ['learning-paths', 'level-1', 'level-2', 'level-3', 'update-levels'],
+    audience: 'Teachers, learners, and editors',
+    related: ['learning-paths', 'level-1', 'course-1-1', 'level-2', 'level-3', 'update-levels'],
     sections: [
       {
-        heading: 'Names are pending',
+        heading: 'What this is',
         blocks: [
           p(
-            'LessonCloud has not published official certification names, titles, or the final number of levels. Academy therefore shows Level 1, Level 2, and Level 3.',
+            'A level is a chapter of the learning path. It is a place to start and a set of articles. It is not an exam result, a badge, or a licence.',
           ),
-          note('These labels are not credentials. Academy does not issue certificates in this version.'),
+          note(
+            'The course drafts name Level 1 as Explorer. Academy does not issue certificates yet. The draft certificate line is: “This is a LessonCloud certificate. It is not a government qualification.”',
+          ),
         ],
       },
       {
         heading: 'The current ladder',
         blocks: [
-          list(
-            'Level 1: people new to LessonCloud. Accounts, a first lesson, and study.',
-            'Level 2: people who can already open a lesson. Models, labels, scenes, presenting, and sharing.',
-            'Level 3: people who already teach with LessonCloud. Sources, languages, review, progress, and Discover.',
+          table(
+            ['Level', 'Name now', 'Who it is for', 'What you do'],
+            [
+              ['Level 1', 'Explorer', 'Teachers new to 3D, and anyone new to LessonCloud', 'Courses 1.1, 1.2 and 1.3, then a first lesson'],
+              ['Level 2', 'Name pending', 'People who can already open a lesson', 'Models, labels, scenes, presenting, and sharing'],
+              ['Level 3', 'Name pending', 'People who already teach with LessonCloud', 'Sources, languages, review, progress, and Discover'],
+            ],
           ),
         ],
       },
       {
-        heading: 'What a level means today',
+        heading: 'Draft course rules for Level 1',
         blocks: [
           list(
-            'A place on the learning path.',
-            'A temporary public label.',
-            'A set of modules and articles.',
-            'A practice sequence in LessonCloud.',
+            'Each Explorer course is two hours: five units, then practice and a quiz.',
+            'The draft pass mark is 7 out of 10.',
+            'Course 1.1 practice is recommended and not marked.',
+            'Take 1.1 first if 3D is new, then 1.2, then 1.3.',
           ),
-          p('A level is not an exam result, a badge, a licence, or proof of assessment.'),
+          p(
+            'This site does not mix quiz order, mark answers, or print a certificate number. Use the quiz in each course article to check yourself.',
+          ),
         ],
       },
       {
-        heading: 'Rules until names are confirmed',
+        heading: 'Check this',
         blocks: [
           list(
-            'Public copy must say that official names are pending.',
-            'Level ids stay stable after display names change, unless a level is removed.',
-            'If the real ladder is not three levels, the catalog must gain or lose entries.',
-            'No page may claim that Academy awards a certificate.',
+            'You can name the three levels and who each one is for.',
+            'You know that Explorer is a draft Level 1 name.',
+            'You know that finishing an article is not a certificate.',
           ),
         ],
       },
@@ -340,11 +487,11 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   },
   {
     slug: 'level-1',
-    title: 'Level 1 guide',
-    summary: 'For people new to LessonCloud: sign in, make a first lesson, and study it.',
+    title: 'Level 1 Explorer guide',
+    summary: 'For teachers new to 3D: three courses, a first lesson, and a first study session.',
     group: 'Learning path',
-    audience: 'People new to LessonCloud',
-    related: ['getting-started', 'create-a-lesson', 'study-a-lesson', 'level-2'],
+    audience: 'People new to LessonCloud or to 3D teaching',
+    related: ['getting-started', 'course-1-1', 'course-1-2', 'course-1-3', 'create-a-lesson', 'level-2'],
     practicePath: '/workspace',
     practiceLabel: 'Open LessonCloud Home',
     sections: [
@@ -352,7 +499,23 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Who should start here',
         blocks: [
           p(
-            'Start at Level 1 if you have not yet created a LessonCloud lesson, or if you are not sure how Academy and the workspace differ.',
+            'Start at Level 1 Explorer if 3D teaching is new to you, if you have not yet created a LessonCloud lesson, or if you are not sure how Academy and the workspace differ.',
+          ),
+          p(
+            'Each Explorer course is two hours. The aim is classroom skill. After the courses, you still make and study a real lesson in the app.',
+          ),
+        ],
+      },
+      {
+        heading: 'The three courses',
+        blocks: [
+          table(
+            ['Course', 'You leave able to', 'Running example'],
+            [
+              ['1.1 Your first 3D lesson', 'Plan and run a 10-minute 3D moment on one screen', 'The human heart'],
+              ['1.2 Questions that get students talking', 'Start and keep real student talk around a model', 'Phases of the Moon'],
+              ['1.3 Hold attention without distraction', 'Open with a useful hook, guide the eyes, and cut extras', 'Why volcanoes explode'],
+            ],
           ),
         ],
       },
@@ -362,7 +525,10 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           steps(
             'Know the two sites. Read What Academy is.',
             'Create or sign in to an account.',
-            'Make a first lesson. Also read The lesson planner.',
+            'Read Course 1.1 and make a 10-minute lesson.',
+            'Read Course 1.2 and plan three thinking questions.',
+            'Read Course 1.3 and clean up one lesson.',
+            'Make a first LessonCloud lesson. Also read The lesson planner.',
             'Study that lesson.',
           ),
         ],
@@ -372,10 +538,11 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         blocks: [
           steps(
             'Sign in and open Home.',
-            'Create one lesson for a real topic and class you know.',
+            'Create one lesson for a real topic you will teach in the next two weeks.',
+            'Use the three-question test, the five-point model check, and the five teaching steps.',
             'Open the saved draft and read every section.',
             'Study the lesson from the first section to the last.',
-            'Write down one fact you would correct before teaching.',
+            'Write down one fact you would correct, and one extra you would remove.',
           ),
         ],
       },
@@ -383,9 +550,21 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Ready for Level 2 when',
         blocks: [
           list(
-            'You can sign in and find Home, My lessons, and Library.',
+            'You can say when 3D helps and when a picture is enough.',
+            'You can sign in and find Home, Teaching materials, and Library.',
             'You have one private draft that you created yourself.',
             'You can study that draft without getting lost between sections.',
+            'You can present ten minutes with one question, two stops, and a check without the model.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You have read Course 1.1, then 1.2, then 1.3, or you know why you skipped ahead.',
+            'You have one private draft that you studied from the first section to the last.',
+            'You can say when 3D helps and when a picture is enough.',
           ),
         ],
       },
@@ -397,7 +576,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
     summary: 'Models, labels, scenes, presenting, and sharing a lesson.',
     group: 'Learning path',
     audience: 'People who can already open a lesson',
-    related: ['model-lab', 'labels-and-studio', 'present-a-lesson', 'share-and-join', 'level-3'],
+    related: ['model-lab', 'labels-and-studio', 'present-a-lesson', 'share-and-join', 'course-1-1', 'level-3'],
     practicePath: '/workspace/model-lab',
     practiceLabel: 'Open Model Lab',
     sections: [
@@ -407,17 +586,23 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           p(
             'Start at Level 2 if you already have a LessonCloud draft and can study it. This level makes the lesson visual and usable by other people.',
           ),
+          p(
+            'If you skipped Level 1, still read Course 1.1 before you present. The 10-minute plan and the five-point model check belong in every class, not only in the first course.',
+          ),
         ],
       },
       {
         heading: 'Modules in order',
         blocks: [
-          steps(
-            'Prepare a 3D model in Model Lab or Library.',
-            'Add and review labels.',
-            'Optional: build a scene in Scene Builder and save it for a lesson.',
-            'Present the lesson as you would in class.',
-            'Share the lesson and open it once as a learner.',
+          table(
+            ['Module', 'You practise', 'Article'],
+            [
+              ['Prepare a 3D model', 'Open, check, and move around a model', 'Model Lab and Library'],
+              ['Label the model', 'Place pins and review AI labels', 'Labels and the annotation studio'],
+              ['Build or reuse a scene', 'Use Scene Builder when one model is not enough', 'Scene Builder'],
+              ['Present the lesson', 'Lead a class on one screen', 'Present a lesson'],
+              ['Share and join', 'Publish a reviewed lesson and open it as a learner', 'Share and join a lesson'],
+            ],
           ),
         ],
       },
@@ -425,10 +610,10 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Practice assignment',
         blocks: [
           steps(
-            'Open or upload one model you have the right to use.',
+            'Open or upload one model you have the right to use. Run the five-point check.',
             'Add at least three labels on real parts. Move a pin if it sits in the wrong place.',
-            'Attach the model or labels to a lesson section if they are not already there.',
-            'Present two sections, including one question, without revealing the answer too early.',
+            'Keep only the labels you will open in class.',
+            'Present two sections, including one question. Wait three seconds. Do not reveal the answer too early.',
             'Share the lesson, then open it from a learner’s point of view.',
           ),
         ],
@@ -440,6 +625,16 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'You can open a model, move the camera, and read its labels.',
             'You can present a lesson without using the editor.',
             'You can say who can currently see the lesson.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You can open a model and place at least three labels on real parts.',
+            'You can present two sections without using the editor.',
+            'You shared a reviewed lesson and opened it as a learner would.',
           ),
         ],
       },
@@ -466,11 +661,14 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
       {
         heading: 'Modules in order',
         blocks: [
-          steps(
-            'Add sources and organise them in folders.',
-            'Create or revise a lesson in the language of the class.',
-            'Review facts, answers, visuals, and rights before teaching.',
-            'Check progress, and keep private drafts out of Discover.',
+          table(
+            ['Module', 'You practise', 'Article'],
+            [
+              ['Use your own material', 'Upload sources and keep folders clear', 'Sources and folders'],
+              ['Teach in the class language', 'Request a supported language and review the draft', 'Teach in another language'],
+              ['Review before teaching', 'Check facts, answers, labels, credits, and sharing', 'Review before teaching'],
+              ['Read progress and Discover', 'See saved study, and keep private drafts private', 'Progress and Discover'],
+            ],
           ),
         ],
       },
@@ -480,8 +678,9 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           steps(
             'Upload one PDF, slide deck, or note that you are allowed to use.',
             'Create or revise a lesson so it follows that source.',
+            'If the class needs another language, write the request in that language and review every section.',
             'Review every quiz answer and every image or model credit.',
-            'Teach or study the lesson, then open Progress and confirm what was recorded.',
+            'Teach or study the lesson. Learners then open My progress. Teachers use Teaching materials, because /workspace/progress shows Teaching workspace for teacher accounts.',
             'Open Discover and confirm that a private draft does not appear there.',
           ),
         ],
@@ -497,15 +696,25 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           ),
         ],
       },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'A lesson follows one source you uploaded.',
+            'You reviewed facts, answers, visuals, and sharing rights before publishing.',
+            'A private draft does not appear in Discover.',
+          ),
+        ],
+      },
     ],
   },
   {
     slug: 'create-a-lesson',
     title: 'Create a lesson',
-    summary: 'Write a request, confirm the planner, and open the saved draft.',
+    summary: 'Write a clear request, confirm the planner, and open the saved draft.',
     group: 'Create and teach',
-    audience: 'Anyone making a first lesson',
-    related: ['lesson-planner', 'edit-a-draft', 'level-1'],
+    audience: 'Teachers and anyone making a first lesson',
+    related: ['lesson-planner', 'edit-a-draft', 'course-1-1', 'level-1'],
     practicePath: '/workspace',
     practiceLabel: 'Start a lesson on Home',
     sections: [
@@ -521,12 +730,18 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Write a useful request',
         blocks: [
           p(
-            'On Home, name the topic, the class, and the time if you know them. Example: “Teach photosynthesis to Class 7 in 40 minutes”. You can write the request in a supported language.',
+            'On Home, name the topic, the class, and the time. For a first Explorer lesson, ask for ten minutes and one question. Example: “Class 10, human heart, 10 minutes, one question: why is the left wall thicker?” A longer request still works, such as “Teach photosynthesis to Class 7 in 40 minutes”. You can write in a supported language. Home also offers Quickstarts such as Photosynthesis, The human heart, and Gear trains.',
+          ),
+          image(
+            '/docs/home.png',
+            'Home prompt that starts a lesson from a topic and class',
+            'Home asks “What shall we teach today?” Press Enter to send the request, or choose Create a lesson.',
           ),
           list(
             'Name the topic.',
             'Name the class or grade if you have one.',
-            'Name the length if the lesson must fit a period.',
+            'Name the length. For a first 3D moment, ask for 10 minutes inside a normal lesson.',
+            'Name the one question the class should be able to answer.',
             'Say slides or document if you already know the format.',
             'Attach a model or source later in the planner if the lesson must follow your material.',
           ),
@@ -537,9 +752,9 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         blocks: [
           steps(
             'Sign in and open Home.',
-            'Type the request, or choose a quick start if one matches the topic.',
+            'Type the request, or choose a Quickstart if one matches the topic.',
             'Send the request. LessonCloud opens the planner.',
-            'Confirm class, format, models, and the timed outline.',
+            'Confirm prompt, format, audience, models, and the timed outline.',
             'Let LessonCloud write the lesson. The draft saves to Teaching materials or My lessons.',
             'Open the draft. Do not teach from an unread draft.',
           ),
@@ -552,7 +767,14 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'The draft title matches the topic you asked for.',
             'The sections fit the time you asked for, or you know why they do not.',
             'You can open the draft again after a refresh.',
+            'The draft is still private.',
           ),
+        ],
+      },
+      {
+        heading: 'If something fails',
+        blocks: [
+          p('Open Troubleshooting, then The lesson was not created.'),
         ],
       },
     ],
@@ -560,10 +782,10 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'lesson-planner',
     title: 'The lesson planner',
-    summary: 'Confirm format, class, models, outline, and presentation flow.',
+    summary: 'Confirm format, class, models, outline, and presentation flow before the lesson is written.',
     group: 'Create and teach',
     audience: 'People creating a lesson',
-    related: ['create-a-lesson', 'edit-a-draft', 'present-a-lesson'],
+    related: ['create-a-lesson', 'edit-a-draft', 'present-a-lesson', 'course-1-1'],
     practicePath: '/workspace',
     practiceLabel: 'Open the planner from Home',
     sections: [
@@ -571,19 +793,28 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What this is',
         blocks: [
           p(
-            'The planner is the review step between a short request and a written lesson. You confirm the class, format, visuals, and outline before the draft is written. This is where you stop a wrong assumption.',
+            'The planner is the review step between a short request and a written lesson. The left rail lists six steps: Prompt, Format, Audience, 3D models, Timed outline, and Interactive lesson. You can also start from a blank lesson.',
+          ),
+          image(
+            '/docs/planner.png',
+            'Lesson planner step 1 asking what to teach today',
+            'Step 1 of 6 asks for the lesson prompt. Include the class or year to skip the audience step.',
           ),
         ],
       },
       {
-        heading: 'Decisions you will see',
+        heading: 'The six steps',
         blocks: [
-          list(
-            'Format: slides or a document. Slides suit presenting. A document suits reading and study.',
-            'Class: confirm the grade or group so the language and depth fit.',
-            'Models: pick a 3D model, or continue without one if the topic does not need it.',
-            'Outline: read the timed sections and adjust them before the lesson is written.',
-            'Presentation flow: Freeform, Mystery, Story, Visual model, or Claim.',
+          table(
+            ['Step', 'What you decide'],
+            [
+              ['Prompt', 'The topic. Include the class or year when you know it.'],
+              ['Format', 'Presentation by default. Slides suit presenting. A document suits reading and study.'],
+              ['Audience', 'The grade or group and the length. The planner starts at 40 minutes. A first 3D moment can be 10 minutes.'],
+              ['3D models', 'Pick a model, or continue with none if the topic does not need one. Use the three-question test from Course 1.1.'],
+              ['Timed outline', 'Read the timed sections and adjust them before the lesson is written.'],
+              ['Interactive lesson', 'LessonCloud writes slides or a document with 3D.'],
+            ],
           ),
         ],
       },
@@ -591,9 +822,11 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Do this',
         blocks: [
           steps(
-            'Read every section title in order.',
-            'Check that the first section sets up the question or the model the class will inspect.',
-            'Check that a question appears after the class has seen the evidence.',
+            'Read every outline title in order.',
+            'Check that the first section asks a question before the model is shown.',
+            'Check that students predict before they explore.',
+            'Keep two stopping places in the explore step, not a tour of every part.',
+            'Check that a final question can be answered without the model.',
             'Remove or rewrite a section that does not serve the class.',
             'Confirm the outline only when you would teach from it after a later fact check.',
           ),
@@ -602,14 +835,27 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
       {
         heading: 'Presentation flows',
         blocks: [
-          list(
-            'Freeform: the regular lesson outline.',
-            'Mystery: invite a prediction before the explanation.',
-            'Story: put evidence in the context of a decision.',
-            'Visual model: build a system in stages.',
-            'Claim: ask students to reconsider their reasoning as evidence arrives.',
+          table(
+            ['Flow', 'Use it when'],
+            [
+              ['Freeform', 'You want the regular lesson outline'],
+              ['Mystery', 'You want a prediction before the explanation'],
+              ['Story', 'You want evidence inside a decision'],
+              ['Visual model', 'You want to build a system in stages'],
+              ['Claim', 'You want students to reconsider as evidence arrives'],
+            ],
           ),
           p('Choose the flow that matches the lesson. You can still edit the draft afterwards.'),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'The outline asks before it tells.',
+            'A model is present only if 3D helps this topic.',
+            'You can explain why each section is there.',
+          ),
         ],
       },
     ],
@@ -620,15 +866,20 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
     summary: 'Open a saved lesson, correct it, and keep it private while you edit.',
     group: 'Create and teach',
     audience: 'Anyone who owns a draft',
-    related: ['create-a-lesson', 'review-before-teaching', 'study-a-lesson'],
+    related: ['create-a-lesson', 'review-before-teaching', 'study-a-lesson', 'course-1-3'],
     practicePath: '/workspace/lessons',
-    practiceLabel: 'Open My lessons',
+    practiceLabel: 'Open Teaching materials',
     sections: [
       {
         heading: 'What this is',
         blocks: [
           p(
-            'The editor shows the section outline and the current section. Change learner-facing text, questions, visuals, labels, and teaching notes. The draft stays private while you edit.',
+            'The editor shows the section outline and the current section. Change learner-facing text, questions, visuals, labels, and teaching notes. The draft stays private while you edit. Teachers open drafts from Teaching materials. Learners open their own work from My lessons.',
+          ),
+          image(
+            '/docs/lessons.png',
+            'Teaching materials page with folders, filters, and Create lesson',
+            'Teaching materials holds drafts and published lessons. Filter All lessons, Drafts, Published, or Shared with me.',
           ),
         ],
       },
@@ -637,11 +888,12 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         blocks: [
           steps(
             'Open Teaching materials or My lessons.',
-            'Find the draft by title, search, or folder.',
+            'Find the draft by title, search, folder, or the Drafts filter.',
             'Change one section at a time.',
             'Read the learner-facing text aloud. If it sounds like a teacher instruction, rewrite it for the learner.',
             'Keep answer keys out of the learner explanation until the question has been asked.',
             'If a model is missing, check the section visual before you rewrite the whole lesson.',
+            'Remove extras that do not help the main idea: unused labels, constant spinning, or decoration.',
             'Save, then study the same section to see what a learner will see.',
           ),
         ],
@@ -664,6 +916,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           list(
             'Every section has a clear purpose.',
             'Questions match the explanation that came before them.',
+            'The first question can be asked before the model is shown.',
             'The draft is still private.',
           ),
         ],
@@ -673,10 +926,10 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'study-a-lesson',
     title: 'Study a lesson',
-    summary: 'Move through sections, models, and questions, and save progress.',
+    summary: 'For learners and teachers: move through sections, models, and questions, and save progress.',
     group: 'Create and teach',
-    audience: 'Learners and teachers checking a draft',
-    related: ['create-a-lesson', 'share-and-join', 'progress-and-discover'],
+    audience: 'Learners, and teachers checking a draft',
+    related: ['share-and-join', 'progress-and-discover', 'getting-started'],
     practicePath: '/workspace/lessons',
     practiceLabel: 'Open a lesson to study',
     sections: [
@@ -686,13 +939,16 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           p(
             'Study is the learner path. You read a section, inspect the visual, answer a question if there is one, and continue. Present is the classroom path, led by the teacher.',
           ),
+          p(
+            'Teachers should study every draft once before class. That is the fastest way to see a missing model, a wrong label, or a question that gives the answer away.',
+          ),
         ],
       },
       {
         heading: 'Do this',
         blocks: [
           steps(
-            'Open the lesson from My lessons, a share, Discover, or a lesson code.',
+            'Open the lesson from My lessons, Teaching materials, a share, Discover, or a lesson code.',
             'Start at the first section. Read the explanation before you touch the model.',
             'If there is a 3D model, orbit it and open each labelled pin.',
             'Answer the question and read the feedback.',
@@ -709,7 +965,8 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'A generated section can show review required until the teacher confirms it.',
             'A quiz or practice section stays closed until the activity is completed.',
             'If a model does not load, wait for the 3D view, then reset the camera.',
-            'If a label or visual is wrong, return to the draft.',
+            'If a label or visual is wrong, tell the teacher, or return to the draft if you own it.',
+            'If the lesson will not open, check the link or lesson code with the teacher.',
           ),
         ],
       },
@@ -728,10 +985,10 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'present-a-lesson',
     title: 'Present a lesson',
-    summary: 'Lead a class through the visual stage, questions, and discussion.',
+    summary: 'Lead a class on one screen: ask first, show the model, wait, and check without the model.',
     group: 'Create and teach',
     audience: 'Teachers',
-    related: ['edit-a-draft', 'study-a-lesson', 'review-before-teaching'],
+    related: ['course-1-1', 'course-1-2', 'edit-a-draft', 'review-before-teaching'],
     practicePath: '/workspace/lessons',
     practiceLabel: 'Open a lesson to present',
     sections: [
@@ -739,20 +996,37 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What this is',
         blocks: [
           p(
-            'Present puts the visual on a large stage and keeps the explanation beside it. Use it when you are teaching a room. If you share your display, presenter notes on that screen can be seen.',
+            'Present puts the visual on a large stage and keeps the explanation beside it. Use it when you are teaching a room with one screen. If you share your display, presenter notes on that screen can be seen. Slide templates on /workspace/templates show the eight classroom layouts that slide lessons use automatically.',
+          ),
+          image(
+            '/docs/templates.png',
+            'Presentation templates gallery with Look closely selected',
+            'Slide templates: Look closely, Predict first, Side by side, Take a side, Teach back, Find the rule, Zoom in, and Read the evidence.',
           ),
         ],
       },
       {
-        heading: 'Do this',
+        heading: 'Before class',
+        blocks: [
+          steps(
+            'Open the reviewed lesson once on the classroom screen.',
+            'Stand at the back row and check that the key part is clear.',
+            'Keep two screenshots ready in case the internet or the power fails.',
+            'Decide your two stopping places and practise reaching them.',
+          ),
+        ],
+      },
+      {
+        heading: 'Do this in class',
         blocks: [
           steps(
             'Open the reviewed lesson and choose Present.',
-            'Start at the first section. Let the class look at the model or image before you explain every part.',
-            'Move section by section. Use the section picker if you need to jump.',
-            'For a question, let the class choose or discuss before you reveal the explanation.',
+            'Ask the question first. Keep the model hidden until students have predicted.',
+            'Show the model. Turn it slowly. Stop at two places only.',
+            'Wait at least three seconds after a question. Keep the model still while students think.',
+            'Ask pairs to agree on one sentence, then hear two pairs.',
+            'Hide the model and ask one new question.',
             'Open Discuss this section when you want a prompt without leaving the stage.',
-            'Pause if the class needs time. Resume from the same section.',
             'Leave Present when the lesson is finished.',
           ),
         ],
@@ -761,9 +1035,21 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Classroom habits',
         blocks: [
           list(
+            'Say where to look, pause, then explain. Open one hotspot at a time.',
             'Ask the class to inspect a named part before you reveal the label.',
-            'Keep the answer hidden until the class has tried.',
-            'Spoken answers and paper responses still count. The presentation screen does not have to collect every answer.',
+            'After an answer, ask “What makes you think so?” or “Where can you see that on the model?”',
+            'Spoken answers and paper responses still count. The screen does not have to collect every answer.',
+            'End with: “What is this model hiding from us?”',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'The class predicted before they saw the model.',
+            'You stopped at two places, not at every part.',
+            'You asked one check question after the model was hidden.',
           ),
         ],
       },
@@ -772,7 +1058,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'share-and-join',
     title: 'Share and join a lesson',
-    summary: 'Publish a reviewed lesson, choose who can study it, and open it as a learner.',
+    summary: 'Teachers publish a reviewed lesson. Learners open it with a link or a lesson code.',
     group: 'Create and teach',
     audience: 'Teachers and learners',
     related: ['review-before-teaching', 'study-a-lesson', 'accounts'],
@@ -783,7 +1069,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What this is',
         blocks: [
           p(
-            'A draft stays private until you review and publish it. Publication creates a release. Later edits stay in a new draft until you publish again.',
+            'A draft stays private until you review and publish it. Publication creates a release. Later edits stay in a new draft until you publish again. Learners see the release, not the unfinished draft.',
           ),
         ],
       },
@@ -793,23 +1079,27 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           steps(
             'Open the lesson from Teaching materials or My lessons.',
             'Choose Review & share.',
-            'Tick each review statement only after you have checked it: facts, quiz answers, visual mappings, and sharing rights.',
-            'Choose who can study the lesson.',
+            'Tick each statement only after you have checked it: I reviewed the facts and explanations. I checked every quiz answer and explanation. I previewed the visuals and confirmed component mappings. I have permission to use and share these materials.',
+            'Under Who can study this lesson?, choose Private, Institution-only if that option is offered, or Public.',
             'Choose Publish reviewed lesson.',
             'After the release exists, use Present published lesson or Study published lesson.',
+            'To invite learners, open the published lesson, choose Create lesson link, then copy the Lesson sharing link or the Lesson code.',
           ),
         ],
       },
       {
         heading: 'Who can study the lesson',
         blocks: [
-          list(
-            'Private: only you, and people you invite or give a lesson code.',
-            'Institution-only: members of an organisation workspace, when that option is offered.',
-            'Public: listed in Discover. Anyone can open the approved content. Original PDFs and notes stay private.',
+          table(
+            ['Choice', 'Who can open it'],
+            [
+              ['Private · only me and people I deliberately invite', 'You, and learners who open a lesson link or lesson code you created'],
+              ['Institution-only · members of this workspace', 'Members of this workspace, when that option is offered'],
+              ['Public to everyone · listed in Discover lessons', 'Anyone. Original PDFs and notes stay private'],
+            ],
           ),
           p(
-            'A public lesson can show a link of the form /learn/lessons/…. Copy it only after publication finishes. If a licence is still pending, the release stays private until that step completes or you cancel public publication.',
+            'A public lesson can show a link of the form /learn/lessons/…. If a licence is still pending, the release stays private until that step completes or you cancel public publication.',
           ),
         ],
       },
@@ -817,9 +1107,9 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Do this as a learner',
         blocks: [
           steps(
-            'Open the teacher’s link, Discover, or Join with a lesson code.',
+            'Open the teacher’s link, Discover, Join with a lesson code, or Open a lesson code.',
             'Sign in or create an account if LessonCloud asks.',
-            'Enter the lesson code if you were given one, then choose Open lesson.',
+            'On Open a lesson, enter the lesson code, then choose Open lesson.',
             'Study from the first section. Your answers and progress stay individual.',
           ),
           note('A code that is not valid or has been turned off will not open the lesson.'),
@@ -844,15 +1134,35 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
     summary: 'Ask for a supported class language, then review the draft before teaching.',
     group: 'Create and teach',
     audience: 'Teachers whose class does not work in English',
-    related: ['create-a-lesson', 'labels-and-studio', 'review-before-teaching'],
+    related: ['create-a-lesson', 'labels-and-studio', 'review-before-teaching', 'course-1-2'],
     practicePath: '/workspace',
     practiceLabel: 'Start a lesson in the class language',
     sections: [
       {
-        heading: 'Supported languages',
+        heading: 'What this is',
         blocks: [
           p(
-            'Lessons and AI labels can be written in English, Hindi, Marathi, Telugu, Tamil, Kannada, Gujarati, Bengali, Malayalam, Punjabi, Odia, Indonesian, or Malay.',
+            'LessonCloud can write a lesson and AI labels in a supported class language. A fluent-looking sentence can still be wrong. You review the draft before anyone studies it.',
+          ),
+        ],
+      },
+      {
+        heading: 'Supported languages',
+        blocks: [
+          list(
+            'English',
+            'Hindi',
+            'Marathi',
+            'Telugu',
+            'Tamil',
+            'Kannada',
+            'Gujarati',
+            'Bengali',
+            'Malayalam',
+            'Punjabi',
+            'Odia',
+            'Indonesian',
+            'Malay',
           ),
         ],
       },
@@ -865,14 +1175,35 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'Open the draft and read every section in that language.',
             'If you generate AI labels, read those labels in the same language.',
             'Correct any sentence a student would not understand.',
+            'Study the lesson once in that language before you present.',
+          ),
+        ],
+      },
+      {
+        heading: 'Home language in pair talk',
+        blocks: [
+          p(
+            'Course 1.2 allows students to think together in their home language and share in the language of the lesson. The written lesson still needs to be clear in the class language.',
           ),
         ],
       },
       {
         heading: 'Review is stricter outside English',
         blocks: [
-          p(
-            'A fluent-looking sentence can still name the wrong part or use the wrong classroom term. Read labels against the model. Read questions against the explanation that came before them.',
+          list(
+            'Read labels against the model. A pin can name the wrong part.',
+            'Read questions against the explanation that came before them.',
+            'Check classroom terms a student would actually hear in that language.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'Every section is in the language you asked for.',
+            'A student in that class could read the questions aloud.',
+            'Labels still sit on the parts they name.',
           ),
         ],
       },
@@ -884,7 +1215,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
     summary: 'Check facts, answers, visuals, rights, and sharing before a class uses the lesson.',
     group: 'Create and teach',
     audience: 'Teachers',
-    related: ['edit-a-draft', 'labels-and-studio', 'share-and-join', 'level-3'],
+    related: ['edit-a-draft', 'labels-and-studio', 'share-and-join', 'course-1-1', 'level-3'],
     practicePath: '/workspace/lessons',
     practiceLabel: 'Open a lesson to review',
     sections: [
@@ -902,12 +1233,14 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           steps(
             'Read every learner-facing section. Correct facts, names, and units. Uncited facts need your own check.',
             'Open every question. Check the correct answer and the explanation.',
-            'Open every model. Confirm each pin sits on the named part.',
+            'Open every model. Run the five-point check: correct, right level, honest, clear, allowed.',
+            'Confirm each pin sits on the named part. Keep one or two hotspots for the 10-minute moment.',
             'Read every AI label again, especially if the lesson is not in English.',
             'Check image and model credits, licences, and source attribution.',
+            'Remove music, constant spinning, and labels you will not use.',
             'If you attached your own source, confirm the lesson follows it.',
             'Study the lesson once from start to finish.',
-            'Present two sections as you would in class.',
+            'Present the ten-minute sequence as you would in class.',
             'Open Review & share. Tick the four statements only after the matching check is done.',
             'Choose who can study the lesson, then publish the reviewed release.',
           ),
@@ -921,7 +1254,18 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'A label names a part the pin does not touch.',
             'A model or image has no credit when the source requires one.',
             'The draft still contains teacher notes in the learner explanation.',
+            'The model is shown before the class has predicted.',
             'You cannot say who will be able to open the lesson after you share it.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You can teach the lesson without finding a new error in the first minute.',
+            'The four Review & share statements are true, not only ticked.',
+            'The lesson is still private until you choose to publish.',
           ),
         ],
       },
@@ -930,23 +1274,28 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'progress-and-discover',
     title: 'Progress and Discover',
-    summary: 'See saved study progress, and keep private drafts out of Discover.',
+    summary: 'Learners see saved study. Teachers keep private drafts out of Discover.',
     group: 'Create and teach',
     audience: 'Learners and teachers',
     related: ['study-a-lesson', 'share-and-join', 'level-3'],
-    practicePath: '/workspace/progress',
-    practiceLabel: 'Open My progress',
+    practicePath: '/workspace/lessons',
+    practiceLabel: 'Open a lesson, then check progress or Discover',
     sections: [
       {
         heading: 'What this is',
         blocks: [
           p(
-            'My progress shows study activity. Discover shows lessons and models you are allowed to explore. Neither one is an Academy level or a certificate.',
+            'My progress shows study activity for learner accounts. A teacher who opens /workspace/progress sees Teaching workspace instead, with a link to Teaching materials. Discover lessons shows public lessons. Experience Gallery shows 3D models. Neither Discover nor Progress is an Academy level or a certificate.',
+          ),
+          image(
+            '/docs/discover.png',
+            'Discover lessons listing public lessons with Study lesson buttons',
+            'Discover lessons lists public lessons. A private draft stays in Teaching materials or My lessons.',
           ),
         ],
       },
       {
-        heading: 'Do this for Progress',
+        heading: 'Do this as a learner',
         blocks: [
           steps(
             'Study a lesson and use Save & continue.',
@@ -957,10 +1306,13 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         ],
       },
       {
-        heading: 'Do this for Discover',
+        heading: 'Do this as a teacher',
         blocks: [
-          p(
-            'A private draft should not appear in Discover. If you cannot find a lesson there, it may still be private, or it may be shared only with selected people or an institution.',
+          steps(
+            'Keep unfinished work in Teaching materials.',
+            'Publish only after Review & share, then create a lesson link if learners need a code.',
+            'Open Discover and confirm that a private draft does not appear there.',
+            'If a lesson is missing from Discover, check whether it is still private or institution-only.',
           ),
         ],
       },
@@ -968,9 +1320,9 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Check this',
         blocks: [
           list(
-            'You can tell Progress, Discover, and My lessons apart.',
-            'A private draft stays in your materials list.',
-            'A studied lesson shows the sections you finished.',
+            'You can tell Progress, Discover, and the lessons list apart.',
+            'A private draft stays in the owner’s materials list.',
+            'A studied lesson shows the sections the learner finished.',
           ),
         ],
       },
@@ -979,10 +1331,10 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'model-lab',
     title: 'Model Lab and Library',
-    summary: 'Find, upload, and open a 3D model, then move around it.',
+    summary: 'Find, upload, and open a 3D model, check it, then move around it.',
     group: 'Models and sources',
-    audience: 'Level 2 learners and teachers',
-    related: ['labels-and-studio', 'scene-builder', 'level-2'],
+    audience: 'Teachers and anyone preparing a model',
+    related: ['labels-and-studio', 'scene-builder', 'course-1-1', 'level-2'],
     practicePath: '/workspace/model-lab',
     practiceLabel: 'Open Model Lab',
     sections: [
@@ -990,7 +1342,17 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What this is',
         blocks: [
           p(
-            'Library holds your private 3D models. Model Lab is where you open a model, upload a GLB, choose from the library, or search Sketchfab. A model starts private. A Sketchfab model still needs its licence and credit.',
+            'Library holds your private 3D models. Model Lab is where you upload a file, choose from the model library, search Sketchfab, or start with a practice model such as Layers of the Earth or the DNA double helix. A model starts private. A Sketchfab model still needs its licence and credit.',
+          ),
+          image(
+            '/docs/library.png',
+            'Library page for private 3D models with Add model',
+            'Library is the private model store. Add a GLB of at most 200 MB, or find a model on Sketchfab.',
+          ),
+          image(
+            '/docs/model-lab.png',
+            'Model Lab dialog with upload, library, Sketchfab, and practice models',
+            'Model Lab opens a chooser: Upload a file, Model library, or Sketchfab, plus practice models.',
           ),
         ],
       },
@@ -999,9 +1361,11 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         blocks: [
           steps(
             'Open Model Lab.',
-            'Upload a GLB, choose a saved library model, or search Sketchfab.',
+            'Upload a file, choose Model library, search Sketchfab, or open a practice model.',
             'Wait until the model is ready. A large file can take longer.',
             'Orbit, zoom, and pan until you can see the parts the lesson will name.',
+            'Run the five-point check: correct, right level, honest, clear from the back row, and allowed with credit.',
+            'Turn off labels and motion you will not use.',
             'If you will teach with the model, save it to the library.',
           ),
         ],
@@ -1024,7 +1388,25 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'Use a standard angle when you need to compare two views.',
             'Reset the camera if you get lost inside the model.',
             'Do not label a part you cannot currently see.',
+            'Keep the model still while students think. Movement can give the answer away.',
           ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'The model matches the textbook for this class.',
+            'The back row can see the key part.',
+            'You can say what is not real: size, colour, or missing parts.',
+            'The credit and licence are known if someone else made the model.',
+          ),
+        ],
+      },
+      {
+        heading: 'If something fails',
+        blocks: [
+          p('Open Troubleshooting, then The model will not open.'),
         ],
       },
     ],
@@ -1032,10 +1414,10 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'labels-and-studio',
     title: 'Labels and the annotation studio',
-    summary: 'Add, move, and review labels, including AI drafts, quizzes, camera, and lighting.',
+    summary: 'Add, move, and review labels. Open one cue at a time in class.',
     group: 'Models and sources',
-    audience: 'Level 2 learners and teachers',
-    related: ['model-lab', 'review-before-teaching', 'study-a-lesson'],
+    audience: 'Teachers preparing a model for a lesson',
+    related: ['model-lab', 'review-before-teaching', 'course-1-3', 'study-a-lesson'],
     practicePath: '/workspace/model-lab',
     practiceLabel: 'Label a model',
     sections: [
@@ -1043,7 +1425,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What this is',
         blocks: [
           p(
-            'A label is a numbered pin on the model plus a short explanation. Learners select a pin and read what that part does. A pin in the wrong place teaches the wrong thing.',
+            'A label is a numbered pin on the model plus a short explanation. Learners select a pin and read what that part does. A pin in the wrong place teaches the wrong thing. In class, open one hotspot at a time.',
           ),
         ],
       },
@@ -1052,7 +1434,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         blocks: [
           steps(
             'Open the model in Model Lab or the annotation studio.',
-            'Choose Add Label, then click the part the label describes.',
+            'Choose + Add Label, then click the part the label describes.',
             'Write a short label and a learner-facing explanation.',
             'Drag the pin if it missed the part.',
             'Use undo if you place a pin by mistake.',
@@ -1092,6 +1474,8 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           list(
             'Every pin sits on the part it names.',
             'Explanations are short enough to read while looking at the model.',
+            'Only the labels you will open in class are needed.',
+            'Colour is not the only cue. A label or arrow is there as well.',
             'Credits and licence are filled in when the model came from someone else.',
           ),
         ],
@@ -1101,10 +1485,10 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'scene-builder',
     title: 'Scene Builder',
-    summary: 'Arrange models into a guided 3D scene, save it, and use it in a lesson.',
+    summary: 'Arrange more than one object into a guided 3D scene, save it, and use it in a lesson.',
     group: 'Models and sources',
-    audience: 'Level 2 learners and teachers',
-    related: ['model-lab', 'create-a-lesson', 'level-2'],
+    audience: 'Teachers who need a relationship, not only one model',
+    related: ['model-lab', 'course-1-2', 'create-a-lesson', 'level-2'],
     practicePath: '/workspace/scene-builder',
     practiceLabel: 'Open Scene Builder',
     sections: [
@@ -1112,7 +1496,30 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What this is',
         blocks: [
           p(
-            'Use Scene Builder when one model is not enough, or when the class should move through a guided 3D experience. Experience Gallery holds ready-made examples.',
+            'Use Scene Builder when one model is not enough, or when the class should see how objects sit together. Course 1.2 uses the Sun, Earth, and Moon for this reason: the phases depend on where you stand. You can add a model, a sphere, box, cone, cylinder, or ring, then capture camera views with teaching notes. Experience Gallery holds ready-made examples you can rotate and inspect.',
+          ),
+          image(
+            '/docs/scene-builder.png',
+            'Scene Builder empty scene with Add model and camera controls',
+            'Scene Builder starts empty. Add a model, try Earth and Moon, then Save to Library.',
+          ),
+          image(
+            '/docs/gallery.png',
+            'Experience Gallery with subject filters and model cards',
+            'Experience Gallery lists models you can rotate, zoom, and inspect with markers.',
+          ),
+        ],
+      },
+      {
+        heading: 'When to use it',
+        blocks: [
+          table(
+            ['Need', 'Use'],
+            [
+              ['One object, such as a heart or a gear', 'Model Lab'],
+              ['A relationship, such as Earth and Moon', 'Scene Builder'],
+              ['A ready example to inspect first', 'Experience Gallery'],
+            ],
           ),
         ],
       },
@@ -1122,10 +1529,10 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           steps(
             'Open Experience Gallery and look at one example.',
             'Open Scene Builder.',
-            'Add the models the experience needs.',
+            'Add a model, or try Earth and Moon. Primitive shapes are also available.',
             'Arrange them so the class can see the relationship you want to teach.',
-            'Save the scene to the library.',
-            'Use the saved scene in a lesson, then open that lesson and confirm the scene appears.',
+            'Choose Save to Library.',
+            'Choose Use in lesson, then open that lesson and confirm the scene appears.',
           ),
         ],
       },
@@ -1136,6 +1543,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'The scene has a teaching purpose.',
             'You can reopen it from the library after a refresh.',
             'The lesson that uses it still opens in Study and Present.',
+            'The class can tell which object is which from the back row.',
           ),
         ],
       },
@@ -1146,7 +1554,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
     title: 'Sources and folders',
     summary: 'Add your own files, organise them, and use them when planning a lesson.',
     group: 'Models and sources',
-    audience: 'Level 3 learners and teachers',
+    audience: 'Teachers using their own material',
     related: ['create-a-lesson', 'languages', 'level-3'],
     practicePath: '/workspace/sources',
     practiceLabel: 'Open My sources',
@@ -1155,7 +1563,12 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What this is',
         blocks: [
           p(
-            'My sources holds documents, notes, reference links, and images. Library holds 3D models. Teaching materials holds lessons. Keep those three places separate.',
+            'My sources holds documents, notes, reference links, and images. Library holds 3D models. Teaching materials holds lessons. Keep those three places separate. Sources stay private: only you can access the originals. You can select up to 20 ready files for one lesson.',
+          ),
+          image(
+            '/docs/sources.png',
+            'My sources page with Add material and a private-originals notice',
+            'My sources keeps notes, documents, and references in one private place. Add material to upload a file.',
           ),
         ],
       },
@@ -1163,7 +1576,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Do this',
         blocks: [
           steps(
-            'Open My sources.',
+            'Open My sources and choose Add material.',
             'Upload a file you have the right to use. Accepted files: PDF, PNG, JPEG, WebP, plain text, Word (.docx), and PowerPoint (.pptx). Each file must be at most 10 MB.',
             'Give the file a name you will recognise later.',
             'Wait until extraction finishes. A failed source cannot be used as lesson evidence.',
@@ -1188,12 +1601,28 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           ),
         ],
       },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'The source finished extracting.',
+            'The lesson follows the source and does not contradict it.',
+            'The original file is still private after you share the lesson.',
+          ),
+        ],
+      },
+      {
+        heading: 'If something fails',
+        blocks: [
+          p('Open Troubleshooting, then A source will not upload.'),
+        ],
+      },
     ],
   },
   {
     slug: 'glossary',
     title: 'Glossary',
-    summary: 'The Academy and LessonCloud terms used in this handbook.',
+    summary: 'Short meanings for Academy, classroom, and LessonCloud words.',
     group: 'Reference',
     audience: 'Everyone',
     related: ['overview', 'learning-paths', 'troubleshooting'],
@@ -1202,11 +1631,26 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Academy',
         blocks: [
           list(
-            'Academy: the public learning-path and docs site at academy.lessoncloud.app.',
+            'Academy: the public learning-path and docs site. The course drafts call it LessonCloud Teacher Academy.',
             'Learning path: the ordered set of levels and modules.',
-            'Level: a chapter of the path. Current labels are Level 1, Level 2, and Level 3.',
-            'Module: one skill inside a level.',
-            'Placeholder name: a temporary label used until official certification names are confirmed.',
+            'Level: a chapter of the path. Level 1 is named Explorer in the course drafts. Level 2 and Level 3 names are pending.',
+            'Explorer: the draft name for Level 1.',
+            'Course 1.1, 1.2, 1.3: the three two-hour Explorer teacher courses.',
+            'Module: one skill or one course inside a level.',
+          ),
+        ],
+      },
+      {
+        heading: 'Classroom words',
+        blocks: [
+          list(
+            'Three-question test: is something hidden, does position matter, do students mix up the drawing and the real thing?',
+            'Five-point check: correct, right level, honest, clear, allowed.',
+            'Ten-minute plan: Ask, Predict, Explore, Explain, Check.',
+            'Question ladder: Notice, Predict, Explain, Challenge.',
+            'First wait: the pause after your question. Second wait: the pause after a student stops talking.',
+            'Hook: the opening question that the lesson will answer.',
+            'Hotspot: one label opened when the class needs it.',
           ),
         ],
       },
@@ -1215,8 +1659,11 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         blocks: [
           list(
             'Workspace: the signed-in LessonCloud app, starting at Home.',
+            'Teaching materials: the teacher list of drafts and published lessons. Learners see My lessons.',
             'Draft: a private lesson you can still edit.',
-            'Planner: the step that confirms class, format, models, and outline.',
+            'Planner: the six-step review that confirms prompt, format, audience, models, outline, and the written lesson.',
+            'Quickstart: a ready topic on Home, such as Photosynthesis or The human heart.',
+            'Slide templates: the eight classroom layouts used by slide lessons.',
             'Section: one part of a lesson, such as an explanation, a model, or a question.',
             'Study: the learner path through a lesson.',
             'Present: the teacher-led classroom path.',
@@ -1224,11 +1671,24 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'Model Lab: the place to open, upload, or find a model.',
             'Annotation studio: the editor for labels, quizzes, camera, lighting, and animation.',
             'Scene Builder: the place to arrange a guided 3D experience.',
+            'Experience Gallery: ready-made 3D models you can rotate and inspect.',
             'My sources: PDFs, slides, notes, links, and images.',
             'Lesson code: a way for a learner to open a shared lesson.',
+            'Review & share: the lesson panel where you confirm the four checks and publish.',
             'Release: the published version created by Review & share.',
-            'Discover: lessons and models you are allowed to explore.',
-            'Progress: saved study activity. It is not an Academy level or a certificate.',
+            'Create lesson link: the published-lesson action that makes a Lesson sharing link and a Lesson code.',
+            'Discover lessons: public lessons you can study.',
+            'Progress: saved study activity for learners. Teachers see Teaching workspace on that page.',
+            'Docs: short in-app guides at /workspace/docs. Academy holds the longer handbook.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You can say which words belong to Academy and which belong to LessonCloud.',
+            'You can explain the three-question test and the five-point check in your own words.',
           ),
         ],
       },
@@ -1237,11 +1697,22 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'troubleshooting',
     title: 'Troubleshooting',
-    summary: 'What to try when sign-in, lessons, models, study, or sharing fails.',
+    summary: 'What to try when Academy, sign-in, lessons, models, study, or sharing fails.',
     group: 'Reference',
     audience: 'Everyone',
-    related: ['accounts', 'create-a-lesson', 'model-lab', 'share-and-join'],
+    related: ['accounts', 'create-a-lesson', 'model-lab', 'share-and-join', 'study-a-lesson'],
     sections: [
+      {
+        heading: 'I cannot find a page on Academy',
+        blocks: [
+          steps(
+            'Open Docs or Learning path and choose the article again.',
+            'Check the address. Level pages use level-1, level-2, and level-3.',
+            'Course pages use course-1-1, course-1-2, and course-1-3.',
+            'If the page still fails, reload once. Academy does not need you to sign in.',
+          ),
+        ],
+      },
       {
         heading: 'I cannot sign in',
         blocks: [
@@ -1259,7 +1730,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
           steps(
             'Confirm you sent a topic, not an empty request.',
             'Finish every planner step. A draft is saved after the planner, not before.',
-            'Open My lessons and search for the topic.',
+            'Open Teaching materials or My lessons and search for the topic.',
             'If the planner closed, start again from Home. A draft exists only when you can open it.',
           ),
         ],
@@ -1295,6 +1766,27 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'If a lesson code is rejected, ask the teacher whether the code was turned off or replaced.',
             'If Discover does not show the lesson, check whether it is still private or institution-only.',
             'If Progress is empty, study a section and use Save & continue.',
+            'If a teacher opens /workspace/progress and sees Teaching workspace, that is expected. Learner progress is on learner accounts.',
+          ),
+        ],
+      },
+      {
+        heading: 'Present or language is wrong',
+        blocks: [
+          steps(
+            'If Present shows the wrong section, use the section picker and return to the start.',
+            'If the class cannot see the key part, zoom in and open only one label.',
+            'If the draft is in the wrong language, write the request again and name the class language.',
+            'If labels look fluent but name the wrong part, correct them in the studio before class.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You tried the steps for the problem you actually have.',
+            'If the problem remains, you can say which screen failed: sign-in, planner, model, source, study, or share.',
           ),
         ],
       },
@@ -1303,7 +1795,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   {
     slug: 'update-levels',
     title: 'Updating certification levels',
-    summary: 'How editors replace placeholder names after the official ladder is confirmed.',
+    summary: 'How editors replace pending Level 2 and Level 3 names after the official ladder is confirmed.',
     group: 'Reference',
     audience: 'Editors and maintainers',
     related: ['certification-levels', 'learning-paths', 'glossary'],
@@ -1312,7 +1804,7 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'Where the path lives',
         blocks: [
           p(
-            'Level labels and modules live in apps/academy-app/lib/catalog.ts. Handbook articles live in apps/academy-app/lib/docs.ts. Change the files, then check the site.',
+            'Level labels and modules live in apps/academy-app/lib/catalog.ts. Handbook articles live in apps/academy-app/lib/docs.ts. Explorer courses live in apps/academy-app/lib/explorer-courses.ts. Change the files, then check the site.',
           ),
         ],
       },
@@ -1324,10 +1816,21 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
             'Update CERTIFICATION_LEVELS. Keep each id stable unless a level is removed.',
             'Add or remove levels if the official ladder is not three steps.',
             'Remap each module levelId to the official syllabus.',
-            'Update the Level 1, Level 2, and Level 3 articles, or replace them with articles for the official names.',
+            'Keep Explorer on Level 1 unless a later official name replaces it.',
+            'Update the Level 2 and Level 3 articles when those names are confirmed.',
             'Update Certification levels, How the learning path works, Glossary, and docs/ACADEMY.md.',
-            'Remove “name pending” copy only after the official names are published.',
+            'Remove “name pending” copy for a level only after that level’s official name is published.',
             'Run the Academy typecheck and build, then open every level page and every changed article.',
+          ),
+        ],
+      },
+      {
+        heading: 'Public rules to keep',
+        blocks: [
+          list(
+            'Public copy may use Explorer for Level 1, because the course drafts name it.',
+            'Level 2 and Level 3 must still say that names are pending until those names are published.',
+            'No page may claim that Academy awards a certificate until that process exists.',
           ),
         ],
       },
@@ -1335,10 +1838,20 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
         heading: 'What not to do',
         blocks: [
           list(
-            'Do not invent official titles in page copy.',
+            'Do not invent Level 2 or Level 3 titles in page copy.',
             'Do not claim that Academy issues a certificate until that process exists.',
             'Do not reuse a level id for a different official level.',
             'Do not leave a module pointing at a deleted article.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'Every level page and every changed article still opens.',
+            'Level 2 and Level 3 still say that names are pending, unless those names are published.',
+            'No public page claims that Academy issues a certificate.',
           ),
         ],
       },
@@ -1346,9 +1859,12 @@ export const ACADEMY_DOCS: AcademyDoc[] = [
   },
 ];
 
+export const ACADEMY_DOCS: AcademyDoc[] = [...HANDBOOK_DOCS, ...EXPLORER_COURSES];
+
 export const DOC_GROUPS = [
   'Start here',
   'Learning path',
+  'Teacher courses',
   'Create and teach',
   'Models and sources',
   'Reference',
@@ -1362,6 +1878,9 @@ export const DOC_ORDER = [
   'learning-paths',
   'certification-levels',
   'level-1',
+  'course-1-1',
+  'course-1-2',
+  'course-1-3',
   'create-a-lesson',
   'lesson-planner',
   'edit-a-draft',

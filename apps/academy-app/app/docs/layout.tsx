@@ -16,7 +16,7 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
           <DocsNav />
         </div>
       </aside>
-      <div>{children}</div>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
