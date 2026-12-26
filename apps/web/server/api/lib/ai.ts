@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { withTenant, type Prisma } from '@lessoncloud/db';
 import { ConflictError } from './errors';
+import type { TextbookSearch } from './textbooks';
 
 export interface AiConfig {
   readonly tenantId: string;
@@ -107,7 +108,14 @@ export async function runAiJob<T = Record<string, unknown>>(
 export async function chat(
   ai: AiConfig,
   messages: ChatMessage[],
-  options: { json?: boolean; maxTokens?: number; temperature?: number; timeoutMs?: number } = {},
+  options: {
+    json?: boolean;
+    maxTokens?: number;
+    temperature?: number;
+    timeoutMs?: number;
+    /** Give the model passages from the textbooks of this board and class. */
+    library?: TextbookSearch;
+  } = {},
 ) {
   const timeoutMs = options.timeoutMs ?? 90_000;
   const result = await runAiJob<{ text?: string }>(
@@ -118,6 +126,7 @@ export async function chat(
       json: !!options.json,
       ...(options.maxTokens ? { maxTokens: options.maxTokens } : {}),
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+      ...(options.library ? { library: options.library } : {}),
       timeoutSeconds: Math.ceil(timeoutMs / 1000),
     },
     timeoutMs,

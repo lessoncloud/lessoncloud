@@ -16,7 +16,8 @@
  *
  * Job payloads the web app sends (apps/web/server/api/lib/ai.ts):
  *   { "type": "chat", "messages": [...], "json": bool, "maxTokens"?: int, "temperature"?: float,
- *     "timeoutSeconds"?: int }
+ *     "timeoutSeconds"?: int,
+ *     "library"?: {"query", "class", "board"?, "country"?, "subject"?, "limit"} }   textbook passages (API.md of the AI service)
  *   -> result { "text": "..." }
  */
 declare(strict_types=1);
@@ -131,7 +132,17 @@ function runChat(array $p): array
         $body['temperature'] = max(0, min(2, (float)$p['temperature']));
     }
     $timeout = is_int($p['timeoutSeconds'] ?? null) ? max(10, min(300, $p['timeoutSeconds'])) : 90;
+    $library = $p['library'] ?? null;
+    if (is_array($library) && $library !== []) {
+        $body['library'] = $library;
+    }
     [$status, $data, $error] = ai('POST', '/v1/chat/completions', $body, $timeout);
+    if (isset($body['library']) && ($status === 400 || $status === 403)) {
+        // The textbooks were refused. A lesson without them is better than no lesson.
+        logLine("textbooks not used: HTTP {$status} " . substr((string)($data['error']['message'] ?? ''), 0, 140));
+        unset($body['library']);
+        [$status, $data, $error] = ai('POST', '/v1/chat/completions', $body, $timeout);
+    }
     if ($status !== 200 || !$data) {
         throw aiFailure($status, $data, $error);
     }

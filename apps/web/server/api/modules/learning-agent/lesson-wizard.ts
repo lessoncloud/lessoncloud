@@ -45,6 +45,7 @@ import type { ApiApp } from '@/server/api/lib/router';
 
 import { NotFoundError, ValidationError } from '../../lib/errors';
 import { aiConfig, chat, parseJsonAnswer, type AiConfig } from '../../lib/ai';
+import { textbookSearch } from '../../lib/textbooks';
 import type { ApiEnv } from '../../env';
 import { parseBody } from '../../lib/http';
 import { requirePrivateAuthor } from '../learning-hub/access';
@@ -117,7 +118,19 @@ async function aiOutline(ai: AiConfig, input: OutlineRequest): Promise<LessonOut
         { role: 'system', content: system },
         { role: 'user', content: prompt },
       ],
-      { json: true, maxTokens: 1800, temperature: 0.4, timeoutMs: 75_000 },
+      {
+        json: true,
+        maxTokens: 1800,
+        temperature: 0.4,
+        timeoutMs: 75_000,
+        library: textbookSearch({
+          topic: topicFromPrompt(input.prompt),
+          request: input.prompt,
+          audience: input.audience,
+          language: input.language,
+          subject: input.goal?.subject,
+        }),
+      },
     ),
   );
   const references = input.models.map((m) => m.reference);

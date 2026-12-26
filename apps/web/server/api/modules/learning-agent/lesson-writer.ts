@@ -27,6 +27,7 @@ import {
 } from '@lessoncloud/types';
 import { z } from 'zod';
 import { chat, parseJsonAnswer, type AiConfig } from '../../lib/ai';
+import { textbookSearch, type TextbookSearch } from '../../lib/textbooks';
 
 
 /** A model the lesson may show, as resolved by the agent route. */
@@ -100,6 +101,7 @@ async function ask<T>(
   system: string,
   prompt: string,
   temperature = 0.4,
+  library?: TextbookSearch,
 ) {
   try {
     const parsed = schema.safeParse(
@@ -110,7 +112,7 @@ async function ask<T>(
             { role: 'system', content: system },
             { role: 'user', content: prompt },
           ],
-          { json: true, maxTokens: 3500, temperature, timeoutMs: 90_000 },
+          { json: true, maxTokens: 3500, temperature, timeoutMs: 90_000, library },
         ),
       ),
     );
@@ -148,6 +150,15 @@ export async function writeLesson(
           .map((o) => `"${o}"`)
           .join('; ')}.\n`
       : '');
+  // The facts come from the class's own textbooks, where the library has them.
+  const library = textbookSearch({
+    topic: outline.title,
+    request: briefing.request,
+    audience: briefing.audience,
+    language: outline.language,
+    subject: outline.goal?.subject,
+    curriculum: outline.curriculum,
+  });
   const plan = outline.sections.map((s, i) => ({
     n: i + 1,
     role: s.role,
@@ -169,6 +180,8 @@ export async function writeLesson(
       system,
       `${context}Write a two or three sentence summary of the lesson and three to five learning ` +
         'objectives, each starting with a verb. Answer {"summary": "...", "objectives": ["..."]}.',
+      undefined,
+      library,
     ),
     ask(
       ai,
@@ -181,6 +194,8 @@ export async function writeLesson(
             : 'text students read: two or three short paragraphs'
         }, and "notes": what the teacher says and asks, in two to four sentences. ` +
         `Answer {"sections": [{"body": "...", "notes": "..."}]} with exactly ${plan.length} items.`,
+      undefined,
+      library,
     ),
     ask(
       ai,
@@ -190,6 +205,8 @@ export async function writeLesson(
         'four choices, exactly one correct; "answer" is the index (0 to 3) of the correct choice; ' +
         '"explanation" says why. Answer {"questions": [{"question": "...", "choices": ["...", "...", ' +
         '"...", "..."], "answer": 0, "explanation": "..."}]}.',
+      undefined,
+      library,
     ),
     outline.sections.some((s) => s.role === 'flipped')
       ? ask(
@@ -199,6 +216,8 @@ export async function writeLesson(
           `${context}Write the teach-back task for pairs: "task" tells the pair what to explain to ` +
             'each other using the 3D model; "guidance" lists what a good explanation includes. ' +
             'Answer {"task": "...", "guidance": "..."}.',
+          undefined,
+          library,
         )
       : Promise.resolve(null),
   ]);
