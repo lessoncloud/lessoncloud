@@ -168,7 +168,8 @@ export function inBackground(work: () => Promise<void>) {
 }
 
 export function startAgentTurn(env: ApiEnv, p: AuthPrincipal, taskId: string) {
-  const ai = aiConfig(env, p.tenantId);
+  // The balance was checked when the turn was queued; a running lesson build is never cut off.
+  const ai = aiConfig(env, p, { checkBalance: false });
   if (!ai) return; // AI turned off: the task waits in the jobs table.
   inBackground(() => runAgentTurn(ai, p, taskId));
 }

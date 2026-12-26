@@ -115,7 +115,7 @@ async function ask<T>(
             { role: 'system', content: system },
             { role: 'user', content: prompt },
           ],
-          { json: true, maxTokens: 3500, temperature, timeoutMs: 90_000 },
+          { json: true, maxTokens: 3500, temperature, timeoutMs: 90_000, feature: 'lesson_writer' },
         ),
       ),
     );

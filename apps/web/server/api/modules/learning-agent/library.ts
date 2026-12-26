@@ -2,6 +2,7 @@ import { maxBytes, modelTitle, inspectPrivateModel } from './model-inspection';
 export { modelTitle, inspectPrivateModel } from './model-inspection';
 import { mssRoutes, modelClient, redirectModel, importModel, startUpload } from './model-storage';
 import { annotationStudioRoutes } from './annotation-studio';
+import { modelShareRoutes } from './model-shares';
 import { isScene, sceneRoutes, sendScene } from './scenes';
 import { studioAiRoutes } from './studio-ai';
 import type { AuthPrincipal } from '@lessoncloud/types';
@@ -111,6 +112,7 @@ export async function savePrivateLibraryModel(
 }
 export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
   annotationStudioRoutes(app, env);
+  modelShareRoutes(app, env);
   studioAiRoutes(app, env);
   mssRoutes(app, env);
   sceneRoutes(app);

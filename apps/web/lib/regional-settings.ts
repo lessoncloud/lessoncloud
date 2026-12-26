@@ -7,11 +7,16 @@ import { useSession } from './session';
 
 export { defaults };
 
-export function regionalFormatter(settings: RegionalSettings) {
-  const locale = new Intl.Locale(settings.language || navigator.language, {
+/** The person's chosen language and region, filling either gap from the browser. */
+export function regionalLocale(settings: RegionalSettings) {
+  return new Intl.Locale(settings.language || navigator.language, {
     region: settings.region || new Intl.Locale(navigator.language).maximize().region,
-  });
-  return new Intl.DateTimeFormat(locale.toString(), {
+  }).toString();
+}
+
+export function regionalFormatter(settings: RegionalSettings) {
+  const locale = regionalLocale(settings);
+  return new Intl.DateTimeFormat(locale, {
     dateStyle: settings.date === 'short' || settings.date === 'long' ? settings.date : 'medium',
     timeStyle: 'short',
     timeZone: settings.zone || undefined,
@@ -73,6 +78,11 @@ export function useRegionalSettings() {
     settings, readOnly,
     formatter: typeof window !== 'undefined' && (query.data || query.isError)
       ? regionalFormatter(settings) : undefined,
+    /** Numbers in the person's regional style, e.g. 200,000 or 2,00,000. */
+    formatNumber: (n: number) =>
+      typeof window === 'undefined'
+        ? n.toLocaleString('en')
+        : new Intl.NumberFormat(safeLocale(settings)).format(n),
     loading: query.isPending,
     failed: query.isError && !query.data,
     retry: () => void query.refetch(),
@@ -80,3 +90,12 @@ export function useRegionalSettings() {
     save: mutation.mutateAsync,
   };
 }
+
+function safeLocale(settings: RegionalSettings) {
+  try {
+    return regionalLocale(settings);
+  } catch {
+    return undefined;
+  }
+}
+

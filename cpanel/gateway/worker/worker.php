@@ -17,7 +17,7 @@
  * Job payloads the web app sends (apps/web/server/api/lib/ai.ts):
  *   { "type": "chat", "messages": [...], "json": bool, "maxTokens"?: int, "temperature"?: float,
  *     "timeoutSeconds"?: int }
- *   -> result { "text": "..." }
+ *   -> result { "text": "...", "usage"?: { "input": int, "output": int } }
  *   { "type": "image", "prompt": "...", "size"?: "1024x1024" }
  *   -> result { "mime": "image/png", "base64": "...", "bytes": int, "size": "WxH" }
  *   { "type": "speech", "text": "...", "voice"?: "Mary" }
@@ -168,7 +168,13 @@ function runChat(array $p): array
     if (!is_string($text) || trim($text) === '') {
         throw new JobFailure('The AI service returned an empty answer.', true);
     }
-    return ['text' => $text];
+    $result = ['text' => $text];
+    // Token counts, when the service reports them, let the app charge credits exactly.
+    $usage = $data['usage'] ?? null;
+    if (is_array($usage) && is_int($usage['prompt_tokens'] ?? null) && is_int($usage['completion_tokens'] ?? null)) {
+        $result['usage'] = ['input' => $usage['prompt_tokens'], 'output' => $usage['completion_tokens']];
+    }
+    return $result;
 }
 
 function fileResult(string $bytes, string $mime, array $extra): array

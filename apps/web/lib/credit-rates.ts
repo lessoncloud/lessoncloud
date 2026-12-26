@@ -1,0 +1,69 @@
+/**
+ * What AI work costs in credits. One table for the server (which charges) and the UI (which shows
+ * the prices). Change a rate here and both follow.
+ *
+ * Text: tokens in and out of the model, out costing four times in. Tokens come from the AI service
+ * when the worker reports them; otherwise they are estimated at four characters a token.
+ * Leo's background work (lesson builds, revisions, illustrations) has a fixed price, charged when it
+ * is queued and given back if it fails or never runs.
+ */
+export const CREDIT_RATES = {
+  /** Credits per 1,000 tokens sent to the model. */
+  inputPer1k: 10,
+  /** Credits per 1,000 tokens the model writes. */
+  outputPer1k: 40,
+  /** Tokens counted for each picture sent with a question. */
+  imageInputTokens: 800,
+  /** The smallest charge for one AI answer. */
+  minimum: 1,
+} as const;
+
+/** Fixed prices for Leo's background tasks, by task kind. Unlisted kinds use no AI and cost nothing. */
+export const TASK_CREDITS: Record<string, number> = {
+  plan_generate: 1_500,
+  plan_revise: 600,
+  image_generate: 400,
+};
+
+/**
+ * Credits a task needs available before it starts. Agent turns run in the app and are charged per
+ * AI answer, so this is only the check, sized for building a full lesson.
+ */
+export const TASK_ESTIMATE: Record<string, number> = {
+  ...TASK_CREDITS,
+  agent_turn: 1_500,
+};
+
+export const estimateTokens = (characters: number) => Math.ceil(characters / 4);
+
+export function chatCredits(inputTokens: number, outputTokens: number) {
+  const credits =
+    (Math.max(0, inputTokens) * CREDIT_RATES.inputPer1k +
+      Math.max(0, outputTokens) * CREDIT_RATES.outputPer1k) /
+    1000;
+  return Math.max(CREDIT_RATES.minimum, Math.ceil(credits));
+}
+
+/** What each kind of AI work typically costs, for the price list people see. */
+export const CREDIT_PRICE_LIST: readonly {
+  work: string;
+  /** One price, or a typical range. */
+  credits: number | readonly [number, number];
+  about?: boolean;
+  note?: string;
+}[] = [
+  { work: 'Build a lesson with Leo', credits: TASK_ESTIMATE.agent_turn!, about: true, note: 'Charged per AI answer while the lesson is written' },
+  { work: 'Generate a lesson (background)', credits: TASK_CREDITS.plan_generate! },
+  { work: 'Revise a lesson or one section', credits: TASK_CREDITS.plan_revise! },
+  { work: 'Create an illustration', credits: TASK_CREDITS.image_generate! },
+  { work: 'Suggest 3D markers for a model', credits: [60, 120], about: true },
+  { work: 'Lesson outline draft', credits: [60, 90], about: true },
+  { work: 'Lesson focus, model plan or prompt check', credits: [5, 50], about: true },
+];
+
+export function priceLabel(row: (typeof CREDIT_PRICE_LIST)[number], format: (n: number) => string) {
+  const value = typeof row.credits === 'number'
+    ? format(row.credits)
+    : `${format(row.credits[0])}–${format(row.credits[1])}`;
+  return row.about ? `about ${value}` : value;
+}

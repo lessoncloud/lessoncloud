@@ -19,6 +19,7 @@ import { ForbiddenError, NotFoundError } from '../../lib/errors';
 import { parseBody } from '../../lib/http';
 import { createMailer } from '../../lib/mail';
 import { PUBLISH_REWARD } from '../../../../lib/free-credits';
+import { localeNumberFormat } from '../../lib/credit-ledger';
 
 const BATCH = 40;
 const escapeHtml = (value: string) =>
@@ -71,7 +72,9 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     // Cross-workspace by design: this job runs for the platform, not for one signed-in user.
     const [found] = await gatewayQuery([
       {
-        sql: `SELECT l.id, l.title, l.tenant_id, u.id, u.email, u.full_name
+        sql: `SELECT l.id, l.title, l.tenant_id, u.id, u.email, u.full_name,
+            JSON_UNQUOTE(JSON_EXTRACT(COALESCE(up.regional_settings, JSON_EXTRACT(u.learning_profile, '$.regionalSettings')), '$.language')),
+            JSON_UNQUOTE(JSON_EXTRACT(COALESCE(up.regional_settings, JSON_EXTRACT(u.learning_profile, '$.regionalSettings')), '$.region'))
           FROM lesson_plans l
           JOIN users u ON u.id = l.owner_id AND u.tenant_id = l.tenant_id AND u.status = 'active'
           LEFT JOIN user_preferences up ON up.user_id = u.id
@@ -89,8 +92,11 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     const seen = new Set<string>();
     const due = (found?.rows ?? [])
       .map((r) => {
-        const [planId, title, tenantId, userId, email, name] = r as string[];
-        return { planId: planId!, title: title!, tenantId: tenantId!, userId: userId!, email, name };
+        const [planId, title, tenantId, userId, email, name, language, region] = r as string[];
+        return {
+          planId: planId!, title: title!, tenantId: tenantId!, userId: userId!, email, name,
+          reward: localeNumberFormat(language, region)(PUBLISH_REWARD),
+        };
       })
       .filter((r) => !seen.has(r.userId) && seen.add(r.userId))
       .slice(0, BATCH);
@@ -110,7 +116,7 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
             payload: {
               planId: lesson.planId,
               title: `“${lesson.title}” is ready to publish`,
-              body: `Publish it to Discover so anyone can open it, and earn ${PUBLISH_REWARD.toLocaleString('en-IN')} credits.`,
+              body: `Publish it to Discover so anyone can open it, and earn ${lesson.reward} credits.`,
               href,
             },
           },
@@ -124,9 +130,9 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
         await mailer.send({
           to: lesson.email,
           subject: `Your lesson “${lesson.title}” is ready to publish`,
-          text: `${hello}\n\nYour lesson “${lesson.title}” is saved as a draft. Publish it to Discover so students and other teachers can open it, and earn ${PUBLISH_REWARD.toLocaleString('en-IN')} credits.\n\nPublish now: ${link}\n\nDon't want these reminders? Turn them off in Notifications: ${settings}\n`,
+          text: `${hello}\n\nYour lesson “${lesson.title}” is saved as a draft. Publish it to Discover so students and other teachers can open it, and earn ${lesson.reward} credits.\n\nPublish now: ${link}\n\nDon't want these reminders? Turn them off in Notifications: ${settings}\n`,
           html: `<p>${escapeHtml(hello)}</p>
-<p>Your lesson <strong>${escapeHtml(lesson.title)}</strong> is saved as a draft. Publish it to Discover so students and other teachers can open it, and earn ${PUBLISH_REWARD.toLocaleString('en-IN')} credits.</p>
+<p>Your lesson <strong>${escapeHtml(lesson.title)}</strong> is saved as a draft. Publish it to Discover so students and other teachers can open it, and earn ${lesson.reward} credits.</p>
 <p><a href="${escapeHtml(link)}">Publish your lesson</a></p>
 <p style="color:#667085;font-size:13px">Don't want these reminders? <a href="${escapeHtml(settings)}">Turn them off in Notifications</a>.</p>`,
         });

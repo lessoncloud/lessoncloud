@@ -180,11 +180,30 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     typeof window !== 'undefined' &&
     !NO_REFRESH_PATHS.some((prefix) => path.startsWith(prefix));
 
-  if (canRefresh && (await refreshSession())) {
-    return parse<T>(await send(path, options), path);
-  }
+  const result =
+    canRefresh && (await refreshSession())
+      ? await parse<T>(await send(path, options), path)
+      : await parse<T>(response, path);
+  noteCreditChange(path, options.method ?? 'GET', result);
+  return result;
+}
 
-  return parse<T>(response, path);
+/** Fired when a request may have changed the credit balance, so every balance on screen refreshes. */
+export const CREDITS_CHANGED = 'lessoncloud:credits-changed';
+const settledTasks = new Set<string>();
+function noteCreditChange(path: string, method: string, result: unknown) {
+  if (typeof window === 'undefined') return;
+  let changed = false;
+  if (method !== 'GET') changed = /^\/(learning|auth\/credits)\//.test(path);
+  else if (path.startsWith('/learning/tasks/')) {
+    // Background AI work is charged as it runs and refunded if it fails: refresh once it settles.
+    const task = (result as { task?: { id?: string; status?: string } } | null)?.task;
+    if (task?.id && ['completed', 'failed', 'expired'].includes(task.status ?? '') && !settledTasks.has(task.id)) {
+      settledTasks.add(task.id);
+      changed = true;
+    }
+  }
+  if (changed) window.dispatchEvent(new Event(CREDITS_CHANGED));
 }
 
 /** Issues one request; kept separate so `apiFetch` can retry it verbatim after a refresh. */

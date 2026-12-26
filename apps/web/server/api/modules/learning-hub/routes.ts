@@ -21,7 +21,7 @@ import { parseBody } from '../../lib/http';
 import type { JobProducer } from '../../lib/jobs';
 import { sendPrivateFile } from '../../lib/private-files';
 import { requirePrivateAuthor } from './access';
-import { enqueueLearningTask } from './tasks';
+import { enqueueLearningTask, refundFailedTasks, taskCredits } from './tasks';
 import { safeLearningProgress } from './telemetry';
 const uuid = z.string().uuid();
 const params = z.object({ id: uuid });
@@ -390,6 +390,8 @@ export async function learningHubRoutes(
       db.learningTask.findFirst({ where: { id, ownerId: p.userId } }),
     );
     if (!task) throw new NotFoundError('Own learning task');
+    if (['failed', 'expired'].includes(task.status) && taskCredits(task.kind, task.input))
+      await refundFailedTasks(p).catch(() => undefined);
     return { task: { ...task, progress: safeLearningProgress(task.progress) } };
   });
 }

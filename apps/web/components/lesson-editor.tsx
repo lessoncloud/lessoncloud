@@ -54,8 +54,10 @@ import {
   type LessonPlan,
   type LearningActivity,
 } from '@lessoncloud/types';
-import { API_PUBLIC_BASE, apiFetch } from '../lib/api';
+import { API_PUBLIC_BASE, ApiRequestError, apiFetch } from '../lib/api';
 import { useLearningProfile } from '../lib/learning-profile';
+import { useRegionalSettings } from '../lib/regional-settings';
+import { PUBLISH_REWARD } from '../lib/free-credits';
 import { useSession } from '../lib/session';
 import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { AgentActivity, type AgentActivityStep } from './agent-activity';
@@ -175,6 +177,7 @@ export function LessonEditor({ id }: { id?: string }) {
   const [slidePosition, setSlidePosition] = useState<{ section: string; index: number }>();
   const publishRef = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
+  const { formatNumber } = useRegionalSettings();
   // A Study or Present preview also creates a release, but only a reviewed one is published.
   const published = !!release?.reviewed;
   // Published and nothing changed since: there is nothing new to review or publish.
@@ -369,9 +372,9 @@ export function LessonEditor({ id }: { id?: string }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  async function save(): Promise<Draft> {
-    if (!draft) throw new Error('Create a lesson structure first.');
-    const definition = lessonPlanSchema.parse({ ...draft, sourceIds });
+  async function save(source: LessonPlan | null = draft): Promise<Draft> {
+    if (!source) throw new Error('Create a lesson structure first.');
+    const definition = lessonPlanSchema.parse({ ...source, sourceIds });
     const r = await apiFetch<{ plan: Draft }>(
       id ? `/learning/lesson-plans/${id}` : '/learning/lesson-plans',
       {
@@ -386,6 +389,30 @@ export function LessonEditor({ id }: { id?: string }) {
     setMessage('Draft saved.');
     if (!id) router.replace(`/workspace/drafts/${r.plan.id}`);
     return r.plan;
+  }
+  /** Copies a section's 3D markers to its library model, so Model Lab shows the same markers. */
+  async function syncModelStudio(sectionId: string) {
+    const section = draftNow.current?.sections.find((s) => s.id === sectionId);
+    const studio = section?.annotationStudio;
+    const modelId =
+      section?.visual?.kind === 'private'
+        ? section.visual.sourceId
+        : !section?.visual && section?.activity?.scene?.kind === 'model'
+          ? section.activity.scene.privateModelId
+          : undefined;
+    if (!studio || !modelId) return;
+    const path = `/learning/library/${modelId}/studio`;
+    try {
+      const current = await apiFetch<{ revision: number }>(path);
+      await apiFetch(path, {
+        method: 'PUT',
+        body: { revision: current.revision, document: studio, shared: false },
+      });
+    } catch (e) {
+      // Models from Discover or another author have no Model Lab copy to update.
+      if (e instanceof ApiRequestError && [403, 404].includes(e.status)) return;
+      throw new Error(`The lesson is saved, but Model Lab wasn't updated: ${(e as Error).message}`);
+    }
   }
   /** Puts Leo's markers on a section and saves the draft straight away. */
   async function saveMarkers(sectionId: string, studio: AnnotationStudioDocument) {
@@ -547,7 +574,7 @@ export function LessonEditor({ id }: { id?: string }) {
                     : 'Published. Only you can open it until you share it.';
       setMessage(
         r.reward
-          ? `${done} You earned ${r.reward.credits.toLocaleString('en-IN')} credits.`
+          ? `${done} You earned ${formatNumber(r.reward.credits)} credits.`
           : done,
       );
     });
@@ -858,7 +885,7 @@ export function LessonEditor({ id }: { id?: string }) {
               {status.state !== 'public' && (
                 <p className="lesson-publish-reward">
                   <Gift size={16} aria-hidden />
-                  Publish this lesson to Discover for the first time and earn 5,000 credits.
+                  Publish this lesson to Discover for the first time and earn {formatNumber(PUBLISH_REWARD)} credits.
                 </p>
               )}
               {upToDate && !audienceChanged ? (
@@ -1292,7 +1319,7 @@ export function LessonEditor({ id }: { id?: string }) {
               <Sparkles size={18} aria-hidden />
               <p>
                 <strong>Your lesson is ready.</strong> Publish it to Discover so anyone can open
-                it, and earn 5,000 credits.
+                it, and earn {formatNumber(PUBLISH_REWARD)} credits.
               </p>
               <button
                 type="button"
@@ -1437,8 +1464,21 @@ export function LessonEditor({ id }: { id?: string }) {
                           <div className="model-editor-sheet">
                             <header className="model-editor-head">
                               <span className="model-editor-title">Edit 3D model · <strong>{selected.title}</strong></span>
+                              {error && <span className="model-editor-status is-error" role="alert">{error}</span>}
                               <button type="button" className="annotation-primary-button model-editor-done"
-                                onClick={(event) => event.currentTarget.closest('dialog')?.close()}>Done</button>
+                                disabled={busy}
+                                onClick={(event) => {
+                                  const dialog = event.currentTarget.closest('dialog');
+                                  const sectionId = selected.id;
+                                  void work(async () => {
+                                    if (dirty || !id) await save(draftNow.current);
+                                    await syncModelStudio(sectionId);
+                                    dialog?.close();
+                                  });
+                                }}>
+                                <Save size={15} aria-hidden />
+                                {busy ? 'Saving…' : 'Save'}
+                              </button>
                             </header>
                             <div className="model-editor-body">
                               <LessonAnnotationStudio

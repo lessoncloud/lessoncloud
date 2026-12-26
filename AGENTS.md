@@ -48,3 +48,8 @@ when it stops being true. Never put secrets here.
   `apps/web/server/api/modules/lesson-plans/publishing.ts`. Balances may exceed the 200,000 free cap.
 - **Publish reminders (since 2026-12-26):** Vercel Cron calls `/api/v1/internal/publish-reminders`
   daily (`apps/web/vercel.json`); it needs `CRON_SECRET` set in Vercel, and is off without it.
+- **AI credit metering (since 2026-12-26):** every AI call is charged to the person who caused it.
+  Prices live in `apps/web/lib/credit-rates.ts`; the ledger code is `apps/web/server/api/lib/credit-ledger.ts`.
+  Inline `chat()` calls are charged per token (`ai:<feature>:<jobId>`, `usage`); Leo tasks get a fixed
+  charge when queued (`task:<id>`) and a refund if they fail (`refund:<id>`, `adjustment`). New AI call
+  sites must pass the principal to `aiConfig` and a `feature` label to `chat`.

@@ -8,6 +8,7 @@ import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import type { AuthPrincipal } from '@lessoncloud/types';
 import { FREE_CREDITS, PUBLISH_REWARD } from '../../../../lib/free-credits';
 import { digest } from './service';
+import { numberFormatFor } from '../../lib/credit-ledger';
 
 /**
  * A link's secret is derived from its id with a server key, so the author can see the same link
@@ -94,6 +95,7 @@ export async function awardPublishReward(p: AuthPrincipal, planId: string, title
   );
   if (!insert?.affectedRows) return null;
   const remaining = Number(balance?.rows?.[0]?.[0] ?? 0);
+  const n = await numberFormatFor(p);
   await withTenant(p.tenantId, async (db) => {
     await db.notification.create({
       data: {
@@ -102,7 +104,7 @@ export async function awardPublishReward(p: AuthPrincipal, planId: string, title
         type: 'lesson.publish_reward',
         payload: {
           planId,
-          title: `You earned ${PUBLISH_REWARD.toLocaleString('en-IN')} credits`,
+          title: `You earned ${n(PUBLISH_REWARD)} credits`,
           body: `Thanks for publishing “${title}” to Discover. The credits are in your balance now.`,
           href: `/workspace/drafts/${planId}`,
         },
