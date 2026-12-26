@@ -31,8 +31,8 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
    | Variable | Value |
    | --- | --- |
    | `ADMIN_APP_ORIGIN` | `https://admin.lessoncloud.app` |
-   | `ADMIN_AUTH_SECRET` | 32 or more random characters, used nowhere else |
-   | `PUBLIC_WEB_ORIGIN` | the web app's address |
+   | `ADMIN_AUTH_SECRET` | 32 or more random characters, used nowhere else. Generate your own: `openssl rand -base64 48` |
+   | `PUBLIC_WEB_ORIGIN` | `https://lessoncloud.app` (the default in Vercel Production; http or localhost is refused there) |
    | `DB_GATEWAY_URL`, `DB_GATEWAY_ENV`, `DB_GATEWAY_SECRET` | same as the web app |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | same as the web app; leave out to turn Google sign-in off |
    | `ADMIN_IP_ALLOWLIST` | optional, e.g. `203.0.113.7,198.51.100.0/24` |
