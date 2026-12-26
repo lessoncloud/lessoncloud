@@ -36,7 +36,9 @@ export default async function LevelPage({ params }: { params: Promise<{ level: s
         <p className="mt-3 text-lg leading-8 text-ink-dim">{level.summary}</p>
         <p className="mt-2 text-sm text-ink-faint">{level.audience}</p>
         <p className="mt-2 text-sm text-ink-faint">
-          Official certification name pending. This label is not a credential.
+          {level.name
+            ? 'Draft course name. This label is not a live credential.'
+            : 'Official certification name pending. This label is not a credential.'}
         </p>
         {guide ? (
           <p className="mt-4">

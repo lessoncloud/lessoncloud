@@ -17,8 +17,8 @@ export default function AcademyHomePage() {
           Learn LessonCloud, one skill at a time.
         </h1>
         <p className="mt-5 max-w-2xl text-lg leading-8 text-ink-dim">
-          Follow a level, read the handbook, then practise in LessonCloud. Official
-          certification names are still pending, so the path uses Level 1, Level 2, and Level 3.
+          Read a short article, then do the same task in LessonCloud. Teachers start at
+          Level 1 Explorer. Learners open a shared lesson and study it.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
@@ -43,33 +43,33 @@ export default function AcademyHomePage() {
       </section>
 
       <section>
-        <h2 className="text-2xl font-semibold text-ink">How to use Academy</h2>
-        <ol className="mt-4 grid gap-4 md:grid-cols-3">
-          <li className="rounded-card border border-hairline p-5">
-            <p className="text-sm font-semibold text-brand">1. Pick a level</p>
+        <h2 className="text-2xl font-semibold text-ink">Choose where to start</h2>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          <Link href="/docs/level-1" className="rounded-card border border-hairline p-5 hover:border-brand">
+            <p className="text-sm font-semibold text-brand">I teach, and 3D is new</p>
             <p className="mt-2 text-sm leading-6 text-ink-dim">
-              Start at Level 1 if you are new. Use Level 2 or 3 if you already know the earlier skills.
+              Start at Level 1 Explorer. Read Course 1.1, then 1.2, then 1.3.
             </p>
-          </li>
-          <li className="rounded-card border border-hairline p-5">
-            <p className="text-sm font-semibold text-brand">2. Read the module</p>
+          </Link>
+          <Link href="/paths/level-2" className="rounded-card border border-hairline p-5 hover:border-brand">
+            <p className="text-sm font-semibold text-brand">I already make lessons</p>
             <p className="mt-2 text-sm leading-6 text-ink-dim">
-              Each module opens one article with steps, checks, and the next article.
+              Use Level 2 for models and presenting, or Level 3 for sources and review.
             </p>
-          </li>
-          <li className="rounded-card border border-hairline p-5">
-            <p className="text-sm font-semibold text-brand">3. Practise</p>
+          </Link>
+          <Link href="/docs/study-a-lesson" className="rounded-card border border-hairline p-5 hover:border-brand">
+            <p className="text-sm font-semibold text-brand">I have a lesson to study</p>
             <p className="mt-2 text-sm leading-6 text-ink-dim">
-              Academy explains the work. LessonCloud is where you create, present, and study.
+              Open Study a lesson. Use a link or a lesson code from your teacher.
             </p>
-          </li>
-        </ol>
+          </Link>
+        </div>
       </section>
 
       <section>
         <h2 className="text-2xl font-semibold text-ink">Levels</h2>
         <p className="mt-2 max-w-2xl text-ink-dim">
-          These labels are temporary. They are not awarded credentials.
+          Explorer is the draft Level 1 name. These labels are not awarded credentials.
         </p>
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           {CERTIFICATION_LEVELS.map((level) => (
