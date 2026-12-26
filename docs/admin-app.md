@@ -1,0 +1,62 @@
+# Admin portal (`apps/admin-app`)
+
+The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the database with the web app, through the same signed gateway, and nothing else: no cookies, no sessions, no API.
+
+## What it does
+
+| Page | For | Administrators | Moderators |
+| --- | --- | --- | --- |
+| Overview | What needs attention, growth, AI job health | Yes | Yes |
+| Workspaces | Add an institution, invite people, suspend, restore | Yes | View only |
+| Accounts | Find people, change role, sign out, suspend, give admin access | Yes | No |
+| Public lessons | Review and take down | Yes | Yes |
+| Feedback | Read and resolve | Yes | Yes |
+| Announcements | Send to and withdraw from people's notifications | Yes | No |
+| AI jobs | Retry, cancel, close stale jobs | Yes | Yes |
+| System | Web app, AI worker and database health | Yes | No |
+| Audit log | Every admin change and workspace event, with CSV download | Yes | No |
+| Admin team | Roles, authenticator resets, removal | Yes | No |
+
+`lib/permissions.ts` is the list the code uses. Prompts, private files and private lessons are never shown.
+
+## Run it locally
+
+`npm run dev` starts the web app and this portal together; the portal is on http://localhost:3001, and the web app's "Platform administration" link opens it. `npm run dev:admin` starts only the portal. Both read the root `.env.local`. It uses whichever database `DB_GATEWAY_*` points to; the sidebar says which.
+
+## Deploy
+
+1. Create a second Vercel project from this repository with Root Directory `apps/admin-app`, and add the domain `admin.lessoncloud.app`.
+2. Set these variables on it:
+
+   | Variable | Value |
+   | --- | --- |
+   | `ADMIN_APP_ORIGIN` | `https://admin.lessoncloud.app` |
+   | `ADMIN_AUTH_SECRET` | 32 or more random characters, used nowhere else |
+   | `PUBLIC_WEB_ORIGIN` | the web app's address |
+   | `DB_GATEWAY_URL`, `DB_GATEWAY_ENV`, `DB_GATEWAY_SECRET` | same as the web app |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | same as the web app; leave out to turn Google sign-in off |
+   | `ADMIN_IP_ALLOWLIST` | optional, e.g. `203.0.113.7,198.51.100.0/24` |
+
+3. In Google Cloud Console, add `https://admin.lessoncloud.app/api/auth/google/callback` to the OAuth client's redirect URIs (and `http://localhost:3001/api/auth/google/callback` for local use).
+4. Give the first administrator access, from a machine whose `DB_GATEWAY_*` points at that database:
+   `npm run admin:bootstrap -- --email person@example.com`
+   They need an existing LessonCloud account and have 72 hours to sign in and set up an authenticator. The command refuses once one administrator is set up.
+5. Add a second administrator from Accounts, so a lost phone cannot lock everyone out.
+6. Set `ADMIN_APP_ORIGIN` on the web app's project too. Its old `/workspace/platform` page then redirects here and its platform API is switched off.
+
+Restrict preview deployments of this project (Vercel Deployment Protection), or give them staging variables.
+
+## Security model
+
+- **Sign-in:** password or linked Google account, then always an authenticator code. Codes and recovery codes work once. Five wrong tries lock that person from that address for 15 minutes.
+- **Sessions:** end after 30 idle minutes or 8 hours, and at once when the password, Google link, authenticator or role changes. Only a hash is stored.
+- **Sensitive changes** ask for a new code if the last one is over 10 minutes old.
+- **Every action** goes through `run()` in `server/run.ts`: origin, session, permission, recent code, validated input. A page checks access through `secured()` or `requireSession()`.
+- **Every change** goes through `commit()` in `server/db.ts`, or a transaction, together with its audit event. The rules that protect the last administrator are checked inside the same transaction.
+- **Changing `ADMIN_AUTH_SECRET`** makes all authenticators unreadable. If every administrator is locked out, set `revoked_at` on their `platform_access` rows and run the bootstrap command again.
+
+## Known limits
+
+- Suspending or signing someone out ends their web session, but a web access token already issued works for up to 15 minutes.
+- An author can publish a lesson again after it is taken down. Suspend the account if that matters.
+- Invitations are links to send yourself; the platform has no outgoing email.

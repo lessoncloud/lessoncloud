@@ -12,7 +12,7 @@ Use Node 20–24 and npm.
 npm install
 cp .env.example .env.local   # then fill DB_GATEWAY_SECRET and the JWT secrets
 npm run db:gateway:check     # signed SELECT through the cPanel gateway
-npm run dev                  # http://localhost:3000
+npm run dev                  # web app http://localhost:3000, admin portal http://localhost:3001
 ```
 
 Local development uses the **staging** MySQL database through the PHP gateway; nothing runs a local database. Never point `.env.local` at prod.
@@ -24,6 +24,7 @@ npm workspaces:
 | Path | What it is |
 | --- | --- |
 | `apps/web` | The Next.js app: pages (`app/`), UI (`components/`), client helpers (`lib/`) and the `/api/v1` API (`server/`). One stylesheet, `app/globals.css`. |
+| `apps/admin-app` | The admin portal at admin.lessoncloud.app, deployed on its own. See `docs/admin-app.md`. |
 | `packages/types` | `@lessoncloud/types`: shared Zod contracts and DTOs. |
 | `packages/storage` | `@lessoncloud/storage`: S3-compatible file storage. |
 | `packages/db` | `@lessoncloud/db`: Prisma schema and client, the MySQL gateway client and adapter, tenant scoping, seeds. |

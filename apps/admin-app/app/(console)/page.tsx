@@ -1,0 +1,88 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { BarChart } from '@/components/bar-chart';
+import { PageHead, Section } from '@/components/ui';
+import { actionLabel, ago, count, duration, plural } from '@/lib/format';
+import { can } from '@/lib/permissions';
+import { secured } from '@/server/auth';
+import { overview } from '@/server/queries';
+
+export const metadata = { title: 'Overview' };
+
+function Stat({ label, value, note, href }: { label: string; value: number; note: string; href?: string }) {
+  const body = (
+    <>
+      <p className="text-ink-dim">{label}</p>
+      <p className="mt-1 text-2xl font-bold">{count(value)}</p>
+      <p className="mt-0.5 text-xs text-ink-dim">{note}</p>
+    </>
+  );
+  return href ? <Link href={href} className="bg-surface p-5 hover:bg-ground">{body}</Link> : <div className="bg-surface p-5">{body}</div>;
+}
+
+export default async function Page() {
+  const [me, data] = await secured('overview.read', overview);
+  const { queue } = data;
+  const finished = queue.completed + queue.failed;
+  const todo: { href: string; text: ReactNode; urgent?: boolean }[] = [];
+  if (queue.stalled)
+    todo.push({ href: '/jobs?status=queued', urgent: true, text: `The AI worker isn’t picking up work. ${plural(queue.queued, 'job')} waiting, the oldest for ${duration(queue.oldestSeconds)}.` });
+  if (queue.failed) todo.push({ href: '/jobs?status=failed', text: `${plural(queue.failed, 'AI job')} failed in the last 24 hours.` });
+  if (data.feedback) todo.push({ href: '/feedback', text: `${plural(data.feedback, 'feedback message')} to read.` });
+  if (can(me.role, 'team.manage')) {
+    if (data.failedSignins >= 5) todo.push({ href: '/audit?action=platform.signin.failed', urgent: true, text: `${count(data.failedSignins)} failed admin sign-ins in the last 24 hours.` });
+    if (data.admins < 2) todo.push({ href: '/team', text: 'Only one administrator can sign in. Add a second, so a lost phone can’t lock everyone out.' });
+    if (data.unenrolled) todo.push({ href: '/team', text: `${plural(data.unenrolled, 'person', 'people')} still ${data.unenrolled === 1 ? 'has' : 'have'} to set up an authenticator.` });
+  }
+  return (
+    <>
+      <PageHead title="Overview" />
+      <div className="grid gap-5">
+        <Section title="Needs attention">
+          {todo.length ? (
+            <ul className="-my-2 divide-y divide-line">
+              {todo.map((item) => (
+                <li key={item.href + String(item.text)} className="flex items-center justify-between gap-4 py-2.5">
+                  <span className={item.urgent ? 'font-semibold text-bad' : ''}>{item.text}</span>
+                  <Link href={item.href} className="link shrink-0">Review</Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-ink-dim">Nothing is waiting for you.</p>
+          )}
+        </Section>
+        <div className="grid gap-px overflow-hidden rounded-card border border-line bg-line grid-cols-2 lg:grid-cols-4">
+          <Stat label="Active accounts" value={data.accounts} note={`${count(data.accountsNew)} new in 7 days`} href={can(me.role, 'accounts.read') ? '/accounts' : undefined} />
+          <Stat label="People signed in this week" value={data.peopleActive} note="Last 7 days" />
+          <Stat label="Workspaces" value={data.institutions + data.personal} note={`${plural(data.institutions, 'institution')}, ${count(data.personal)} personal`} href="/workspaces" />
+          <Stat label="Lessons" value={data.lessons} note={`${count(data.lessonsNew)} new in 7 days, ${count(data.publicLessons)} public`} href="/lessons" />
+        </div>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Section title="New accounts, last 30 days">
+            <BarChart title="New accounts per day, last 30 days" days={data.signups} series={[{ label: 'Accounts', color: 'var(--chart-main)' }]} />
+          </Section>
+          <Section title="AI jobs, last 14 days" aside={finished > 0 && <span className="text-xs text-ink-dim">{Math.round((queue.completed / finished) * 100)}% succeeded in 24 hours</span>}>
+            <BarChart title="AI jobs per day, last 14 days" days={data.jobs} series={[{ label: 'Completed', color: 'var(--chart-main)' }, { label: 'Failed', color: 'var(--chart-bad)' }]} />
+          </Section>
+        </div>
+        {can(me.role, 'audit.read') && (
+          <Section title="Recent admin changes" aside={<Link href="/audit" className="link">See all</Link>}>
+            {data.events.length ? (
+              <ul className="-my-2 divide-y divide-line">
+                {data.events.map((event) => (
+                  <li key={event.id} className="flex flex-wrap justify-between gap-x-4 py-2.5">
+                    <span><strong className="font-semibold">{event.actor ?? 'Unknown'}</strong> · {actionLabel(event.action)}{event.targetName && event.targetName !== event.actor && ` · ${event.targetName}`}</span>
+                    <time dateTime={event.createdAt} className="text-ink-dim">{ago(event.createdAt)}</time>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-ink-dim">Changes made in this portal will be listed here.</p>
+            )}
+          </Section>
+        )}
+      </div>
+    </>
+  );
+}
