@@ -1,0 +1,306 @@
+.bar {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  z-index: 6;
+  transform: translateX(-50%);
+  width: min(620px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid rgb(15 23 42 / 0.1);
+  box-shadow: 0 8px 28px rgb(15 23 42 / 0.14);
+}
+.icon {
+  color: #6d5ce8;
+  flex: none;
+}
+.form textarea {
+  flex: 1;
+  min-height: 32px;
+  max-height: 120px;
+  padding: 6px 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+}
+.form button[type='submit'] {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: #15161c;
+  color: #fff;
+  cursor: pointer;
+}
+.form button[type='submit']:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.error,
+.result {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.96);
+  border: 1px solid rgb(15 23 42 / 0.08);
+  box-shadow: 0 6px 20px rgb(15 23 42 / 0.1);
+}
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #b42318;
+}
+.error > button,
+.result .resultRow button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.resultRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.resultRow > span {
+  flex: 1;
+}
+.result .resultRow button:hover {
+  background: #f1f2f6;
+}
+.result ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  max-height: 180px;
+  overflow-y: auto;
+  color: #3b3f4c;
+}
+.note {
+  color: #9a6700;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.examples > button[type='button'] {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgb(15 23 42 / 0.1);
+  background: rgb(255 255 255 / 0.92);
+  font: inherit;
+  cursor: pointer;
+}
+.examples > button[type='button']:hover {
+  background: #fff;
+  border-color: #6d5ce8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+/* Status while the AI works: under the compact bar, or inside the empty-scene panel. */
+.status {
+  position: relative;
+  overflow: hidden;
+  margin: 0;
+  padding: 8px 12px 10px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.96);
+  border: 1px solid rgb(15 23 42 / 0.08);
+  box-shadow: 0 6px 20px rgb(15 23 42 / 0.1);
+  color: #3b3f4c;
+}
+.progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 35%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #6d5ce8, #a78bfa);
+  animation: slide 1.4s ease-in-out infinite;
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+/* Empty scene: the bar opens up into one centred panel. */
+.hero {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  width: min(720px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.95);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  box-shadow: 0 24px 60px rgb(24 35 86 / 0.16);
+  backdrop-filter: blur(16px);
+  font-size: 13px;
+}
+.heroHead {
+  text-align: center;
+}
+.badge {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #6d5ce8, #a78bfa);
+  color: #fff;
+  box-shadow: 0 8px 20px rgb(109 92 232 / 0.35);
+}
+.heroHead h2 {
+  margin: 12px 0 4px;
+  font-size: 22px;
+  justify-content: center;
+}
+.heroHead p {
+  margin: 0 auto;
+  max-width: 520px;
+  color: #5b6070;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.hero .form {
+  align-items: flex-end;
+  padding: 10px 10px 10px 14px;
+  border-radius: 16px;
+  border: 1.5px solid #d9d4fb;
+  box-shadow: 0 0 0 4px rgb(109 92 232 / 0.07);
+}
+.hero .form:focus-within {
+  border-color: #6d5ce8;
+}
+.hero .form textarea {
+  min-height: 64px;
+  font-size: 15px;
+}
+.hero .form button[type='submit'] {
+  width: 40px;
+  height: 40px;
+  background: #6d5ce8;
+}
+.hero .examples {
+  justify-content: flex-start;
+}
+.hero .examples > button[type='button'] {
+  text-align: left;
+  background: #f6f5ff;
+  border-color: #e6e1ff;
+  color: #3b2f8f;
+}
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #8a8fa0;
+  font-size: 12px;
+}
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e7e8ee;
+}
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.hero .starters > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e4ec;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hero .starters > button:hover {
+  border-color: #6d5ce8;
+}
+.hero .starters > button[data-primary] {
+  background: #15161c;
+  border-color: #15161c;
+  color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
+/* The Scene Builder styles every textarea; the prompt stays a bare field inside its frame. */
+.bar .form textarea,
+.hero .form textarea {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 6px 0;
+  margin: 0;
+  outline: 0;
+}
+.hero .heroHead h2 {
+  display: block;
+  margin: 12px 0 4px;
+  border: 0;
+}

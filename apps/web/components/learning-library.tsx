@@ -250,7 +250,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   )}
                   {model.metadata.kind === 'scene' && (
                     <Link className={action} href={`${sceneBuilderPath}?scene=${model.id}`}>
-                      Open in Scene Builder
+                      Open in Build Simulation
                     </Link>
                   )}
                   <Link className={action} href={savedModelPath(model.id)}>

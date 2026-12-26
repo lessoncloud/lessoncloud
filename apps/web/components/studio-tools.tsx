@@ -70,9 +70,9 @@ export const studioTools = {
   },
   scene: {
     href: sceneBuilderPath,
-    label: 'Scene Builder',
+    label: 'Build Simulation',
     icon: SceneBuilderIcon,
-    detail: 'Combine models and direct a guided 3D tour',
+    detail: 'Combine models, or describe a scene or simulation and AI builds it',
   },
   gallery: {
     href: experienceGalleryPath,

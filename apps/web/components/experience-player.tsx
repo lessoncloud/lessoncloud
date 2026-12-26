@@ -7,6 +7,10 @@ import { OrbitControls, PerspectiveCamera, OrthographicCamera } from '@react-thr
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as T from 'three';
 import { clipTime, type Experience } from '../lib/experience-playback';
+import { simLayer, type SimLayer as Sim } from '@lessoncloud/types/scene';
+import { SimStore } from '../lib/sim/runtime';
+import { SimLayer } from './sim/sim-layer';
+import { SimPanel } from './sim/sim-panel';
 import css from './experience-player.module.css';
 
 type Clock = { time: number; playing: boolean; rate: number; clicks: Record<number, number> };
@@ -21,7 +25,9 @@ function Playback({
   stop,
   playObject,
   labels,
+  sim,
 }: {
+  sim?: { layer: Sim; store: SimStore };
   experience: Experience;
   index: number;
   clock: Clock;
@@ -144,6 +150,7 @@ function Playback({
         />
       )}
       <OrbitControls key={'controls' + reset} makeDefault target={view.target} />
+      {sim && <SimLayer sim={sim.layer} store={sim.store} root={() => root} />}
     </>
   );
 }
@@ -156,6 +163,13 @@ export function ExperiencePlayer({
   onClose?: () => void;
 }) {
   const { tour, animations } = experience;
+  const sim = useMemo(() => {
+    const parsed = tour.sim ? simLayer.safeParse(tour.sim) : null;
+    if (!parsed?.success) return undefined;
+    const store = new SimStore();
+    store.load(parsed.data);
+    return { layer: parsed.data, store };
+  }, [tour.sim]);
   const [index, setIndex] = useState(0),
     [reset, setReset] = useState(0),
     [labels, setLabels] = useState(true);
@@ -226,8 +240,10 @@ export function ExperiencePlayer({
           labels={labels}
           revision={seek}
           reset={reset}
+          sim={sim}
         />
       </Canvas>
+      {sim && <SimPanel sim={sim.layer} store={sim.store} />}
       <div className={css.top}>
         <strong>{tour.title}</strong>
         <button onClick={() => setReset((n) => n + 1)}>Reset view</button>

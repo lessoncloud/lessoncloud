@@ -53,3 +53,10 @@ when it stops being true. Never put secrets here.
   Inline `chat()` calls are charged per token (`ai:<feature>:<jobId>`, `usage`); Leo tasks get a fixed
   charge when queued (`task:<id>`) and a refund if they fail (`refund:<id>`, `adjustment`). New AI call
   sites must pass the principal to `aiConfig` and a `feature` label to `chat`.
+- **Scene Builder simulations (since 2026-12-26):** `project.sim` is a data-only simulation layer
+  (schema, safe formula evaluator, change list, checker, examples in `packages/types/src/scene`,
+  imported as `@lessoncloud/types/scene`). The browser draws it (`apps/web/components/sim`); the AI
+  edits it through `POST /learning/scenes/author` (service `scene.author`), answering with changes,
+  never code. New behaviours or components go in the schema/catalogue and the renderer together.
+  Tests that import `@lessoncloud/types/scene` statically from `apps/web` fail under `tsx`; test
+  shared logic in `packages/types` instead.

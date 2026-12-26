@@ -48,11 +48,11 @@ const guides = [
     icon: SceneBuilderIcon,
     title: 'Build a 3D scene',
     steps: [
-      'Open Scene Builder to arrange models into a guided experience.',
+      'Open Build Simulation to arrange models into a guided experience, or describe one and AI builds it.',
       'Select Save to Library, then Use in lesson. Visit Experience Gallery to explore ready-made examples.',
     ],
     href: sceneBuilderPath,
-    link: 'Open Scene Builder',
+    link: 'Open Build Simulation',
   },
   {
     id: 'sources',

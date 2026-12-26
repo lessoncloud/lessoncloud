@@ -22,8 +22,11 @@ export interface TenantStore {
   readonly db: Prisma.TransactionClient;
 }
 
-/** The active tenant context, set by `withTenant`. */
-export const tenantStorage = new AsyncLocalStorage<TenantStore>();
+/** The active tenant context, set by `withTenant`. Kept on globalThis with the cached clients:
+ * after a dev hot reload the reused client must read the same store `withTenant` writes, or
+ * queries run unscoped and gateway writes are refused. */
+const globalForTenant = globalThis as unknown as { __lessonCloudTenantStorage?: AsyncLocalStorage<TenantStore> };
+export const tenantStorage = (globalForTenant.__lessonCloudTenantStorage ??= new AsyncLocalStorage<TenantStore>());
 
 /** Tables that carried the `tenant_id = current tenant` RLS policy in Postgres. */
 const TENANT_TABLES = new Set([

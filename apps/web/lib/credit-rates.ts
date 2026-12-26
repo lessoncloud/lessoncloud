@@ -58,6 +58,7 @@ export const CREDIT_PRICE_LIST: readonly {
   { work: 'Create an illustration', credits: TASK_CREDITS.image_generate! },
   { work: 'Suggest 3D markers for a model', credits: [60, 120], about: true },
   { work: 'Lesson outline draft', credits: [60, 90], about: true },
+  { work: 'Build or change a 3D scene with AI', credits: [100, 450], about: true, note: 'Charged per AI answer; a fix-up pass may be added' },
   { work: 'Lesson focus, model plan or prompt check', credits: [5, 50], about: true },
 ];
 

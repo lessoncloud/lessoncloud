@@ -36,6 +36,7 @@ import {
   Rotate3d,
   Save,
   Scaling,
+  Sparkles,
   Trash2,
   Undo2,
   X,
@@ -58,6 +59,12 @@ import {
   type Draft,
 } from '../lib/experience-scene';
 import { LibraryModelPicker, SketchfabModelPicker, type PickedModel } from './studio-model-picker';
+import { applySceneOps, CIRCUIT_EXAMPLE, WATER_EXAMPLE, type SceneOp } from '@lessoncloud/types/scene';
+import { SimStore } from '../lib/sim/runtime';
+import { SimLayer } from './sim/sim-layer';
+import { SimPanel } from './sim/sim-panel';
+import { SceneAiBar, type AiAnswer, type Hero } from './sim/scene-ai-bar';
+import { SimJson } from './sim/sim-json';
 import { BrandLogo } from './brand-logo';
 import css from './experience-studio.module.css';
 
@@ -183,8 +190,14 @@ function Editor({ storageKey }: { storageKey: string }) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [doc]);
-  const [busy, setBusy] = useState('Opening studio…'),
+  const [busy, setBusyLabel] = useState('Opening studio…'),
+    [progress, setProgress] = useState<number>(),
     [message, tell] = useState('');
+  /** Shows the working card. `fraction` (0–1) fills its bar; without one the bar just moves. */
+  function setBusy(label: string, fraction?: number) {
+    setBusyLabel(label);
+    setProgress(fraction === undefined ? undefined : Math.max(0, Math.min(1, fraction)));
+  }
   const [undo, setUndo] = useState<Project[]>([]),
     [redo, setRedo] = useState<Project[]>([]);
   const assets = useRef<Record<string, T.Group>>({}),
@@ -192,6 +205,10 @@ function Editor({ storageKey }: { storageKey: string }) {
   const scene = useRef<T.Group>(null);
   const current = useRef(home);
   const item = doc.parts.find((o) => o.id === selected);
+  const simStore = useMemo(() => new SimStore(), []);
+  useEffect(() => simStore.load(doc.sim), [doc.sim, simStore]);
+  /** A scene can be only a simulation, with no models or shapes. */
+  const hasContent = doc.parts.some((o) => o.visible) || !!doc.sim;
   const activeShot = doc.shots[shot];
   function go(v: View) {
     const { position, target, zoom, fov, ortho } = v;
@@ -200,6 +217,8 @@ function Editor({ storageKey }: { storageKey: string }) {
   }
   const recentDialog = useRef<HTMLDialogElement>(null);
   const [localCopy, setLocalCopy] = useState<Draft>();
+  /** Opened from "Build Simulation": start empty with the AI bar ready. */
+  const [simulationMode, setSimulationMode] = useState(false);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -245,12 +264,15 @@ function Editor({ storageKey }: { storageKey: string }) {
     sessionStorage.removeItem(RESUME_KEY);
     if (sceneId) void load(openScene(sceneId));
     else if (resume) void load(localDraft(storageKey));
-    else {
+    else if (new URLSearchParams(window.location.search).get('mode') === 'simulation') {
+      setSimulationMode(true);
+      setBusy('');
+    } else {
       setBusy('');
       recentDialog.current?.showModal();
       localDraft(storageKey)
         .then((draft) => {
-          if (live.current && draft?.project.parts.length) setLocalCopy(draft);
+          if (live.current && (draft?.project.parts.length || draft?.project.sim)) setLocalCopy(draft);
         })
         .catch(() => {});
     }
@@ -292,6 +314,75 @@ function Editor({ storageKey }: { storageKey: string }) {
     select('');
     setShot(-1);
     go(home);
+  }
+  /** Applies a list of changes (from the AI or a starter) as one undo step. */
+  async function applyOps(ops: SceneOp[], provenance?: AiAnswer['provenance']) {
+    const result = applySceneOps(doc, ops);
+    const project =
+      provenance && result.project.sim ? { ...result.project, sim: { ...result.project.sim, provenance } } : result.project;
+    if (result.changes.length) {
+      edit(project);
+      await loadLibraryModels(project);
+    }
+    return result;
+  }
+  /** Library models the AI added: fetch each once and show it. */
+  async function loadLibraryModels(project: Project) {
+    const wanted = [
+      ...new Set(project.parts.flatMap((o) => (o.source && (!o.asset || !assets.current[o.asset]) ? [o.source] : []))),
+    ];
+    for (const source of wanted) {
+      try {
+        if (!assets.current[source]) {
+          setBusy('Loading a model from your library…');
+          const r = await fetch(`${API_PUBLIC_BASE}/learning/library/${source}/file`, { credentials: 'same-origin' });
+          if (!r.ok) throw new Error();
+          const blob = await r.blob();
+          assets.current[source] = await readModel(blob);
+          files.current[source] = blob;
+        }
+        if (!live.current) return;
+        setDoc((d) => ({
+          ...d,
+          parts: d.parts.map((o) => (o.source === source && !o.asset ? { ...o, asset: source } : o)),
+        }));
+      } catch {
+        tell('A model the AI picked could not be loaded from your library.');
+      } finally {
+        setBusy('');
+      }
+    }
+  }
+  /** The empty scene: one panel to describe it to the AI, or start from an example. */
+  const addModel = { label: 'Add a model', icon: <Plus />, onClick: () => dialog.current?.showModal() };
+  const earth = { label: 'Earth and Moon', icon: <Play />, onClick: () => start(example()) };
+  const circuit = { label: 'Circuit simulation', icon: <Play />, onClick: () => starter(CIRCUIT_EXAMPLE) };
+  const water = { label: 'Water tank', icon: <Play />, onClick: () => starter(WATER_EXAMPLE) };
+  const emptyHero: Hero = simulationMode
+    ? {
+        title: 'Build a simulation',
+        text: 'Describe what should happen. AI builds the 3D scene with its animations, controls and notes, and you can change anything by asking again.',
+        examples: [
+          'A series circuit with a battery, switch and two bulbs, showing current flow',
+          'The water cycle: evaporation from the sea, clouds and rain',
+          'A pendulum with a length slider that shows how the period changes',
+        ],
+        starters: [{ ...circuit, primary: true }, water, earth, addModel],
+      }
+    : {
+        title: 'Build a scene',
+        text: 'Describe it and AI builds it, or combine your own models, frame views and guide your learners.',
+        examples: [
+          'The solar system with orbits and a speed slider',
+          'Plant cell parts with labels and notes',
+          'A series circuit showing current flow',
+        ],
+        starters: [{ ...addModel, primary: true }, earth, circuit, water],
+      };
+  function starter(ops: SceneOp[]) {
+    const { project } = applySceneOps(empty, ops);
+    start(project);
+    if (project.shots[0]) go(project.shots[0]);
   }
   async function importModel({ file, title, credit }: PickedModel) {
     dialog.current?.close();
@@ -344,13 +435,13 @@ function Editor({ storageKey }: { storageKey: string }) {
       for (const [i, asset] of pending.entries()) {
         const name = doc.parts.find((o) => o.asset === asset)?.name || 'Model';
         const step = pending.length > 1 ? ` ${i + 1} of ${pending.length}` : '';
-        setBusy(`Adding model${step} to Library…`);
+        setBusy(`Adding model${step} to Library · ${name}`, (i / pending.length) * 0.9);
         const model = await uploadStudioModel(files.current[asset]!, { scene: { title: name } }, (f) =>
-          setBusy(`Adding model${step} to Library · ${Math.round(f * 100)}%`),
+          setBusy(`Adding model${step} to Library · ${name} · ${Math.round(f * 100)}%`, ((i + f) / pending.length) * 0.9),
         );
         sources[asset] = model.id;
       }
-      setBusy('Saving the scene…');
+      setBusy('Saving the scene…', pending.length ? 0.95 : undefined);
       const project: Project = {
         ...doc,
         parts: doc.parts.map((o) => (o.asset && sources[o.asset] ? { ...o, source: sources[o.asset] } : o)),
@@ -393,14 +484,51 @@ function Editor({ storageKey }: { storageKey: string }) {
     const sources = [...new Set(saved_.project.parts.flatMap((o) => (o.source ? [o.source] : [])))];
     const loadedFiles: Record<string, Blob> = {};
     let done = 0;
+    // Bytes read and expected per model; the bar follows bytes when every size is known.
+    const loaded: Record<string, number> = {},
+      expected: Record<string, number> = {};
+    const report = () => {
+      const totals = Object.values(expected);
+      const fraction =
+        sources.length && totals.length === sources.length && totals.every((n) => n > 0)
+          ? Object.values(loaded).reduce((a, b) => a + b, 0) / totals.reduce((a, b) => a + b, 0)
+          : sources.length
+            ? done / sources.length
+            : 1;
+      const mb = Object.values(loaded).reduce((a, b) => a + b, 0) / 1048576;
+      setBusy(
+        `Opening ${saved_.title || 'scene'} · ${
+          sources.length === 1 ? '1 model' : `model ${Math.min(done + 1, sources.length)} of ${sources.length}`
+        }${mb >= 0.1 ? ` · ${mb.toFixed(1)} MB` : ''}`,
+        0.05 + fraction * 0.95,
+      );
+    };
+    report();
     await Promise.all(
       sources.map(async (source) => {
         const r = await fetch(`${API_PUBLIC_BASE}/learning/library/${source}/file`, {
           credentials: 'same-origin',
         });
-        if (r.ok) loadedFiles[source] = await r.blob();
+        if (r.ok) {
+          expected[source] = Number(r.headers.get('content-length')) || 0;
+          const reader = r.body?.getReader();
+          if (reader) {
+            const chunks: Uint8Array[] = [];
+            loaded[source] = 0;
+            for (;;) {
+              const { done: end, value } = await reader.read();
+              if (end) break;
+              chunks.push(value);
+              loaded[source] += value.byteLength;
+              report();
+            }
+            loadedFiles[source] = new Blob(chunks as BlobPart[], {
+              type: r.headers.get('content-type') ?? 'model/gltf-binary',
+            });
+          } else loadedFiles[source] = await r.blob();
+        }
         done += 1;
-        setBusy(`Opening scene · model ${done} of ${sources.length}`);
+        report();
       }),
     );
     if (Object.keys(loadedFiles).length < sources.length)
@@ -516,7 +644,7 @@ function Editor({ storageKey }: { storageKey: string }) {
           <BrandLogo kind="icon" size={34} />
         </a>
         <div>
-          <strong className="flex items-center gap-1"><SceneBuilderIcon size={16} /> Scene Builder</strong>
+          <strong className="flex items-center gap-1"><SceneBuilderIcon size={16} /> Build Simulation</strong>
           <input
             aria-label="Experience title"
             readOnly={preview}
@@ -545,7 +673,7 @@ function Editor({ storageKey }: { storageKey: string }) {
               Save draft
             </button>
             <button
-              disabled={!doc.parts.some((o) => o.visible) || !!busy}
+              disabled={!hasContent || !!busy}
               title="Pack the whole scene into one GLB file, for offline use"
               onClick={exportFile}
             >
@@ -553,7 +681,7 @@ function Editor({ storageKey }: { storageKey: string }) {
               Export .glb
             </button>
             <button
-              disabled={!doc.parts.some((o) => o.visible) || !!busy}
+              disabled={!hasContent || !!busy}
               title="Save the scene to your library. Each model is stored once; the scene keeps where they sit, the camera, lights and tour."
               onClick={publish}
             >
@@ -562,7 +690,7 @@ function Editor({ storageKey }: { storageKey: string }) {
           </>
         )}
         <button
-          disabled={!preview && !doc.parts.some((o) => o.visible)}
+          disabled={!preview && !hasContent}
           className={css.primary}
           onClick={toggle}
         >
@@ -574,7 +702,7 @@ function Editor({ storageKey }: { storageKey: string }) {
         {!preview && (
           <aside>
             <h3>
-              Scene <small>{doc.parts.length}</small>
+              Scene <small>{doc.parts.length + (doc.sim?.entities.length ?? 0)}</small>
             </h3>
             <button className={css.primary} onClick={() => dialog.current?.showModal()}>
               <Plus />
@@ -610,6 +738,17 @@ function Editor({ storageKey }: { storageKey: string }) {
                 </button>
               </div>
             ))}
+            {doc.sim && (
+              <div className={css.row} title="Built by AI. Change it by asking, or edit the JSON in the right panel.">
+                <button onClick={() => select('')}>
+                  <Sparkles />
+                  <span>
+                    Simulation · {doc.sim.entities.length} {doc.sim.entities.length === 1 ? 'object' : 'objects'}
+                    {doc.sim.behaviours.length ? `, ${doc.sim.behaviours.length} animated` : ''}
+                  </span>
+                </button>
+              </div>
+            )}
             <h3>Learning goal</h3>
             <textarea
               value={doc.goal ?? ''}
@@ -705,7 +844,20 @@ function Editor({ storageKey }: { storageKey: string }) {
                 />
               ))}
             </group>
+            {doc.sim && !preview && <SimLayer sim={doc.sim} store={simStore} root={() => scene.current} />}
           </Canvas>
+          {doc.sim && !preview && <SimPanel sim={doc.sim} store={simStore} />}
+          {!preview && (
+            <SceneAiBar
+              doc={doc}
+              scene={scene}
+              assets={assets}
+              apply={(answer) => applyOps(answer.ops, answer.provenance)}
+              autoFocus={simulationMode}
+              hero={!doc.parts.length && !doc.sim ? emptyHero : undefined}
+              undo={() => history(true)}
+            />
+          )}
           {!preview && (
             <div className={css.tools}>
               {tools.map(([name, Icon]) => (
@@ -727,17 +879,6 @@ function Editor({ storageKey }: { storageKey: string }) {
               <button title="Reset view" onClick={() => go(home)}>
                 <Focus />
               </button>
-            </div>
-          )}
-          {!doc.parts.length && !preview && (
-            <div className={css.card}>
-              <Box size={30} />
-              <h2>Build a scene</h2>
-              <p>Combine models, frame a view and guide your learners.</p>
-              <button className={css.primary} onClick={() => dialog.current?.showModal()}>
-                Add model
-              </button>{' '}
-              <button onClick={() => start(example())}>Try Earth and Moon</button>
             </div>
           )}
           {doc.parts.some(
@@ -979,6 +1120,7 @@ function Editor({ storageKey }: { storageKey: string }) {
                 </fieldset>
               </>
             )}
+            <SimJson doc={doc} onApply={(sim) => edit({ sim })} />
             <h3>Camera</h3>
             <select
               aria-label="Camera type"
@@ -1035,11 +1177,7 @@ function Editor({ storageKey }: { storageKey: string }) {
           </aside>
         )}
       </main>
-      {busy && (
-        <div className={css.busy} role="status">
-          {busy}
-        </div>
-      )}
+      {busy && <BusyCard label={busy} progress={progress} />}
       {message && (
         <button className={css.toast} onClick={() => tell('')}>
           {message}
@@ -1225,5 +1363,35 @@ function RecentScenes({
         <p className={css.recentLead}>No saved scenes yet. Scenes you save to Library appear here.</p>
       )}
     </dialog>
+  );
+}
+
+/** The working card shown over the studio: what is happening, the detail, and how far along. */
+function BusyCard({ label, progress }: { label: string; progress?: number }) {
+  const [title, ...details] = label.replace(/…$/, '').split(' · ');
+  const percent = progress === undefined ? undefined : Math.round(progress * 100);
+  return (
+    <div className={css.busy} role="status" aria-live="polite">
+      <div className={css.busyCard}>
+        <span className={css.busyIcon} aria-hidden="true">
+          <span className={css.busySpinner} />
+          <Sparkles size={18} />
+        </span>
+        <strong>{title}</strong>
+        {details.length > 0 && <small>{details.join(' · ')}</small>}
+        <span
+          className={css.busyBar}
+          role="progressbar"
+          aria-label={title}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          data-indeterminate={percent === undefined || undefined}
+        >
+          <span style={percent === undefined ? undefined : { width: `${percent}%` }} />
+        </span>
+        {percent !== undefined && <em>{percent}%</em>}
+      </div>
+    </div>
   );
 }
