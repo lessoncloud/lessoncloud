@@ -32,7 +32,7 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
 | `worker.media` (image + speech job types) | `1.0.0` | None (caller supplies the prompt or text) | `{ mime, base64, bytes, size \| voice }` | `cpanel/gateway/worker/worker.php` job types `image` (`/v1/images/generations`, PNG, sizes 256–2048) and `speech` (`/v1/audio/speech`, WAV, optional voice). Files return inline, capped at 3 MB base64 to fit jobs.php's 4 MB limit. No app feature queues them yet; the model revision is the AI service's and is not yet returned. Existing `chat` jobs are unchanged. |
 | `worker.chat` usage (chat job result) | `1.1.0` | Unchanged | `{ text, usage?: { input, output } }` | `cpanel/gateway/worker/worker.php` `runChat` now also returns the AI service's token counts when it reports them. The app (`apps/web/server/api/lib/ai.ts`) charges credits from them, and estimates from the text when they are absent, so older workers keep working. Prompts, routing and answers are unchanged. |
-| `scene.author` | `1.2.0` | `1.2.0` | Scene changes over sim format `1` | `apps/web/server/api/modules/learning-agent/scene-author.ts` (route `POST /learning/scenes/author`) and `scene-author-prompt.ts` (`SCENE_AUTHOR_VERSION`). Builds or changes a Scene Builder scene: the AI answers with a list of changes (`packages/types/src/scene/ops.ts`), never code. The server applies them to a copy, checks the result (`reviewSceneAnswer`, `checkSim`) and asks once for a fix. Each AI edit stamps `project.sim.provenance`. The simulation format (`SIM_FORMAT_VERSION`, `packages/types/src/scene/schema.ts`) is an editor/content format, versioned separately. |
+| `scene.author` | `1.2.0` | `1.3.0` | Scene changes over sim format `1` | `apps/web/server/api/modules/learning-agent/scene-author.ts` (route `POST /learning/scenes/author`) and `scene-author-prompt.ts` (`SCENE_AUTHOR_VERSION`). Builds or changes a Scene Builder scene: the AI answers with a list of changes (`packages/types/src/scene/ops.ts`), never code. The server applies them to a copy, checks the result (`reviewSceneAnswer`, `checkSim`) and asks once for a fix. Each AI edit stamps `project.sim.provenance`. The simulation format (`SIM_FORMAT_VERSION`, `packages/types/src/scene/schema.ts`) is an editor/content format, versioned separately. |
 
 `presentationEditorVersion` is an editor-format marker. It is intentionally independent from `generationProvenance`; changing the slide editor does not claim that the model generated the content again.
 
@@ -94,6 +94,15 @@ Slides teach on screen, not only in the teacher note.
 - **Prompts (1.4.0):** slide rewording and freeform slides ask for a topic-specific heading on every slide and a key idea in `text` of up to 25 words; the teacher note (`say`) adds to the screen and never holds the only fact. Previously `text` was limited to 10 words and explanations went to the note. `text` accepts up to 220 characters in the answer schema (the stored slide limit stays 400).
 - **Contract (1.5.0):** every lesson-writer AI call is retried once when it fails or returns the wrong shape. Slide rewording that keeps the skeleton headings is asked once more; remaining skeleton headings are replaced by a fact from the slide's teacher note, or the section title. Decks Leo didn't reword show the fact from each slide's teacher note instead of a generic prompt (`factFromNote`, `withNoteFacts` in `packages/types/src/dto/slide-layouts.ts`). Sections without a model, picture or activity scene use the `spotlight` layout instead of an empty `stage`.
 - **Compatibility:** no stored shape changes. Existing lessons keep their slides until a section is regenerated or revised; queued jobs are unaffected.
+
+### `scene.author` prompt set 1.3.0 (2026-12-26)
+
+AI-built simulations use plain, distinct colours.
+
+- **Prompt (1.3.0):** a new rule gives a basic palette (red, blue, green, yellow, orange, purple, black, white), asks for different colours on neighbouring objects, and makes bases, boards and tables light grey instead of dark or wood brown. The worked circuit example's board is now light grey (`matte`, `#e5e7eb`) instead of brown wood.
+- **Contract:** unchanged (1.2.0).
+- **Editor format:** simulation entities gain an optional `hidden` flag, set from the editor's object list (sim format stays `1`; the field is additive and the AI is not asked to use it).
+- **Compatibility:** existing scenes keep their colours; no stored shape changes.
 
 ### `scene.author` 1.2.0 / prompt set 1.2.0 (2026-12-26)
 

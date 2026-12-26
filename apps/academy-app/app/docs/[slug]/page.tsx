@@ -1,3 +1,4 @@
+import { BookOpen, List } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -27,8 +28,8 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
   return (
     <article className="w-full min-w-0 max-w-3xl space-y-8">
       <header>
-        <p className="text-sm font-semibold text-brand">{doc.group}</p>
-        <h1 className="mt-2 font-serif text-4xl text-ink">{doc.title}</h1>
+        <p className="eyebrow"><BookOpen size={16}/>{doc.group}</p>
+        <h1 className="mt-2 font-extrabold text-4xl text-ink">{doc.title}</h1>
         <p className="mt-3 text-lg leading-8 text-ink-dim">{doc.summary}</p>
         <p className="mt-2 text-sm text-ink-faint">For {doc.audience}</p>
         <p className="mt-3 text-sm leading-6 text-ink-dim">
@@ -36,8 +37,8 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
         </p>
       </header>
 
-      <nav aria-label="On this page" className="rounded-card border border-hairline p-4">
-        <p className="text-sm font-semibold text-ink">On this page</p>
+      <nav aria-label="On this page" className="rounded-card bg-surface p-5">
+        <p className="flex items-center gap-2 text-sm font-semibold text-ink"><List size={16}/> On this page</p>
         <ol className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-dim">
           {doc.sections.map((section) => (
             <li key={section.heading}>

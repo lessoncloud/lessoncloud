@@ -1,3 +1,5 @@
+import { LevelMap } from '@/components/level-map';
+import { Route } from 'lucide-react';
 import Link from 'next/link';
 
 import {
@@ -12,11 +14,10 @@ export default function PathsPage() {
   return (
     <div className="space-y-8">
       <header className="max-w-3xl">
-        <h1 className="font-serif text-4xl text-ink">Learning path</h1>
+        <p className="eyebrow mb-3"><Route size={16}/> Teacher Academy</p>
+        <h1 className="font-extrabold text-4xl text-ink">Learning path</h1>
         <p className="mt-3 text-lg leading-8 text-ink-dim">
-          Pick the level that matches what you can already do. Level 1 is Explorer.
-          Level 2 and Level 3 names will replace those labels when they are confirmed.
-          Learners can skip the levels and open Study a lesson.
+          Choose a level to see its modules. These levels guide your practice and do not award credentials.
         </p>
         <p className="mt-3">
           <Link href="/docs/study-a-lesson" className="text-sm font-semibold text-brand">
@@ -24,18 +25,17 @@ export default function PathsPage() {
           </Link>
         </p>
       </header>
-      <ol className="space-y-4">
+      <LevelMap/>
+      <ol className="space-y-6">
         {CERTIFICATION_LEVELS.map((level) => (
           <li key={level.id} className="rounded-card border border-hairline p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <h2 className="text-2xl font-semibold text-ink">{displayLevelName(level)}</h2>
-              <span className="text-sm text-ink-faint">
-                {level.name ? 'Draft course name' : 'Name pending'}
-              </span>
+              <span className="eyebrow">{modulesForLevel(level.id).length} modules</span>
             </div>
             <p className="mt-2 text-ink-dim">{level.summary}</p>
             <p className="mt-1 text-sm text-ink-faint">{level.audience}</p>
-            <ol className="mt-4 space-y-2">
+            <ol className="modules mt-4 divide-y divide-hairline">
               {modulesForLevel(level.id).map((module, index) => (
                 <li key={module.id}>
                   <Link

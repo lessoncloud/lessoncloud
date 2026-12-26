@@ -1,3 +1,4 @@
+import { Lightbulb } from 'lucide-react';
 import type { DocBlock } from '@/lib/docs';
 
 export function headingId(heading: string): string {
@@ -18,9 +19,9 @@ export function DocBlocks({ blocks }: { blocks: DocBlock[] }) {
           return (
             <p
               key={`${block.type}-${index}`}
-              className="rounded-card border border-hairline bg-surface px-4 py-3 text-ink"
+              className="flex gap-3 rounded-card bg-orange-50 px-4 py-3 text-ink"
             >
-              {block.text}
+              <Lightbulb className="mt-1 shrink-0 text-orange-700" size={18}/>{block.text}
             </p>
           );
         }

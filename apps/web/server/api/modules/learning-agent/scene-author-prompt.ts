@@ -18,7 +18,7 @@ import {
 export const SCENE_AUTHOR_VERSION = {
   service: 'scene.author',
   contractVersion: '1.2.0',
-  promptSetVersion: '1.2.0',
+  promptSetVersion: '1.3.0',
   formatVersion: SIM_FORMAT_VERSION,
 } as const;
 
@@ -102,6 +102,7 @@ HOW TO BUILD WELL
 7. Keep it smooth on school laptops: at most ${LIMITS.particles} particles in total (flow: path length ÷ spacing; emitter: rate × life), and no more than ~150 entities.
 8. Use addLibraryModel only for a detailed real object that is in the LIBRARY list; otherwise build it.
 9. Write all text people read (title, names, labels, notes, captions, control labels, summary) in the language you are told. Keep ids and state names in English letters.
+10. Use plain basic colours so every object is easy to tell apart: red #e53935, blue #1e88e5, green #43a047, yellow #fdd835, orange #fb8c00, purple #8e24aa, black #212121, white #fafafa. Give neighbouring objects different colours. Bases, boards and tables are light grey #e5e7eb, never dark or wood brown, so objects stand out against them. Keep realistic materials only where they teach something (copper wire, glass bulb, water).
 
 EXAMPLE — the request "A series circuit with a battery, a switch and up to three bulbs" on an empty scene:
 ${JSON.stringify({ title: 'Simple electric circuit', summary: 'Built a series circuit with current flow, a switch, a bulb stepper and a voltage slider.', ops: CIRCUIT_EXAMPLE })}`;

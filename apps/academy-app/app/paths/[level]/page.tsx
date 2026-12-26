@@ -1,3 +1,4 @@
+import { Route } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -31,8 +32,8 @@ export default async function LevelPage({ params }: { params: Promise<{ level: s
   return (
     <div className="space-y-8">
       <header className="max-w-3xl">
-        <p className="text-sm font-semibold text-brand">Learning path</p>
-        <h1 className="mt-2 font-serif text-4xl text-ink">{displayLevelName(level)}</h1>
+        <p className="eyebrow"><Route size={16}/> Learning path · {modules.length} modules</p>
+        <h1 className="mt-2 font-extrabold text-4xl text-ink">{displayLevelName(level)}</h1>
         <p className="mt-3 text-lg leading-8 text-ink-dim">{level.summary}</p>
         <p className="mt-2 text-sm text-ink-faint">{level.audience}</p>
         <p className="mt-2 text-sm text-ink-faint">
@@ -48,12 +49,12 @@ export default async function LevelPage({ params }: { params: Promise<{ level: s
           </p>
         ) : null}
       </header>
-      <ol className="space-y-3">
+      <ol className="grid gap-4 md:grid-cols-2">
         {modules.map((module, index) => {
           const article = docBySlug(module.docSlug);
           return (
             <li key={module.id} className="rounded-card border border-hairline p-5">
-              <p className="text-sm text-ink-faint">Module {index + 1}</p>
+              <p className="eyebrow">Module {index + 1}</p>
               <h2 className="mt-1 text-xl font-semibold text-ink">{module.title}</h2>
               <p className="mt-2 text-ink-dim">{module.summary}</p>
               <div className="mt-4 flex flex-wrap gap-4">

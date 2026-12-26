@@ -133,6 +133,8 @@ export const entity = z.object({
   material: material.optional(),
   /** Hidden unless this formula is true. */
   visibleWhen: formula.optional(),
+  /** Hidden by the teacher in the editor's object list (overrides visibleWhen). */
+  hidden: z.boolean().optional(),
   /** Short label pinned above it. */
   label: text(80).optional(),
 });

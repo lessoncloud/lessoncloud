@@ -129,6 +129,19 @@
   line-height: 1.45;
   pointer-events: none;
 }
+.captionTop {
+  top: 58px;
+  bottom: auto;
+}
+.dockedCaption {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eef0ff;
+  color: #262a4a;
+  font-size: 13px;
+  line-height: 1.45;
+}
 .note {
   position: absolute;
   right: 12px;

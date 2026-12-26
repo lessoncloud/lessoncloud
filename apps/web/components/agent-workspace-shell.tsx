@@ -481,12 +481,12 @@ export function AgentWorkspaceShell({
               href={platform.data.consoleUrl ?? '/workspace/platform'}
               // The admin portal is a separate app with its own sign-in.
               {...(platform.data.consoleUrl && { target: '_blank', rel: 'noopener' })}
-              aria-label="Platform administration"
+              aria-label="Admin Panel"
               aria-current={pathname === '/workspace/platform' ? 'page' : undefined}
               onClick={closeNav}
             >
               <ShieldCheck size={18} strokeWidth={1.5} />
-              <span>Platform administration</span>
+              <span>Admin Panel</span>
               {platform.data.consoleUrl && (
                 <ArrowUpRight size={14} className="agent-footer-out" />
               )}

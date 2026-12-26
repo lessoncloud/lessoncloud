@@ -13,6 +13,8 @@ export interface CookieSerializeOptions {
   readonly secure?: boolean;
   readonly sameSite?: 'lax' | 'strict' | 'none' | boolean;
   readonly path?: string;
+  /** A parent domain such as `.lessoncloud.app`; absent means host-only. */
+  readonly domain?: string;
   readonly maxAge?: number;
   readonly expires?: Date;
 }
@@ -331,6 +333,7 @@ function serializeSetCookie(
 ): string {
   const segments = [`${name}=${encodeURIComponent(value)}`];
   segments.push(`Path=${options.path ?? '/'}`);
+  if (options.domain) segments.push(`Domain=${options.domain}`);
   if (options.maxAge !== undefined) segments.push(`Max-Age=${Math.floor(options.maxAge)}`);
   if (options.expires) segments.push(`Expires=${options.expires.toUTCString()}`);
   if (options.httpOnly) segments.push('HttpOnly');

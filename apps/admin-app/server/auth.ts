@@ -15,6 +15,7 @@ import {
   sealer,
   totpStep,
 } from '@/lib/crypto';
+import { LESSONCLOUD_ACCESS_COOKIE, verifyAccessToken } from '@/lib/lessoncloud-token';
 import { clientIp, ipAllowed } from '@/lib/ip';
 import { can, isPlatformRole, type Permission, type PlatformRole } from '@/lib/permissions';
 import { eventStatement, isoOf, num, read, sql, stamp, str, transaction, type Row } from './db';
@@ -219,7 +220,7 @@ const CANDIDATE = `SELECT u.id, u.email, u.password_hash, u.google_id
    FROM platform_access a JOIN users u ON u.id = a.user_id JOIN tenants t ON t.id = u.tenant_id
   WHERE a.revoked_at IS NULL AND u.status = 'active' AND t.status = 'active'`;
 
-async function startPending(userId: string, via: 'password' | 'google') {
+async function startPending(userId: string, via: 'password' | 'google' | 'lessoncloud') {
   await setCookie('pending', box('pending').seal({ userId, via, exp: Date.now() + PENDING_MS }), PENDING_MS);
 }
 
@@ -235,6 +236,26 @@ export async function signInWithPassword(email: string, password: string): Promi
   if (!match) throw new AuthError('That email and password don’t match an administrator account.');
   await read(forget());
   await startPending(str(match.id), 'password');
+}
+
+/**
+ * The person signed in on lessoncloud.app, read from the shared access cookie (COOKIE_DOMAIN on
+ * the web app), when they also hold admin access. Only replaces the password or Google step:
+ * the authenticator code or passkey is still asked for.
+ */
+export const lessoncloudUser = cache(async (): Promise<{ userId: string; email: string } | null> => {
+  const secret = env().lessoncloudSecret;
+  if (!secret || !ipAllowed(env().allowlist, await requestIp())) return null;
+  const claims = verifyAccessToken((await cookies()).get(LESSONCLOUD_ACCESS_COOKIE)?.value, secret);
+  if (!claims) return null;
+  const [[row]] = await read(sql(`${CANDIDATE} AND u.id = ? LIMIT 1`, [claims.sub]));
+  return row ? { userId: str(row.id), email: str(row.email) } : null;
+});
+
+export async function signInWithLessonCloud(): Promise<void> {
+  const user = await lessoncloudUser();
+  if (!user) throw new AuthError('Your LessonCloud sign-in has ended, or that account has no admin access.');
+  await startPending(user.userId, 'lessoncloud');
 }
 
 const googleRedirect = () => `${env().origin}/api/auth/google/callback`;

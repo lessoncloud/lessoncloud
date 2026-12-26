@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Platform administration — LessonCloud' };
+export const metadata = { title: 'Admin Panel — LessonCloud' };
 
 export default function PageLayout({ children }: { children: ReactNode }) {
   // The admin portal (apps/admin-app) replaces this page wherever it is deployed.

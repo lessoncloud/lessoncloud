@@ -23,6 +23,35 @@ export const OAUTH_NEXT_COOKIE = 'vs_oauth_next';
 
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
 
+/**
+ * The parent domain the sign-in cookies are shared with (e.g. `.lessoncloud.app`), so the Admin
+ * app on admin.lessoncloud.app sees the same session. Unset means host-only cookies, as before.
+ * Set once at start-up from COOKIE_DOMAIN.
+ */
+let sharedDomain: string | undefined;
+export function configureCookieDomain(domain: string | undefined): void {
+  sharedDomain = domain || undefined;
+}
+
+/**
+ * Writes one auth cookie. With a shared domain it first expires any host-only copy left from before
+ * sharing was switched on; otherwise the browser would send both and the stale one could win.
+ */
+function setShared(
+  reply: ApiReply,
+  name: string,
+  value: string,
+  options: ReturnType<typeof baseOptions>,
+): void {
+  if (sharedDomain) reply.clearCookie(name, { path: options.path, secure: options.secure, httpOnly: true, sameSite: options.sameSite });
+  reply.setCookie(name, value, sharedDomain ? { ...options, domain: sharedDomain } : options);
+}
+
+function clearShared(reply: ApiReply, name: string, path: string, secure: boolean): void {
+  reply.clearCookie(name, { path, secure, httpOnly: true, sameSite: 'lax' });
+  if (sharedDomain) reply.clearCookie(name, { path, secure, httpOnly: true, sameSite: 'lax', domain: sharedDomain });
+}
+
 export interface CookieOptions {
   readonly secure: boolean;
   readonly sameSite: 'lax' | 'strict';
@@ -47,14 +76,11 @@ function baseOptions(options: CookieOptions): {
 }
 
 export function setAccessCookie(reply: ApiReply, token: string, options: CookieOptions): void {
-  reply.setCookie(ACCESS_COOKIE, token, baseOptions(options));
+  setShared(reply, ACCESS_COOKIE, token, baseOptions(options));
 }
 
 export function setRefreshCookie(reply: ApiReply, token: string, options: CookieOptions): void {
-  reply.setCookie(REFRESH_COOKIE, token, {
-    ...baseOptions(options),
-    path: REFRESH_COOKIE_PATH,
-  });
+  setShared(reply, REFRESH_COOKIE, token, { ...baseOptions(options), path: REFRESH_COOKIE_PATH });
 }
 
 export function setOnboardingCookie(reply: ApiReply, token: string, options: CookieOptions): void {
@@ -65,13 +91,8 @@ export function setOnboardingCookie(reply: ApiReply, token: string, options: Coo
 }
 
 export function clearAuthCookies(reply: ApiReply, secure: boolean): void {
-  reply.clearCookie(ACCESS_COOKIE, { path: '/', secure, httpOnly: true, sameSite: 'lax' });
-  reply.clearCookie(REFRESH_COOKIE, {
-    path: REFRESH_COOKIE_PATH,
-    secure,
-    httpOnly: true,
-    sameSite: 'lax',
-  });
+  clearShared(reply, ACCESS_COOKIE, '/', secure);
+  clearShared(reply, REFRESH_COOKIE, REFRESH_COOKIE_PATH, secure);
 }
 
 export function clearOnboardingCookie(reply: ApiReply, secure: boolean): void {
