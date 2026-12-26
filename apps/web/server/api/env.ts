@@ -35,7 +35,7 @@ export const envSchema = z.object({
   CORS_ORIGINS: z
     .string()
     .default(
-      'https://localhost,http://localhost:3000,https://localhost:3000,http://localhost:5007,https://localhost:8443',
+      'https://localhost,http://localhost:3000,https://localhost:3000,http://localhost:3001,http://localhost:3100,http://localhost:5007,https://localhost:8443',
     )
     .transform((value) =>
       value
@@ -62,6 +62,15 @@ export const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value !== 'false' && value !== '0'),
+  /**
+   * Parent domain the sign-in cookies are shared with, e.g. `.lessoncloud.app`, so the Admin app
+   * on a subdomain sees the same session. Unset: host-only cookies.
+   */
+  COOKIE_DOMAIN: z
+    .string()
+    .regex(/^\.?[a-z0-9-]+(\.[a-z0-9-]+)+$/i, 'COOKIE_DOMAIN must be a domain such as .lessoncloud.app')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 
   // --- optional integrations (absent => graceful degradation, NFR-REL.1) ---
   /**
@@ -122,7 +131,7 @@ export const envSchema = z.object({
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
   ANTHROPIC_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 
-  /** Origin of the separate admin portal. When set, this app stops serving platform administration. */
+  /** Origin of the separate admin portal. When set, this app stops serving Admin Panel. */
   ADMIN_APP_ORIGIN: optionalUrl,
 
   /** Public HTTPS origin of the web app. */

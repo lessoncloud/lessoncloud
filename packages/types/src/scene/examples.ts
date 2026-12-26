@@ -15,7 +15,7 @@ export const CIRCUIT_EXAMPLE: SceneOp[] = [
     op: 'setDerived',
     values: { R: 'bulbs * 6', I: 'closed ? V / R : 0', P: 'I * I * 6', glow: 'sqrt(P / 6)' },
   },
-  { op: 'add', kind: 'entity', item: { id: 'board', kind: 'box', name: 'Board', size: [9, 0.22, 6], position: [0, -0.89, 0], material: { preset: 'wood', color: '#5a4532' } } },
+  { op: 'add', kind: 'entity', item: { id: 'board', kind: 'box', name: 'Board', size: [9, 0.22, 6], position: [0, -0.89, 0], material: { preset: 'matte', color: '#e5e7eb' } } },
   {
     op: 'add',
     kind: 'path',

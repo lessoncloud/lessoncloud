@@ -3,7 +3,7 @@ import QRCode from 'qrcode-generator';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import {
-  cancelPending, currentSession, finishSignIn, signInWithPassword, signOut, startEnrollment, stepUp,
+  cancelPending, currentSession, finishSignIn, signInWithLessonCloud, signInWithPassword, signOut, startEnrollment, stepUp,
 } from './auth';
 import {
   confirmMethods as methodsOf, passkeyAnswer, finishAdd, finishPasskeySetup, finishPasskeySignIn, finishPasskeyStepUp,
@@ -31,6 +31,11 @@ export async function passwordSignIn(input: unknown): Promise<Result<void>> {
     const { email, password } = credentials.parse(input);
     await signInWithPassword(email, password);
   });
+}
+
+/** "Continue as …": the lessoncloud.app session stands in for the password; the code is still asked. */
+export async function lessoncloudSignIn(): Promise<Result<void>> {
+  return open(() => signInWithLessonCloud());
 }
 
 export async function beginEnrollment(): Promise<Result<{ secret: string; path: string; size: number }>> {

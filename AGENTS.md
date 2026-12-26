@@ -61,3 +61,9 @@ when it stops being true. Never put secrets here.
   never code. New behaviours or components go in the schema/catalogue and the renderer together.
   Tests that import `@lessoncloud/types/scene` statically from `apps/web` fail under `tsx`; test
   shared logic in `packages/types` instead.
+- **Shared sign-in (since 2026-12-27):** web sets `vs_access`/`vs_refresh` on `COOKIE_DOMAIN`
+  (`.lessoncloud.app` in production) when set. Admin reads `vs_access` with the web app's
+  `JWT_ACCESS_SECRET` to offer "Continue as …", but still asks the authenticator code/passkey and
+  keeps its own `__Host-lc_admin` session. Academy has no session: its header calls
+  `/api/v1/auth/me?optional=true` on lessoncloud.app with credentials. Both admin and academy
+  origins must be in the web app's `CORS_ORIGINS`. Details: `docs/admin-app.md`.

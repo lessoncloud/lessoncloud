@@ -354,11 +354,11 @@ function Runner({ sim, ctx }: { sim: Sim; ctx: Ctx }) {
       if (m.offset) fx.offset.add(tmp.v.set(...m.offset));
       if (m.scale !== undefined) fx.scale.multiply(typeof m.scale === 'number' ? tmp.v.setScalar(m.scale) : tmp.v.set(...m.scale));
     }
-    // Entities shown only while a formula holds.
+    // Entities the teacher hid, and those shown only while a formula holds.
     for (const e of sim.entities)
-      if (e.visibleWhen !== undefined) {
+      if (e.hidden || e.visibleWhen !== undefined) {
         const o = ctx.entities.get(e.id);
-        if (o) effects.on(o).visible = store.bool(e.visibleWhen, true);
+        if (o) effects.on(o).visible = !e.hidden && (e.visibleWhen === undefined || store.bool(e.visibleWhen, true));
       }
     for (const b of sim.behaviours) {
       if (b.type === 'flow' || b.type === 'emitter') continue;

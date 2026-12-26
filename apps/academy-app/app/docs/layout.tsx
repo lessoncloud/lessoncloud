@@ -12,7 +12,7 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
             <DocsNav />
           </div>
         </details>
-        <div className="hidden lg:block">
+        <div className="hidden lg:block lg:max-h-[calc(100vh-4rem)] lg:overflow-y-auto lg:border-r lg:pr-4">
           <DocsNav />
         </div>
       </aside>

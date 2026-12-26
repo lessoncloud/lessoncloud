@@ -38,6 +38,7 @@ import { learningAssetPickerRoutes } from './modules/learning/model-picker';
 import { lessonPlanRoutes } from './modules/lesson-plans/routes';
 import { learningHubRoutes } from './modules/learning-hub/routes';
 import { analyticsRoutes } from './modules/analytics/routes';
+import { configureCookieDomain } from './lib/cookies';
 
 const API_VERSION = '2.0.0';
 
@@ -74,6 +75,8 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
       assertJsonBudget(request.body);
     }
   });
+
+  configureCookieDomain(env.COOKIE_DOMAIN);
 
   app.configureCors({
     origins: env.CORS_ORIGINS,

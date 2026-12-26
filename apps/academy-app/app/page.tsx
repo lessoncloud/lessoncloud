@@ -1,102 +1,49 @@
 import Link from 'next/link';
+import { ArrowRight, ArrowUpRight, BookOpen, GraduationCap, Presentation, Sprout, Target } from 'lucide-react';
+import { Earth } from '@/components/earth';
+import { LevelMap } from '@/components/level-map';
 
-import {
-  CERTIFICATION_LEVELS,
-  LESSONCLOUD_ORIGIN,
-  displayLevelName,
-} from '@/lib/catalog';
+const starts = [
+  [Sprout, 'New to 3D', 'Plan your first ten minutes with a 3D model.', '/docs/level-1'],
+  [Presentation, 'Teaching with 3D', 'Choose a model and present it to your class.', '/paths/level-2'],
+  [GraduationCap, 'Studying a lesson', 'Join with a link or code from your teacher.', '/docs/study-a-lesson'],
+] as const;
 
 export default function AcademyHomePage() {
   return (
     <div className="space-y-12">
-      <section className="max-w-3xl">
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-brand">
-          academy.lessoncloud.app
-        </p>
-        <h1 className="mt-4 font-serif text-5xl leading-tight text-ink md:text-6xl">
-          Learn LessonCloud, one skill at a time.
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg leading-8 text-ink-dim">
-          Read a short article, then do the same task in LessonCloud. Teachers start at
-          Level 1 Explorer. Learners open a shared lesson and study it.
-        </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Link
-            href="/docs/getting-started"
-            className="rounded-control bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dim"
-          >
-            Start here
-          </Link>
-          <Link
-            href="/paths"
-            className="rounded-control border border-hairline px-4 py-2.5 text-sm font-semibold text-ink"
-          >
-            Choose a level
-          </Link>
-          <Link
-            href="/docs"
-            className="rounded-control border border-hairline px-4 py-2.5 text-sm font-semibold text-ink"
-          >
-            Open the handbook
-          </Link>
+      <section className="mission">
+        <div>
+          <p className="eyebrow"><Target size={17}/> Our mission</p>
+          <h1>3D in Every <span className="block text-brand">Classroom</span></h1>
+          <p className="mt-5 max-w-md text-lg leading-8 text-ink-dim">
+            Help students see what’s usually hidden. Learn to turn a 3D model into a lesson they can explore.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Link href="/docs/getting-started" className="action">Get started <ArrowRight size={17}/></Link>
+            <Link href="/docs" className="action secondary"><BookOpen size={17}/> Handbook</Link>
+          </div>
         </div>
+        <Earth/>
       </section>
-
       <section>
-        <h2 className="text-2xl font-semibold text-ink">Choose where to start</h2>
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
-          <Link href="/docs/level-1" className="rounded-card border border-hairline p-5 hover:border-brand">
-            <p className="text-sm font-semibold text-brand">I teach, and 3D is new</p>
-            <p className="mt-2 text-sm leading-6 text-ink-dim">
-              Start at Level 1 Explorer. Read Course 1.1, then 1.2, then 1.3.
-            </p>
-          </Link>
-          <Link href="/paths/level-2" className="rounded-card border border-hairline p-5 hover:border-brand">
-            <p className="text-sm font-semibold text-brand">I already make lessons</p>
-            <p className="mt-2 text-sm leading-6 text-ink-dim">
-              Use Level 2 for models and presenting, or Level 3 for sources and review.
-            </p>
-          </Link>
-          <Link href="/docs/study-a-lesson" className="rounded-card border border-hairline p-5 hover:border-brand">
-            <p className="text-sm font-semibold text-brand">I have a lesson to study</p>
-            <p className="mt-2 text-sm leading-6 text-ink-dim">
-              Open Study a lesson. Use a link or a lesson code from your teacher.
-            </p>
-          </Link>
-        </div>
-      </section>
-
-      <section>
-        <h2 className="text-2xl font-semibold text-ink">Levels</h2>
-        <p className="mt-2 max-w-2xl text-ink-dim">
-          Explorer is the draft Level 1 name. These labels are not awarded credentials.
-        </p>
-        <div className="mt-6 grid gap-4 md:grid-cols-3">
-          {CERTIFICATION_LEVELS.map((level) => (
-            <Link
-              key={level.id}
-              href={`/paths/${level.id}`}
-              className="rounded-card border border-hairline p-5 hover:border-brand"
-            >
-              <p className="text-sm font-semibold text-brand">{displayLevelName(level)}</p>
-              <p className="mt-2 text-sm leading-6 text-ink-dim">{level.summary}</p>
-              <p className="mt-3 text-sm text-ink-faint">{level.audience}</p>
+        <h2 className="text-2xl">Choose where to start</h2>
+        <div className="mt-5 grid gap-4 md:grid-cols-3">
+          {starts.map(([Icon,title,description,href])=>(
+            <Link key={href} href={href} className="entry rounded-surface border border-hairline p-6">
+              <div className="flex justify-between"><span className="symbol"><Icon/></span><ArrowUpRight size={19}/></div>
+              <h3 className="mb-2 mt-5 text-lg font-bold">{title}</h3>
+              <p className="text-sm leading-6 text-ink-dim">{description}</p>
             </Link>
           ))}
         </div>
       </section>
-
-      <section className="rounded-surface bg-surface p-6">
-        <h2 className="text-xl font-semibold text-ink">Practise in LessonCloud</h2>
-        <p className="mt-2 max-w-2xl text-ink-dim">
-          Create, present, and study 3D lessons in the main app.
-        </p>
-        <a
-          href={LESSONCLOUD_ORIGIN}
-          className="mt-4 inline-block text-sm font-semibold text-brand"
-        >
-          Open LessonCloud →
-        </a>
+      <section>
+        <div className="mb-5 flex items-center justify-between">
+          <h2 className="text-2xl">Learning path</h2>
+          <Link href="/paths" className="text-sm font-semibold text-brand">All modules →</Link>
+        </div>
+        <LevelMap/>
       </section>
     </div>
   );

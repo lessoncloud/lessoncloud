@@ -741,15 +741,38 @@ function Editor({ storageKey }: { storageKey: string }) {
               </div>
             ))}
             {doc.sim && (
-              <div className={css.row} title="Built by AI. Change it by asking, or edit the JSON in the right panel.">
-                <button onClick={() => select('')}>
+              <>
+                <div className={css.simHead} title="Built by AI. Change it by asking, or edit the JSON in the right panel.">
                   <Sparkles />
                   <span>
                     Simulation · {doc.sim.entities.length} {doc.sim.entities.length === 1 ? 'object' : 'objects'}
                     {doc.sim.behaviours.length ? `, ${doc.sim.behaviours.length} animated` : ''}
                   </span>
-                </button>
-              </div>
+                </div>
+                {simRows(doc.sim.entities).map(({ e, depth }) => (
+                  <div key={e.id} className={css.row} style={{ paddingLeft: depth * 14 }} data-hidden={e.hidden || undefined}>
+                    <span className={css.simName} title={e.id}>
+                      {e.name || simKindName(e)}
+                    </span>
+                    <button
+                      title={e.hidden ? 'Show' : 'Hide'}
+                      aria-label={`${e.hidden ? 'Show' : 'Hide'} ${e.name || e.id}`}
+                      onClick={() =>
+                        void applyOps([{ op: 'update', kind: 'entity', id: e.id, set: { hidden: e.hidden ? null : true } }])
+                      }
+                    >
+                      {e.hidden ? <EyeOff /> : <Eye />}
+                    </button>
+                    <button
+                      title="Delete"
+                      aria-label={`Delete ${e.name || e.id}`}
+                      onClick={() => void applyOps([{ op: 'remove', kind: 'entity', id: e.id }])}
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                ))}
+              </>
             )}
             <h3>Learning goal</h3>
             <textarea
@@ -1398,3 +1421,31 @@ function BusyCard({ label, progress }: { label: string; progress?: number }) {
     </div>
   );
 }
+
+type SimEntity = NonNullable<Project['sim']>['entities'][number];
+
+/** Simulation objects in list order, each child right under its parent and indented. */
+function simRows(entities: SimEntity[]) {
+  const ids = new Set(entities.map((e) => e.id));
+  const kids = new Map<string, SimEntity[]>();
+  for (const e of entities) {
+    const parent = e.parent && ids.has(e.parent) ? e.parent : '';
+    kids.set(parent, [...(kids.get(parent) ?? []), e]);
+  }
+  const rows: { e: SimEntity; depth: number }[] = [];
+  const walk = (parent: string, depth: number) => {
+    for (const e of kids.get(parent) ?? []) {
+      rows.push({ e, depth: Math.min(depth, 4) });
+      if (depth < 8) walk(e.id, depth + 1);
+    }
+  };
+  walk('', 0);
+  return rows;
+}
+
+/** A readable name for an unnamed simulation object: "Bulb", "Box", "Label". */
+function simKindName(e: SimEntity) {
+  const kind = e.kind === 'prefab' && e.prefab ? e.prefab : e.kind;
+  return kind.charAt(0).toUpperCase() + kind.replace(/([A-Z])/g, ' $1').slice(1).toLowerCase();
+}
+

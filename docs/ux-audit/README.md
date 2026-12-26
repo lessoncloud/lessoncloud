@@ -39,7 +39,7 @@ The Mars example shows the same marker in both orientations. The caption scrolls
 
 - Learner and account views included My lessons, Discover lessons, Help, Join, Library, Notifications, Progress, Settings, Sources, Institution and the lesson player.
 - Authoring included Annotation Studio, model details, saved studio, the wizard, manual editor, chat, saved draft and model search.
-- Administration included team administration, analytics, the audit ledger and platform administration.
+- Administration included team administration, analytics, the audit ledger and Admin Panel.
 
 **Verification.** Ran axe-core checks and measured page overflow. The follow-up scans of the 23 isolated views reported no violations at the two test widths. Checked keyboard containment in mobile navigation through 22 Tab presses, then Escape and focus return. Web lint, TypeScript and whitespace checks passed. Automated checks cannot establish accessibility conformance.
 

@@ -1,6 +1,6 @@
 # Admin portal (`apps/admin-app`)
 
-The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the database with the web app, through the same signed gateway, and nothing else: no cookies, no sessions, no API.
+The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the database with the web app, through the same signed gateway, and no API. It can read the web app's sign-in cookie (see *Signing in from lessoncloud.app* below), but keeps its own session.
 
 ## What it does
 
@@ -21,7 +21,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 
 ## Run it locally
 
-`npm run dev` starts the web app and this portal together; the portal is on http://localhost:3001, and the web app's "Platform administration" link opens it. `npm run dev:admin` starts only the portal. Both read the root `.env.local`. It uses whichever database `DB_GATEWAY_*` points to; the sidebar says which.
+`npm run dev` starts the web app and this portal together; the portal is on http://localhost:3001, and the web app's "Admin Panel" link opens it. `npm run dev:admin` starts only the portal. Both read the root `.env.local`. It uses whichever database `DB_GATEWAY_*` points to; the sidebar says which.
 
 ## Deploy
 
@@ -36,6 +36,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
    | `DB_GATEWAY_URL`, `DB_GATEWAY_ENV`, `DB_GATEWAY_SECRET` | same as the web app |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | same as the web app; leave out to turn Google sign-in off |
    | `ADMIN_IP_ALLOWLIST` | optional, e.g. `203.0.113.7,198.51.100.0/24` |
+   | `JWT_ACCESS_SECRET` | optional: the web app's own value, to offer "Continue as …" (below) |
 
 3. In Google Cloud Console, add `https://admin.lessoncloud.app/api/auth/google/callback` to the OAuth client's redirect URIs (and `http://localhost:3001/api/auth/google/callback` for local use).
 4. Give the first administrator access, from a machine whose `DB_GATEWAY_*` points at that database:
@@ -46,6 +47,18 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 7. Set `ADMIN_APP_ORIGIN` on the web app's project too. Its old `/workspace/platform` page then redirects here and its platform API is switched off.
 
 Restrict preview deployments of this project (Vercel Deployment Protection), or give them staging variables.
+
+## Signing in from lessoncloud.app
+
+Someone already signed in on lessoncloud.app who holds admin access sees **Continue as <email>** on the sign-in page. It stands in for the password or Google step only: the authenticator code or passkey is still asked for, the IP allow-list still applies, and the portal then opens its own `__Host-lc_admin` session with its usual 30-minute idle and 8-hour limits. Signing out of lessoncloud.app does not end an admin session.
+
+To turn it on:
+
+1. On the web app's project, set `COOKIE_DOMAIN=.lessoncloud.app`. Its sign-in cookies (`vs_access`, `vs_refresh`) are then shared with every `*.lessoncloud.app` site.
+2. Add `https://admin.lessoncloud.app` and `https://academy.lessoncloud.app` to the web app's `CORS_ORIGINS`. The portal uses it to renew a lapsed 15-minute access cookie; Academy uses it to show who is signed in.
+3. On this project, set `JWT_ACCESS_SECRET` to the web app's value. The portal only verifies tokens with it (`lib/lessoncloud-token.ts`): HS256, `typ: access`, not expired, not an API key.
+
+Locally the cookie already reaches http://localhost:3001, because cookies ignore the port.
 
 ## Security model
 

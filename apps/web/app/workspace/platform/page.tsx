@@ -103,7 +103,7 @@ export default function PlatformPage() {
   }
   return (
     <LearningLayout
-      title="Platform administration"
+      title="Admin Panel"
       description="Manage institutions and individual accounts. This authority is separate from workspace membership."
     >
       {access.isPending && <LoadingState label="Checking platform access…" />}
@@ -115,7 +115,7 @@ export default function PlatformPage() {
           <LockKeyhole size={28} />
           <h2>Central access has not been granted</h2>
           <p>
-            Institution administrators manage their own institution. Central platform administration
+            Institution administrators manage their own institution. Central Admin Panel
             requires an explicit account grant and an authenticator.
           </p>
         </Panel>

@@ -5,13 +5,13 @@ import { CodeInput, RecoveryCodes } from '@/components/actions';
 import { passkeysSupported, withNewPasskey, withPasskey } from '@/components/passkeys';
 import {
   beginEnrollment, beginPasskeySetup, beginPasskeySignIn, finishPasskeySetupAction, finishPasskeySignInAction,
-  passwordSignIn, startOver, verifySignIn,
+  lessoncloudSignIn, passwordSignIn, startOver, verifySignIn,
 } from '@/server/auth-actions';
 import type { Result } from '@/server/run';
 
 type Stage = 'credentials' | 'enroll' | 'verify' | 'expired' | 'done';
 
-export function SignIn({ stage, email, google, passkeys, authenticator, note }: {
+export function SignIn({ stage, email, google, passkeys, authenticator, note, shared, webOrigin }: {
   stage: Stage;
   email: string;
   google: boolean;
@@ -19,6 +19,10 @@ export function SignIn({ stage, email, google, passkeys, authenticator, note }: 
   passkeys: boolean;
   authenticator: boolean;
   note: string;
+  /** Email of the admin signed in on lessoncloud.app (shared cookie), or ''. */
+  shared: string;
+  /** lessoncloud.app, when the shared session is set up; used to renew an expired cookie. */
+  webOrigin: string;
 }) {
   const [setup, setSetup] = useState<{ secret: string; path: string; size: number } | null>(null);
   const [codes, setCodes] = useState<string[]>([]);
@@ -32,6 +36,15 @@ export function SignIn({ stage, email, google, passkeys, authenticator, note }: 
     setReady(true);
     setSupported(passkeysSupported());
   }, []);
+  // The shared access cookie lives 15 minutes. If it has lapsed but the lessoncloud.app session is
+  // still good, renew it there once and reload, so "Continue as …" can appear.
+  useEffect(() => {
+    if (stage !== 'credentials' || shared || !webOrigin || sessionStorage.getItem('lc-renewed')) return;
+    sessionStorage.setItem('lc-renewed', '1');
+    fetch(`${webOrigin}/api/v1/auth/refresh`, { method: 'POST', credentials: 'include' })
+      .then((r) => r.ok && window.location.reload())
+      .catch(() => undefined);
+  }, [stage, shared, webOrigin]);
 
   async function attempt<T>(work: () => Promise<Result<T>>, done: (data: T | undefined) => void) {
     setBusy(true);
@@ -79,6 +92,17 @@ export function SignIn({ stage, email, google, passkeys, authenticator, note }: 
         </div>
         {note && !error && <p role="status" className="rounded-control bg-ground px-3 py-2">{note}</p>}
         {problem}
+        {shared && (
+          <>
+            <div className="grid gap-1.5">
+              <button type="button" className="btn btn-primary min-h-10" disabled={!ready || busy} onClick={() => attempt(lessoncloudSignIn, () => { sessionStorage.removeItem('lc-renewed'); window.location.assign('/sign-in'); })}>
+                Continue as {shared}
+              </button>
+              <p className="text-xs text-ink-dim">You’re signed in on LessonCloud. You’ll still be asked for your authenticator code or passkey.</p>
+            </div>
+            <p className="text-center text-xs text-ink-dim">or sign in with another account</p>
+          </>
+        )}
         <form method="post" className="grid gap-4" onSubmit={submit((form) => attempt(() => passwordSignIn(form), () => window.location.assign('/sign-in')))}>
           <label className="grid gap-1.5 font-semibold">Email<input name="email" type="email" className="field font-normal" autoComplete="username" required maxLength={254} /></label>
           <label className="grid gap-1.5 font-semibold">Password<input name="password" type="password" className="field font-normal" autoComplete="current-password" required maxLength={200} /></label>

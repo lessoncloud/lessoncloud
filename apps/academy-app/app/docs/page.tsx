@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
-import { CERTIFICATION_LEVELS, displayLevelName } from '@/lib/catalog';
+import { BookOpen } from 'lucide-react';
+import { LevelMap } from '@/components/level-map';
 
 export const metadata = { title: 'Docs' };
 
@@ -8,10 +9,10 @@ export default function DocsIndexPage() {
   return (
     <div className="space-y-10">
       <header className="max-w-3xl">
-        <h1 className="font-serif text-4xl text-ink">Handbook</h1>
+        <p className="eyebrow mb-3"><BookOpen size={16}/> Academy resources</p>
+        <h1 className="font-extrabold text-4xl text-ink">Handbook</h1>
         <p className="mt-3 text-lg leading-8 text-ink-dim">
-          Every article uses the same shape: what it is, what to do, and what to check.
-          Then do the task in LessonCloud.
+          Follow a guide, try the steps in LessonCloud, then check your work.
         </p>
       </header>
 
@@ -48,18 +49,7 @@ export default function DocsIndexPage() {
 
       <section>
         <h2 className="text-xl font-semibold text-ink">Or jump to a level</h2>
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          {CERTIFICATION_LEVELS.map((level) => (
-            <Link
-              key={level.id}
-              href={`/docs/${level.id}`}
-              className="rounded-card border border-hairline p-4 hover:border-brand"
-            >
-              <p className="font-semibold text-ink">{displayLevelName(level)}</p>
-              <p className="mt-2 text-sm leading-6 text-ink-dim">{level.summary}</p>
-            </Link>
-          ))}
-        </div>
+        <div className="mt-4"><LevelMap guides /></div>
       </section>
 
       <p className="text-sm text-ink-dim">

@@ -17,13 +17,20 @@ export function middleware(request: NextRequest) {
 
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
   const dev = process.env.NODE_ENV === 'development';
+  // The sign-in page renews the shared lessoncloud.app session there (see sign-in.tsx).
+  let web = '';
+  try {
+    if (process.env.JWT_ACCESS_SECRET && process.env.PUBLIC_WEB_ORIGIN) web = ` ${new URL(process.env.PUBLIC_WEB_ORIGIN).origin}`;
+  } catch {
+    web = '';
+  }
   const policy = [
     "default-src 'none'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
-    `connect-src 'self'${dev ? ' ws: wss:' : ''}`,
+    `connect-src 'self'${web}${dev ? ' ws: wss:' : ''}`,
     "manifest-src 'self'",
     "base-uri 'none'",
     "form-action 'self'",

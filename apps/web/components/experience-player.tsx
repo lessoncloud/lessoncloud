@@ -243,7 +243,7 @@ export function ExperiencePlayer({
           sim={sim}
         />
       </Canvas>
-      {sim && <SimPanel sim={sim.layer} store={sim.store} />}
+      {sim && <SimPanel sim={sim.layer} store={sim.store} dockCaption />}
       <div className={css.top}>
         <strong>{tour.title}</strong>
         <button onClick={() => setReset((n) => n + 1)}>Reset view</button>

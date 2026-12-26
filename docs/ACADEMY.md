@@ -90,4 +90,4 @@ Refresh a screenshot when the matching workspace screen changes, then update the
 
 ## Hosting
 
-Academy is a separate Next.js app (`apps/academy-app`) with its own `vercel.json`. It does not sign users in and does not store lesson files.
+Academy is a separate Next.js app (`apps/academy-app`) with its own `vercel.json`. It has no sign-in of its own and does not store lesson files. The header asks lessoncloud.app who is signed in (`components/account-menu.tsx`, `GET /api/v1/auth/me?optional=true` with the browser's cookies) and shows their name, a link to their workspace and Sign out; otherwise a Sign in link. In production `https://academy.lessoncloud.app` must be in the web app's `CORS_ORIGINS`.

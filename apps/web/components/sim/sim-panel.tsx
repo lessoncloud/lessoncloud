@@ -9,7 +9,19 @@ import css from './sim.module.css';
  * The learner's side of a simulation: its controls, live readings, the caption that explains what
  * is happening, and the open hotspot note. Drawn over the 3D view.
  */
-export function SimPanel({ sim, store, className }: { sim: SimLayer; store: SimStore; className?: string }) {
+export function SimPanel({
+  sim,
+  store,
+  className,
+  dockCaption = false,
+}: {
+  sim: SimLayer;
+  store: SimStore;
+  className?: string;
+  /** Show the caption inside the controls card instead of floating near the bottom, where the
+   * player's tour card sits. Without a controls card it floats at the top instead. */
+  dockCaption?: boolean;
+}) {
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
   // Readings and captions can depend on time, so refresh a few times a second.
   const [, tick] = useState(0);
@@ -121,10 +133,15 @@ export function SimPanel({ sim, store, className }: { sim: SimLayer; store: SimS
               </button>
             </div>
           )}
+          {caption && dockCaption && (
+            <p className={css.dockedCaption} aria-live="polite">
+              {fillTemplate(caption.text, scope)}
+            </p>
+          )}
         </div>
       )}
-      {caption && (
-        <p className={css.caption} aria-live="polite">
+      {caption && !(dockCaption && hasPanel) && (
+        <p className={dockCaption ? `${css.caption} ${css.captionTop}` : css.caption} aria-live="polite">
           {fillTemplate(caption.text, scope)}
         </p>
       )}
