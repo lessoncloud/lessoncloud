@@ -24,6 +24,21 @@ CREATE TABLE IF NOT EXISTS `platform_passkeys` (
     CONSTRAINT `platform_passkeys_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `platform_access`(`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
+-- 2026-12-26: one-time email codes (signup, password reset, password change).
+CREATE TABLE IF NOT EXISTS `email_codes` (
+    `id` CHAR(36) NOT NULL,
+    `email` VARCHAR(254) NOT NULL,
+    `purpose` VARCHAR(32) NOT NULL,
+    `code_hash` VARCHAR(64) NOT NULL,
+    `attempts` INTEGER NOT NULL DEFAULT 0,
+    `expires_at` DATETIME(3) NOT NULL,
+    `consumed_at` DATETIME(3) NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    INDEX `email_codes_email_purpose_created_at_idx`(`email`, `purpose`, `created_at`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 -- MSS links are stored atomically with each private learning_sources row.
 -- Retain storage_path for old files. Project each active kind without copying signed URLs.
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW lesson_model_storage AS

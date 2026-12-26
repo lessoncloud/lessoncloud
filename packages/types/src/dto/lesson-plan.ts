@@ -1,8 +1,10 @@
+import { bloomLevels, designFields } from './lesson-design';
 import { z } from 'zod';
 import { annotationStudioDocumentSchema } from './annotation-studio';
 import { experienceMediaSchema } from './experience';
 import { learningActivitySchema, learningSourceRefSchema } from './learning-activity';
 import { presentationDeckSchema } from './presentation-templates';
+import { aiGenerationProvenanceSchema } from './ai-generation';
 const key = z
   .string()
   .min(1)
@@ -36,6 +38,9 @@ export const lessonRoleKind = {
 export const lessonPlanSchema = z
   .object({
     schemaVersion: z.literal(1),
+    ...designFields,
+    focusProvenance: aiGenerationProvenanceSchema.optional(),
+    outlineProvenance: aiGenerationProvenanceSchema.optional(),
     title: z.string().trim().min(3).max(200),
     summary: z.string().trim().min(10).max(2000),
     audience: z.string().trim().min(3).max(200),
@@ -55,6 +60,10 @@ export const lessonPlanSchema = z
     attribution: z.string().max(1500).default(''),
     /** How the teacher uses it: projected slides, or a document for reading and flipped class. */
     format: z.enum(['presentation', 'document']).optional(),
+    /** Editor schema adopted after an explicit migration or new generation. */
+    presentationEditorVersion: z.literal(2).optional(),
+    /** Version bundle that produced the current generated lesson snapshot. */
+    generationProvenance: aiGenerationProvenanceSchema.optional(),
     /** Teaching language, e.g. "en", "hi", "or". */
     language: z
       .string()
@@ -76,6 +85,7 @@ export const lessonPlanSchema = z
               'recap',
             ]),
             role: z.enum(lessonSectionRoles).optional(),
+            bloomLevel: z.enum(bloomLevels).optional(),
             title: z.string().trim().min(3).max(160),
             minutes: z.number().int().min(1).max(180),
             body: z.string().trim().min(10).max(8000),

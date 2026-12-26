@@ -18,4 +18,34 @@ Rules:
 
 - The app reaches MySQL only through the signed gateway. Never give its secret to Leo or Mig; they use `jobs.php`.
 - No AI runs in the web app, and it holds no AI key. Each AI call is queued in the `jobs` table (`ai_enrichment` queue, see `apps/web/server/api/lib/ai.ts`); the AI worker on the database PC (`cpanel/gateway/worker`) claims it through `jobs.php`, calls the AI service (`API.md`) and posts the answer back.
+- For any code change that changes AI service behavior, prompt text, model routing, generation inputs/outputs, validation, or generated-content structure, update `docs/AI-SERVICES-VERSIONING.md` and its version registry in the same change. Stamp persisted generated content with provenance where the schema supports it; keep editor-format versions separate from AI/content versions. Preserve existing content and queued-job compatibility unless a migration is explicit.
 - One `.env.local` at the repository root. Never commit it.
+
+## Shared agent memory
+
+Claude Code and Codex both read this section. Record durable project facts and the user's working
+preferences here (not in a tool's private memory), dated, one bullet each. Update or delete a bullet
+when it stops being true. Never put secrets here.
+
+- **Database (since 2026-12-23):** the `staging` gateway runs on a Windows server PC —
+  `https://lc-db-server.lessoncloud.app/index.php` (workers: `/jobs.php`), database `lc_staging`,
+  MySQL 26.10, set up from `cpanel/gateway/WINDOWS-SETUP.md`. It also serves the live site
+  (lessoncloud.app on Vercel: URL above, `DB_GATEWAY_ENV=staging`, the Windows staging secret).
+  cPanel `lc_app` is set aside (GoDaddy's bot challenge blocked its gateway); don't suggest moving
+  back unless asked. For DB issues, look at the Windows PC.
+- **Database migrations (since 2026-12-26)** Explain proposed database changes and their impact.
+  The user executes all migrations, including schema changes, data backfills and corrections.
+  Provide the SQL and a read-only verification query. Wait for the user's result before relying on
+  the change. Save each migration as
+  `cpanel/database/migrations/NN_db_migration_<name>.sql` (next number = highest + 1), show the SQL
+  in the reply, and don't apply DDL yourself — the gateway user `lc_stage_rw` has only
+  SELECT/INSERT/UPDATE/DELETE. Start with `USE lc_staging;`, make it rerunnable (`IF NOT EXISTS`),
+  use MySQL syntax (not MariaDB-only `ADD COLUMN IF NOT EXISTS`), and keep `schema.sql` and
+  `packages/db/prisma/schema.prisma` in step. `mysql` isn't on PATH on that PC; open it with
+  `& (Get-ChildItem "C:\Program Files\MySQL\MySQL Server*\bin\mysql.exe")[0].FullName -u root -p`.
+- **Publishing reward (since 2026-12-26):** a lesson earns its author 5,000 credits once, the
+  first time it's published to Discover (public only; link, institution and "Only me" earn nothing). Ledger row
+  `credit_transactions` event `grant`, key `publish-reward:<planId>`; code in
+  `apps/web/server/api/modules/lesson-plans/publishing.ts`. Balances may exceed the 200,000 free cap.
+- **Publish reminders (since 2026-12-26):** Vercel Cron calls `/api/v1/internal/publish-reminders`
+  daily (`apps/web/vercel.json`); it needs `CRON_SECRET` set in Vercel, and is off without it.

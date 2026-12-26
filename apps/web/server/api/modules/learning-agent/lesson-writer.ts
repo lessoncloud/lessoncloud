@@ -11,8 +11,12 @@
 import {
   annotationStudioDocumentSchema,
   chooseTemplate,
+  flowBandFor,
+  inferBloom, bloomEvidence, sectionBloom, classifyTopic,
+  guidedSlides,
   enrichDeck,
   lessonLanguageName,
+  LESSON_CONTENT_GENERATION_VERSION,
   presentationDeckSchema,
   presentationTemplate,
   scaffoldDeck,
@@ -80,6 +84,7 @@ const quizAnswer = z.object({
   questions: z
     .array(
       z.object({
+        objectiveIndex: z.number().int().min(0).max(11).optional(),
         question: z.string().trim().min(5).max(1500),
         choices: z.array(z.string().trim().min(1).max(300)).min(2).max(6),
         answer: z.number().int().min(0).max(5),
@@ -134,25 +139,36 @@ export async function writeLesson(
   const { outline } = briefing;
   const language = lessonLanguageName(outline.language);
   const slides = outline.format === 'presentation';
+  const goal = outline.goal ?? briefing.previous;
+  const topicName = goal?.topic ?? outline.title.slice(0, 160);
+  const templateId = goal?.templateId;
+  const classification = goal?.classification ?? classifyTopic(topicName);
+  const outcomes = goal?.objectives.map((objective, i) => {
+    const level = goal.bloomLevels?.[i] ?? inferBloom(objective);
+    return { objectiveIndex: i, objective, level, evidence: bloomEvidence[level] };
+  }) ?? [];
   const system =
     'You write school lessons for teachers in India. Be accurate, concrete and age-appropriate for ' +
-    `${briefing.audience}. Write in ${language}. Answer with one JSON object only, no prose.`;
+    `${briefing.audience}. Write in ${language}. Answer with one JSON object only, no prose.` +
+    (slides
+      ? ' For presentations, design each slide to support the teacher-led explanation and the 3D model: keep on-slide reading short, make the model or a clear diagram do meaningful explanatory work, name what learners should notice, and include a practical spoken, written, partner or whole-class response. Use only visuals and model details supported by the supplied lesson materials. Do not add games, animation or trivia by default.'
+      : ' Keep student reading in short, well-grouped chunks and distinguish learner-facing content from private teacher notes.');
   const context =
     `Lesson: "${outline.title}". Request: "${briefing.request}". Class: ${briefing.audience}. ` +
     (briefing.sourceText
       ? `Base the facts on the teacher's material:\n"""${briefing.sourceText.slice(0, 6000)}"""\n`
       : '') +
     (briefing.feedback ? `The teacher asked for this change: "${briefing.feedback}".\n` : '') +
-    (outline.goal
-      ? `Subject: ${outline.goal.subject}. The lesson must meet these learning objectives: ${outline.goal.objectives
-          .map((o) => `"${o}"`)
-          .join('; ')}.\n`
-      : '');
+    'Focus on ' + JSON.stringify({ topic: topicName, subject: goal?.subject, outcomes,
+      template: slides ? templateId : undefined }) +
+    '. Align teaching, practice and assessment with each objective and Bloom level. ' +
+    'For Evaluate ask for a criterion and evidence. For Create ask for an original product and a design rationale.\n';
   const plan = outline.sections.map((s, i) => ({
     n: i + 1,
     role: s.role,
     title: s.title,
     plan: s.summary,
+    bloomLevel: s.bloomLevel,
     minutes: s.minutes,
     model: modelOf(briefing, s.modelReference)?.title ?? null,
   }));
@@ -186,9 +202,9 @@ export async function writeLesson(
       ai,
       quizAnswer,
       system,
-      `${context}Write four multiple-choice questions that check the key ideas of this lesson. Each has ` +
+      `${context}Write four multiple-choice questions to check key ideas, using a new case where appropriate. Include the matching zero-based objectiveIndex. Test prerequisite knowledge for creative tasks. Each has ` +
         'four choices, exactly one correct; "answer" is the index (0 to 3) of the correct choice; ' +
-        '"explanation" says why. Answer {"questions": [{"question": "...", "choices": ["...", "...", ' +
+        '"explanation" says why. Answer {"questions": [{"objectiveIndex": 0, "question": "...", "choices": ["...", "...", ' +
         '"...", "..."], "answer": 0, "explanation": "..."}]}.',
     ),
     outline.sections.some((s) => s.role === 'flipped')
@@ -207,11 +223,12 @@ export async function writeLesson(
 
   const words = sections?.sections.length === plan.length ? sections.sections : null;
   // The teacher's own objectives win; Leo's are used only when the teacher chose none.
-  const objectives = outline.goal?.objectives.length
-    ? outline.goal.objectives
+  const objectives = goal?.objectives.length
+    ? goal.objectives
     : (overview?.objectives ?? [`Explain the key ideas of ${outline.title}`]);
-  const objectiveId = 'key_ideas';
-  const objectiveList = [{ id: objectiveId, label: objectives[0]!.slice(0, 300) }];
+  const levels = objectives.map((o, i) => outcomes[i]?.level ?? inferBloom(o));
+  const objectiveList = objectives.map((o, i) => ({ id: 'goal_' + (i + 1), label: o.slice(0, 300).padEnd(3, '.') }));
+  const objectiveId = objectiveList[0]!.id;
   const drafted = (quiz?.questions ?? [])
     .filter((q) => q.answer < q.choices.length && new Set(q.choices).size === q.choices.length)
     .slice(0, 6);
@@ -255,7 +272,7 @@ export async function writeLesson(
           title: `Question ${i + 1}`,
           instruction: q.question,
           explanation: q.explanation,
-          objectiveId,
+          objectiveId: objectiveList[q.objectiveIndex ?? 0]?.id ?? objectiveId,
           weight: 100,
           sourceRefs: [],
           choices: q.choices.map((label, n) => ({ id: `q${i + 1}_c${n + 1}`, label })),
@@ -303,6 +320,14 @@ export async function writeLesson(
     scene: { kind: 'none' },
     targets: [],
     steps: [
+      ...objectiveList.map((objective, i) => ({
+        id: 'practice_' + (i + 1),
+        kind: 'reflection' as const,
+        title: levels[i]!,
+        instruction: objective.label + ' — ' + bloomEvidence[levels[i]!],
+        explanation: bloomEvidence[levels[i]!],
+        objectiveId: objective.id, weight: 0 as const, sourceRefs: [],
+      })),
       {
         id: 'teach_back',
         kind: 'reflection',
@@ -326,6 +351,12 @@ export async function writeLesson(
   const primary = briefing.models[0];
   const definition: LessonPlan = {
     schemaVersion: 1,
+    topic: topicName,
+    focusProvenance: goal?.focusProvenance,
+    outlineProvenance: outline.outlineProvenance ?? briefing.previous?.outlineProvenance,
+    classification,
+    templateId,
+    bloomLevels: levels,
     title: outline.title.slice(0, 200),
     summary: (
       overview?.summary ??
@@ -342,10 +373,15 @@ export async function writeLesson(
       ? { curriculum: outline.curriculum ?? briefing.previous?.curriculum }
       : {}),
     durationMinutes: outline.sections.reduce((n, s) => n + s.minutes, 0),
-    objectives: objectives.slice(0, 12).map((o) => o.slice(0, 300)),
+    objectives: objectiveList.map(o => o.label),
     sourceIds: briefing.sourceIds,
     attribution: briefing.previous?.attribution ?? '',
     format: outline.format,
+    generationProvenance: {
+      ...LESSON_CONTENT_GENERATION_VERSION,
+      generatedAt: new Date().toISOString(),
+    },
+    ...(outline.format === 'document' ? {} : { presentationEditorVersion: 2 as const }),
     language: outline.language,
     ...(primary?.visual.kind === 'private' ? { privateModelId: primary.visual.sourceId } : {}),
     ...(primary?.visual.kind === 'asset'
@@ -358,6 +394,7 @@ export async function writeLesson(
         id: `section_${i + 1}`,
         kind: lessonRoleKind[s.role],
         role: s.role,
+        bloomLevel: s.bloomLevel ?? briefing.previous?.sections[i]?.bloomLevel ?? sectionBloom(s.role, levels, Math.max(0, i - 1)),
         title: s.title.slice(0, 160),
         minutes: s.minutes,
         body,
@@ -385,7 +422,13 @@ export async function writeLesson(
     const topic = `${outline.title} ${briefing.request}`;
     definition.sections = await Promise.all(
       definition.sections.map(async (section, i) => {
-        const template = chooseTemplate(section.role, topic, questions.length > 0);
+        const stage = outline.sections[i]!;
+        // A guided sequence retains its order. Its first exploration demonstrates the chosen strategy.
+        const useChoice = templateId && section.role === 'explore' &&
+          (!stage.teachingStage || i === outline.sections.findIndex(s => s.role === 'explore'));
+        const template = useChoice ? templateId : stage.teachingStage && section.role !== 'check'
+          ? 'freeform'
+          : chooseTemplate(section.role, topic, questions.length > 0, stage.title + ' ' + stage.summary);
         if (!template) return section;
         const question = questions.length ? questions[i % questions.length] : undefined;
         const src: DeckSource = {
@@ -395,9 +438,37 @@ export async function writeLesson(
           ...(question ? { question } : {}),
           ...(teachBack ? { teachBack } : {}),
         };
+        const sectionContext = context +
+          'Teach only this stage of the confirmed outline. Keep the purpose and sequence intact. ' +
+          (flowBandFor(briefing.audience) === '6–8'
+            ? 'Use a familiar situation, one short sentence and everyday labels. '
+            : 'Use precise terms and ask which assumption changes in a contrasting case. ') +
+          'Separate observation from inference. Ask for a reason before revealing an answer. ' +
+          'When asking for transfer, give a specific new case for an independent response. ' +
+          'Use only supplied visual features. Without a visual, use the source evidence or a paper sketch. ' +
+          JSON.stringify({ stage: stage.summary, bloomLevel: section.bloomLevel, minutes: stage.minutes, body: src.body.slice(0, 1600),
+            visual: section.visual?.kind ?? 'none', labels: src.parts.slice(0, 6) }) + '\n';
+        if (stage.teachingStage && !useChoice) {
+          const guided = { template, slides: guidedSlides(stage.teachingStage, src, stage.summary) };
+          const wording = await rewordDeck(ai, system, sectionContext, section.title, guided);
+          return { ...section, slides: wording ?? guided };
+        }
         const base = scaffoldDeck(template, src);
-        const worded = (await rewordDeck(ai, system, context, section.title, base)) ?? base;
-        const deck = await enrichSlides(ai, system, context, section, worded);
+        if (template === 'freeform') {
+          const generated = await ask(ai, freeformAnswer, system,
+            sectionContext + 'Write a plain classroom presentation in the lesson language. Use 2–6 slides according to the ideas, with no fixed sequence. ' +
+            'Use specific topic labels, never generic phase names. Mix short statements, demonstrations, comparisons and genuine questions. ' +
+            'Give students room to form their own question, sketch an alternative or challenge a claim with evidence. Do not prescribe a conclusion. ' +
+            'One idea per slide. Keep the heading under 12 words. Use text for a short explanation or a cue beside a relevant detail. ' +
+            'Use stage for inspection and split for explanation. Refer only to available features. Never invent motion, labels or hidden structures. ' +
+            'Keep facilitation in say. No games, trivia or decoration. Ground facts in this section: ' +
+            JSON.stringify({ role: section.role, title: src.title, body: src.body, parts: src.parts, visual: section.visual?.kind }) +
+            ' Return JSON {"slides":[{"step":"topic label up to 24 characters","question":"heading or prompt","text":"","say":"","scene":"stage"}]}');
+          const slides = generated?.slides.map(slide => ({ ...slide, blocks: [] }));
+          return { ...section, slides: slides ? presentationDeckSchema.parse({ template, slides }) : base };
+        }
+        const worded = (await rewordDeck(ai, system, sectionContext, section.title, base)) ?? base;
+        const deck = await enrichSlides(ai, system, sectionContext, section, worded);
         return { ...section, slides: deck };
       }),
     );
@@ -424,11 +495,21 @@ function partLabels(doc: AnnotationStudioDocument | undefined) {
     .map((label) => label.slice(0, 80));
 }
 
+const freeformAnswer = z.object({
+  slides: z.array(z.object({
+    step: z.string().trim().min(1).max(24),
+    question: z.string().trim().min(1).max(120),
+    text: z.string().trim().max(150),
+    say: z.string().trim().max(400),
+    scene: z.enum(['stage', 'split']),
+  })).min(2).max(6),
+});
+
 const deckAnswer = z.object({
   slides: z.array(
     z.object({
-      question: z.string().trim().min(3).max(200),
-      text: z.string().trim().max(400).optional(),
+      question: z.string().trim().min(3).max(120),
+      text: z.string().trim().max(150).optional(),
       say: z.string().trim().max(400).optional(),
       options: z.array(z.string().trim().min(1).max(80)).min(2).max(6).optional(),
       items: z.array(z.string().trim().min(1).max(200)).min(1).max(6).optional(),
@@ -440,8 +521,7 @@ const deckAnswer = z.object({
 
 /**
  * Ask the AI to reword a scaffolded deck for the topic. The deck's shape (slides, steps, blocks,
- * timers) never changes; only words do. A hidden vote answer comes from a quiz question whose key
- * was checked twice, so it is kept only when the AI leaves that vote's options as they were.
+ * timers) never changes; only words do. Keep checked questions and their answers together.
  */
 async function rewordDeck(
   ai: AiConfig,
@@ -467,6 +547,7 @@ async function rewordDeck(
       say: slide.say,
       ...(vote ? { options: vote.options } : {}),
       ...(list ? { items: list.items } : {}),
+      ...(find('steps') ? { items: find('steps')!.items } : {}),
       ...(reveal ? { reveal: reveal.answer } : {}),
       ...(board ? { board: [board.left, board.right] } : {}),
     };
@@ -478,8 +559,8 @@ async function rewordDeck(
     `${context}You are writing projected classroom slides for the section "${title}", using the ` +
       `"${t.name}" template: ${t.headline}. Students answer by raising hands or talking in pairs; ` +
       'they have no devices. The screen shows almost no text: the teacher does the explaining. ' +
-      'Rules: each slide asks ONE question in at most 12 words, readable from the back row, and ' +
-      'phrased to make students curious (a puzzle, a challenge or "what would happen if…"); ' +
+      'Use one concise heading per slide. Vary statements, invitations to inspect a detail and open questions. ' +
+      'Leave all supplied vote options unchanged. Invite alternative explanations grounded in evidence. ' +
       '"text" is empty or at most 10 words; "say" is the teacher\'s private note, up to two ' +
       'sentences: what to say, ask or do, including any explanation; "options" are short vote choices (keep exactly one correct one if the ' +
       'slide checks a fact); "items" are short prompts; "reveal" is the hidden answer, one or two ' +
@@ -489,32 +570,24 @@ async function rewordDeck(
       `Answer {"slides": [...]} with exactly ${shown.length} items, without "step".`,
   );
   if (!answer || answer.slides.length !== base.slides.length) return null;
-  // One vote id may appear on several slides (predict, persuade, run): take its options once.
-  const voteOptions = new Map<string, string[]>();
-  answer.slides.forEach((a, i) => {
-    const vote = base.slides[i]!.blocks.find((b) => b.kind === 'vote');
-    if (vote?.kind === 'vote' && a.options && !voteOptions.has(vote.id)) voteOptions.set(vote.id, a.options);
-  });
+  // Preserve the complete question, options and explanation of every keyed check.
+  const keyed = new Set(base.slides.flatMap(s => s.blocks.flatMap(b =>
+    b.kind === 'vote' && b.answer !== undefined ? [b.id] : [])));
   const deck: PresentationDeck = {
     template: base.template,
     slides: base.slides.map((slide, i) => {
       const a = answer.slides[i]!;
+      if (slide.blocks.some(b => b.kind === 'vote' && keyed.has(b.id))) return slide;
       return {
         ...slide,
         question: a.question,
         text: a.text ?? slide.text,
         say: a.say ?? slide.say,
         blocks: slide.blocks.map((b) => {
-          if (b.kind === 'vote') {
-            const options = voteOptions.get(b.id);
-            if (!options) return b;
-            const same =
-              options.length === b.options.length && options.every((o, n) => o === b.options[n]);
-            const { answer: key, ...rest } = b;
-            return same && key !== undefined ? { ...rest, options, answer: key } : { ...rest, options };
-          }
+          if (b.kind === 'steps' && a.items && a.items.length >= 2 && a.items.length <= 5
+            && a.items.every(item => item.length <= 120)) return { ...b, items: a.items };
           if (b.kind === 'list' && a.items) return { ...b, items: a.items };
-          if (b.kind === 'reveal' && a.reveal) return { ...b, answer: a.reveal };
+          if (b.kind === 'reveal' && a.reveal && slide.blocks.filter(x => x.kind === 'reveal').length === 1) return { ...b, answer: a.reveal };
           if (b.kind === 'board' && a.board) return { ...b, left: a.board[0], right: a.board[1] };
           return b;
         }),
@@ -596,7 +669,7 @@ function enrichmentCards(slide: Record<string, unknown>): unknown[] {
 }
 
 /** Slide steps that ask the class to guess before anything is shown: no spoilers there. */
-const GUESS_STEPS = new Set(['Predict', 'Persuade', 'Estimate', 'Claim', 'Look', 'Observe', 'See', 'Wonder']);
+const GUESS_STEPS = new Set(['Predict', 'Compare reasons', 'Whole', 'Estimate', 'Claim', 'Look', 'Observe', 'See', 'Wonder']);
 
 /**
  * Ask Leo for rich, topic-specific content around each slide's activity: a surprising fact, an
@@ -610,6 +683,8 @@ async function enrichSlides(
   section: { title: string; body: string },
   deck: PresentationDeck,
 ): Promise<PresentationDeck> {
+  if (deck.slides.every(slide => slide.blocks.some(b =>
+    ['vote', 'board', 'reveal', 'steps'].includes(b.kind)))) return deck;
   const t = presentationTemplate(deck.template);
   const shown = deck.slides.map((slide, i) => ({
     n: i + 1,
@@ -626,8 +701,7 @@ async function enrichSlides(
     system,
     `${context}These are projected slides for the section "${section.title}" (template "${t.name}": ` +
       `${t.headline}). What the section teaches:\n${section.body.slice(0, 1500)}\n` +
-      'Make the slides rich and memorable by adding, for EACH slide, one or two of these cards that ' +
-      'help that slide\'s question (choose the kinds that fit; vary them across the deck):\n' +
+      'Add a card only when it directly helps students interpret the slide or the 3D model. Zero or one card per slide is usually enough; use no card when the slide already communicates clearly. Choose from:\n' +
       '- "fact": one surprising, true and checkable fact, with a number or a vivid detail;\n' +
       '- "analogy": "Think of it like…" comparing the idea to something from a student\'s daily life in India;\n' +
       '- "example": where students meet this in real life, specific and local where possible;\n' +
@@ -641,13 +715,11 @@ async function enrichSlides(
       'true or false, "why": one short sentence}; mix true and false;\n' +
       '- "bignumber": {"value": one striking number with its unit, at most 12 characters, ' +
       '"label": what it measures, at most 12 words}.\n' +
-      'Aim for a deck that feels like a game show and a story, not a textbook: use a mystery on the ' +
-      'first slide, at least one truefalse or bignumber somewhere, and never more than two cards ' +
-      'on a slide.\n' +
-      'Rules: every statement must be scientifically and historically accurate; if unsure, leave it out. ' +
-      'Each card is at most 30 words, plain and readable from the back row. On a slide marked ' +
-      '"noSpoilers", never state or hint at the answer the class is about to guess: use terms, an ' +
-      'analogy or a mystery that sets up the question instead (no truefalse or bignumber there). ' +
+      'Rules: every statement must be supported by the supplied lesson content; if unsure, leave it out. ' +
+      'Each card is short, plain and readable from the back row. Make visuals directly explain the ' +
+      'concept or help students respond. Never add animation, trivia or game mechanics unless they ' +
+      'are necessary to understand the subject or answer the slide question. On a slide marked ' +
+      '"noSpoilers", never state or hint at the answer the class is about to guess. ' +
       'Do not repeat the slide question.\n' +
       `Slides: ${JSON.stringify(shown)}\n` +
       `Answer with exactly ${shown.length} items, in order, like this example for two slides: ` +

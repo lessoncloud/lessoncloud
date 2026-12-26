@@ -17,6 +17,7 @@
  * Graceful degradation (NFR-REL.1): with no GOOGLE_CLIENT_ID configured the routes
  * answer 503 rather than 500, and the rest of the platform is unaffected.
  */
+import { FREE_CREDITS } from '../../../../lib/free-credits';
 import { googlePhoto, profilePhoto } from './google-photo';
 import { personalWorkspaceName } from '@/lib/workspace-name';
 import type { WorkspaceInput } from './workspace-profile';
@@ -279,6 +280,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
           googleId: identity.googleId,
           ...(identity.supabaseId ? { supabaseId: identity.supabaseId } : {}),
           learningProfile: {
+            freeCredits: FREE_CREDITS,
             persona: input.persona,
             classes: input.classes,
             subjects: input.subjects,

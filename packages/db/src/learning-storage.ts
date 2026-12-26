@@ -1,5 +1,5 @@
 import { resolve, relative, isAbsolute, dirname } from 'node:path';
-import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { S3ObjectStore, s3Configuration, objectKey, checksum } from '@lessoncloud/storage';
 import { REPO_ROOT } from './env';
 export const learningStorageRoot = (stagingDir: string) =>
@@ -35,6 +35,13 @@ export function isLearningStoragePath(path: string, stagingDir: string) {
     return false;
   }
 }
+export async function learningFileSize(path: string, stagingDir: string) {
+  const reference = s3Key(path);
+  if (reference) return (await new S3ObjectStore(reference.config).head(reference.key)).sizeBytes;
+  if (!legacyRoot(path, stagingDir)) throw new Error('Invalid private file path');
+  return (await stat(path)).size;
+}
+
 /** Authorization stays with the caller's DB lookup; storage never accepts arbitrary buckets or URLs. */
 export async function readLearningFile(
   path: string,

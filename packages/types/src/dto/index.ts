@@ -11,6 +11,7 @@ export * from './experience';
 export * from './learning-activity';
 
 export * from './lesson-plan';
+export * from './ai-generation';
 export * from './lesson-template';
 export * from './learning-evaluation';
 
@@ -18,3 +19,5 @@ export * from './annotation-studio';
 export * from './lesson-wizard';
 export * from './presentation-templates';
 export * from './presentation-flow';
+export * from './slide-layouts';
+export * from './lesson-design';

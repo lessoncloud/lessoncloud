@@ -1,5 +1,6 @@
 'use client';
 import { modelLabPath } from '../lib/studio-paths';
+import { CreditBalance } from './credit-balance';
 import Link from 'next/link';
 import { studioTools } from './studio-tools';
 import { LessonDialog } from './lesson-dialog';
@@ -15,7 +16,9 @@ import {
   CircleHelp,
   Compass,
   FolderOpen,
-  GraduationCap,
+  Files,
+  FilePenLine,
+  UsersRound,
   LayoutGrid,
   LogOut,
   X,
@@ -38,7 +41,7 @@ import {
 import { WorkspaceSearch, type SearchPage } from './workspace-search';
 import { FeedbackButton } from './feedback-button';
 import { isLessonPlaygroundRoute } from '../lib/lesson-playground-route';
-import { createLessonPath, isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
+import { isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
 import { useMenuLightDismiss } from '../lib/use-light-dismiss';
 import { useSession } from '../lib/session';
 import { useClientReady } from '../lib/use-client-ready';
@@ -46,25 +49,33 @@ import { useLearningProfile } from '../lib/learning-profile';
 import { Avatar } from './ui/avatar';
 import { BrandLogo } from './brand-logo';
 import type { Permission } from '@lessoncloud/types';
+import { recordRoute } from '../lib/return-path';
 const groups = [
   {
     title: 'Workspace',
     items: [
       { href: '/workspace', label: 'Home', icon: House },
       { href: '/workspace/lessons', label: 'My lessons', icon: BookOpen },
-      { href: '/workspace/library', label: 'Library', icon: FolderOpen },
-      { href: '/workspace/sources', label: 'My sources', icon: GraduationCap },
+      { href: '/workspace/lessons?filter=drafts', label: 'Drafts', icon: FilePenLine },
+      { href: '/workspace/lessons?filter=shared', label: 'Shared with me', icon: UsersRound },
+      { href: '/workspace/progress', label: 'My progress', icon: Activity },
+    ],
+  },
+  {
+    title: 'Resources',
+    items: [
       { href: '/workspace/discover', label: 'Discover lessons', icon: Compass },
+      { href: '/workspace/sources', label: 'My sources', icon: Files },
       { href: '/workspace/templates', label: 'Slide templates', icon: Presentation },
     ],
   },
   {
     title: '3D Studio',
     items: [
+      { href: '/workspace/library', label: 'Model library', icon: FolderOpen },
       studioTools.model,
       studioTools.scene,
       studioTools.gallery,
-      { href: '/workspace/progress', label: 'My progress', icon: Activity },
     ],
   },
 ];
@@ -138,6 +149,11 @@ export function AgentWorkspaceShell({
     return () => document.removeEventListener('keydown', onKey);
   }, []);
   useEffect(() => setCreator(null), [livePath]);
+  // Remember where each page was opened from, for the lesson player's back button.
+  useEffect(() => {
+    const query = liveSearch.toString();
+    recordRoute(query ? `${livePath}?${query}` : livePath);
+  }, [livePath, liveSearch]);
   useEffect(() => {
     if (livePath === '/workspace/lessons' && liveSearch.get('create') === '1') setCreator('open');
   }, [livePath, liveSearch]);
@@ -174,11 +190,7 @@ export function AgentWorkspaceShell({
   const platformMode = pathname.startsWith('/workspace/platform');
   const learningGroups = groups.map((group) => ({
     ...group,
-    items: group.items
-      .filter((item) => item.href !== '/workspace/progress' || (!!profile && !teacher))
-      .map((item) =>
-        teacher && item.href === '/workspace/lessons' ? { ...item, label: 'Teaching materials' } : item,
-      ),
+    items: group.items.filter((item) => item.href !== '/workspace/progress' || (!!profile && !teacher)),
   }));
   const aside = useRef<HTMLElement>(null),
     menu = useRef<HTMLButtonElement>(null);
@@ -281,12 +293,13 @@ export function AgentWorkspaceShell({
       ...learningGroups.flatMap((g) => g.items),
       ...assetItems,
       settings,
-      { href: createLessonPath, label: 'Create lesson' },
-    ].find((i) => i.href === pathname)?.label ??
+    ].find((i) => i.href.startsWith('/workspace/lessons')
+      ? isWorkspaceNavItemCurrent(pathname, searchParams.toString(), i.href)
+      : i.href === pathname)?.label ??
     (isWorkspaceNavItemCurrent(pathname, '', modelLabPath)
       ? studioTools.model.label
       : pathname.startsWith('/workspace/library/')
-        ? 'Library / Model'
+        ? 'Model library / Model'
         : pathname.includes('/notifications')
           ? 'Notifications'
           : pathname.includes('/settings')
@@ -697,9 +710,6 @@ export function AgentWorkspaceShell({
             <Link href="/workspace/docs" className="agent-icon-btn" aria-label="Docs" title="Docs">
               <BookText size={17} />
             </Link>
-            <Link href="/workspace/library" className="agent-icon-btn" aria-label="Library" title="Library">
-              <FolderOpen size={17} />
-            </Link>
             <Link
               href="/workspace/notifications"
               className="agent-icon-btn"
@@ -726,57 +736,6 @@ export function AgentWorkspaceShell({
       </div>
       <WorkspaceSearch open={searching} pages={searchPages} onClose={() => setSearching(false)} />
       {creator && <LessonDialog open={creator === 'open'} onDismiss={dismissCreator} />}
-    </div>
-  );
-}
-
-/** Preview balance: credits are not metered yet, so these figures are fixed. */
-const PREVIEW_CREDITS = { total: 200_000, used: 0 };
-
-function CreditBalance() {
-  const [note, setNote] = useState(false);
-  const { total, used } = PREVIEW_CREDITS;
-  const remaining = total - used;
-  const usedShare = total ? used / total : 0;
-  const fmt = (n: number) => n.toLocaleString('en-IN');
-  const r = 8;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="acct-card acct-balance">
-      <div className="acct-balance-head">
-        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden>
-          <circle cx="11" cy="11" r={r} fill="none" stroke="#e7e7ee" strokeWidth="3" />
-          <circle
-            cx="11"
-            cy="11"
-            r={r}
-            fill="none"
-            stroke="#4f46e5"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeDasharray={`${c * (1 - usedShare)} ${c}`}
-            transform="rotate(-90 11 11)"
-          />
-        </svg>
-        <strong>Balance</strong>
-        <button type="button" className="acct-upgrade" onClick={() => setNote((v) => !v)}>
-          Upgrade
-        </button>
-      </div>
-      <dl>
-        <div>
-          <dt>Total</dt>
-          <dd>{fmt(total)} credits</dd>
-        </div>
-        <div>
-          <dt>Remaining</dt>
-          <dd>{fmt(remaining)}</dd>
-        </div>
-      </dl>
-      <div className="acct-meter" aria-hidden>
-        <span style={{ width: `${(1 - usedShare) * 100}%` }} />
-      </div>
-      {note && <p className="acct-note">Paid plans are coming soon. Your credits are free during the preview.</p>}
     </div>
   );
 }

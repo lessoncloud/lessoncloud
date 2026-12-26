@@ -1,3 +1,4 @@
+import { FREE_CREDITS } from '../../../../lib/free-credits';
 import { randomUUID } from 'node:crypto';
 import { withTenant, recordAudit } from '@lessoncloud/db';
 import type { ApiApp } from '@/server/api/lib/router';
@@ -74,6 +75,7 @@ export async function learningWorkspaceRoutes(app: ApiApp) {
           fullName: source.fullName,
           passwordHash: source.passwordHash,
           googleId: source.googleId,
+          learningProfile: { freeCredits: FREE_CREDITS },
           status: 'active',
         },
       });

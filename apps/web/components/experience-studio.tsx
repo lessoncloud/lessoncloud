@@ -198,10 +198,18 @@ function Editor({ storageKey }: { storageKey: string }) {
     current.current = { position, target, zoom, fov, ortho };
     setView(current.current);
   }
+  const recentDialog = useRef<HTMLDialogElement>(null);
+  const [localCopy, setLocalCopy] = useState<Draft>();
+  const live = useRef(true);
   useEffect(() => {
-    let live = true;
-    const sceneId = new URLSearchParams(window.location.search).get('scene');
-    (sceneId ? openScene(sceneId) : localDraft(storageKey))
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  /** Puts a saved scene or the device draft on the stage, with its models loaded. */
+  function load(source: Promise<Draft | undefined>) {
+    return source
       .then(async (draft) => {
         if (!draft) return;
         const models = await Promise.all(
@@ -209,25 +217,52 @@ function Editor({ storageKey }: { storageKey: string }) {
             async ([id, file]) => [id, await readModel(file)] as const,
           ),
         );
-        if (live) {
+        if (live.current) {
           assets.current = Object.fromEntries(models);
           files.current = draft.files;
           draft.project.shots.forEach((s) => (s.id ??= crypto.randomUUID()));
           saved.current = draft.project;
           setDoc(draft.project);
+          setUndo([]);
+          setRedo([]);
+          select('');
+          setShot(-1);
           go(draft.view);
         }
       })
       .catch(() => {
-        if (live) tell('Could not open the scene. Check your connection and try again.');
+        if (live.current) tell('Could not open the scene. Check your connection and try again.');
       })
       .finally(() => {
-        if (live) setBusy('');
+        if (live.current) setBusy('');
       });
-    return () => {
-      live = false;
-    };
+  }
+  // A link to a scene opens it. Coming back from connecting Sketchfab restores the draft saved
+  // just before. Otherwise the builder opens on an empty scene with recent scenes to pick from.
+  useEffect(() => {
+    const sceneId = new URLSearchParams(window.location.search).get('scene');
+    const resume = sessionStorage.getItem(RESUME_KEY);
+    sessionStorage.removeItem(RESUME_KEY);
+    if (sceneId) void load(openScene(sceneId));
+    else if (resume) void load(localDraft(storageKey));
+    else {
+      setBusy('');
+      recentDialog.current?.showModal();
+      localDraft(storageKey)
+        .then((draft) => {
+          if (live.current && draft?.project.parts.length) setLocalCopy(draft);
+        })
+        .catch(() => {});
+    }
   }, [storageKey]);
+  function openRecent(source: Promise<Draft | undefined>, sceneId?: string) {
+    recentDialog.current?.close();
+    const url = new URL(window.location.href);
+    if (sceneId) url.searchParams.set('scene', sceneId);
+    else url.searchParams.delete('scene');
+    window.history.replaceState(null, '', url.pathname + url.search);
+    void load(source);
+  }
   function edit(patch: Partial<Project>) {
     setUndo((u) => [...u.slice(-49), doc]);
     setRedo([]);
@@ -1068,7 +1103,11 @@ function Editor({ storageKey }: { storageKey: string }) {
             </label>
           ) : source === 'Sketchfab' ? (
             <SketchfabModelPicker
-              beforeConnect={save}
+              beforeConnect={async () => {
+                const ok = await save();
+                if (ok) sessionStorage.setItem(RESUME_KEY, '1');
+                return ok;
+              }}
               returnTo={sceneBuilderPath}
               onPick={importModel}
             />
@@ -1077,6 +1116,114 @@ function Editor({ storageKey }: { storageKey: string }) {
           )}
         </div>
       </dialog>
+      <RecentScenes
+        dialog={recentDialog}
+        localCopy={localCopy}
+        onLocal={() => localCopy && openRecent(Promise.resolve(localCopy))}
+        onScene={(id) => openRecent(openScene(id), id)}
+      />
     </div>
+  );
+}
+
+const RESUME_KEY = 'scene-builder:resume';
+
+/** Recent scenes, shown when the builder opens on an empty scene. */
+function RecentScenes({
+  dialog,
+  localCopy,
+  onLocal,
+  onScene,
+}: {
+  dialog: React.RefObject<HTMLDialogElement | null>;
+  localCopy?: Draft;
+  onLocal: () => void;
+  onScene: (id: string) => void;
+}) {
+  const [scenes, setScenes] = useState<
+    { id: string; title: string; createdAt: string; thumbnail?: string }[]
+  >();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    apiFetch<{
+      models: { id: string; title: string; createdAt: string; metadata: { kind?: string; thumbnail?: unknown } }[];
+    }>('/learning/library')
+      .then(({ models }) => {
+        if (!active) return;
+        setScenes(
+          models
+            .filter((m) => m.metadata.kind === 'scene')
+            .slice(0, 12)
+            .map((m) => ({
+              id: m.id,
+              title: m.title,
+              createdAt: m.createdAt,
+              thumbnail:
+                typeof m.metadata.thumbnail === 'string' &&
+                /^data:image\/(jpeg|png|webp);base64,/.test(m.metadata.thumbnail)
+                  ? m.metadata.thumbnail
+                  : undefined,
+            })),
+        );
+      })
+      .catch(() => active && setFailed(true));
+    return () => {
+      active = false;
+    };
+  }, []);
+  const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return (
+    <dialog
+      ref={dialog}
+      className={css.recent}
+      aria-labelledby="recent-scenes-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.close();
+      }}
+    >
+      <h2 id="recent-scenes-title">
+        Recent scenes
+        <button title="Close" aria-label="Close" onClick={() => dialog.current?.close()}>
+          <X />
+        </button>
+      </h2>
+      <p className={css.recentLead}>Pick up a scene, or close this to start with an empty one.</p>
+      <div className={css.recentGrid}>
+        <button className={css.recentCard} data-empty onClick={() => dialog.current?.close()}>
+          <span className={css.recentThumb}>
+            <Plus size={28} />
+          </span>
+          <strong>Empty scene</strong>
+          <small>Start from scratch</small>
+        </button>
+        {localCopy && (
+          <button className={css.recentCard} onClick={onLocal}>
+            <span className={css.recentThumb}>
+              <Save size={26} />
+            </span>
+            <strong>{localCopy.project.title || 'Untitled scene'}</strong>
+            <small>
+              Draft on this device · {localCopy.project.parts.length}{' '}
+              {localCopy.project.parts.length === 1 ? 'object' : 'objects'}
+            </small>
+          </button>
+        )}
+        {scenes?.map((scene) => (
+          <button key={scene.id} className={css.recentCard} onClick={() => onScene(scene.id)}>
+            <span className={css.recentThumb}>
+              {scene.thumbnail ? <img src={scene.thumbnail} alt="" /> : <Box size={26} />}
+            </span>
+            <strong>{scene.title}</strong>
+            <small>Saved {date.format(new Date(scene.createdAt))}</small>
+          </button>
+        ))}
+      </div>
+      {!scenes && !failed && <p className={css.recentLead}>Loading your scenes…</p>}
+      {failed && <p className={css.recentLead}>Your saved scenes couldn’t load. You can still start an empty scene.</p>}
+      {scenes && !scenes.length && !localCopy && (
+        <p className={css.recentLead}>No saved scenes yet. Scenes you save to Library appear here.</p>
+      )}
+    </dialog>
   );
 }

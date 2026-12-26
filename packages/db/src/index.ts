@@ -65,6 +65,7 @@ export type { PrismaClient } from './generated/client';
 
 export {
   learningStorageRoot,
+  learningFileSize,
   isLearningStoragePath,
   readLearningFile,
   writeLearningFile,

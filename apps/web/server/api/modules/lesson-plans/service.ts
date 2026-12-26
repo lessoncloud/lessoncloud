@@ -7,6 +7,17 @@ export const digest = (value: string) => createHash('sha256').update(value).dige
 export async function ownedPlan(db: TenantClient, p: AuthPrincipal, id: string) {
   const row = await db.lessonPlan.findFirst({ where: { id, ownerId: p.userId } });
   if (!row) throw new NotFoundError('Lesson draft');
+  const items = await db.$queryRaw<{ textValue: string; level: string | null; pos: number }[]>`
+    SELECT o.objective_text AS textValue, o.bloom_level AS level, o.position_index AS pos
+    FROM lesson_objectives o JOIN lesson_plans l ON l.id=o.plan_id
+    WHERE l.id=${id} AND l.owner_id=${p.userId} AND l.tenant_id=${p.tenantId} AND l.revision=${row.revision}
+    ORDER BY o.position_index`;
+  const definition = row.definition as Prisma.JsonObject;
+  if (items.length && Array.isArray(definition.objectives) && items.length === definition.objectives.length
+      && items.every((item, i) => Number(item.pos) === i)) {
+    row.definition = { ...definition, objectives: items.map(item => item.textValue),
+      ...(items.every(item => item.level) ? { bloomLevels: items.map(item => item.level) } : {}) };
+  }
   return row;
 }
 export async function lessonAsset(

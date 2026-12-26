@@ -524,3 +524,16 @@
 .studio header a.brand:hover {
   transform: scale(1.06);
 }
+
+/* Recent scenes, shown when the builder opens. */
+.studio dialog.recent[open] { width:min(820px, 95vw); height:auto; max-height:min(760px, 90dvh); overflow:auto; }
+.recentLead { margin:0; color:#626773; font-size:14px; }
+.recentGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px; }
+.recentCard { display:grid; gap:6px; padding:10px; border:1px solid #e3e5ec; border-radius:14px; background:#fff; text-align:left; cursor:pointer; transition:border-color .15s ease, box-shadow .15s ease; }
+.recentCard:hover, .recentCard:focus-visible { border-color:var(--accent, #4f46e5); box-shadow:0 6px 18px #4f46e51f; }
+.recentCard strong { overflow:hidden; font-size:14px; text-overflow:ellipsis; white-space:nowrap; }
+.recentCard small { color:#6b6d78; font-size:12px; }
+.recentThumb { display:grid; place-items:center; aspect-ratio:4 / 3; overflow:hidden; border-radius:10px; background:#f3f4f8; color:#7a7d8c; }
+.recentThumb img { width:100%; height:100%; object-fit:cover; }
+.recentCard[data-empty] .recentThumb { border:1.5px dashed #c7c9d6; background:#fafbfd; color:var(--accent, #4f46e5); }
+

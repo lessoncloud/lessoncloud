@@ -86,7 +86,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
     : undefined;
   return (
     <LearningLayout
-      title="Library"
+      title="Model library"
       hideHeading={!!studyModelId}
       description="Your 3D assets. Explore and organize the models used in your lessons."
     >

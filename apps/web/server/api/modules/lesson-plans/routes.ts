@@ -6,11 +6,19 @@ import { sendAssetContent } from '../content/routes';
 import { sendPrivateFile } from '../../lib/private-files';
 import { readLearningFile, isLearningStoragePath } from '@lessoncloud/db';
 import { lessonAnnotationRoutes } from './annotations';
+import { startAgentTurn } from '../learning-agent/agent-runner';
 import { lessonPreview } from './preview';
-import { randomBytes } from 'node:crypto';
+import {
+  awardPublishReward,
+  createLessonShare,
+  ensureLessonShare,
+  lessonImpact,
+  lessonShares,
+  noteFirstCompletion,
+} from './publishing';
 
 import { resolve } from 'node:path';
-import { withTenant, learningStorageRoot } from '@lessoncloud/db';
+import { withTenant, learningStorageRoot, recordAudit } from '@lessoncloud/db';
 import {
   lessonPlanSchema,
   lessonPlanRequestSchema,
@@ -336,7 +344,17 @@ export async function lessonPlanRoutes(
         },
       }),
     );
-    return { plan: { ...plan, release } };
+    const shared =
+      !!release?.reviewed &&
+      (await withTenant(p.tenantId, (db) =>
+        db.lessonShare.count({ where: { releaseId: release.id, revokedAt: null } }),
+      )) > 0;
+    return { plan: { ...plan, release: release && { ...release, shared } } };
+  });
+  app.get('/learning/lesson-plans/:id/impact', auth, async (request) => {
+    const p = request.principal!,
+      plan = await owned(p, idParams.parse(request.params).id);
+    return lessonImpact(p, plan.id);
   });
   /** Every saved version of a lesson: published releases and Study previews, oldest first. */
   app.get('/learning/lesson-plans/:id/history', auth, async (request) => {
@@ -522,6 +540,39 @@ export async function lessonPlanRoutes(
       }),
     });
   });
+  app.post('/learning/lesson-plans/:id/update-presentation', auth, async (request, reply) => {
+    const p = request.principal!,
+      { id } = idParams.parse(request.params);
+    requirePrivateAuthor(p);
+    if (env.AI_JOBS === 'off')
+      throw new ConflictError('Lesson writing is unavailable right now. Try again when the AI service is enabled.');
+    const input = parseBody(z.object({ revision: z.number().int().min(0) }).strict(), request.body);
+    const plan = await owned(p, id);
+    if (plan.revision !== input.revision)
+      throw new ConflictError('Save or reload the current draft first.');
+    const definition = parsePlan(plan.definition);
+    if (definition.format === 'document')
+      throw new ValidationError('Only presentations can be updated in the slide editor.');
+    if (definition.presentationEditorVersion === 2)
+      throw new ConflictError('This presentation already uses the current slide editor.');
+
+    const instruction =
+      'Regenerate the entire lesson presentation for the current 3D-first slide editor. Rewrite the full lesson and every section slide deck, not only one section. Preserve the lesson topic, audience, subject, objectives, total duration, language, chosen 3D models, and confirmed model annotations. Populate every slide with concise, accurate student-facing content, a useful visual direction, and a practical classroom action. Match the selected grade band and do not invent model details or unsupported facts.';
+    const task = await enqueue(p, 'agent_turn', {
+      threadId: '',
+      context: {
+        message: instruction,
+        audience: definition.audience,
+        durationMinutes: definition.durationMinutes,
+        sourceIds: definition.sourceIds,
+        proposalOnly: true,
+        plan: { id, revision: plan.revision, definition },
+      },
+      messages: [],
+    });
+    startAgentTurn(env, p, task.id);
+    return reply.code(202).send({ task });
+  });
   app.post('/learning/lesson-plans/:id/apply', auth, async (request) => {
     const p = request.principal!,
       { id } = idParams.parse(request.params);
@@ -575,13 +626,15 @@ export async function lessonPlanRoutes(
         .object({
           revision: z.number().int().min(0),
           review: lessonReviewSchema,
-          visibility: z.enum(['private', 'institution', 'public']).default('private'),
+          // 'link': private release plus a link students sign in to open.
+          visibility: z.enum(['private', 'link', 'institution', 'public']).default('private'),
           licenseType: lessonLicenseTypeSchema.default('All-Rights-Reserved'),
         })
         .strict(),
       request.body,
     );
     if (input.visibility === 'institution') requireTeacher(p);
+    const visibility = input.visibility === 'link' ? 'private' : input.visibility;
     const before = await owned(p, id),
       def = parsePlan(before.definition),
       excerpts = await validatePlan(p, def, input.visibility !== 'private');
@@ -602,7 +655,7 @@ export async function lessonPlanRoutes(
       });
       if (existing?.reviewed) {
         const latest = await db.lessonPlanRelease.findUniqueOrThrow({ where: { id: existing.id } });
-        return changeLessonAudience(db, latest, input.visibility, input.licenseType);
+        return changeLessonAudience(db, latest, visibility, input.licenseType);
       }
       const releaseRevision = existing ? plan.revision + 1 : plan.revision;
       await db.lessonPlan.update({
@@ -621,8 +674,31 @@ export async function lessonPlanRoutes(
           visibility: 'private',
         },
       });
-      return changeLessonAudience(db, created, input.visibility, input.licenseType);
+      await recordAudit(
+        {
+          action: 'lesson.published',
+          entityType: 'lesson-release',
+          entityId: created.id,
+          actorId: p.userId,
+          afterState: { planId: id, revision: releaseRevision, audience: input.visibility },
+        },
+        db,
+      );
+      return changeLessonAudience(db, created, visibility, input.licenseType);
     });
+    // "Only me": links to this version stop working.
+    if (input.visibility === 'private')
+      await withTenant(p.tenantId, (db) =>
+        db.lessonShare.updateMany({
+          where: { releaseId: release.id, ownerId: p.userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        }),
+      );
+    const share =
+      input.visibility === 'link' ? await ensureLessonShare(p, release.id, env.JWT_REFRESH_SECRET) : null;
+    // The reward is for publishing to Discover, once the release is actually public.
+    const reward =
+      release.visibility === 'public' ? await awardPublishReward(p, id, def.title) : null;
     return reply.code(201).send({
       release: {
         id: release.id,
@@ -630,7 +706,10 @@ export async function lessonPlanRoutes(
         revision: release.revision,
         visibility: release.visibility,
         licensing: release.licensing,
+        shared: !!share || undefined,
       },
+      share,
+      reward,
     });
   });
   app.get('/learning/lesson-plans/releases/:id', auth, async (request) => {
@@ -674,27 +753,14 @@ export async function lessonPlanRoutes(
     const r = await accessibleRelease(p, p.tenantId, id);
     if (r.ownerId !== p.userId || !r.reviewed)
       throw new ForbiddenError('Publish a reviewed lesson before sharing.');
-    const secret = randomBytes(24).toString('hex');
-    const share = await withTenant(p.tenantId, (db) =>
-      db.lessonShare.create({
-        data: { tenantId: p.tenantId, ownerId: p.userId, releaseId: id, tokenHash: digest(secret) },
-      }),
-    );
-    return reply.code(201).send({ shareId: share.id, code: `${p.tenantId}.${share.id}.${secret}` });
+    return reply.code(201).send(await createLessonShare(p, id, env.JWT_REFRESH_SECRET));
   });
   app.get('/learning/lesson-plans/releases/:id/shares', auth, async (request) => {
     const p = request.principal!,
       { id } = idParams.parse(request.params);
     const r = await accessibleRelease(p, p.tenantId, id);
     if (r.ownerId !== p.userId) throw new ForbiddenError();
-    return {
-      shares: await withTenant(p.tenantId, (db) =>
-        db.lessonShare.findMany({
-          where: { releaseId: id, ownerId: p.userId },
-          select: { id: true, revokedAt: true, createdAt: true },
-        }),
-      ),
-    };
+    return { shares: await lessonShares(p, id, env.JWT_REFRESH_SECRET) };
   });
   app.delete('/learning/lesson-plans/shares/:id', auth, async (request) => {
     const p = request.principal!,
@@ -867,6 +933,7 @@ export async function lessonPlanRoutes(
           'This lesson has reached its saved interaction limit. Contact the author.',
         );
       state.currentSection = section.id;
+      let finishedNow = false;
       if (input.kind === 'activity') {
         if (!section.activity || !input.action)
           throw new ValidationError('This section has no activity action.');
@@ -882,7 +949,10 @@ export async function lessonPlanRoutes(
           state.activities[section.id]?.status !== 'completed'
         )
           throw new ValidationError('Complete the inline activity before finishing this section.');
+        const wasDone = def.sections.every((s) => state.completed.includes(s.id));
         if (!state.completed.includes(section.id)) state.completed.push(section.id);
+        finishedNow =
+          !wasDone && def.sections.every((s) => state.completed.includes(s.id));
         const next = def.sections[def.sections.findIndex((s) => s.id === section.id) + 1];
         if (next) state.currentSection = next.id;
         state.feedback = next
@@ -894,6 +964,7 @@ export async function lessonPlanRoutes(
         where: { id: study.id },
         data: { revision: { increment: 1 }, state: json(state) },
       });
+      if (finishedNow && live.reviewed) await noteFirstCompletion(db, live, p.userId);
       return { revision: saved.revision, state: publicState(state) };
     });
   });

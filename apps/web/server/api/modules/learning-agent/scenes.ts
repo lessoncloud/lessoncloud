@@ -33,6 +33,27 @@ function meta(source: Row) {
   return (source.metadata ?? {}) as Partial<SceneMeta>;
 }
 
+// Load project and dependencies in one snapshot. Older rows without a
+// normalized scene still open from the original source metadata.
+async function readScene(source: Row): Promise<Partial<SceneMeta>> {
+  const [row] = await withTenant(source.tenantId, db => db.$queryRaw<{
+    project: string; camera: string | null; models: string | null;
+  }[]>`
+    SELECT CAST(s.project AS CHAR) AS project, CAST(s.view_settings AS CHAR) AS camera,
+      (SELECT CAST(JSON_ARRAYAGG(m.model_source_id) AS CHAR) FROM scene_models m
+       WHERE m.scene_id=s.source_id) AS models
+    FROM scenes s JOIN learning_sources p ON p.id=s.source_id
+    WHERE p.id=${source.id} AND p.owner_id=${source.ownerId} AND p.tenant_id=${source.tenantId}
+      AND p.storage_path='scene:json' AND p.status='ready'`);
+  if (!row) return meta(source);
+  const ids = new Set<string>(JSON.parse(row.models ?? '[]'));
+  const ordered = (meta(source).models ?? []).filter(id => ids.delete(id));
+  return {
+    scene: { project: JSON.parse(row.project), view: row.camera ? JSON.parse(row.camera) : undefined },
+    models: [...ordered, ...ids],
+  };
+}
+
 const vec = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const view = z
   .object({
@@ -104,7 +125,7 @@ async function checkedModels(tenantId: string, ownerId: string, input: z.infer<t
  */
 export async function sendScene(env: ApiEnv, request: ApiRequest, reply: ApiReply, source: Row) {
   const { part } = z.object({ part: z.string().uuid().optional() }).passthrough().parse(request.query ?? {});
-  const m = meta(source);
+  const m = await readScene(source);
   if (part) {
     if (!m.models?.includes(part)) throw new NotFoundError('Scene model');
     const model = await withTenant(source.tenantId, (db) =>
@@ -198,7 +219,7 @@ export function sceneRoutes(app: ApiApp) {
     );
     if (!row) throw new NotFoundError('Scene');
     reply.header('Cache-Control', 'private, no-store');
-    const m = meta(row);
+    const m = await readScene(row);
     return { id: row.id, title: row.title, project: m.scene?.project, view: m.scene?.view, models: m.models ?? [] };
   });
 }

@@ -1,8 +1,15 @@
 'use client';
+import { StorageUsage } from './storage-usage';
+import { CreditBalance } from './credit-balance';
+import { RegionalSettingsPanel } from './regional-settings';
+import { PasswordSettings } from './password-settings';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { UserRound, FolderLock, LogOut, Box } from 'lucide-react';
+import {
+  Accessibility, Bell, Box, CircleHelp, CreditCard, Database,
+  FolderLock, Globe, LogOut, Palette, ShieldCheck, UserRound,
+} from 'lucide-react';
 import { useState } from 'react';
 import { apiFetch } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -10,44 +17,86 @@ import { LearningLayout } from './learning-ui';
 import { useLearningProfile } from '../lib/learning-profile';
 import { ErrorNote } from '../components/ui/feedback';
 
+const sections = [
+  { id: 'profile', title: 'Basic info', icon: UserRound },
+  { id: 'security', title: 'Privacy & security', icon: ShieldCheck },
+  { id: 'billing', title: 'Subscriptions & billing', icon: CreditCard },
+  { id: 'data', title: 'Your Data', icon: Database },
+  { id: 'notifications', title: 'Notifications', icon: Bell, href: '/workspace/notifications' },
+  { id: 'appearance', title: 'Appearance', icon: Palette, disabled: true },
+  { id: 'language', title: 'Language & region', icon: Globe },
+  { id: 'accessibility', title: 'Accessibility', icon: Accessibility, disabled: true },
+  { id: 'apps', title: 'Connected apps', icon: Box },
+  { id: 'library', title: 'Your private library', icon: FolderLock, href: '/workspace/library' },
+  { id: 'help', title: 'Help & support', icon: CircleHelp, href: '/workspace/help' },
+];
+
 export function LearningSettings() {
   const { session, signOut } = useSession();
   const profile = useLearningProfile();
+  const params = useSearchParams();
+  const selected = params.has('sketchfab') ? 'apps' : params.get('section');
+  const active = sections.find((item) => !item.href && !item.disabled && item.id === selected) ?? sections[0]!;
   const [error, setError] = useState<string | null>(null);
+
   return (
-    <LearningLayout title="Settings" description="Your account and workspace access.">
+    <LearningLayout title="Settings" description="Account and workspace preferences" hideHeading>
       <div className="learning-settings-content">
-        <div className="learning-settings-profile">
-          <span>
-            <UserRound size={30} />
-          </span>
-          <div>
-            <h2>{session?.user.fullName}</h2>
-            <p>{session?.user.email}</p>
-            <p>
-              {profile
-                ? profile.persona === 'teacher'
-                  ? `Teacher · ${profile.workspace.name}`
-                  : `Learner · ${profile.workspace.name}`
-                : 'Loading your role…'}
-            </p>
-          </div>
-          <button onClick={() => void signOut().catch((e) => setError(e.message))}>
-            <LogOut size={16} />
-            Sign out
-          </button>
-        </div>
-        <div className="learning-settings-links">
-          <Link href="/workspace/library">
-            <FolderLock size={25} />
-            <div>
-              <h2>Your private library</h2>
-              <p>Models and sources you choose to use for learning.</p>
+        <nav aria-label="Settings">
+          {sections.map(({ id, title, icon: Icon, href, disabled }) => disabled ? (
+            <button type="button" key={id} disabled>
+              <Icon size={18} aria-hidden />
+              <span>{title}</span>
+            </button>
+          ) : (
+            <Link
+              key={id}
+              href={href ?? `/workspace/settings?section=${id}`}
+              scroll={href ? undefined : false}
+              aria-current={active.id === id ? 'page' : undefined}
+              onClick={() => setError(null)}
+            >
+              <Icon size={18} aria-hidden />
+              <span>{title}</span>
+            </Link>
+          ))}
+        </nav>
+        <section aria-labelledby="settings-title">
+          <h1 id="settings-title">{active.title}</h1>
+          {active.id === 'profile' && (
+            <div className="learning-settings-profile">
+              <span>
+                <UserRound size={30} />
+              </span>
+              <div>
+                <h3>{session?.user.fullName}</h3>
+                <p>{session?.user.email}</p>
+                <p>
+                  {profile
+                    ? profile.persona === 'teacher'
+                      ? `Teacher · ${profile.workspace.name}`
+                      : `Learner · ${profile.workspace.name}`
+                    : 'Loading your role…'}
+                </p>
+              </div>
             </div>
-          </Link>
-          <SketchfabConnector onError={setError} />
-        </div>
-        {error && <ErrorNote message={error} />}
+          )}
+          {active.id === 'data' && <StorageUsage />}
+          {(active.id === 'profile' || active.id === 'billing') && <CreditBalance billing={active.id === 'billing'} />}
+          {active.id === 'security' && <PasswordSettings email={session?.user.email} />}
+          {active.id === 'security' && (
+            <div className="learning-settings-connector">
+              <p>Sign out of LessonCloud on this device.</p>
+              <button type="button" onClick={() => void signOut().catch((e) => setError(e.message))}>
+                <LogOut size={16} aria-hidden />
+                Sign out
+              </button>
+            </div>
+          )}
+          {active.id === 'apps' && <SketchfabConnector onError={setError} />}
+          {active.id === 'language' && <RegionalSettingsPanel key={session?.user.id} />}
+          {error && <ErrorNote message={error} />}
+        </section>
       </div>
     </LearningLayout>
   );
@@ -103,21 +152,18 @@ function SketchfabConnector({ onError }: { onError: (message: string | null) => 
               ? 'Sketchfab didn’t complete the connection. Try again.'
               : 'Connect your account to save Sketchfab models to MSS when you create a lesson.';
   return (
-    <div>
-      <Box size={25} />
-      <div className="learning-settings-connector">
-        <h2>Sketchfab</h2>
-        <p role="status">{text}</p>
-        {data?.configured && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void (data.connected ? disconnect() : connect())}
-          >
-            {busy ? 'Please wait…' : data.connected ? 'Disconnect' : 'Connect Sketchfab'}
-          </button>
-        )}
-      </div>
+    <div className="learning-settings-connector">
+      <h3>Sketchfab</h3>
+      <p role="status">{text}</p>
+      {data?.configured && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void (data.connected ? disconnect() : connect())}
+        >
+          {busy ? 'Please wait…' : data.connected ? 'Disconnect' : 'Connect Sketchfab'}
+        </button>
+      )}
     </div>
   );
 }

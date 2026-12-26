@@ -1,0 +1,103 @@
+import { slideSchema, type Slide, type SlideBlock } from './presentation-templates';
+
+/** Recipes use the existing portable slide blocks. Authors can edit them after insertion. */
+export const teachingLayouts = {
+  hero: 'Hero visual',
+  annotated: 'Annotated visual',
+  diagram: 'Progressive diagram',
+  split: 'Split explanation',
+  compare: 'Comparison',
+  cause: 'Cause and effect',
+  process: 'Process',
+  worked: 'Worked example',
+  misconception: 'Misconception',
+  evidence: 'Evidence',
+  retrieval: 'Retrieval',
+  transfer: 'Transfer',
+  summary: 'Summary',
+} as const;
+export type TeachingLayout = keyof typeof teachingLayouts;
+
+export function teachingSlide(layout: TeachingLayout, title: string, body: string, labels: string[]): Slide {
+  const subject = title.trim().slice(0, 85) || 'the topic';
+  const facts = body.split(/\n+|(?<=[.!?])\s+/).map(s => s.replace(/^[-•*]\s*/, '').trim())
+    .filter(Boolean).slice(0, 4);
+  const detail = facts[0]?.slice(0, 300) || subject;
+  const reveal = (label: string): SlideBlock => ({ kind: 'reveal', label, answer: detail });
+  const board = (left: string, right: string): SlideBlock => ({ kind: 'board', left, right });
+  const make = (question: string, say: string, scene: Slide['scene'], blocks: SlideBlock[] = [], text = '') =>
+    slideSchema.parse({ step: teachingLayouts[layout], question, say, scene, blocks, text });
+  switch (layout) {
+    case 'hero':
+      return make(subject, 'Pause for silent observation. Ask for one detail that raises a question.', 'stage', [], 'What catches your attention?');
+    case 'annotated':
+      return make('Which detail helps explain ' + subject + '?', 'Name one feature, then ask what it does.', 'split',
+        labels.length ? [{ kind: 'parts', prompt: 'What does this part do?' }] : [reveal('Show one clue')]);
+    case 'diagram':
+      return make('How do the parts fit together?', 'Sketch each connection before revealing the next part.', 'split',
+        [{ kind: 'list', items: labels.length ? labels.slice(0, 5).map(x => x.slice(0, 100)) : ['Draw the whole', 'Mark one part', 'Connect it to the next part'] }], subject);
+    case 'split':
+      return make(subject, detail, 'split', [], detail.length <= 130 ? detail : 'Which detail explains the relationship?');
+    case 'compare':
+      return make('What distinguishes the two cases?', 'Use the same feature to compare both cases.', 'split',
+        [board(labels[0]?.slice(0, 40) || 'First case', labels[1]?.slice(0, 40) || 'Second case')], subject);
+    case 'cause':
+      return make('What happens if one condition changes?', 'Ask for the mechanism between the change and the result.', 'split',
+        [board('What changes', 'Predicted effect')], subject);
+    case 'process':
+      return make('How does the process unfold?', 'Ask for the next step before revealing it.', 'split',
+        [{ kind: 'steps', items: ['Identify the starting state', 'Trace the change', 'Describe the result'] }], subject);
+    case 'worked':
+      return make('How would you solve this example?', 'Demonstrate the method, then change one input for a second attempt.', 'spotlight',
+        [{ kind: 'steps', items: ['List the known quantities', 'Choose a rule and substitute', 'Check the result and its units'] }], subject);
+    case 'misconception':
+      return make('What might someone misunderstand about ' + subject + '?', 'Collect an initial explanation. Test it against the evidence.', 'spotlight', [reveal('Check the explanation')]);
+    case 'evidence':
+      return make('Which claim does the evidence support?', 'Separate what students observe from what they infer.', 'split',
+        [board('Observation', 'Inference')], subject);
+    case 'retrieval':
+      return make('What can you recall about ' + subject + '?', 'Allow quiet writing before anyone shares.', 'spotlight', [reveal('Check your recall')]);
+    case 'transfer':
+      return make('Where else could this idea apply?', 'Ask each learner to justify a prediction in an unfamiliar case.', 'spotlight', [], 'Choose a new example of ' + subject + ' and explain your prediction.');
+    case 'summary':
+      return make(subject, 'Ask students to connect the ideas in a single sentence.', 'spotlight',
+        [{ kind: 'list', items: (facts.length ? facts : [subject]).map(s => s.slice(0, 150)) }]);
+  }
+}
+
+/** Two short beats per guided section, with the last stage reserved for independent practice. */
+const stageLayouts = {
+  mystery: ['hero', 'cause', 'evidence', 'split', 'retrieval', 'misconception', 'transfer'],
+  story: ['hero', 'split', 'evidence', 'compare', 'cause', 'transfer', 'summary'],
+  visual: ['hero', 'annotated', 'process', 'diagram', 'cause', 'transfer', 'retrieval'],
+  claim: ['hero', 'evidence', 'annotated', 'compare', 'evidence', 'summary', 'transfer'],
+} as const;
+
+export function guidedSlides(
+  stage: { kind: keyof typeof stageLayouts; index: number },
+  source: { title: string; body: string; parts: string[] },
+  plan: string,
+): Slide[] {
+  const layout = stageLayouts[stage.kind][stage.index] ?? 'split';
+  const first = teachingSlide(layout, source.title, source.body, source.parts);
+  const opening = stage.index === 0;
+  const prediction = stage.kind === 'mystery' && stage.index === 1;
+  if (opening || prediction) {
+    first.question = source.title;
+    first.text = opening ? 'What question does this raise?' : 'Record a prediction before seeing the clues.';
+  }
+  first.say = plan.slice(0, 400);
+  const response = stage.index === 6 ? 'Explain your reasoning independently.'
+    : prediction ? 'What observation would change your prediction?'
+    : opening ? 'What would you need to find out first?'
+    : layout === 'compare' ? 'Which difference matters most, and why?'
+    : layout === 'cause' ? 'How does the first change lead to the next?'
+    : layout === 'evidence' ? 'What other conclusion fits these clues?'
+    : layout === 'retrieval' ? 'Compare your reconstruction with a partner.'
+    : layout === 'transfer' ? 'What stayed the same in the new case?'
+    : 'Explain one connection in your own words.';
+  return [first, slideSchema.parse({
+    step: 'Your reasoning', question: response, scene: 'spotlight',
+    say: 'Accept a sketch or a spoken explanation. Ask what supports it before giving feedback.',
+  })];
+}

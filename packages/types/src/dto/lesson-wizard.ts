@@ -1,3 +1,5 @@
+import { aiGenerationProvenanceSchema } from './ai-generation';
+import { bloomLevels, designFields } from './lesson-design';
 import { flows, flowSchema, flowSummary } from './presentation-flow';
 /**
  * Lesson creation as a conversation with LessonCloud ("From one prompt to a lesson ready to teach").
@@ -202,10 +204,14 @@ export const lessonGoalSchema = z.preprocess(
   },
   z
     .object({
+      ...designFields,
+      focusProvenance: aiGenerationProvenanceSchema.optional(),
       objectives: z.array(z.string().trim().min(1).max(200)).min(1).max(8),
       subject: z.string().trim().min(1).max(80),
     })
-    .strict(),
+    .strict()
+    .refine(g => !g.bloomLevels || g.bloomLevels.length === g.objectives.length,
+      'Each learning objective needs a Bloom level.'),
 );
 export type LessonGoal = z.output<typeof lessonGoalSchema>;
 
@@ -243,6 +249,11 @@ export type OutlineRequest = z.infer<typeof outlineRequestSchema>;
 export const outlineSectionSchema = z
   .object({
     role: z.enum(lessonSectionRoles),
+    bloomLevel: z.enum(bloomLevels).optional(),
+    teachingStage: z.object({
+      kind: flowSchema.shape.kind,
+      index: z.number().int().min(0).max(6),
+    }).strict().optional(),
     title: z.string().trim().min(3).max(160),
     summary: z.string().trim().min(3).max(400),
     minutes: z.number().int().min(1).max(180),
@@ -253,6 +264,7 @@ export type OutlineSection = z.infer<typeof outlineSectionSchema>;
 
 export const lessonOutlineSchema = z
   .object({
+    outlineProvenance: aiGenerationProvenanceSchema.optional(),
     title: z.string().trim().min(3).max(200),
     sections: z.array(outlineSectionSchema).min(3).max(10),
   })
@@ -333,7 +345,7 @@ export function fallbackOutline(input: OutlineRequest): LessonOutline {
     const duration=splitMinutes(input.minutes,stages.map(()=>1));
     return {title,sections:stages.map((purpose,i)=>{
       const model=i>0&&i<5?models[(i-1)%models.length]:undefined;
-      return {title:purpose,role:i===0?'hook':i===6?'check':model?'explore':'flipped',
+      return {title:purpose,teachingStage: { kind, index: i },role:i===0?'hook':i===6?'check':model?'explore':'flipped',
         modelReference:model?.reference??null,minutes:duration[i]!,
         summary:flowSummary(flow,topic,i)};
     })};

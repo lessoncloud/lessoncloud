@@ -18,12 +18,18 @@
  *   { "type": "chat", "messages": [...], "json": bool, "maxTokens"?: int, "temperature"?: float,
  *     "timeoutSeconds"?: int }
  *   -> result { "text": "..." }
+ *   { "type": "image", "prompt": "...", "size"?: "1024x1024" }
+ *   -> result { "mime": "image/png", "base64": "...", "bytes": int, "size": "WxH" }
+ *   { "type": "speech", "text": "...", "voice"?: "Mary" }
+ *   -> result { "mime": "audio/wav", "base64": "...", "bytes": int, "voice": string|null }
+ *   Files come back inline because jobs.php accepts at most 4 MB per request; larger ones fail.
  */
 declare(strict_types=1);
 
 const WORKER_QUEUES = ['ai_enrichment'];
 const IDLE_SLEEP_US = 900_000;      // between empty claims
 const ERROR_SLEEP_S = 5;            // after the jobs endpoint itself failed
+const MAX_FILE_BASE64 = 3_000_000;  // stays under jobs.php's 4 MB request limit
 
 $once = in_array('--once', $argv, true);
 $checkOnly = in_array('--check', $argv, true);
@@ -94,6 +100,29 @@ function ai(string $method, string $path, ?array $body, int $timeout): array
     return http($method, $aiBase . $path, ['Authorization' => 'Bearer ' . $cfg['ai_key']], $body, $timeout);
 }
 
+/** POST JSON, read the raw answer (a WAV file). Returns [status, body, content type, error]. */
+function aiRaw(string $path, array $body, int $timeout): array
+{
+    global $cfg, $aiBase;
+    $ch = curl_init($aiBase . $path);
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $cfg['ai_key'], 'Content-Type: application/json'],
+        CURLOPT_POSTFIELDS     => json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_FOLLOWLOCATION => false,
+    ]);
+    $raw = curl_exec($ch);
+    return [
+        (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE),
+        is_string($raw) ? $raw : '',
+        (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE),
+        $raw === false ? curl_error($ch) : '',
+    ];
+}
+
 /** A failure the worker reports; `retry` puts the job back in the queue if attempts remain. */
 final class JobFailure extends Exception
 {
@@ -142,6 +171,55 @@ function runChat(array $p): array
     return ['text' => $text];
 }
 
+function fileResult(string $bytes, string $mime, array $extra): array
+{
+    $base64 = base64_encode($bytes);
+    if (strlen($base64) > MAX_FILE_BASE64) {
+        throw new JobFailure('The generated file is too large to return (' . strlen($bytes) . ' bytes).', false);
+    }
+    return ['mime' => $mime, 'base64' => $base64, 'bytes' => strlen($bytes)] + $extra;
+}
+
+function runImage(array $p): array
+{
+    $prompt = trim((string)($p['prompt'] ?? ''));
+    if ($prompt === '' || mb_strlen($prompt) > 4000) {
+        throw new JobFailure('The image request needs a prompt of 1 to 4000 characters.', false);
+    }
+    $size = (string)($p['size'] ?? '1024x1024');
+    if (!preg_match('/^(\d{3,4})x(\d{3,4})$/', $size, $m) || $m[1] < 256 || $m[2] < 256 || $m[1] > 2048 || $m[2] > 2048) {
+        throw new JobFailure('Image size must be WxH with each side 256 to 2048.', false);
+    }
+    [$status, $data, $error] = ai('POST', '/v1/images/generations', ['prompt' => $prompt, 'size' => $size, 'n' => 1], 180);
+    if ($status !== 200 || !$data) {
+        throw aiFailure($status, $data, $error);
+    }
+    $png = base64_decode((string)($data['data'][0]['b64_json'] ?? ''), true);
+    if ($png === false || $png === '') {
+        throw new JobFailure('The AI service returned no image.', true);
+    }
+    return fileResult($png, 'image/png', ['size' => $size]);
+}
+
+function runSpeech(array $p): array
+{
+    $text = trim((string)($p['text'] ?? ''));
+    if ($text === '' || mb_strlen($text) > 20000) {
+        throw new JobFailure('The speech request needs text of 1 to 20000 characters.', false);
+    }
+    $voice = isset($p['voice']) && is_string($p['voice']) && $p['voice'] !== '' ? substr($p['voice'], 0, 40) : null;
+    $body = ['input' => $text] + ($voice ? ['voice' => $voice] : []);
+    [$status, $raw, $type, $error] = aiRaw('/v1/audio/speech', $body, 240);
+    if ($status !== 200) {
+        $data = json_decode($raw, true);
+        throw aiFailure($status, is_array($data) ? $data : null, $error);
+    }
+    if (strncmp($raw, 'RIFF', 4) !== 0) {
+        throw new JobFailure('The AI service did not return a WAV file' . ($type ? " ({$type})." : '.'), true);
+    }
+    return fileResult($raw, 'audio/wav', ['voice' => $voice]);
+}
+
 function handle(array $job): void
 {
     $payload = is_array($job['payload'] ?? null) ? $job['payload'] : [];
@@ -149,7 +227,9 @@ function handle(array $job): void
     $started = microtime(true);
     try {
         $result = match ($type) {
-            'chat'  => runChat($payload),
+            'chat'   => runChat($payload),
+            'image'  => runImage($payload),
+            'speech' => runSpeech($payload),
             default => throw new JobFailure("This worker does not know the job type '{$type}'.", false),
         };
         [$status, $data] = jobs('complete', ['id' => $job['id'], 'result' => $result]);

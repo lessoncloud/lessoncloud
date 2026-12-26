@@ -83,6 +83,22 @@ export const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: optionalString,
   GOOGLE_REDIRECT_URI: optionalUrl,
 
+  // --- email (Microsoft Graph, client credentials; app permission Mail.Send) ---
+  /** Absent means no email codes: signup skips verification and password reset is unavailable. */
+  Microsoft_Graph_API_Tenant_ID: optionalString,
+  Microsoft_Graph_API_Client_ID: optionalString,
+  Microsoft_Graph_API_Client_Secret: optionalString,
+  /** The mailbox codes are sent from. */
+  Microsoft_Graph_API_Platform_EMAIL: optionalString,
+  /** Reply-to address shown in those emails. */
+  Microsoft_Graph_API_SUPPORT_EMAIL: optionalString,
+  /** Cloudflare Turnstile. Absent means sign-in and code requests are not challenged. */
+  TURNSTILE_SECRET: optionalString,
+  /** Hostnames the widget may run on, comma-separated. Unset: PUBLIC_WEB_ORIGIN's host (+ localhost outside production). */
+  TURNSTILE_HOSTNAMES: optionalString,
+  /** Vercel Cron sends it as a Bearer token to scheduled jobs (publishing reminders). Unset: no jobs. */
+  CRON_SECRET: optionalString,
+
   // --- uploads (FR-3.1) ----------------------------------------------------
   /**
    * Where an in-flight upload is staged before the `asset-store` worker streams it to

@@ -1,7 +1,7 @@
 import { modelLabPath, sceneBuilderPath } from '../lib/studio-paths';
 import Link from 'next/link';
 import { ModelLabIcon, SceneBuilderIcon } from './studio-tools';
-import { Command, Globe2, GraduationCap, Share2, Sparkles, Tags } from 'lucide-react';
+import { ArrowUpRight, Command, Globe2, GraduationCap, Share2, Sparkles, Tags } from 'lucide-react';
 import { LearningLayout } from './learning-ui';
 
 const guides = [
@@ -13,7 +13,7 @@ const guides = [
       'Type what you want to teach on Home, for example “Photosynthesis for Class 7, 40 minutes”.',
       'LessonCloud recognises a lesson request and opens the planner, with its steps on the left.',
       'Choose slides or a document, confirm the class, pick 3D models and adjust the timed outline.',
-      'The lesson is written for you and saved to Teaching materials as a draft for you to review.',
+      'The lesson is written for you and saved to My lessons as a draft for you to review.',
     ],
     href: '/workspace',
     link: 'Go to Home',
@@ -80,11 +80,11 @@ const guides = [
     icon: Share2,
     title: 'Share with learners',
     steps: [
-      'Open a lesson from Teaching materials and choose who can learn from it.',
+      'Open a lesson from My lessons and choose who can learn from it.',
       'Review facts, answers and image rights before publishing.',
     ],
     href: '/workspace/lessons',
-    link: 'Open Teaching materials',
+    link: 'Open My lessons',
   },
   {
     id: 'shortcuts',
@@ -102,6 +102,24 @@ const guides = [
 export default function DocsPage() {
   return (
     <LearningLayout title="Docs" description="Short guides to everything you can do in LessonCloud.">
+      <a
+        href="https://academy.lessoncloud.app/"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="docs-academy-banner"
+      >
+        <span className="docs-academy-icon" aria-hidden>
+          <GraduationCap size={26} />
+        </span>
+        <span className="docs-academy-copy">
+          <strong>LessonCloud Academy</strong>
+          <span>Courses, walkthroughs and teaching ideas to get the most out of LessonCloud.</span>
+        </span>
+        <span className="docs-academy-cta">
+          Visit the Academy <ArrowUpRight size={16} aria-hidden />
+          <span className="sr-only"> (opens in a new tab)</span>
+        </span>
+      </a>
       <nav aria-label="Guides" className="flex flex-wrap gap-2">
         {guides.map((guide) => (
           <a

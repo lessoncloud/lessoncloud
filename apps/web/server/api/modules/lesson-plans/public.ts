@@ -11,6 +11,7 @@ import type { ApiEnv } from '../../env';
 import { NotFoundError, ForbiddenError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { changeLessonAudience } from './licensing';
+import { awardPublishReward } from './publishing';
 import type { JobProducer } from '../../lib/jobs';
 import {
   lessonLicenseTypeSchema,
@@ -101,6 +102,8 @@ export async function publicLessonRoutes(
         const row = await db.lessonPlanRelease.findUniqueOrThrow({ where: { id } });
         return changeLessonAudience(db, row, visibility, licenseType);
       });
+      if (release.visibility === 'public')
+        await awardPublishReward(p, existing.planId, lessonPlanSchema.parse(existing.definition).title);
       return {
         release: { id: release.id, visibility: release.visibility, licensing: release.licensing },
       };

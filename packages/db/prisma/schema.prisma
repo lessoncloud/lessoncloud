@@ -965,6 +965,20 @@ model PlatformPasskey {
   @@index([userId])
   @@map("platform_passkeys")
 }
+/// One-time email codes for signup, password reset and password change. Platform-level: a code is
+/// requested before any tenant context exists. Only an HMAC of the code is stored.
+model EmailCode {
+  id         String    @id @default(uuid()) @db.Char(36)
+  email      String    @db.VarChar(254)
+  purpose    String    @db.VarChar(32)
+  codeHash   String    @map("code_hash") @db.VarChar(64)
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  @@index([email, purpose, createdAt])
+  @@map("email_codes")
+}
 model PlatformEvent {
   id String @id @default(uuid()) @db.Char(36)
   actorId String @map("actor_id") @db.Char(36)
