@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { withTenant } from '@lessoncloud/db';
 import { detectLessonLanguage, LESSON_LANGUAGES } from '@lessoncloud/types';
-import { reviewSceneAnswer, simLayer, vec3, type ProjectLike, type SceneAnswerReview } from '@lessoncloud/types/scene';
+import { NOTHING_VISIBLE, reviewSceneAnswer, simLayer, vec3, type ProjectLike, type SceneAnswerReview } from '@lessoncloud/types/scene';
 import type { ApiApp } from '../../lib/router';
 import type { ApiEnv } from '../../env';
 import { AiError, aiConfig, chat, parseJsonAnswer, requireAi, type ChatMessage } from '../../lib/ai';
@@ -192,7 +192,11 @@ export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
         );
         if (repaired.ops.length && (repaired.problems.length < best.problems.length || !best.ops.length)) best = repaired;
       }
-      if (!best.ops.length) throw new ConflictError('The AI gave an unusable answer. Try describing the scene another way.', 'AI_BAD_ANSWER');
+      if (!best.ops.length || best.problems.includes(NOTHING_VISIBLE))
+        throw new ConflictError(
+          'The AI did not build anything you can see. Try again, or describe the objects you want in the scene.',
+          'AI_BAD_ANSWER',
+        );
       return {
         summary: best.summary,
         ops: best.ops,

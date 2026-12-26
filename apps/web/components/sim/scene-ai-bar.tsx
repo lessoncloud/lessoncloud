@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ChevronDown, Loader2, Sparkles, Undo2, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, Loader2, Sparkles, Undo2, X } from 'lucide-react';
 import type * as T from 'three';
 import type { SceneOp } from '@lessoncloud/types/scene';
 import { apiFetch, ApiRequestError } from '../../lib/api';
@@ -35,6 +35,7 @@ export function SceneAiBar({
   undo,
   autoFocus,
   hero,
+  onAccept,
 }: {
   /** On an empty scene the bar opens up into one centred panel with ideas and starters. */
   hero?: Hero;
@@ -46,6 +47,8 @@ export function SceneAiBar({
   /** Applies the changes; returns what changed and what could not be applied. */
   apply: (answer: AiAnswer) => Promise<{ changes: string[]; errors: string[] }>;
   undo: () => void;
+  /** Keeps the AI's changes and closes the start panel, so the scene shows. */
+  onAccept?: () => void;
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -196,8 +199,16 @@ export function SceneAiBar({
             >
               <Undo2 size={14} /> Undo
             </button>
-            <button type="button" aria-label="Dismiss" onClick={() => setResult(null)}>
-              <X size={14} />
+            <button
+              type="button"
+              className={css.accept}
+              onClick={() => {
+                setResult(null);
+                setOpen(false);
+                onAccept?.();
+              }}
+            >
+              <Check size={14} /> {hero ? 'Accept and open' : 'Accept'}
             </button>
           </div>
           {open && (
