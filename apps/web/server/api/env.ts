@@ -122,6 +122,9 @@ export const envSchema = z.object({
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
   ANTHROPIC_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 
+  /** Origin of the separate admin portal. When set, this app stops serving platform administration. */
+  ADMIN_APP_ORIGIN: optionalUrl,
+
   /** Public HTTPS origin of the web app. */
   PUBLIC_WEB_ORIGIN: z.string().default('https://localhost'),
 });

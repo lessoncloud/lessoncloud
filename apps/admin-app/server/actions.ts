@@ -1,0 +1,603 @@
+'use server';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { hashRecoveryCode, newRecoveryCodes } from '@/lib/crypto';
+import { plural } from '@/lib/format';
+import { can, PLATFORM_ROLES, ROLE_LABEL } from '@/lib/permissions';
+import { APPLIED, commit, eventStatement, maybe, read, sql, stamp, str, transaction, workspaceAudit } from './db';
+import { env } from './env';
+import { deletePasskey } from './passkeys';
+import { AUDIENCES, searchEverything, type Audience } from './queries';
+import { Refused, run, type Result } from './run';
+
+const id = z.string().uuid('That item no longer exists.');
+const reason = z.string().trim().min(5, 'Give a reason of at least 5 characters.').max(500);
+const withReason = z.object({ id, reason }).strict();
+const onlyId = z.object({ id }).strict();
+const email = z.string().trim().toLowerCase().email('Enter a valid email address.').max(254);
+const memberRole = z.enum(['TenantAdmin', 'Creator', 'Assessor', 'Developer', 'Viewer', 'Learner']);
+
+// ------------------------------------------------------------------ accounts
+
+export async function suspendAccount(input: unknown): Promise<Result> {
+  return run({ permission: 'accounts.manage', sensitive: true, schema: withReason }, input, async (me, data) => {
+    if (data.id === me.userId) throw new Refused('You can’t suspend your own account.');
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.user.deactivated', targetId: data.id, details: { reason: data.reason } },
+      {
+        from: 'users u',
+        where: `u.id = ? AND u.status <> 'suspended'
+          AND NOT EXISTS (SELECT 1 FROM platform_access a WHERE a.user_id = u.id AND a.revoked_at IS NULL)`,
+        params: [data.id],
+      },
+      (event) => [
+        sql(`UPDATE users SET status = 'suspended', updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND ${APPLIED}`, [data.id, event]),
+        sql(
+          `UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3), revoked_reason = 'suspended_by_platform' WHERE user_id = ? AND revoked_at IS NULL AND ${APPLIED}`,
+          [data.id, event],
+        ),
+      ],
+    );
+    if (!done) throw new Refused('Nothing changed. The account is already suspended, or it still has admin access, which must be removed first.');
+    return { message: 'Account suspended and signed out.' };
+  });
+}
+
+export async function restoreAccount(input: unknown): Promise<Result> {
+  return run({ permission: 'accounts.manage', sensitive: true, schema: withReason }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.user.activated', targetId: data.id, details: { reason: data.reason } },
+      { from: 'users', where: "id = ? AND status = 'suspended'", params: [data.id] },
+      (event) => [
+        sql(`UPDATE users SET status = 'active', updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND ${APPLIED}`, [data.id, event]),
+      ],
+    );
+    if (!done) throw new Refused('This account is not suspended.');
+    return { message: 'Account restored.' };
+  });
+}
+
+export async function signOutAccount(input: unknown): Promise<Result> {
+  return run({ permission: 'accounts.manage', sensitive: true, schema: onlyId }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.user.signed_out', targetId: data.id },
+      { from: 'sessions', where: 'user_id = ? AND revoked_at IS NULL', params: [data.id] },
+      (event) => [
+        sql(
+          `UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3), revoked_reason = 'signed_out_by_platform' WHERE user_id = ? AND revoked_at IS NULL AND ${APPLIED}`,
+          [data.id, event],
+        ),
+      ],
+    );
+    if (!done) throw new Refused('This person has no open sessions.');
+    return { message: 'Signed out. Open pages stop working within 15 minutes.' };
+  });
+}
+
+export async function changeMemberRole(input: unknown): Promise<Result> {
+  const schema = z.object({ id, role: memberRole, reason }).strict();
+  return run({ permission: 'accounts.manage', sensitive: true, schema }, input, async (me, data) => {
+    const [[current], [role]] = await read(
+      sql(
+        `SELECT u.tenant_id, r.name FROM users u LEFT JOIN user_roles ur ON ur.user_id = u.id AND ur.tenant_id = u.tenant_id
+           LEFT JOIN roles r ON r.id = ur.role_id WHERE u.id = ?`,
+        [data.id],
+      ),
+      sql('SELECT id FROM roles WHERE name = ?', [data.role]),
+  );
+    if (!current || !role) throw new Refused('That account or role no longer exists.');
+    const tenantId = str(current.tenant_id);
+    const done = await commit(
+      {
+        actorId: me.userId,
+        action: 'platform.user.role_changed',
+        targetId: data.id,
+        details: { from: maybe(current.name), to: data.role, reason: data.reason },
+      },
+      {
+        // Institutions only, a real change, and never the last working administrator.
+        from: `users u JOIN tenants t ON t.id = u.tenant_id LEFT JOIN user_roles ur ON ur.user_id = u.id AND ur.tenant_id = u.tenant_id
+               LEFT JOIN roles r ON r.id = ur.role_id`,
+        where: `u.id = ? AND t.kind = 'organization' AND (r.name IS NULL OR r.name <> ?)
+          AND (r.name IS NULL OR r.name NOT IN ('TenantAdmin', 'SuperAdmin') OR ? = 'TenantAdmin' OR EXISTS (
+            SELECT 1 FROM users o JOIN user_roles our ON our.user_id = o.id AND our.tenant_id = o.tenant_id JOIN roles orr ON orr.id = our.role_id
+             WHERE o.tenant_id = u.tenant_id AND o.id <> u.id AND o.status = 'active' AND orr.name IN ('TenantAdmin', 'SuperAdmin')))`,
+        params: [data.id, data.role, data.role],
+      },
+      (event) => [
+        sql(`DELETE FROM user_roles WHERE user_id = ? AND tenant_id = ? AND ${APPLIED}`, [data.id, tenantId, event]),
+        sql(
+          `INSERT INTO user_roles (id, tenant_id, user_id, role_id, assigned_at) SELECT ?, ?, ?, ?, UTC_TIMESTAMP(3) FROM DUAL WHERE ${APPLIED}`,
+          [randomUUID(), tenantId, data.id, str(role.id), event],
+        ),
+        sql(
+          `UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3), revoked_reason = 'role_changed' WHERE user_id = ? AND revoked_at IS NULL AND ${APPLIED}`,
+          [data.id, event],
+        ),
+        workspaceAudit(event, {
+          tenantId,
+          action: 'tenant.user_role_changed',
+          entityType: 'user',
+          entityId: data.id,
+          after: { from: maybe(current.name), to: data.role },
+        }),
+      ],
+    );
+    if (!done)
+      throw new Refused('Nothing changed. They may already have this role, be in a personal workspace, or be the institution’s last administrator.');
+    return { message: 'Role changed. They need to sign in again.' };
+  });
+}
+
+// ---------------------------------------------------------------- workspaces
+
+export async function suspendWorkspace(input: unknown): Promise<Result> {
+  return run({ permission: 'workspaces.manage', sensitive: true, schema: withReason }, input, async (me, data) => {
+    if (data.id === me.tenantId) throw new Refused('You can’t suspend your own workspace.');
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.tenant.suspended', targetId: data.id, details: { reason: data.reason } },
+      {
+        // Suspending an administrator's workspace would lock them out of this portal.
+        from: 'tenants t',
+        where: `t.id = ? AND t.status = 'active' AND NOT EXISTS (
+          SELECT 1 FROM platform_access a JOIN users u ON u.id = a.user_id WHERE u.tenant_id = t.id AND a.revoked_at IS NULL)`,
+        params: [data.id],
+      },
+      (event) => [
+        sql(
+          `UPDATE tenants SET status = 'suspended', suspended_at = UTC_TIMESTAMP(3), suspended_reason = ?, updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND ${APPLIED}`,
+          [data.reason, data.id, event],
+        ),
+        sql(
+          `UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3), revoked_reason = 'tenant_suspended' WHERE tenant_id = ? AND revoked_at IS NULL AND ${APPLIED}`,
+          [data.id, event],
+        ),
+        workspaceAudit(event, {
+          tenantId: data.id,
+          action: 'tenant.suspended',
+          entityType: 'tenant',
+          entityId: data.id,
+          after: { status: 'suspended', reason: data.reason },
+        }),
+      ],
+    );
+    if (!done) throw new Refused('Nothing changed. The workspace is already suspended, or someone with admin access belongs to it.');
+    return { message: 'Workspace suspended. Its members are signed out.' };
+  });
+}
+
+export async function restoreWorkspace(input: unknown): Promise<Result> {
+  return run({ permission: 'workspaces.manage', sensitive: true, schema: withReason }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.tenant.restored', targetId: data.id, details: { reason: data.reason } },
+      { from: 'tenants', where: "id = ? AND status = 'suspended'", params: [data.id] },
+      (event) => [
+        sql(
+          `UPDATE tenants SET status = 'active', suspended_at = NULL, suspended_reason = NULL, updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND ${APPLIED}`,
+          [data.id, event],
+        ),
+        workspaceAudit(event, {
+          tenantId: data.id,
+          action: 'tenant.reinstated',
+          entityType: 'tenant',
+          entityId: data.id,
+          after: { status: 'active', reason: data.reason },
+        }),
+      ],
+    );
+    if (!done) throw new Refused('This workspace is not suspended.');
+    return { message: 'Workspace restored.' };
+  });
+}
+
+const INVITE_DAYS = 7;
+/** Same `<workspace>.<secret>` format as the web app's own invitations, which accept this link. */
+function invitation(tenantId: string) {
+  const secret = randomBytes(48).toString('base64url');
+  const token = `${tenantId.replaceAll('-', '').toLowerCase()}.${secret}`;
+  return {
+    tokenHash: createHash('sha256').update(secret).digest('hex'),
+    expiresAt: stamp(new Date(Date.now() + INVITE_DAYS * 86_400_000)),
+    link: `${env().webOrigin}/learn/join-institution?token=${encodeURIComponent(token)}`,
+  };
+}
+
+export async function createInstitution(input: unknown): Promise<Result<{ id: string; link: string }>> {
+  const schema = z.object({ name: z.string().trim().min(2, 'Enter the institution’s name.').max(120), email }).strict();
+  return run({ permission: 'workspaces.manage', sensitive: true, schema }, input, async (me, data) => {
+    const base =
+      data.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'institution';
+    const tenantId = randomUUID();
+    const [[taken]] = await read(sql('SELECT 1 AS n FROM tenants WHERE slug = ?', [base]));
+    const slug = taken ? `${base}-${randomBytes(3).toString('hex')}` : base;
+    const invite = invitation(tenantId);
+    await transaction([
+      sql(
+        `INSERT INTO tenants (id, name, slug, kind, status, created_at, updated_at) VALUES (?, ?, ?, 'organization', 'active', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+        [tenantId, data.name, slug],
+      ),
+      sql(
+        `INSERT INTO tenant_settings (id, tenant_id, default_polycount_budget, required_metadata_fields, allowed_categories, created_at, updated_at)
+         VALUES (?, ?, 50000, '[]', '[]', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+        [randomUUID(), tenantId],
+      ),
+      sql(
+        `INSERT INTO invites (id, tenant_id, email, role, token_hash, expires_at, created_at) VALUES (?, ?, ?, 'TenantAdmin', ?, ?, UTC_TIMESTAMP(3))`,
+        [randomUUID(), tenantId, data.email, invite.tokenHash, invite.expiresAt],
+      ),
+      eventStatement({
+        actorId: me.userId,
+        action: 'platform.tenant.created',
+        targetId: tenantId,
+        details: { name: data.name, administrator: data.email },
+      }),
+    ]);
+    return { message: 'Institution created.', data: { id: tenantId, link: invite.link } };
+  });
+}
+
+export async function inviteMember(input: unknown): Promise<Result<{ link: string }>> {
+  const schema = z.object({ id, email, role: memberRole }).strict();
+  return run({ permission: 'workspaces.manage', sensitive: true, schema }, input, async (me, data) => {
+    const invite = invitation(data.id);
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.tenant.invited', targetId: data.id, details: { email: data.email, role: data.role } },
+      {
+        from: 'tenants t',
+        where: `t.id = ? AND t.kind = 'organization' AND t.status = 'active' AND NOT EXISTS (
+          SELECT 1 FROM users u WHERE u.tenant_id = t.id AND u.email = ? AND (u.status <> 'suspended' OR EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id)))`,
+        params: [data.id, data.email],
+      },
+      (event) => [
+        sql(`DELETE FROM invites WHERE tenant_id = ? AND email = ? AND accepted_at IS NULL AND ${APPLIED}`, [data.id, data.email, event]),
+        sql(
+          `INSERT INTO invites (id, tenant_id, email, role, token_hash, expires_at, created_at)
+           SELECT ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3) FROM DUAL WHERE ${APPLIED}`,
+          [randomUUID(), data.id, data.email, data.role, invite.tokenHash, invite.expiresAt, event],
+        ),
+        workspaceAudit(event, {
+          tenantId: data.id,
+          action: 'tenant.user_invited',
+          entityType: 'tenant',
+          entityId: data.id,
+          after: { email: data.email, role: data.role },
+        }),
+      ],
+    );
+    if (!done) throw new Refused('Not invited. The person is already a member, or the institution is suspended.');
+    return { message: 'Invitation created.', data: { link: invite.link } };
+  });
+}
+
+// ------------------------------------------------------------------- content
+
+export async function takeDownLesson(input: unknown): Promise<Result> {
+  return run({ permission: 'content.moderate', sensitive: true, schema: withReason }, input, async (me, data) => {
+    const [[lesson]] = await read(
+      sql(
+        `SELECT p.title, p.tenant_id, rel.owner_id FROM public_lesson_entries p LEFT JOIN lesson_plan_releases rel ON rel.id = p.id WHERE p.id = ?`,
+        [data.id],
+      ),
+  );
+    if (!lesson) throw new Refused('This lesson is no longer public.');
+    const tenantId = str(lesson.tenant_id);
+    const done = await commit(
+      {
+        actorId: me.userId,
+        action: 'platform.lesson.taken_down',
+        targetId: data.id,
+        details: { title: str(lesson.title), reason: data.reason },
+      },
+      { from: 'public_lesson_entries', where: 'id = ?', params: [data.id] },
+      (event) => [
+        sql(
+          `UPDATE lesson_plan_releases SET visibility = 'private',
+              licensing = JSON_SET(licensing, '$.status', 'revoked', '$.intent', 'private', '$.revokedAt', ?) WHERE id = ? AND ${APPLIED}`,
+          [new Date().toISOString(), data.id, event],
+        ),
+        sql(`DELETE FROM public_lesson_entries WHERE id = ? AND ${APPLIED}`, [data.id, event]),
+        workspaceAudit(event, {
+          tenantId,
+          action: 'lesson.license_withdrawn',
+          entityType: 'lesson-release',
+          entityId: data.id,
+          after: { visibility: 'private', reason: data.reason },
+        }),
+        ...(lesson.owner_id
+          ? [
+              sql(
+                `INSERT INTO notifications (id, tenant_id, user_id, type, payload, created_at)
+                 SELECT ?, ?, ?, 'lesson.taken_down', ?, UTC_TIMESTAMP(3) FROM DUAL WHERE ${APPLIED}`,
+                [
+                  randomUUID(),
+                  tenantId,
+                  str(lesson.owner_id),
+                  JSON.stringify({
+                    title: `“${str(lesson.title)}” is no longer public`,
+                    body: `The LessonCloud team removed it from the public library. Reason: ${data.reason}`,
+                  }),
+                  event,
+                ],
+              ),
+            ]
+          : []),
+      ],
+    );
+    if (!done) throw new Refused('This lesson is no longer public.');
+    return { message: 'Lesson taken down. Its author was notified.' };
+  });
+}
+
+// ---------------------------------------------------------------------- jobs
+
+export async function retryJob(input: unknown): Promise<Result> {
+  return run({ permission: 'jobs.manage', schema: onlyId }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.job.retried', targetId: data.id },
+      {
+        from: `jobs j JOIN learning_tasks k ON k.id = j.entity_id AND k.tenant_id = j.tenant_id`,
+        where: `j.id = ? AND j.status = 'failed' AND j.entity_type = 'learning_task' AND k.status IN ('failed', 'expired')`,
+        params: [data.id],
+      },
+      (event) => [
+        // The worker skips a job whose task is no longer waiting, so both go back to the queue.
+        sql(
+          `UPDATE learning_tasks SET status = 'queued', error = NULL, updated_at = UTC_TIMESTAMP(3)
+            WHERE id = (SELECT entity_id FROM jobs WHERE id = ?) AND ${APPLIED}`,
+          [data.id, event],
+        ),
+        sql(
+          `UPDATE jobs SET status = 'queued', attempts = 0, error = NULL, started_at = NULL, finished_at = NULL, updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND ${APPLIED}`,
+          [data.id, event],
+        ),
+      ],
+    );
+    if (!done) throw new Refused('This job can’t be retried. The person may have cancelled it or started again.');
+    return { message: 'Job put back in the queue.' };
+  });
+}
+
+const closeTasks = (where: string) =>
+  `UPDATE learning_tasks k JOIN jobs j ON j.entity_type = 'learning_task' AND j.entity_id = k.id AND j.tenant_id = k.tenant_id
+      SET k.status = 'failed', k.error = 'This work was stopped by the LessonCloud team. Start it again.', k.updated_at = UTC_TIMESTAMP(3)
+    WHERE ${where} AND k.status IN ('queued', 'active', 'awaiting_approval') AND ${APPLIED}`;
+const closeJobs = (where: string) =>
+  `UPDATE jobs j SET j.status = 'failed', j.error = 'Stopped by the LessonCloud team.', j.finished_at = UTC_TIMESTAMP(3), j.updated_at = UTC_TIMESTAMP(3)
+    WHERE ${where} AND ${APPLIED}`;
+
+export async function cancelJob(input: unknown): Promise<Result> {
+  return run({ permission: 'jobs.manage', schema: onlyId }, input, async (me, data) => {
+    const live = "j.id = ? AND j.status IN ('queued', 'active', 'delayed')";
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.job.cancelled', targetId: data.id },
+      { from: 'jobs j', where: live, params: [data.id] },
+      (event) => [sql(closeTasks(live), [data.id, event]), sql(closeJobs(live), [data.id, event])],
+    );
+    if (!done) throw new Refused('This job already finished.');
+    return { message: 'Job cancelled.' };
+  });
+}
+
+export async function closeStaleJobs(): Promise<Result> {
+  return run({ permission: 'jobs.manage', schema: z.undefined() }, undefined, async (me) => {
+    const stale = "j.status = 'queued' AND j.created_at < UTC_TIMESTAMP(3) - INTERVAL 1 DAY";
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.jobs.stale_closed' },
+      { from: 'jobs j', where: stale, params: [] },
+      (event) => [sql(closeTasks(stale), [event]), sql(closeJobs(stale), [event])],
+    );
+    if (!done) throw new Refused('No job has been waiting for more than a day.');
+    return { message: 'Stale jobs closed.' };
+  });
+}
+
+// ------------------------------------------------- feedback & announcements
+
+export async function resolveFeedback(input: unknown): Promise<Result> {
+  return run({ permission: 'feedback.manage', schema: onlyId }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.feedback.resolved', targetId: data.id },
+      {
+        from: 'audit_logs f',
+        where: `f.id = ? AND f.action = 'feedback.submitted' AND NOT EXISTS (
+          SELECT 1 FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id)`,
+        params: [data.id],
+      },
+      () => [],
+    );
+    if (!done) throw new Refused('This feedback was already resolved.');
+    return { message: 'Marked as resolved.' };
+  });
+}
+
+export async function sendAnnouncement(input: unknown): Promise<Result> {
+  const schema = z
+    .object({
+      title: z.string().trim().min(3, 'Write a title of at least 3 characters.').max(120),
+      body: z.string().trim().min(5, 'Write a message of at least 5 characters.').max(1000),
+      audience: z.enum(Object.keys(AUDIENCES) as [Audience, ...Audience[]]),
+    })
+    .strict();
+  return run({ permission: 'announcements.manage', sensitive: true, schema }, input, async (me, data) => {
+    const announcementId = randomUUID();
+    const kind = { everyone: null, institutions: 'organization', individuals: 'personal' }[data.audience];
+    const results = await transaction([
+      sql(
+        `INSERT INTO notifications (id, tenant_id, user_id, type, payload, created_at)
+         SELECT UUID(), u.tenant_id, u.id, 'platform.announcement', ?, UTC_TIMESTAMP(3) FROM users u JOIN tenants t ON t.id = u.tenant_id
+          WHERE u.status = 'active' AND t.status = 'active' ${kind ? 'AND t.kind = ?' : ''}`,
+        [JSON.stringify({ title: data.title, body: data.body, announcementId }), ...(kind ? [kind] : [])],
+      ),
+      eventStatement({
+        actorId: me.userId,
+        action: 'platform.announcement.sent',
+        targetId: announcementId,
+        details: { title: data.title, body: data.body, audience: data.audience },
+      }),
+    ]);
+    return { message: `Announcement sent to ${plural(results[0]!.affectedRows, 'account')}.` };
+  });
+}
+
+export async function withdrawAnnouncement(input: unknown): Promise<Result> {
+  return run({ permission: 'announcements.manage', sensitive: true, schema: onlyId }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.announcement.withdrawn', targetId: data.id },
+      {
+        from: 'platform_events e',
+        where: `e.action = 'platform.announcement.sent' AND e.target_id = ? AND NOT EXISTS (
+          SELECT 1 FROM platform_events w WHERE w.action = 'platform.announcement.withdrawn' AND w.target_id = e.target_id)`,
+        params: [data.id],
+      },
+      (event) => [
+        sql(
+          `DELETE FROM notifications WHERE type = 'platform.announcement' AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.announcementId')) = ? AND ${APPLIED}`,
+          [data.id, event],
+        ),
+      ],
+    );
+    if (!done) throw new Refused('This announcement was already withdrawn.');
+    return { message: 'Announcement removed from everyone’s notifications.' };
+  });
+}
+
+// ---------------------------------------------------------------------- team
+
+/** True while someone other than `?` is an administrator who can actually sign in. */
+const ANOTHER_ADMIN = `EXISTS (SELECT 1 FROM platform_access o JOIN users ou ON ou.id = o.user_id JOIN tenants ot ON ot.id = ou.tenant_id
+  WHERE o.user_id <> ? AND o.role = 'PlatformAdmin' AND o.revoked_at IS NULL AND o.secret_cipher IS NOT NULL AND ou.status = 'active' AND ot.status = 'active')`;
+
+export async function grantAccess(input: unknown): Promise<Result> {
+  const schema = z.object({ id, role: z.enum(PLATFORM_ROLES) }).strict();
+  return run({ permission: 'team.manage', sensitive: true, schema }, input, async (me, data) => {
+    if (data.id === me.userId) throw new Refused('You can’t change your own access. Ask another administrator.');
+    // Giving access again to someone who had not set up an authenticator restarts their 72 hours.
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.access.granted', targetId: data.id, details: { role: data.role } },
+      {
+        from: 'users u JOIN tenants t ON t.id = u.tenant_id',
+        where: `u.id = ? AND u.status = 'active' AND t.status = 'active' AND NOT EXISTS (
+          SELECT 1 FROM platform_access a WHERE a.user_id = u.id AND a.revoked_at IS NULL AND a.role = ? AND a.secret_cipher IS NOT NULL)
+          AND (? = 'PlatformAdmin' OR ${ANOTHER_ADMIN})`,
+        params: [data.id, data.role, data.role, data.id],
+      },
+      (event) => [
+        // Someone whose access had been removed sets up a new authenticator.
+        sql(
+          `UPDATE platform_access SET secret_cipher = NULL, pending_cipher = NULL, recovery_hashes = '[]' WHERE user_id = ? AND revoked_at IS NOT NULL AND ${APPLIED}`,
+          [data.id, event],
+        ),
+        sql(
+          `INSERT INTO platform_access (user_id, role, recovery_hashes, created_at, updated_at)
+           SELECT ?, ?, '[]', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) FROM DUAL WHERE ${APPLIED}
+           ON DUPLICATE KEY UPDATE role = ?, revoked_at = NULL, updated_at = UTC_TIMESTAMP(3)`,
+          [data.id, data.role, event, data.role],
+        ),
+        sql(`DELETE FROM platform_console_sessions WHERE user_id = ? AND ${APPLIED}`, [data.id, event]),
+      ],
+    );
+    if (!done) throw new Refused('Nothing changed. They already have this role, or their account or workspace is suspended.');
+    return { message: `${ROLE_LABEL[data.role]} access given. They have 72 hours to sign in and finish setup.` };
+  });
+}
+
+export async function revokeAccess(input: unknown): Promise<Result> {
+  return run({ permission: 'team.manage', sensitive: true, schema: withReason }, input, async (me, data) => {
+    if (data.id === me.userId) throw new Refused('You can’t remove your own access. Ask another administrator.');
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.access.revoked', targetId: data.id, details: { reason: data.reason } },
+      { from: 'platform_access a', where: `a.user_id = ? AND a.revoked_at IS NULL AND ${ANOTHER_ADMIN}`, params: [data.id, data.id] },
+      (event) => [
+        sql(
+          `UPDATE platform_access SET revoked_at = UTC_TIMESTAMP(3), secret_cipher = NULL, pending_cipher = NULL, recovery_hashes = '[]', updated_at = UTC_TIMESTAMP(3)
+            WHERE user_id = ? AND ${APPLIED}`,
+          [data.id, event],
+        ),
+        sql(`DELETE FROM platform_console_sessions WHERE user_id = ? AND ${APPLIED}`, [data.id, event]),
+      ],
+    );
+    if (!done) throw new Refused('Nothing changed. Their access was already removed, or they are the last administrator.');
+    return { message: 'Admin access removed. They are signed out of this portal.' };
+  });
+}
+
+export async function resetAuthenticator(input: unknown): Promise<Result> {
+  return run({ permission: 'team.manage', sensitive: true, schema: withReason }, input, async (me, data) => {
+    if (data.id === me.userId) throw new Refused('You can’t reset your own authenticator. Ask another administrator.');
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.mfa.reset', targetId: data.id, details: { reason: data.reason } },
+      { from: 'platform_access a', where: `a.user_id = ? AND a.revoked_at IS NULL AND ${ANOTHER_ADMIN}`, params: [data.id, data.id] },
+      (event) => [
+        sql(
+          `UPDATE platform_access SET secret_cipher = NULL, pending_cipher = NULL, recovery_hashes = '[]', updated_at = UTC_TIMESTAMP(3) WHERE user_id = ? AND ${APPLIED}`,
+          [data.id, event],
+        ),
+        sql(`DELETE FROM platform_console_sessions WHERE user_id = ? AND ${APPLIED}`, [data.id, event]),
+      ],
+    );
+    if (!done) throw new Refused('This person no longer has admin access.');
+    return { message: 'Authenticator reset. They have 72 hours to sign in and set up again.' };
+  });
+}
+
+export async function endAdminSessions(input: unknown): Promise<Result> {
+  return run({ permission: 'team.manage', sensitive: true, schema: onlyId }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.session.revoked', targetId: data.id },
+      { from: 'platform_console_sessions', where: 'user_id = ? AND token_hash <> ?', params: [data.id, me.tokenHash] },
+      (event) => [
+        sql(`DELETE FROM platform_console_sessions WHERE user_id = ? AND token_hash <> ? AND ${APPLIED}`, [data.id, me.tokenHash, event]),
+      ],
+    );
+    if (!done) throw new Refused('There are no other sessions to end.');
+    return { message: 'Admin sessions ended.' };
+  });
+}
+
+// ---------------------------------------------------------------- my account
+
+export async function endOtherSessions(): Promise<Result> {
+  return run({ schema: z.undefined() }, undefined, async (me) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.session.revoked', targetId: me.userId },
+      { from: 'platform_console_sessions', where: 'user_id = ? AND token_hash <> ?', params: [me.userId, me.tokenHash] },
+      (event) => [
+        sql(`DELETE FROM platform_console_sessions WHERE user_id = ? AND token_hash <> ? AND ${APPLIED}`, [me.userId, me.tokenHash, event]),
+      ],
+    );
+    if (!done) throw new Refused('You have no other sessions.');
+    return { message: 'Your other sessions were ended.' };
+  });
+}
+
+export async function replaceRecoveryCodes(): Promise<Result<{ codes: string[] }>> {
+  return run({ sensitive: true, schema: z.undefined() }, undefined, async (me) => {
+    const codes = newRecoveryCodes();
+    await transaction([
+      sql('UPDATE platform_access SET recovery_hashes = ? WHERE user_id = ? AND revoked_at IS NULL', [
+        JSON.stringify(codes.map(hashRecoveryCode)),
+        me.userId,
+      ]),
+      eventStatement({ actorId: me.userId, action: 'platform.mfa.recovery_regenerated', targetId: me.userId }),
+    ]);
+    return { message: 'New recovery codes created. The old ones no longer work.', data: { codes } };
+  });
+}
+
+export async function removePasskey(input: unknown): Promise<Result> {
+  const schema = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+  return run({ sensitive: true, schema }, input, async (me, data) => {
+    await deletePasskey(me, data.id);
+    return { message: 'Passkey removed. Your other sessions were ended.' };
+  });
+}
+
+// -------------------------------------------------------------------- search
+
+export type SearchResults = Awaited<ReturnType<typeof searchEverything>>;
+export async function search(input: unknown): Promise<Result<SearchResults>> {
+  const schema = z.object({ term: z.string().trim().min(2).max(120) }).strict();
+  return run({ permission: 'workspaces.read', schema, refresh: false }, input, async (me, data) => ({
+    data: await searchEverything(data.term, can(me.role, 'accounts.read')),
+  }));
+}

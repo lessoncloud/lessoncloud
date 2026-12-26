@@ -1,0 +1,86 @@
+export const count = (n: number) => n.toLocaleString('en-US');
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
+
+export function ago(iso: string | null, now = Date.now()): string {
+  if (!iso) return 'Never';
+  const seconds = Math.round((now - Date.parse(iso)) / 1000);
+  if (seconds < 45) return 'Just now';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+  return dateOnly(iso);
+}
+
+export const dateOnly = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** Always UTC and labelled, so two administrators in different places read the same time. */
+export const dateTime = (iso: string) =>
+  `${dateOnly(iso)}, ${new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC`;
+
+export function bytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = n / 1024,
+    unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+}
+
+export function duration(seconds: number | null): string {
+  if (seconds === null) return '—';
+  if (seconds < 60) return `${Math.round(seconds)} sec`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+  if (seconds < 172_800) return `${Math.round(seconds / 3600)} hr`;
+  return `${Math.round(seconds / 86_400)} days`;
+}
+
+const ACTIONS: Record<string, string> = {
+  'platform.bootstrap': 'First administrator created',
+  'platform.signin.succeeded': 'Signed in',
+  'platform.signin.failed': 'Failed sign-in',
+  'platform.signout': 'Signed out',
+  'platform.mfa.enrolled': 'Finished admin setup',
+  'platform.mfa.recovery_used': 'Signed in with a recovery code',
+  'platform.mfa.recovery_regenerated': 'Replaced their recovery codes',
+  'platform.mfa.reset': 'Reset an authenticator',
+  'platform.passkey.added': 'Added a passkey',
+  'platform.passkey.removed': 'Removed a passkey',
+  'platform.access.granted': 'Gave admin access',
+  'platform.access.revoked': 'Removed admin access',
+  'platform.session.revoked': 'Ended admin sessions',
+  'platform.user.deactivated': 'Suspended an account',
+  'platform.user.activated': 'Restored an account',
+  'platform.user.signed_out': 'Signed a person out everywhere',
+  'platform.user.role_changed': 'Changed a workspace role',
+  'platform.tenant.created': 'Created an institution',
+  'platform.tenant.suspended': 'Suspended a workspace',
+  'platform.tenant.restored': 'Restored a workspace',
+  'platform.tenant.invited': 'Invited someone to a workspace',
+  'platform.lesson.taken_down': 'Took down a public lesson',
+  'platform.job.retried': 'Retried a job',
+  'platform.job.cancelled': 'Cancelled a job',
+  'platform.jobs.stale_closed': 'Closed stale jobs',
+  'platform.feedback.resolved': 'Resolved feedback',
+  'platform.announcement.sent': 'Sent an announcement',
+  'platform.announcement.withdrawn': 'Withdrew an announcement',
+  'platform.audit.exported': 'Exported the audit log',
+};
+export const PLATFORM_ACTIONS = Object.keys(ACTIONS);
+
+/** `auth.login_failed` → "Auth: login failed", unless there is a written label. */
+export function actionLabel(action: string): string {
+  const label = ACTIONS[action];
+  if (label) return label;
+  const [area = '', ...rest] = action.split('.');
+  const words = (text: string) => text.replace(/[_-]/g, ' ');
+  const head = words(area).replace(/^./, (c) => c.toUpperCase());
+  return rest.length ? `${head} ${words(rest.join(' '))}` : head;
+}

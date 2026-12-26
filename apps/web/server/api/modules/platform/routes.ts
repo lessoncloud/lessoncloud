@@ -60,6 +60,12 @@ export async function platformRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
       !env.CORS_ORIGINS.includes(origin)
     )
       throw new ForbiddenError('Platform changes must come from an allowed application origin');
+    // Only the "do I have access?" check stays here once the admin portal is live.
+    if (env.ADMIN_APP_ORIGIN && !request.url.startsWith('/api/v1/platform/access?') && request.url !== '/api/v1/platform/access')
+      throw new ForbiddenError(
+        'Platform administration has moved to the admin portal',
+        'PLATFORM_CONSOLE_MOVED',
+      );
   });
   const secrets = sealedCookie(env.JWT_REFRESH_SECRET, 'platform-mfa');
   const cookie = {
@@ -101,6 +107,7 @@ export async function platformRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
       role: elevatedRole ?? (access && !access.revokedAt ? access.role : null),
       enrolled: elevated || !!access?.secretCipher,
       elevated,
+      consoleUrl: env.ADMIN_APP_ORIGIN ? new URL(env.ADMIN_APP_ORIGIN).origin : null,
     };
   });
   app.post(

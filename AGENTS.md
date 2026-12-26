@@ -9,6 +9,7 @@ This version may differ from your training data — APIs, conventions, and file 
 npm workspaces monorepo. Work on `main`; change branches only when asked.
 
 - `apps/web` — the Next.js app (pages, UI, and the `/api/v1` API in `server/`). Deployed to Vercel with Root Directory `apps/web`.
+- `apps/admin-app` — the platform team's portal at admin.lessoncloud.app, a separate Vercel project. Pages read through `secured()`, changes go through `run()` and `commit()`. See `docs/admin-app.md`.
 - `packages/types` (`@lessoncloud/types`), `packages/storage` (`@lessoncloud/storage`), `packages/db` (`@lessoncloud/db`: Prisma schema, client and the MySQL gateway adapter). Packages export TypeScript source; the app transpiles them.
 - `cpanel/` — what runs on cPanel: the PHP SQL gateway (`cpanel/gateway`) and the MySQL schema (`cpanel/database`).
 - `scripts/` — repository-level tasks (gateway check, Supabase → MySQL migration, deployment check).

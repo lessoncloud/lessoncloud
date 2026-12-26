@@ -170,7 +170,12 @@ export function AgentWorkspaceShell({
     queryKey: ['platform-access'],
     enabled: !!session,
     queryFn: () =>
-      apiFetch<{ granted: boolean; elevated: boolean; role: string | null }>('/platform/access'),
+      apiFetch<{
+        granted: boolean;
+        elevated: boolean;
+        role: string | null;
+        consoleUrl: string | null;
+      }>('/platform/access'),
     staleTime: 30000,
   });
   const unread = useQuery({
@@ -473,13 +478,18 @@ export function AgentWorkspaceShell({
           )}
           {platform.data?.granted && (
             <Link
-              href="/workspace/platform"
+              href={platform.data.consoleUrl ?? '/workspace/platform'}
+              // The admin portal is a separate app with its own sign-in.
+              {...(platform.data.consoleUrl && { target: '_blank', rel: 'noopener' })}
               aria-label="Platform administration"
               aria-current={pathname === '/workspace/platform' ? 'page' : undefined}
               onClick={closeNav}
             >
               <ShieldCheck size={18} strokeWidth={1.5} />
               <span>Platform administration</span>
+              {platform.data.consoleUrl && (
+                <ArrowUpRight size={14} className="agent-footer-out" />
+              )}
             </Link>
           )}
           {/* Admin opens only for people allowed to use at least one admin page. */}
