@@ -28,6 +28,23 @@ export function titleFromRequest(request: string) {
   return title.slice(0, 80) || 'AI scene';
 }
 
+/** Reported when a build on an empty scene leaves nothing to see; the server treats it as a failed answer. */
+export const NOTHING_VISIBLE =
+  'Nothing visible was added. Add the shapes, components, paths and behaviours the REQUEST asks for, each as its own top-level change in "ops".';
+
+/** Changes the AI nested inside another change (`{"op":"setScene", ..., "ops":[...]}`), lifted back to the top level. */
+function flatten(ops: unknown[], depth = 0): unknown[] {
+  return ops.flatMap((op) => {
+    if (!op || typeof op !== 'object' || depth > 3) return [op];
+    const { ops: inner, ...rest } = op as Record<string, unknown>;
+    if (!Array.isArray(inner)) return [op];
+    return [...('op' in rest ? [rest] : []), ...flatten(inner, depth + 1)];
+  });
+}
+
+const visible = (project: ProjectLike) =>
+  project.parts.some((p) => p.visible !== false) || !!project.sim?.entities.length;
+
 export type SceneAnswerReview = { summary: string; ops: SceneOp[]; problems: string[] };
 
 /**
@@ -58,7 +75,7 @@ export function reviewSceneAnswer(
   if (!parsed.success) return { summary: '', ops: [], problems: ['The answer must be {"summary": "...", "ops": [...]}.'] };
   const problems: string[] = [];
   let ops: SceneOp[] = [];
-  parsed.data.ops.forEach((op, i) => {
+  flatten(parsed.data.ops).slice(0, 400).forEach((op, i) => {
     const one = sceneOp.safeParse(op);
     if (one.success) ops.push(one.data);
     else
@@ -75,6 +92,7 @@ export function reviewSceneAnswer(
       problems.push(`addLibraryModel: "${op.source}" is not in the LIBRARY list.`);
   const applied = applySceneOps(project, ops);
   problems.push(...applied.errors);
+  if (!visible(project) && !visible(applied.project)) problems.unshift(NOTHING_VISIBLE);
   // Pieces of models added in this answer aren't known yet, so only existing models are checked.
   problems.push(...checkSim(applied.project, pieces));
   return { summary: parsed.data.summary, ops, problems: problems.slice(0, 30) };

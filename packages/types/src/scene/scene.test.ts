@@ -158,3 +158,39 @@ test('AI-built scenes always get a name', async () => {
   const circuit = reviewSceneAnswer({ summary: '', ops: CIRCUIT_EXAMPLE }, { ...blank(), title: 'Untitled experience' }, {}, new Set(), 'circuit');
   assert.equal(circuit.ops.length, CIRCUIT_EXAMPLE.length);
 });
+
+test('AI answers that build nothing visible are caught; nested changes are lifted out', async () => {
+  const { reviewSceneAnswer, NOTHING_VISIBLE } = await import('./review');
+  // The real failing answer: everything nested inside setScene, and no objects at all.
+  const empty = reviewSceneAnswer(
+    {
+      title: 'Series circuit current flow',
+      summary: 'Built a series circuit.',
+      ops: [
+        {
+          op: 'setScene',
+          set: { title: 'Series circuit current flow', sky: '#edf1fb' },
+          ops: [
+            { op: 'setState', values: { V: 9, closed: true, bulbs: 2 } },
+            { op: 'setDerived', values: { R: 'bulbs * 6' } },
+          ],
+        },
+      ],
+    },
+    blank(),
+    {},
+    new Set(),
+    'a series circuit',
+  );
+  assert.equal(empty.ops.length, 3);
+  assert.equal(empty.problems[0], NOTHING_VISIBLE);
+  const nested = reviewSceneAnswer(
+    { summary: '', ops: [{ op: 'setScene', set: { sky: '#ffffff' }, ops: CIRCUIT_EXAMPLE }] },
+    blank(),
+    {},
+    new Set(),
+  );
+  assert.ok(!nested.problems.includes(NOTHING_VISIBLE));
+  assert.equal(nested.ops.length, CIRCUIT_EXAMPLE.length + 1);
+});
+

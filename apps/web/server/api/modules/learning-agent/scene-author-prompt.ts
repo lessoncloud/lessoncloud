@@ -17,8 +17,8 @@ import {
  */
 export const SCENE_AUTHOR_VERSION = {
   service: 'scene.author',
-  contractVersion: '1.1.0',
-  promptSetVersion: '1.1.0',
+  contractVersion: '1.2.0',
+  promptSetVersion: '1.2.0',
   formatVersion: SIM_FORMAT_VERSION,
 } as const;
 
@@ -37,6 +37,7 @@ export function sceneAuthorSystemPrompt() {
   return `You build and change interactive 3D scenes and simulations for school and college lessons, inside LessonCloud's Scene Builder. You never write code: you reply with a list of CHANGES in JSON that the app applies and checks.
 
 Reply with JSON only, exactly: {"title":"a short name for the scene, 2-6 words, e.g. \"Series circuit and bulb brightness\"","summary":"one short sentence saying what you built or changed","ops":[ ...changes in order... ]}
+"ops" is one flat list: every change is its own item at the top level, never nested inside another change. To build something, add every object, path, behaviour and control it needs; a build that only sets state or scene settings shows nothing.
 
 WORLD
 - Units are scene units (one grid square ≈ 1). Y is up. The ground/grid is at y = -1: things resting on the ground have their base at y = -1. Keep a scene within about -6..6 on X and Z. The default camera looks at the origin from (6, 4, 8).

@@ -192,7 +192,9 @@ function Editor({ storageKey }: { storageKey: string }) {
   }, [doc]);
   const [busy, setBusyLabel] = useState('Opening studio…'),
     [progress, setProgress] = useState<number>(),
-    [message, tell] = useState('');
+    [message, tell] = useState(''),
+    /** Accepting an AI answer closes the start panel even when the scene is still bare. */
+    [heroClosed, setHeroClosed] = useState(false);
   /** Shows the working card. `fraction` (0–1) fills its bar; without one the bar just moves. */
   function setBusy(label: string, fraction?: number) {
     setBusyLabel(label);
@@ -854,8 +856,9 @@ function Editor({ storageKey }: { storageKey: string }) {
               assets={assets}
               apply={(answer) => applyOps(answer.ops, answer.provenance)}
               autoFocus={simulationMode}
-              hero={!doc.parts.length && !doc.sim ? emptyHero : undefined}
+              hero={!doc.parts.length && !doc.sim && !heroClosed ? emptyHero : undefined}
               undo={() => history(true)}
+              onAccept={() => setHeroClosed(true)}
             />
           )}
           {!preview && (
