@@ -1,7 +1,8 @@
 /**
  * Academy catalog.
  *
- * Official certification names and the final number of levels are pending.
+ * Level 1 is named Explorer in the Teacher Academy course drafts.
+ * Level 2, Level 3, and the final number of levels are still pending.
  * Keep ids stable. Change `label`, `name`, and `summary` when names are confirmed.
  */
 
@@ -30,9 +31,9 @@ export const CERTIFICATION_LEVELS: CertificationLevel[] = [
     id: 'level-1',
     order: 1,
     label: 'Level 1',
-    name: null,
-    summary: 'Start here. Learn what LessonCloud is and complete a first guided lesson.',
-    audience: 'People new to LessonCloud',
+    name: 'Explorer',
+    summary: 'Start here. Learn when 3D helps, teach a 10-minute moment, and complete a first lesson.',
+    audience: 'Teachers new to 3D, and people new to LessonCloud',
   },
   {
     id: 'level-2',
@@ -66,6 +67,27 @@ export const PATH_MODULES: PathModule[] = [
     title: 'Create an account and open the workspace',
     summary: 'Sign in, find Home, and learn what stays private.',
     docSlug: 'accounts',
+  },
+  {
+    id: 'course-1-1',
+    levelId: 'level-1',
+    title: 'Course 1.1 Your first 3D lesson',
+    summary: 'Decide when 3D helps, check a model, and plan ten minutes on one screen.',
+    docSlug: 'course-1-1',
+  },
+  {
+    id: 'course-1-2',
+    levelId: 'level-1',
+    title: 'Course 1.2 Questions that get students talking',
+    summary: 'Ask thinking questions, wait, and keep pair talk going around the model.',
+    docSlug: 'course-1-2',
+  },
+  {
+    id: 'course-1-3',
+    levelId: 'level-1',
+    title: 'Course 1.3 Hold attention without distraction',
+    summary: 'Open with a useful hook, guide the eyes, and cut extras that pull attention away.',
+    docSlug: 'course-1-3',
   },
   {
     id: 'first-lesson',
@@ -155,7 +177,7 @@ export function modulesForLevel(levelId: string): PathModule[] {
 }
 
 export function displayLevelName(level: CertificationLevel): string {
-  return level.name ?? level.label;
+  return level.name ? `${level.label} · ${level.name}` : level.label;
 }
 
 export const LESSONCLOUD_ORIGIN =
