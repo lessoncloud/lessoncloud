@@ -23,7 +23,7 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.4.0` | `1.3.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.5.0` | `1.4.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
 | `lesson.outline` | `1.1.0` | `1.1.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
@@ -85,6 +85,14 @@ The worker must echo the resolved provider/model revision and the exact contract
 ## Current change recorded
 
 The 3D-first editable presentation prompt and slide enrichment guidance are included in `lesson.content` prompt set `1.0.0`, the bootstrap baseline for this registry. The update path now executes the tracked writer in the app and returns a reviewable proposal, so the service contract is `1.1.0`; this does not change prompt set `1.0.0`. Future prompt edits must bump `promptSetVersion`. Presentation editor changes remain tracked separately by `presentationEditorVersion`.
+
+### `lesson.content` 1.5.0 / prompt set 1.4.0 (2026-12-26)
+
+Slides teach on screen, not only in the teacher note.
+
+- **Prompts (1.4.0):** slide rewording and freeform slides ask for a topic-specific heading on every slide and a key idea in `text` of up to 25 words; the teacher note (`say`) adds to the screen and never holds the only fact. Previously `text` was limited to 10 words and explanations went to the note. `text` accepts up to 220 characters in the answer schema (the stored slide limit stays 400).
+- **Contract (1.5.0):** every lesson-writer AI call is retried once when it fails or returns the wrong shape. Slide rewording that keeps the skeleton headings is asked once more; remaining skeleton headings are replaced by a fact from the slide's teacher note, or the section title. Decks Leo didn't reword show the fact from each slide's teacher note instead of a generic prompt (`factFromNote`, `withNoteFacts` in `packages/types/src/dto/slide-layouts.ts`). Sections without a model, picture or activity scene use the `spotlight` layout instead of an empty `stage`.
+- **Compatibility:** no stored shape changes. Existing lessons keep their slides until a section is regenerated or revised; queued jobs are unaffected.
 
 ## Change workflow
 

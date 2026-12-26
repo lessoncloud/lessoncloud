@@ -277,12 +277,12 @@ export function PresentShareButton({
     <>
       <button
         type="button"
-        className={action + ' present-share-btn'}
+        className="present-share-btn"
         title="Share with students"
+        aria-label="Share with students"
         onClick={() => dialog.current?.showModal()}
       >
         <Share2 size={16} aria-hidden />
-        <span>Share with students</span>
       </button>
       <dialog
         ref={dialog}
