@@ -44,7 +44,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   LESSON_LANGUAGE_CODES,
@@ -98,6 +98,12 @@ type StudioProps = {
   markerContext?: { topic?: string; audience?: string };
   /** Edit mode: open Leo's markers panel as soon as the model is ready. */
   startWithLeo?: boolean;
+  /** Edit mode: shown before the title in the top bar (a back link). */
+  toolbarStart?: ReactNode;
+  /** Edit mode: shown at the end of the top bar (page actions such as Share and Save). */
+  toolbarEnd?: ReactNode;
+  /** Shows an AR button on the viewer; the caller opens its QR code. */
+  onAr?: () => void;
 };
 
 function newId() {
@@ -1116,6 +1122,9 @@ export function AnnotationStudioNative({
   onAddMarkers,
   markerContext,
   startWithLeo = false,
+  toolbarStart,
+  toolbarEnd,
+  onAr,
 }: StudioProps) {
   const [document, setDocument] = useState<StudioDocument | null>(initial ?? null);
   const [loaded, setLoaded] = useState<LoadedModel | null>(null);
@@ -2743,6 +2752,7 @@ export function AnnotationStudioNative({
       {!learningMode ? (
         <header className="studio-topbar">
           <div className="studio-topbar-left">
+            {toolbarStart}
             {editingTitle && document ? (
               <input
                 type="text"
@@ -2853,6 +2863,7 @@ export function AnnotationStudioNative({
               <Play size={13} fill="currentColor" />
               <span>Play</span>
             </button>
+            {toolbarEnd}
           </div>
         </header>
       ) : (
@@ -2966,6 +2977,17 @@ export function AnnotationStudioNative({
               onClick={() => setPreviewMode(false)}
             >
               <ArrowLeft size={13} /> Back to editing
+            </button>
+          )}
+          {onAr && (
+            <button
+              type="button"
+              className="annotation-toolbar-button studio-ar-button"
+              aria-label="View in augmented reality"
+              title="View in augmented reality"
+              onClick={onAr}
+            >
+              <span aria-hidden="true">AR</span>
             </button>
           )}
           <button
@@ -3956,6 +3978,17 @@ export function AnnotationStudioNative({
                   >
                     <Upload size={14} />
                   </button>
+                  {onAr && (
+                    <button
+                      type="button"
+                      className="studio-hud-icon studio-ar-button"
+                      title="View in augmented reality"
+                      aria-label="View in augmented reality"
+                      onClick={onAr}
+                    >
+                      <span aria-hidden="true">AR</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="studio-hud-icon"

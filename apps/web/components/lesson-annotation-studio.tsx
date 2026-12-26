@@ -8,6 +8,7 @@ import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { uploadStudioModel } from '../lib/annotation-studio';
 import { Notice } from './learning-ui';
 import { LoadingState } from './orbit-loader';
+import { ArQrDialog, arPlatform, launchAr, sharedModelUrl } from './model-ar';
 type Section = LessonPlan['sections'][number];
 export function LessonAnnotationStudio({
   section,
@@ -42,7 +43,8 @@ export function LessonAnnotationStudio({
         `/learning/library/${privateId}/studio`,
       ),
   });
-  const [error, setError] = useState(''),
+  const [arCode, setArCode] = useState(''),
+    [error, setError] = useState(''),
     pending = useRef(Promise.resolve()),
     modelIds = useRef(new Map<string, string>()),
     latest = useRef(section),
@@ -137,6 +139,28 @@ export function LessonAnnotationStudio({
           document={section.annotationStudio ?? snapshot.data?.document}
           modelUrl={url}
           modelFormat={privateId ? 'glb' : asset?.media.format}
+          onAr={
+            privateId
+              ? () =>
+                  void (async () => {
+                    try {
+                      // AR needs a link that opens without signing in: the model's share link.
+                      const { code } = await apiFetch<{ code: string }>(
+                        `/learning/library/${privateId}/share`,
+                        { method: 'POST' },
+                      );
+                      if (arPlatform())
+                        await launchAr(
+                          `${API_PUBLIC_BASE}/learning/shared-models/${encodeURIComponent(code)}/file`,
+                          section.title,
+                        );
+                      else setArCode(code);
+                    } catch (e) {
+                      setError((e as Error).message);
+                    }
+                  })()
+              : undefined
+          }
           onChange={(document, model, newModel) => {
             pending.current = pending.current.then(async () => {
               try {
@@ -176,6 +200,13 @@ export function LessonAnnotationStudio({
               }
             });
           }}
+        />
+      )}
+      {arCode && (
+        <ArQrDialog
+          url={sharedModelUrl(arCode, true)}
+          title={section.title}
+          onClose={() => setArCode('')}
         />
       )}
     </section>

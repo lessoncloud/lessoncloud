@@ -5,6 +5,38 @@ import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
 import { ConflictError } from '../../lib/errors';
 import { ASSIST_KINDS, assertDailyAllowance } from './usage';
+import { gatewayQuery } from '@lessoncloud/db/db-gateway';
+import { chargeCredits, postCredits, requireCredits } from '../../lib/credit-ledger';
+import { TASK_CREDITS, TASK_ESTIMATE } from '../../../../lib/credit-rates';
+
+/** The fixed price of a background task; a revision of an existing lesson costs less than a build. */
+export function taskCredits(kind: string, input: unknown) {
+  if (kind === 'plan_generate' && (input as { baseRevision?: unknown })?.baseRevision !== undefined)
+    return TASK_CREDITS.plan_revise ?? 0;
+  return TASK_CREDITS[kind] ?? 0;
+}
+
+/**
+ * Gives back the price of background tasks that failed or never ran. Idempotent: each refund has its
+ * own ledger key, and only what was actually charged is returned.
+ */
+export async function refundFailedTasks(p: Pick<AuthPrincipal, 'userId' | 'tenantId'>) {
+  const [found] = await gatewayQuery([
+    {
+      sql: `SELECT t.id, CAST(-c.delta AS CHAR) FROM learning_tasks t
+        JOIN credit_transactions c ON c.user_id = t.owner_id AND c.event_key = CONCAT('task:', t.id)
+        LEFT JOIN credit_transactions r ON r.user_id = t.owner_id AND r.event_key = CONCAT('refund:', t.id)
+        WHERE t.owner_id = ? AND t.tenant_id = ? AND t.status IN ('failed', 'expired')
+          AND r.id IS NULL AND c.delta < 0 AND t.created_at > UTC_TIMESTAMP() - INTERVAL 30 DAY
+        LIMIT 20`,
+      params: [p.userId, p.tenantId],
+    },
+  ]);
+  for (const [id, amount] of (found?.rows ?? []) as [string, string][])
+    await postCredits(p, `refund:${id}`, 'adjustment', Number(amount)).catch((e: Error) =>
+      console.warn('[credits] refund failed', id, e.message),
+    );
+}
 /** A run is allowed ten minutes of work; one untouched for two hours lost its worker. */
 export const ABANDONED_TASK_MS = 2 * 60 * 60 * 1000;
 
@@ -34,6 +66,12 @@ export async function enqueueLearningTask(
   input: unknown,
   prepare?: (db: TenantClient, taskId: string) => Promise<void>,
 ) {
+  const price = taskCredits(kind, input);
+  const needed = Math.max(price, TASK_ESTIMATE[kind] ?? 0);
+  if (needed) {
+    await refundFailedTasks(p).catch(() => undefined);
+    await requireCredits(p, needed);
+  }
   const task = await withTenant(p.tenantId, async (db) => {
     await expireAbandonedTasks(db, p.userId);
     await assertDailyAllowance(db, env, p, kind);
@@ -96,5 +134,7 @@ export async function enqueueLearningTask(
       });
       return db.learningTask.update({ where: { id: task.id }, data: { status: 'failed', error } });
     });
+  // Charged once queued; refundFailedTasks gives it back if the task fails or never runs.
+  if (price) await chargeCredits(p, `task:${task.id}`, price);
   return task;
 }

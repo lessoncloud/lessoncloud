@@ -37,6 +37,8 @@ const schema = z.object({
   ground: z.boolean(),
   shots: z.array(step),
   view: camera,
+  /** The simulation layer (packages/types/src/scene), checked again when it is played. */
+  sim: z.unknown().optional(),
   objects: z.array(
     z.object({
       name: text,
@@ -113,6 +115,8 @@ export function buildExperience(
         const bindings = new Map<string, string>();
         originals.forEach((node, j) => {
           const unique = 'Part_' + i + '_node_' + j;
+          // Simulations address model pieces by their original names.
+          if (node.name) nodes[j]!.userData.sourceName = node.name;
           nodes[j]!.name = unique;
           bindings.set(node.uuid, unique);
           if (node.name && !bindings.has(node.name)) bindings.set(node.name, unique);
@@ -136,7 +140,7 @@ export function buildExperience(
         track: model?.animations[motion.clip] ? { ...motion, index: selected } : undefined,
       };
     });
-  const { title, goal, sky, ambient, light, ground, shots } = doc;
+  const { title, goal, sky, ambient, light, ground, shots, sim } = doc;
   const tour = schema.parse({
     version: 1,
     title,
@@ -148,6 +152,7 @@ export function buildExperience(
     shots,
     view,
     objects,
+    ...(sim ? { sim } : {}),
   });
   root.userData.lessonCloudTour = tour;
   return { root, animations, tour };

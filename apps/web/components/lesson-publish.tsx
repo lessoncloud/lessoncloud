@@ -20,6 +20,8 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { LessonPlan } from '@lessoncloud/types';
 import { apiFetch } from '../lib/api';
+import { useRegionalSettings } from '../lib/regional-settings';
+import { PUBLISH_REWARD } from '../lib/free-credits';
 import { action } from './learning-ui';
 
 export type Audience = 'private' | 'link' | 'institution' | 'public';
@@ -242,6 +244,7 @@ export function PresentShareButton({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const client = useQueryClient();
+  const { formatNumber } = useRegionalSettings();
   const [code, setCode] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -274,12 +277,12 @@ export function PresentShareButton({
     <>
       <button
         type="button"
-        className={action + ' present-share-btn'}
+        className="present-share-btn"
         title="Share with students"
+        aria-label="Share with students"
         onClick={() => dialog.current?.showModal()}
       >
         <Share2 size={16} aria-hidden />
-        <span>Share with students</span>
       </button>
       <dialog
         ref={dialog}
@@ -309,7 +312,7 @@ export function PresentShareButton({
             <>
               <p className="lesson-publish-current">
                 You’re presenting a draft. Publish it first, then share its link here. Publishing
-                it to Discover for the first time earns 5,000 credits.
+                it to Discover for the first time earns {formatNumber(PUBLISH_REWARD)} credits.
               </p>
               {release.planId && (
                 <Link className="lesson-publish-primary" href={`/workspace/drafts/${release.planId}?publish=1`}>

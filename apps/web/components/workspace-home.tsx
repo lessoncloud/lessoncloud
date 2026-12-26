@@ -50,14 +50,25 @@ const PLACEHOLDERS = [
 ];
 const LEO_PUBLIC_LABEL = `Leo V${LESSON_CONTENT_GENERATION_VERSION.serviceVersion.split('.')[0]}`;
 
-const BANNERS = [
+type Banner = {
+  key: string;
+  image: string;
+  points: string[];
+  title: string;
+  cta: string;
+  /** What the button does: start a lesson from this prompt, open the planner ('lesson'), or go to a path. */
+  prompt?: string;
+  action?: 'lesson' | (string & {});
+};
+
+const BANNERS: Banner[] = [
   {
     key: '3d-lesson',
     image: '/banners/banner-3d-lesson.webp',
     points: ['Describe the class in one line', 'Pick 3D models in a click', 'Timed outline you can adjust', 'Slides or a document'],
     title: 'Build a 3D lesson in minutes',
     cta: 'Create a lesson',
-    action: 'lesson' as const,
+    action: 'lesson',
   },
   {
     key: 'ai-labels',
@@ -70,10 +81,26 @@ const BANNERS = [
   {
     key: 'languages',
     image: '/banners/banner-languages.webp',
-    points: ['13 languages, 10 of them Indian', 'Lessons in your class’s language', 'AI labels that match', 'Just write your request in it'],
+    points: ['13 languages: Indian, Malay, Indonesian', 'Lessons in your class’s language', 'AI labels that match', 'Just write your request in it'],
     title: 'Teach in your class’s language',
     cta: 'Try a Hindi lesson',
-    action: 'hindi' as const,
+    prompt: 'कक्षा 8 के लिए ज्वालामुखी पर 40 मिनट का पाठ',
+  },
+  {
+    key: 'malay',
+    image: '/banners/banner-languages.webp',
+    points: ['Plans and slides in Bahasa Melayu', 'AI labels on 3D models in Malay', 'Ask in English, teach in Malay', 'Made for Malaysian classrooms'],
+    title: 'Mengajar dalam Bahasa Melayu',
+    cta: 'Try a Malay lesson',
+    prompt: 'Rainforest ecosystems for Grade 8, 40 minutes, in Bahasa Melayu',
+  },
+  {
+    key: 'indonesian',
+    image: '/banners/banner-languages.webp',
+    points: ['Plans and slides in Bahasa Indonesia', 'AI labels on 3D models in Indonesian', 'Ask in English, teach in Indonesian', 'Made for Indonesian classrooms'],
+    title: 'Mengajar dalam Bahasa Indonesia',
+    cta: 'Try an Indonesian lesson',
+    prompt: 'How volcanoes form and erupt, for Grade 8, 40 minutes, in Bahasa Indonesia',
   },
 ];
 
@@ -242,7 +269,7 @@ export function WorkspaceHome() {
   const quickActions: { label: string; detail: string; icon: Icon; onClick?: () => void; href?: string }[] = [
     { label: 'Lesson', detail: 'Plan a class step by step', icon: Sparkles, onClick: () => startLesson('') },
     { ...studioTools.model, detail: 'Label a model with AI' },
-    { ...studioTools.scene, detail: 'Build a guided 3D tour' },
+    { ...studioTools.scene, detail: 'Build a 3D scene or simulation with AI' },
   ];
 
   return (
@@ -368,10 +395,10 @@ export function WorkspaceHome() {
                 type="button"
                 className="home-banner-cta"
                 onClick={() =>
-                  banner.action === 'lesson'
-                    ? startLesson('')
-                    : banner.action === 'hindi'
-                      ? startLesson('कक्षा 8 के लिए ज्वालामुखी पर 40 मिनट का पाठ')
+                  banner.prompt
+                    ? startLesson(banner.prompt)
+                    : !banner.action || banner.action === 'lesson'
+                      ? startLesson('')
                       : router.push(banner.action)
                 }
               >

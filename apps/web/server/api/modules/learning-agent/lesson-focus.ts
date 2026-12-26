@@ -99,7 +99,7 @@ export function lessonFocusRoutes(app: ApiApp, env: ApiEnv) {
     async (request_) => {
       const { prompt, audience } = request.parse(request_.body);
       const rules = fallback(prompt);
-      const ai = aiConfig(env, request_.principal!.tenantId);
+      const ai = aiConfig(env, request_.principal!);
       if (!ai) return rules;
       try {
         const text = await chat(
@@ -124,7 +124,7 @@ export function lessonFocusRoutes(app: ApiApp, env: ApiEnv) {
             },
             { role: 'user', content: `${audience ? `Class: ${audience}\n` : ''}${prompt}` },
           ],
-          { json: true, maxTokens: 850, temperature: 0.3, timeoutMs: 25_000 },
+          { json: true, maxTokens: 850, temperature: 0.3, timeoutMs: 25_000, feature: 'lesson_focus' },
         );
         const parsed = answer.safeParse(parseJsonAnswer(text));
         if (!parsed.success) return rules;

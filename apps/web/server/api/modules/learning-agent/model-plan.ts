@@ -48,7 +48,7 @@ export function modelPlanRoutes(app: ApiApp, env: ApiEnv) {
       const { prompt, audience, max } = request.parse(request_.body);
       const named = modelSubjectsFromPrompt(prompt);
       const fallback = { models: fallbackNeeds(prompt, max), source: 'rules' as const };
-      const ai = aiConfig(env, request_.principal!.tenantId);
+      const ai = aiConfig(env, request_.principal!);
       if (!ai) return fallback;
       try {
         const text = await chat(
@@ -71,7 +71,7 @@ export function modelPlanRoutes(app: ApiApp, env: ApiEnv) {
             },
             { role: 'user', content: `${audience ? `Class: ${audience}\n` : ''}${prompt}` },
           ],
-          { json: true, maxTokens: 500, temperature: 0.2, timeoutMs: 25_000 },
+          { json: true, maxTokens: 500, temperature: 0.2, timeoutMs: 25_000, feature: 'model_plan' },
         );
         const parsed = answer.safeParse(parseJsonAnswer(text));
         if (!parsed.success) return fallback;

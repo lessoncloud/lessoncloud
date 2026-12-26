@@ -84,7 +84,9 @@ export function guidedSlides(
   const prediction = stage.kind === 'mystery' && stage.index === 1;
   if (opening || prediction) {
     first.question = source.title;
-    first.text = opening ? 'What question does this raise?' : 'Record a prediction before seeing the clues.';
+    // Without Leo's wording, the opening shows the section's fact rather than a bare prompt.
+    first.text = (opening && factFromNote(plan)) ||
+      (opening ? 'What question does this raise?' : 'Record a prediction before seeing the clues.');
   }
   first.say = plan.slice(0, 400);
   const response = stage.index === 6 ? 'Explain your reasoning independently.'
@@ -100,4 +102,45 @@ export function guidedSlides(
     step: 'Your reasoning', question: response, scene: 'spotlight',
     say: 'Accept a sketch or a spoken explanation. Ask what supports it before giving feedback.',
   })];
+}
+
+/** Leading teacher instructions that introduce a fact: "State that ice floats." → "Ice floats." */
+const FACT_LEAD = /^(?:state|explain|tell (?:the )?(?:class|students)|show|point out|note|share|remind (?:the )?(?:class|students)|mention|emphasi[sz]e|clarify) that\s+/i;
+/** Teacher notes that are only instructions, with no fact to put on screen. */
+const INSTRUCTION = /^(?:ask|invite|pause|point|give|let|listen|request|wait|have|pick|name|sketch|accept|draw|call|take|use|start|begin|move|prompt|encourage|circulate|model|demonstrate|repeat|check|collect|display|read|say|write)\b/i;
+
+/**
+ * The fact in a teacher's note, phrased for the screen, or '' when the note only gives
+ * instructions. Used when Leo's slide wording is missing, so the screen still teaches something.
+ */
+export function factFromNote(note: string, maxWords = 25) {
+  const sentence = note.trim().split(/(?<=[.!?])\s+/)[0]?.trim() ?? '';
+  if (!sentence) return '';
+  const stripped = sentence.replace(FACT_LEAD, '');
+  if (stripped === sentence && INSTRUCTION.test(sentence)) return '';
+  const words = stripped.split(/\s+/);
+  const text = words.length > maxWords ? words.slice(0, maxWords).join(' ').replace(/[,;:]$/, '') + '…' : stripped;
+  return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, 400);
+}
+
+/** Generic prompts from the slide skeletons, which say nothing about the topic on their own. */
+const GENERIC_TEXT = new Set([
+  'what question does this raise?', 'what catches your attention?', 'watch the slide', '',
+]);
+
+/**
+ * Fills slides that would show only a generic prompt with the fact from their teacher note.
+ * For decks Leo didn't reword.
+ */
+export function withNoteFacts(slides: Slide[]): Slide[] {
+  return slides.map((slide) => {
+    if (!GENERIC_TEXT.has(slide.text.trim().toLowerCase())) return slide;
+    const fact = factFromNote(slide.say);
+    return fact ? { ...slide, text: fact } : slide;
+  });
+}
+
+/** A section without a model or picture: its slides use the text layout instead of an empty stage. */
+export function withoutVisualStage(slides: Slide[]): Slide[] {
+  return slides.map((slide) => (slide.scene === 'stage' ? { ...slide, scene: 'spotlight' } : slide));
 }

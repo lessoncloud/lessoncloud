@@ -1,5 +1,6 @@
 import { withTenant, type Prisma } from '@lessoncloud/db';
 import { z } from 'zod';
+import { simLayer } from '@lessoncloud/types/scene';
 import type { ApiApp, ApiReply, ApiRequest } from '../../lib/router';
 import type { ApiEnv } from '../../env';
 import { NotFoundError, ValidationError } from '../../lib/errors';
@@ -83,6 +84,8 @@ const project = z
       )
       .max(64),
     shots: z.array(z.unknown()).max(100),
+    /** Simulation layer (shapes, components, behaviours, controls); checked so a broken one never saves. */
+    sim: simLayer.optional(),
   })
   .passthrough();
 const body = z
@@ -161,6 +164,7 @@ export function sceneRoutes(app: ApiApp) {
       size: 0,
       scene: { project: input.project, view: input.view },
       models,
+      ...(input.project.sim?.entities.length ? { simulation: true } : {}),
       ...(input.thumbnail ? { thumbnail: input.thumbnail } : {}),
     } as Prisma.InputJsonValue;
   }
@@ -192,13 +196,23 @@ export function sceneRoutes(app: ApiApp) {
     requirePrivateAuthor(p);
     const input = body.parse(request.body);
     const models = await checkedModels(p.tenantId, p.userId, input);
-    const where = { id, ownerId: p.userId, mime, status: 'ready', storagePath: SCENE_STORAGE };
+    // tenantId must be in the WHERE: the gateway refreshes the scenes table only for a write
+    // that names one row of one tenant, and refuses the update otherwise.
+    const where = {
+      id,
+      tenantId: p.tenantId,
+      ownerId: p.userId,
+      mime,
+      status: 'ready',
+      storagePath: SCENE_STORAGE,
+    };
     await withTenant(p.tenantId, async (db) => {
       const row = await db.learningSource.findFirst({ where, select: { metadata: true } });
       if (!row) throw new NotFoundError('Scene');
       // Markers and other studio data saved on the scene stay; only the description changes.
       const kept = { ...((row.metadata ?? {}) as Record<string, unknown>) };
       delete kept.thumbnail;
+      delete kept.simulation;
       await db.learningSource.updateMany({
         where,
         data: {

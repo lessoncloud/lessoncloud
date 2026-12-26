@@ -6,7 +6,7 @@ import {
   PRESENTATION_TEMPLATES, lessonGoalSchema, flowBandFor, flows, suggestFlow,
   type BloomLevel, type FlowSettings, type LessonGoal, type PresentationTemplateId,
 } from '@lessoncloud/types';
-import { Search as MysteryIcon, Route, Layers, Scale, Layout, PenLine } from 'lucide-react';
+import { Search as MysteryIcon, Route, Layers, Scale, Layout, PenLine, Eye, Columns2, Vote, Users, Sigma, ZoomIn, ScrollText, LayoutList, type LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowUp,
@@ -29,7 +29,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  SquarePen,
 } from 'lucide-react';
 import { AiNote } from './ai-note';
 import { Confetti } from './confetti';
@@ -1209,13 +1208,17 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   const chosenObjectives = (goal.objectives ?? []).map((o) => o.trim()).filter(Boolean);
   const goalReady = chosenObjectives.length > 0 && !!goal.subject?.trim();
   const building = session.entries.some((e) => e.kind === 'build');
+  // While Leo plans the outline, the teacher is already on the outline step.
+  const planningOutline = session.entries.some(
+    (e) => e.kind === 'activity' && !!e.plan && !e.done && !e.failed,
+  );
   const step =
     intro ??
     (!session.entries.length
       ? 1
       : building
         ? 6
-        : stage === 'outline'
+        : stage === 'outline' || planningOutline
           ? 5
           : stage === 'models'
             ? 4
@@ -1389,15 +1392,6 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
           The audience step only appears when your prompt doesn’t name a class or year.
         </p>
         <div className="mt-4 flex flex-wrap gap-3 px-2 text-[13px] font-semibold text-ink-dim">
-          {step > 1 && (
-            <button
-              disabled={busy}
-              onClick={startOver}
-              className="flex items-center gap-1 hover:text-brand"
-            >
-              <SquarePen size={14} /> Start over
-            </button>
-          )}
           {step === 1 && (
             <Link href="/workspace/drafts/new">Start from a blank lesson</Link>
           )}
@@ -3767,7 +3761,6 @@ function TeachingPlan({
   const categories = catalog.data?.length ? catalog.data : LESSON_CATEGORIES;
   const categoryMap = new Map(categories.map(c => [c.id, c]));
   const category = categoryMap.get(goal.classification?.categoryId ?? '');
-  const template = PRESENTATION_TEMPLATES.find(t => t.id === goal.templateId);
   const flowRef = useRef<HTMLElement>(null);
   const formatRef = useRef<HTMLElement>(null);
   const showFlow = ready;
@@ -3786,13 +3779,13 @@ function TeachingPlan({
       focusProvenance: goal.focusProvenance ?? suggestion.focusProvenance,
     });
   }, [focus.data]);
-  // Each stage scrolls into view as it opens.
+  // The suggested flow starts selected; the teacher can pick another. Nothing scrolls on its own
+  // while objectives are being chosen; clicking a flow brings the format stage into view.
   useEffect(() => {
-    if (showFlow && !restored) flowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [showFlow, restored]);
-  useEffect(() => {
-    if (showFormat && !restored) formatRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [showFormat, restored]);
+    if (kind) return;
+    onKind(suggested);
+    setFlowTouched(true);
+  }, []);
 
   return (
     <div className="plan-steps">
@@ -3858,6 +3851,22 @@ function TeachingPlan({
             )}
           </div>
           <div>
+            <div className="lesson-design-fields lesson-topic-field">
+              <div>
+                <label>Topic
+                <input maxLength={160} value={goal.topic ?? ''}
+                  placeholder="Enter a specific topic" onChange={e => onGoal({ ...goal, topic: e.target.value })} />
+                </label>
+                {!!focus.data?.topics?.length && (
+                  <div className="plan-chips mt-2" aria-label="Suggested topics">
+                    {focus.data.topics.map(topic => (
+                      <button key={topic} type="button" className="plan-chip" aria-pressed={topic === goal.topic}
+                        onClick={() => onGoal({ ...goal, topic })}>{topic}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
             <p className="plan-label">Subject</p>
             {focus.isLoading ? (
               <div className="plan-chips">
@@ -3908,52 +3917,40 @@ function TeachingPlan({
                 )}
               </div>
             )}
+            {!focus.isLoading && (
+              <div className="lesson-design-fields lesson-category-fields">
+              <label>Category
+                <select value={category?.id ?? ''} onChange={e => {
+                  const next = categoryMap.get(e.target.value);
+                  onGoal({ ...goal, classification: next
+                    ? { categoryId: next.id, subcategoryId: next.subcategories[0]!.id } : undefined });
+                }}>
+                  <option value="">Choose category</option>
+                  {categories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              </label>
+              <label>Subcategory
+                <select disabled={!category} value={goal.classification?.subcategoryId ?? ''}
+                  onChange={e => category && onGoal({ ...goal, classification: {
+                    categoryId: category.id, subcategoryId: e.target.value,
+                  } })}>
+                  {!category && <option value="">Choose a category first</option>}
+                  {category?.subcategories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              </label>
+              </div>
+            )}
           </div>
         </div>
-        {!focus.isLoading && (
+        {!focus.isLoading && picked.length > 0 && (
+          <details className="lesson-bloom-group">
+            {/* A class keeps the workspace's default summary arrow off; this one has its own. */}
+            <summary className="lesson-bloom-summary">
+              <ChevronRight size={16} aria-hidden className="lesson-bloom-arrow" />
+              Bloom’s levels
+              <span className="plan-label-hint">{picked.length} {picked.length === 1 ? 'objective' : 'objectives'} · adjust how deeply each is tested</span>
+            </summary>
           <div className="lesson-design-fields">
-            <div>
-              <label>Topic
-              <input maxLength={160} value={goal.topic ?? ''}
-                placeholder="Enter a specific topic" onChange={e => onGoal({ ...goal, topic: e.target.value })} />
-              </label>
-              <div className="plan-chips mt-2" aria-label="Suggested topics">
-                {focus.data?.topics?.map(topic => (
-                  <button key={topic} type="button" className="plan-chip" aria-pressed={topic === goal.topic}
-                    onClick={() => onGoal({ ...goal, topic })}>{topic}</button>
-                ))}
-              </div>
-            </div>
-            <label>Presentation template
-              <select value={goal.templateId ?? ''} onChange={e => onGoal({
-                ...goal, templateId: (e.target.value || undefined) as LessonGoal['templateId'],
-              })}>
-                <option value="">Choose by section</option>
-                {PRESENTATION_TEMPLATES.map(t => <option key={t.id} value={t.id}>
-                  {t.name}{t.id === focus.data?.templateId ? ' · Suggested' : ''}
-                </option>)}
-              </select>
-              {template && <small>{template.headline}</small>}
-            </label>
-            <label>Category
-              <select value={category?.id ?? ''} onChange={e => {
-                const next = categoryMap.get(e.target.value);
-                onGoal({ ...goal, classification: next
-                  ? { categoryId: next.id, subcategoryId: next.subcategories[0]!.id } : undefined });
-              }}>
-                <option value="">Choose category</option>
-                {categories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-              </select>
-            </label>
-            <label>Subcategory
-              <select disabled={!category} value={goal.classification?.subcategoryId ?? ''}
-                onChange={e => category && onGoal({ ...goal, classification: {
-                  categoryId: category.id, subcategoryId: e.target.value,
-                } })}>
-                {!category && <option value="">Choose a category first</option>}
-                {category?.subcategories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-              </select>
-            </label>
             {picked.map((objective, i) => (
               <label className="lesson-bloom" key={i}>
                 <span>Bloom’s level · {objective}</span>
@@ -3966,6 +3963,7 @@ function TeachingPlan({
               </label>
             ))}
           </div>
+          </details>
         )}
         {focus.data?.source === 'ai'
           ? <AiNote>Leo suggested a starting point. Adjust the topic, template and learning goals for your class.</AiNote>
@@ -3995,6 +3993,8 @@ function TeachingPlan({
                   onClick={() => {
                     onKind(k);
                     setFlowTouched(true);
+                    requestAnimationFrame(() =>
+                      formatRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
                   }}
                 >
                   <span className="plan-flow-top">
@@ -4053,6 +4053,37 @@ function TeachingPlan({
             })}
           </div>
           <p className="plan-hint">You can switch formats after the lesson is ready.</p>
+          {format === 'presentation' && !focus.isLoading && (
+            <div className="lesson-design-fields">
+              <div className="lesson-template-field">
+                <p className="plan-label">Presentation template</p>
+                <div role="radiogroup" aria-label="Presentation template" className="plan-flows lesson-templates">
+                  {[undefined, ...PRESENTATION_TEMPLATES].map((t) => {
+                    const Icon = t ? TEMPLATE_ICON[t.id] : LayoutList;
+                    return (
+                      <button
+                        key={t?.id ?? 'by-section'}
+                        type="button"
+                        role="radio"
+                        aria-checked={(goal.templateId ?? undefined) === t?.id}
+                        className="plan-flow"
+                        onClick={() => onGoal({ ...goal, templateId: t?.id as LessonGoal['templateId'] })}
+                      >
+                        <span className="plan-flow-top">
+                          <span className="plan-flow-icon"><Icon size={18} aria-hidden /></span>
+                          {t && t.id === focus.data?.templateId && <span className="plan-badge">Suggested</span>}
+                        </span>
+                        <strong>{t?.name ?? 'Choose by section'}</strong>
+                        <span className="plan-flow-blurb">
+                          {t?.headline ?? 'Leo picks the best layout for each section'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -4226,7 +4257,7 @@ function BuildStory({
 }: {
   queued: boolean;
   revision: boolean;
-  steps: readonly { id: string; label: string; status: string; detail?: string | null }[];
+  steps: readonly { id: string; label: string; status: string; detail?: string | null; items?: string[] }[];
   startedAt?: string;
   sections: readonly OutlineSection[];
   models: readonly string[];
@@ -4280,6 +4311,7 @@ function BuildStory({
           <p key={step.id} className="build-bubble is-done">
             <Check size={14} strokeWidth={2.6} aria-hidden />
             {PHASE_LINES[step.id]?.done ?? step.label}
+            {step.items?.length ? <span className="build-bubble-count">· {step.detail ?? `${step.items.length} parts`}</span> : null}
           </p>
         ))}
         {failedStep ? (
@@ -4287,6 +4319,16 @@ function BuildStory({
             <CircleAlert size={14} aria-hidden />
             {failedStep.label} ran into a problem. I’ll keep going with the rest.
           </p>
+        ) : null}
+        {current?.items?.length ? (
+          <ul className="build-items" aria-label="Finished so far">
+            {current.items.map((item, i) => (
+              <li key={`${i}-${item}`}>
+                <Check size={12} strokeWidth={2.6} aria-hidden />
+                {item}
+              </li>
+            ))}
+          </ul>
         ) : null}
         <p className="build-bubble is-live">
           <span className="lc-shimmer">{live}</span>
@@ -4328,3 +4370,16 @@ function BuildStory({
     </div>
   );
 }
+
+/** An icon for each presentation template in the lesson wizard. */
+const TEMPLATE_ICON: Record<PresentationTemplateId, LucideIcon> = {
+  freeform: Box,
+  'look-closely': Eye,
+  'predict-first': Lightbulb,
+  'side-by-side': Columns2,
+  'take-a-side': Vote,
+  'teach-back': Users,
+  'find-the-rule': Sigma,
+  'zoom-in': ZoomIn,
+  'read-the-evidence': ScrollText,
+};

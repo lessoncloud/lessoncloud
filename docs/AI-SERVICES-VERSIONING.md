@@ -23,7 +23,7 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.4.0` | `1.3.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.5.0` | `1.4.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
 | `lesson.outline` | `1.1.0` | `1.1.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
@@ -31,8 +31,14 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 | Image generation and 3D processing | Worker-owned; not reliably recorded in this repo | Worker-owned | Asset/media schemas | Queued to Leo/Mig. Version worker prompts, model revisions, preprocessing and postprocessing in the worker registry, then return provenance with outputs. |
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
 | `worker.media` (image + speech job types) | `1.0.0` | None (caller supplies the prompt or text) | `{ mime, base64, bytes, size \| voice }` | `cpanel/gateway/worker/worker.php` job types `image` (`/v1/images/generations`, PNG, sizes 256–2048) and `speech` (`/v1/audio/speech`, WAV, optional voice). Files return inline, capped at 3 MB base64 to fit jobs.php's 4 MB limit. No app feature queues them yet; the model revision is the AI service's and is not yet returned. Existing `chat` jobs are unchanged. |
+| `worker.chat` usage (chat job result) | `1.1.0` | Unchanged | `{ text, usage?: { input, output } }` | `cpanel/gateway/worker/worker.php` `runChat` now also returns the AI service's token counts when it reports them. The app (`apps/web/server/api/lib/ai.ts`) charges credits from them, and estimates from the text when they are absent, so older workers keep working. Prompts, routing and answers are unchanged. |
+| `scene.author` | `1.1.0` | `1.1.0` | Scene changes over sim format `1` | `apps/web/server/api/modules/learning-agent/scene-author.ts` (route `POST /learning/scenes/author`) and `scene-author-prompt.ts` (`SCENE_AUTHOR_VERSION`). Builds or changes a Scene Builder scene: the AI answers with a list of changes (`packages/types/src/scene/ops.ts`), never code. The server applies them to a copy, checks the result (`reviewSceneAnswer`, `checkSim`) and asks once for a fix. Each AI edit stamps `project.sim.provenance`. The simulation format (`SIM_FORMAT_VERSION`, `packages/types/src/scene/schema.ts`) is an editor/content format, versioned separately. |
 
 `presentationEditorVersion` is an editor-format marker. It is intentionally independent from `generationProvenance`; changing the slide editor does not claim that the model generated the content again.
+
+### Chat usage and credit metering
+
+Contract 1.1.0 (2026-12-26) adds an optional `usage` object to `chat` job results. It is additive: the app reads it when present and otherwise estimates tokens at four characters each, so queued jobs and older workers are unaffected. Credit prices live in `apps/web/lib/credit-rates.ts`; no prompt, model routing, output or content schema changes.
 
 ### Worker media jobs
 
@@ -80,6 +86,33 @@ The worker must echo the resolved provider/model revision and the exact contract
 ## Current change recorded
 
 The 3D-first editable presentation prompt and slide enrichment guidance are included in `lesson.content` prompt set `1.0.0`, the bootstrap baseline for this registry. The update path now executes the tracked writer in the app and returns a reviewable proposal, so the service contract is `1.1.0`; this does not change prompt set `1.0.0`. Future prompt edits must bump `promptSetVersion`. Presentation editor changes remain tracked separately by `presentationEditorVersion`.
+
+### `lesson.content` 1.5.0 / prompt set 1.4.0 (2026-12-26)
+
+Slides teach on screen, not only in the teacher note.
+
+- **Prompts (1.4.0):** slide rewording and freeform slides ask for a topic-specific heading on every slide and a key idea in `text` of up to 25 words; the teacher note (`say`) adds to the screen and never holds the only fact. Previously `text` was limited to 10 words and explanations went to the note. `text` accepts up to 220 characters in the answer schema (the stored slide limit stays 400).
+- **Contract (1.5.0):** every lesson-writer AI call is retried once when it fails or returns the wrong shape. Slide rewording that keeps the skeleton headings is asked once more; remaining skeleton headings are replaced by a fact from the slide's teacher note, or the section title. Decks Leo didn't reword show the fact from each slide's teacher note instead of a generic prompt (`factFromNote`, `withNoteFacts` in `packages/types/src/dto/slide-layouts.ts`). Sections without a model, picture or activity scene use the `spotlight` layout instead of an empty `stage`.
+- **Compatibility:** no stored shape changes. Existing lessons keep their slides until a section is regenerated or revised; queued jobs are unaffected.
+
+### `scene.author` 1.1.0 / prompt set 1.1.0 (2026-12-26)
+
+AI-built scenes always get a name.
+
+- **Prompt (1.1.0):** the answer is now `{ title, summary, ops }`. `title` is a 2–6 word scene name in the request's language, and the AI is told to set it with `setScene` for new scenes and to keep a name the teacher already gave. The worked example carries a title.
+- **Contract (1.1.0):** `reviewSceneAnswer` takes the request. When the scene is still unnamed after the changes ("Untitled experience", empty), `nameScene` appends `setScene { title }` with the AI's title, or a name taken from the request (`titleFromRequest`). Answers without `title` are still accepted.
+- **Compatibility:** no stored shape changes.
+
+### `scene.author` 1.0.0 / prompt set 1.0.0 / sim format 1 (2026-12-26)
+
+New service: AI builds and changes 3D scenes and simulations in the Scene Builder.
+
+- **Inputs:** the teacher's request; the scene (parts, shots, current simulation layer); an outline the browser reads from the live scene (each object's world box and up to 80 named model pieces with their boxes, plus every piece name for checking); the teacher's 60 newest library models (id, title). The language is taken from the request (`detectLessonLanguage`), or the AI is told to match the request's language.
+- **Output:** `{ summary, ops }`. The changes add, update or remove entities (shapes, tubes, lathe, extrude, arrows, labels, liquids, groups, ready-made components), paths, state and formulas, behaviours (flow, emitter, spin, oscillate, orbit, followPath, bind, glow, pulse, colorBy, opacity, show, explode, keyframes), controls, click interactions, hotspots, readouts, captions and model edits. They can also change existing scene objects, add library models, change scene settings and add camera views. Formulas run in a safe evaluator (`packages/types/src/scene/expr.ts`), never as code.
+- **Checks (contract 1.0.0):** each change is validated alone, so a bad one is dropped and the rest kept. The applied result is checked for unknown targets, model pieces and paths, formulas that don't parse or use unknown names, self-referencing formulas, unknown components or settings, controls without state, library models not in the list, and more than 4,000 particles. If anything is wrong, one repair call is made with the exact problems, and the answer with fewer problems wins. Problems that remain return as `warnings`, and the browser renders defensively (missing targets are skipped, broken formulas fall back to defaults).
+- **Model and cost:** one or two `chat` calls on the `ai_enrichment` queue, `maxTokens` 8000, 150 s timeout, `feature: 'scene_author'`, charged per token to the teacher.
+- **Persistence:** applied changes are one undo step in the editor. `project.sim` is saved with the scene (validated by `simLayer` on save) and carried into exported GLB extras and the player (`tour.sim`). No database migration: it lives in the scene's JSON.
+- **Compatibility:** scenes without `sim` are unchanged. Model pieces keep their original names in `userData.sourceName` when the player renames nodes, so piece targets work in playback.
 
 ## Change workflow
 

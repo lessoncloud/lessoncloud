@@ -7,6 +7,8 @@ export interface AgentActivityStep {
   label: string;
   status: 'working' | 'complete' | 'failed';
   detail?: string;
+  /** Parts of this step already finished, newest last (for example each section's slides). */
+  items?: string[];
   updatedAt?: string;
 }
 

@@ -1,7 +1,8 @@
 import { modelLabPath, sceneBuilderPath } from '../lib/studio-paths';
 import Link from 'next/link';
 import { ModelLabIcon, SceneBuilderIcon } from './studio-tools';
-import { ArrowUpRight, Command, Globe2, GraduationCap, Share2, Sparkles, Tags } from 'lucide-react';
+import { ArrowUpRight, Coins, Command, Globe2, GraduationCap, Share2, Sparkles, Tags } from 'lucide-react';
+import { CreditPricesGuide } from './credit-prices';
 import { LearningLayout } from './learning-ui';
 
 const guides = [
@@ -47,11 +48,11 @@ const guides = [
     icon: SceneBuilderIcon,
     title: 'Build a 3D scene',
     steps: [
-      'Open Scene Builder to arrange models into a guided experience.',
+      'Open Build Simulation to arrange models into a guided experience, or describe one and AI builds it.',
       'Select Save to Library, then Use in lesson. Visit Experience Gallery to explore ready-made examples.',
     ],
     href: sceneBuilderPath,
-    link: 'Open Scene Builder',
+    link: 'Open Build Simulation',
   },
   {
     id: 'sources',
@@ -85,6 +86,19 @@ const guides = [
     ],
     href: '/workspace/lessons',
     link: 'Open My lessons',
+  },
+  {
+    id: 'credits',
+    icon: Coins,
+    title: 'Credits for AI work',
+    steps: [
+      'Every AI action uses credits from your balance: writing a lesson, drafting an outline, suggesting 3D markers, creating an illustration.',
+      'LessonCloud checks your balance before AI work starts. A lesson that is being built is never stopped halfway.',
+      'Background work that fails or never runs gives its credits back automatically.',
+      'Your balance, the price list and your recent activity are in Settings → Subscriptions & billing.',
+    ],
+    href: '/workspace/settings?section=billing',
+    link: 'Open billing',
   },
   {
     id: 'shortcuts',
@@ -149,6 +163,7 @@ export default function DocsPage() {
           </section>
         ))}
       </div>
+      <CreditPricesGuide />
     </LearningLayout>
   );
 }

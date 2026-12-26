@@ -18,6 +18,7 @@ import {
 import { subject, subjects } from '../../../lib/model-subjects';
 import ModelCard from './model-card';
 import { ExperienceScene } from './experience-scene';
+import { MyScenes } from './my-scenes';
 
 export type Item = {
   uid: string;
@@ -150,6 +151,7 @@ export default function Gallery({
         </div>
       </section>
       <div className="mx-auto max-w-7xl px-5 pb-16 sm:px-8">
+        {experiences && <MyScenes query={q} />}
         {!experiences && (
           <nav aria-label="Explore content" className="flex gap-7 border-b border-hairline">
             {[false, true].map((isLesson) => (

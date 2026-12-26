@@ -1,0 +1,208 @@
+/* Simulation overlay: controls, readings, caption, hotspot note and pins. */
+
+.panel {
+  position: absolute;
+  left: 12px;
+  top: 64px;
+  z-index: 4;
+  width: min(280px, calc(100% - 24px));
+  max-height: calc(100% - 150px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.92);
+  border: 1px solid rgb(15 23 42 / 0.08);
+  box-shadow: 0 8px 28px rgb(15 23 42 / 0.12);
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  color: #15161c;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: #6d5ce8;
+}
+.slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.slider > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.slider input[type='range'] {
+  width: 100%;
+  accent-color: #6d5ce8;
+}
+.slider select {
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid #d6d9e3;
+  padding: 0 8px;
+  background: #fff;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: 1fr 30px auto 30px;
+  align-items: center;
+  gap: 6px;
+}
+.stepper b {
+  min-width: 28px;
+  text-align: center;
+}
+.stepper button,
+.action,
+.transport button {
+  min-height: 30px;
+  border-radius: 8px;
+  border: 1px solid #d6d9e3;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.action {
+  padding: 0 12px;
+  background: #15161c;
+  color: #fff;
+  border-color: #15161c;
+  font-weight: 600;
+}
+.readouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.readouts div {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #f3f4f8;
+}
+.readouts span {
+  display: block;
+  font-size: 11px;
+  color: #5b6070;
+}
+.readouts b {
+  font-size: 16px;
+}
+.transport {
+  display: flex;
+  gap: 6px;
+}
+.transport button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.caption {
+  position: absolute;
+  left: 50%;
+  bottom: 52px;
+  z-index: 4;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px));
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgb(15 18 26 / 0.82);
+  color: #f2f4f8;
+  font-size: 14px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.note {
+  position: absolute;
+  right: 12px;
+  top: 64px;
+  z-index: 5;
+  width: min(320px, calc(100% - 24px));
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid rgb(15 23 42 / 0.08);
+  box-shadow: 0 12px 36px rgb(15 23 42 / 0.18);
+  font-size: 14px;
+}
+.note h3 {
+  margin: 0 30px 6px 0;
+  font-size: 16px;
+}
+.note p {
+  margin: 6px 0 0;
+}
+.ask {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #efeafe;
+  color: #3b2f8f;
+}
+.close {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: #6d5ce8;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 0 0 5px rgb(109 92 232 / 0.25);
+}
+.pin:hover,
+.pin:focus-visible {
+  background: #15161c;
+}
+.tag,
+.tagLight {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tag {
+  background: rgb(15 18 26 / 0.78);
+  color: #fff;
+}
+.tagLight {
+  background: rgb(255 255 255 / 0.9);
+  color: #15161c;
+  border: 1px solid rgb(15 23 42 / 0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin {
+    box-shadow: none;
+  }
+}

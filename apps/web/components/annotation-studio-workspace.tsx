@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Box, Boxes, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Box, Boxes, GraduationCap, Save, Share2 } from 'lucide-react';
 import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
-import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
+import { apiFetch, ApiRequestError, API_PUBLIC_BASE } from '../lib/api';
 import { uploadStudioModel } from '../lib/annotation-studio';
 import { LoadFailure, Notice, action } from './learning-ui';
+import { ArQrDialog, ModelShareDialog, arPlatform, launchAr, sharedModelUrl } from './model-ar';
 import { LoadingState } from './orbit-loader';
 type Saved = {
   canShare?: boolean;
@@ -29,7 +30,12 @@ export function AnnotationStudioWorkspace({
     [status, setStatus] = useState('Your studio is private'),
     [error, setError] = useState(''),
     [savedId, setSavedId] = useState(modelId ?? ''),
-    [creating, setCreating] = useState(createExperience);
+    [creating, setCreating] = useState(createExperience),
+    [saving, setSaving] = useState(false),
+    [shareCode, setShareCode] = useState<string | null>(null),
+    [shareOpen, setShareOpen] = useState(false),
+    [arOpen, setArOpen] = useState(false),
+    [shareBusy, setShareBusy] = useState(false);
   const queue = useRef(Promise.resolve()),
     revisions = useRef(new Map<string, number>()),
     modelIds = useRef(new Map<string, string>()),
@@ -55,6 +61,10 @@ export function AnnotationStudioWorkspace({
   const studio = useQuery({
     queryKey: ['annotation-studio', modelId, shared],
     enabled: !!modelId,
+    // Always open the latest revision; a cached one makes the first save conflict.
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
     queryFn: () =>
       apiFetch<Saved>(`/learning/library/${modelId}/studio${shared ? '?shared=1' : ''}`),
   });
@@ -100,10 +110,24 @@ export function AnnotationStudioWorkspace({
         const key = shared && id === modelId ? id + ':shared' : id;
         const revision =
           revisions.current.get(key) ?? (id === modelId ? (studio.data?.revision ?? 0) : 0);
-        const result = await apiFetch<Saved>(`/learning/library/${id}/studio`, {
-          method: 'PUT',
-          body: { revision, document, shared: shared && id === modelId },
-        });
+        const path = `/learning/library/${id}/studio`;
+        const put = (rev: number) =>
+          apiFetch<Saved>(path, {
+            method: 'PUT',
+            body: { revision: rev, document, shared: shared && id === modelId },
+          });
+        let result: Saved;
+        try {
+          result = await put(revision);
+        } catch (e) {
+          // The revision moved but the markers didn't (an import finishing, or a lesson
+          // copying the same markers back): save on top of it. Real edits elsewhere still stop.
+          if (!(e instanceof ApiRequestError) || e.status !== 409 || shared) throw e;
+          const latest = await apiFetch<Saved>(path);
+          const opened = id === modelId ? (studio.data?.document ?? null) : null;
+          if (!sameMarkers(latest.document, opened)) throw e;
+          result = await put(latest.revision);
+        }
         revisions.current.set(key, result.revision);
         setSavedId(id);
         outstanding.current--;
@@ -126,53 +150,168 @@ export function AnnotationStudioWorkspace({
     });
     await queue.current;
   }
+  /** Saves now: waits for the automatic save, or retries one that failed. */
+  async function saveNow() {
+    setSaving(true);
+    try {
+      const pending = pendingSave.current;
+      if (blocked.current && pending) {
+        blocked.current = false;
+        lastSave.current = '';
+        outstanding.current = 0;
+        await save(pending.document, pending.model, pending.newModel);
+      } else await queue.current;
+      if (!blocked.current) setStatus('Saved to your private workspace');
+    } finally {
+      setSaving(false);
+    }
+  }
+  const editing = !!modelId || creating;
+  function toggleShared() {
+    if (unsaved.current) {
+      setError('Finish saving before switching modes.');
+      return;
+    }
+    if (
+      !shared &&
+      !window.confirm(
+        'Edit shared hotspots? Changes to labels and translations are visible in every scene using this model. Private notes, quizzes and scene settings are not saved in shared mode.',
+      )
+    )
+      return;
+    setError('');
+    lastSave.current = '';
+    revisions.current.clear();
+    setShared(!shared);
+    setStatus(shared ? 'Your studio is private' : 'Shared hotspots only · edits affect every copy');
+  }
+  const modelTitle =
+    studio.data?.document?.scene.title ?? modelInfo.data?.item.title ?? '3D model';
+  /** Turns on the model's share link (or reuses it) and returns its code. */
+  async function ensureShare() {
+    if (!savedId) throw new Error('Wait until the model is saved, then share it.');
+    if (shareCode) return shareCode;
+    const r = await apiFetch<{ code: string }>(`/learning/library/${savedId}/share`, {
+      method: 'POST',
+    });
+    setShareCode(r.code);
+    return r.code;
+  }
+  async function openShare() {
+    setShareBusy(true);
+    try {
+      await ensureShare();
+      setShareOpen(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setShareBusy(false);
+    }
+  }
+  async function stopSharing() {
+    if (!savedId) return;
+    setShareBusy(true);
+    try {
+      await apiFetch(`/learning/library/${savedId}/share`, { method: 'DELETE' });
+      setShareCode(null);
+      setShareOpen(false);
+      setArOpen(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setShareBusy(false);
+    }
+  }
+  /** On a phone, opens AR straight away; on a computer, shows a QR code for a phone. */
+  async function openAr() {
+    try {
+      const code = await ensureShare();
+      if (arPlatform())
+        await launchAr(
+          `${API_PUBLIC_BASE}/learning/shared-models/${encodeURIComponent(code)}/file`,
+          modelTitle,
+        );
+      else setArOpen(true);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  const toolbarStart = (
+    <Link href={savedModelsPath} className="studio-top-back" aria-label="Back to saved models" title="Saved models">
+      <ArrowLeft size={16} />
+    </Link>
+  );
+  const toolbarEnd = (
+    <>
+      {modelId && (studio.data?.canShare || shared) && (
+        <button type="button" className="studio-top-secondary" onClick={toggleShared}>
+          <span>{shared ? 'Private studio' : 'Shared hotspots'}</span>
+        </button>
+      )}
+      {savedId && (!modelId || studio.isSuccess) && (
+        <Link
+          className="studio-top-secondary"
+          href={`/workspace/lesson-builder?model=${savedId}`}
+          title="Start a lesson with this model"
+          aria-label="Start a lesson with this model"
+        >
+          <GraduationCap size={13} />
+          <span>Start lesson</span>
+        </Link>
+      )}
+      <button
+        type="button"
+        className="studio-top-secondary"
+        disabled={!savedId || shareBusy}
+        title={savedId ? 'Share a view-only link' : 'Save the model first'}
+        aria-label="Share"
+        onClick={() => void openShare()}
+      >
+        <Share2 size={13} />
+        <span>Share</span>
+      </button>
+      <button
+        type="button"
+        className="annotation-primary-button studio-workspace-save"
+        disabled={saving || (!pendingSave.current && !savedId)}
+        title="Changes also save automatically"
+        onClick={() => void saveNow()}
+      >
+        <Save size={14} aria-hidden />
+        {saving ? 'Saving…' : 'Save'}
+      </button>
+    </>
+  );
   return (
     <div className={`studio-workspace${modelId || creating ? ' is-editing' : ''}`}>
-      <header className="studio-workspace-header">
-        <Link href={modelId || createExperience ? savedModelsPath : '/workspace/library'}>
-          <ArrowLeft size={16} />
-          {modelId || createExperience ? 'Saved models' : 'Model library'}
-        </Link>
-        {/* Save progress stays available to screen readers only. */}
-        <span role="status" className="sr-only">
-          {status}
-        </span>
-        {modelId && (studio.data?.canShare || shared) && (
-          <button
-            type="button"
-            onClick={() => {
-              if (unsaved.current) {
-                setError('Finish saving before switching modes.');
-                return;
-              }
-              if (
-                !shared &&
-                !window.confirm(
-                  'Edit shared hotspots? Changes to labels and translations are visible in every scene using this model. Private notes, quizzes and scene settings are not saved in shared mode.',
-                )
-              )
-                return;
-              setError('');
-              lastSave.current = '';
-              revisions.current.clear();
-              setShared(!shared);
-              setStatus(
-                shared
-                  ? 'Your studio is private'
-                  : 'Shared hotspots only · edits affect every copy',
-              );
-            }}
-          >
-            {shared ? 'Return to private studio' : 'Edit shared hotspots'}
-          </button>
-        )}
-        {savedId && (!modelId || studio.isSuccess) && (
-          <Link href={`/workspace/lesson-builder?model=${savedId}`}>
-            Start a lesson with this model
-            <ExternalLink size={14} />
+      {/* Save progress stays available to screen readers only. */}
+      <span role="status" className="sr-only">
+        {status}
+      </span>
+      {!editing && (
+        <header className="studio-workspace-header">
+          <Link href={createExperience ? savedModelsPath : '/workspace/library'}>
+            <ArrowLeft size={16} />
+            {createExperience ? 'Saved models' : 'Model library'}
           </Link>
-        )}
-      </header>
+        </header>
+      )}
+      {shareCode && shareOpen && (
+        <ModelShareDialog
+          code={shareCode}
+          title={modelTitle}
+          busy={shareBusy}
+          onStop={() => void stopSharing()}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
+      {shareCode && arOpen && (
+        <ArQrDialog
+          url={sharedModelUrl(shareCode, true)}
+          title={modelTitle}
+          onClose={() => setArOpen(false)}
+        />
+      )}
       {error && (
         <Notice error>
           {error}
@@ -293,6 +432,9 @@ export function AnnotationStudioWorkspace({
           document={studio.data?.document}
           modelUrl={modelId ? `${API_PUBLIC_BASE}/learning/library/${modelId}/file` : undefined}
           onChange={(...args) => void save(...args)}
+          toolbarStart={toolbarStart}
+          toolbarEnd={toolbarEnd}
+          onAr={savedId ? () => void openAr() : undefined}
           onClose={() => {
             if (!unsaved.current && creating && !createExperience) setCreating(false);
             else if (!unsaved.current) router.push(savedModelsPath);
@@ -302,4 +444,11 @@ export function AnnotationStudioWorkspace({
       )}
     </div>
   );
+}
+
+/** Whether two studio documents hold the same labels and quiz questions (none counts as empty). */
+function sameMarkers(a: AnnotationStudioDocument | null, b: AnnotationStudioDocument | null) {
+  const key = (d: AnnotationStudioDocument | null) =>
+    JSON.stringify([d?.annotations ?? [], d?.quizQuestions ?? []]);
+  return key(a) === key(b);
 }

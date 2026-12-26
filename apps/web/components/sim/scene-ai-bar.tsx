@@ -1,0 +1,219 @@
+'use client';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowUp, ChevronDown, Loader2, Sparkles, Undo2, X } from 'lucide-react';
+import type * as T from 'three';
+import type { SceneOp } from '@lessoncloud/types/scene';
+import { apiFetch, ApiRequestError } from '../../lib/api';
+import type { Project } from '../../lib/experience-scene';
+import { sceneOutline } from '../../lib/sim/outline';
+import css from './scene-ai-bar.module.css';
+
+export type AiAnswer = {
+  summary: string;
+  ops: SceneOp[];
+  provenance: { service: 'scene.author'; contractVersion: string; promptSetVersion: string; formatVersion: number; at: string };
+  warnings: string[];
+};
+
+/** The empty-scene panel: heading, ideas to send as they are, and ways to start without AI. */
+export type Hero = {
+  title: string;
+  text: string;
+  examples: string[];
+  starters: { label: string; onClick: () => void; icon?: ReactNode; primary?: boolean }[];
+};
+
+/**
+ * "Ask AI to build or change this scene". Sends the request with the scene and an outline of its
+ * objects and model pieces; the answer is a list of changes the editor applies as one undo step.
+ */
+export function SceneAiBar({
+  doc,
+  scene,
+  assets,
+  apply,
+  undo,
+  autoFocus,
+  hero,
+}: {
+  /** On an empty scene the bar opens up into one centred panel with ideas and starters. */
+  hero?: Hero;
+  /** Put the cursor in the box when the editor opens. */
+  autoFocus?: boolean;
+  doc: Project;
+  scene: React.RefObject<T.Group | null>;
+  assets: React.RefObject<Record<string, T.Group>>;
+  /** Applies the changes; returns what changed and what could not be applied. */
+  apply: (answer: AiAnswer) => Promise<{ changes: string[]; errors: string[] }>;
+  undo: () => void;
+}) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<{ summary: string; changes: string[]; notes: string[] } | null>(null);
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (autoFocus) input.current?.focus();
+  }, [autoFocus]);
+  useEffect(() => {
+    if (!busy) return;
+    setSeconds(0);
+    const id = setInterval(() => setSeconds((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
+
+  async function send(request = text) {
+    const ask = request.trim();
+    if (!ask || busy) return;
+    setBusy(true);
+    setError('');
+    setResult(null);
+    try {
+      const { parts, pieceNames } = sceneOutline(doc, scene.current, assets.current ?? {});
+      const { sceneId: _drop, ...project } = doc;
+      const answer = await apiFetch<AiAnswer>('/learning/scenes/author', {
+        method: 'POST',
+        body: {
+          request: ask.slice(0, 2000),
+          project: {
+            ...project,
+            parts: project.parts.map(({ credit: _c, asset: _a, ...p }) => p),
+          },
+          outline: parts,
+          pieces: pieceNames,
+        },
+      });
+      const { changes, errors } = await apply(answer);
+      if (!changes.length) setError('The AI did not change anything. Try saying it another way.');
+      else {
+        setResult({ summary: answer.summary, changes, notes: [...errors, ...answer.warnings] });
+        setText('');
+      }
+    } catch (cause) {
+      setError(cause instanceof ApiRequestError ? cause.message : 'The scene could not be changed. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={hero ? css.hero : css.bar}>
+      {hero && (
+        <div className={css.heroHead}>
+          <span className={css.badge} aria-hidden>
+            <Sparkles size={20} />
+          </span>
+          <h2>{hero.title}</h2>
+          <p>{hero.text}</p>
+        </div>
+      )}
+      <form
+        className={css.form}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        {!hero && <Sparkles size={16} className={css.icon} aria-hidden />}
+        <textarea
+          ref={input}
+          rows={hero ? 3 : 1}
+          value={text}
+          disabled={busy}
+          aria-label="Ask AI to build or change this scene"
+          placeholder={
+            hero
+              ? 'e.g. Show how a hydraulic press multiplies force, with water flow and a force slider'
+              : 'Ask AI to change this scene…'
+          }
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+        />
+        <button type="submit" disabled={busy || !text.trim()} aria-label="Send to AI" title="Send to AI (Enter)">
+          {busy ? <Loader2 size={16} className={css.spin} /> : <ArrowUp size={16} />}
+        </button>
+      </form>
+      {busy && (
+        <div className={css.status} role="status">
+          <span>
+            Building your scene · {seconds}s{seconds > 20 ? '. Bigger scenes can take a minute.' : ''}
+          </span>
+          <i className={css.progress} aria-hidden />
+        </div>
+      )}
+      {hero && !busy && (
+        <>
+          <div className={css.examples} aria-label="Ideas">
+            {hero.examples.map((example) => (
+              <button key={example} type="button" onClick={() => void send(example)}>
+                {example}
+              </button>
+            ))}
+          </div>
+          <div className={css.divider}>
+            <span>or start from</span>
+          </div>
+          <div className={css.starters}>
+            {hero.starters.map((s) => (
+              <button key={s.label} type="button" data-primary={s.primary || undefined} onClick={s.onClick}>
+                {s.icon}
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {error && (
+        <p className={css.error} role="alert">
+          {error}
+          <button type="button" aria-label="Dismiss" onClick={() => setError('')}>
+            <X size={14} />
+          </button>
+        </p>
+      )}
+      {result && (
+        <div className={css.result} role="status">
+          <div className={css.resultRow}>
+            <span>
+              <b>AI changed {result.changes.length} {result.changes.length === 1 ? 'thing' : 'things'}.</b> {result.summary}
+            </span>
+            <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
+              Details <ChevronDown size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                undo();
+                setResult(null);
+              }}
+            >
+              <Undo2 size={14} /> Undo
+            </button>
+            <button type="button" aria-label="Dismiss" onClick={() => setResult(null)}>
+              <X size={14} />
+            </button>
+          </div>
+          {open && (
+            <ul>
+              {result.changes.map((c, i) => (
+                <li key={i}>{c}</li>
+              ))}
+              {result.notes.map((n, i) => (
+                <li key={'n' + i} className={css.note}>
+                  {n}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

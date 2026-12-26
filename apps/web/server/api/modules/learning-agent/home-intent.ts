@@ -36,7 +36,7 @@ export function homeIntentRoutes(app: ApiApp, env: ApiEnv) {
     async (request_) => {
       const { prompt } = request.parse(request_.body);
       const fallback = { intent: guessIntent(prompt), topic: null, format: null, source: 'rules' as const };
-      const ai = aiConfig(env, request_.principal!.tenantId);
+      const ai = aiConfig(env, request_.principal!);
       if (!ai) return fallback;
       try {
         const text = await chat(
@@ -56,7 +56,7 @@ export function homeIntentRoutes(app: ApiApp, env: ApiEnv) {
             },
             { role: 'user', content: prompt },
           ],
-          { json: true, maxTokens: 120, temperature: 0, timeoutMs: 12_000 },
+          { json: true, maxTokens: 120, temperature: 0, timeoutMs: 12_000, feature: 'home_intent' },
         );
         const parsed = answer.safeParse(parseJsonAnswer(text));
         return parsed.success

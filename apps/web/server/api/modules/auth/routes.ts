@@ -1,5 +1,6 @@
 import { regionalRoutes } from './regional-settings';
 import { accountCredits } from './credits';
+import { creditHistory } from '../../lib/credit-ledger';
 import { personalWorkspaceName } from '@/lib/workspace-name';
 import { digest } from '../platform/totp';
 import { withPlatform } from '@lessoncloud/db';
@@ -53,7 +54,7 @@ import {
 } from '../../lib/cookies';
 import { parseDurationSeconds } from '../../lib/duration';
 import { parseBody, requestContext } from '../../lib/http';
-import { ServiceUnavailableError, ConflictError } from '../../lib/errors';
+import { ServiceUnavailableError, ConflictError, ForbiddenError } from '../../lib/errors';
 import { createMailer } from '../../lib/mail';
 import { createTurnstile } from '../../lib/turnstile';
 import { createEmailCodes } from './email-codes';
@@ -337,6 +338,13 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
   app.get('/credits', { preHandler: app.authenticate }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     return accountCredits(request.principal!);
+  });
+
+  app.get('/credits/history', { preHandler: app.authenticate }, async (request, reply) => {
+    const p = request.principal!;
+    if (p.authMethod !== 'jwt') throw new ForbiddenError();
+    reply.header('Cache-Control', 'no-store');
+    return { entries: await creditHistory(p) };
   });
 
   app.post('/credits/renew', { preHandler: app.authenticate }, async (request, reply) => {

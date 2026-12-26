@@ -11,14 +11,42 @@
 import { randomUUID } from 'node:crypto';
 import { withTenant, type Prisma } from '@lessoncloud/db';
 import { ConflictError } from './errors';
+import { chargeCredits, requireCredits } from './credit-ledger';
+import { CREDIT_RATES, chatCredits, estimateTokens } from '../../../lib/credit-rates';
 
 export interface AiConfig {
   readonly tenantId: string;
+  /** Who pays for the call in credits. */
+  readonly userId: string;
+  /**
+   * Check the balance covers each call before it runs. Off inside a run that was already checked
+   * when it started (an agent turn), so a long run is never cut off halfway.
+   */
+  readonly checkBalance: boolean;
 }
 
-/** AI for one workspace. `AI_JOBS=off` turns it off (calls then fall back or report it). */
-export function aiConfig(env: { AI_JOBS?: string }, tenantId: string): AiConfig | null {
-  return env.AI_JOBS === 'off' ? null : { tenantId };
+/** AI for one person. `AI_JOBS=off` turns it off (calls then fall back or report it). */
+export function aiConfig(
+  env: { AI_JOBS?: string },
+  p: { tenantId: string; userId: string },
+  options: { checkBalance?: boolean } = {},
+): AiConfig | null {
+  return env.AI_JOBS === 'off'
+    ? null
+    : { tenantId: p.tenantId, userId: p.userId, checkBalance: options.checkBalance ?? true };
+}
+
+/** Tokens in a request: its text, plus a fixed amount for each picture. */
+function inputTokens(messages: ChatMessage[]) {
+  let characters = 0,
+    images = 0;
+  for (const m of messages)
+    if (typeof m.content === 'string') characters += m.content.length;
+    else
+      for (const part of m.content)
+        if (part.type === 'text') characters += part.text.length;
+        else images++;
+  return estimateTokens(characters) + images * CREDIT_RATES.imageInputTokens;
 }
 
 export class AiError extends Error {
@@ -54,6 +82,7 @@ export async function runAiJob<T = Record<string, unknown>>(
   ai: AiConfig,
   payload: Record<string, unknown>,
   timeoutMs: number,
+  onDone?: (result: T, jobId: string) => Promise<void>,
 ): Promise<T> {
   const id = randomUUID();
   await withTenant(ai.tenantId, (db) =>
@@ -76,7 +105,11 @@ export async function runAiJob<T = Record<string, unknown>>(
       db.job.findUnique({ where: { id }, select: { status: true, result: true, error: true } }),
     );
     if (!job) throw new AiError(502, 'The AI request disappeared.');
-    if (job.status === 'completed') return (job.result ?? {}) as T;
+    if (job.status === 'completed') {
+      const result = (job.result ?? {}) as T;
+      await onDone?.(result, id);
+      return result;
+    }
     if (job.status === 'failed') throw new AiError(502, job.error || 'The AI request failed.');
     const waited = Date.now() - started;
     // A quick call (Home's prompt check) gives up on a missing worker sooner.
@@ -107,10 +140,20 @@ export async function runAiJob<T = Record<string, unknown>>(
 export async function chat(
   ai: AiConfig,
   messages: ChatMessage[],
-  options: { json?: boolean; maxTokens?: number; temperature?: number; timeoutMs?: number } = {},
+  options: {
+    json?: boolean;
+    maxTokens?: number;
+    temperature?: number;
+    timeoutMs?: number;
+    /** What the answer is for, recorded with its credit charge. */
+    feature?: string;
+  } = {},
 ) {
   const timeoutMs = options.timeoutMs ?? 90_000;
-  const result = await runAiJob<{ text?: string }>(
+  const sent = inputTokens(messages);
+  if (ai.checkBalance)
+    await requireCredits(ai, chatCredits(sent, options.maxTokens ?? 1000));
+  const result = await runAiJob<{ text?: string; usage?: { input?: unknown; output?: unknown } }>(
     ai,
     {
       type: 'chat',
@@ -121,6 +164,16 @@ export async function chat(
       timeoutSeconds: Math.ceil(timeoutMs / 1000),
     },
     timeoutMs,
+    // Charged on the tokens the AI service reports, or an estimate from the text when it doesn't.
+    async (answer, jobId) => {
+      const reported = (n: unknown) => (Number.isSafeInteger(n) && (n as number) >= 0 ? (n as number) : null);
+      const used = chatCredits(
+        reported(answer.usage?.input) ?? sent,
+        reported(answer.usage?.output) ??
+          estimateTokens(typeof answer.text === 'string' ? answer.text.length : 0),
+      );
+      await chargeCredits(ai, `ai:${(options.feature ?? 'chat').slice(0, 40)}:${jobId}`, used);
+    },
   );
   const text = typeof result.text === 'string' ? result.text : '';
   if (!text.trim()) throw new AiError(502, 'The AI service returned an empty answer.');

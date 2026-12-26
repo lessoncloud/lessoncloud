@@ -60,7 +60,7 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
     { preHandler: app.authenticate, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
     async (request) => {
       requirePrivateAuthor(request.principal!);
-      const ai = requireAi(aiConfig(env, request.principal!.tenantId));
+      const ai = requireAi(aiConfig(env, request.principal!));
       const input = labelRequest.parse(request.body);
       const parts = meaningfulParts(input.parts);
       const lang = languageName(input.language);
@@ -102,7 +102,7 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
               { role: 'system', content: system },
               { role: 'user', content: user },
             ],
-            { json: true, maxTokens: 2400, temperature: attempt ? 0.2 : 0.5, timeoutMs: 80_000 },
+            { json: true, maxTokens: 2400, temperature: attempt ? 0.2 : 0.5, timeoutMs: 80_000, feature: 'studio_markers' },
           );
           const parsed = labelAnswer.safeParse(parseJsonAnswer(text));
           if (parsed.success) answer = parsed.data;

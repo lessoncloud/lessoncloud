@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Credit } from './annotation-studio';
+import type { SimLayer } from '@lessoncloud/types/scene';
 
 export type Vec = [number, number, number];
 export type Shape = 'Sphere' | 'Box' | 'Cylinder' | 'Cone' | 'Ring' | 'Model';
@@ -47,6 +48,8 @@ export type Project = {
   light: number;
   ambient: number;
   ground: boolean;
+  /** Simulation layer: shapes, components, behaviours, controls (AI-built or hand-edited). */
+  sim?: SimLayer;
 };
 export const home: View = {
   position: [6, 4, 8],

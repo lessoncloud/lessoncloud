@@ -123,7 +123,7 @@ async function aiOutline(ai: AiConfig, input: OutlineRequest): Promise<LessonOut
         { role: 'system', content: system },
         { role: 'user', content: prompt },
       ],
-      { json: true, maxTokens: 1800, temperature: 0.4, timeoutMs: 75_000 },
+      { json: true, maxTokens: 1800, temperature: 0.4, timeoutMs: 75_000, feature: 'lesson_outline' },
     ),
   );
   const references = input.models.map((m) => m.reference);
@@ -380,7 +380,7 @@ export function lessonWizardRoutes(app: ApiApp, env: ApiEnv) {
         throw new ValidationError(
           `A ${input.minutes}-minute class fits up to ${limit} model${limit === 1 ? '' : 's'}. Remove ${input.models.length - limit} or make the class longer.`,
         );
-      return draftLessonOutline(input, aiConfig(env, p.tenantId));
+      return draftLessonOutline(input, aiConfig(env, p));
     },
   );
 }

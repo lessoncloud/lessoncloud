@@ -23,7 +23,14 @@ import { lessonAsset, validatePlan } from '../lesson-plans/service';
 import { draftLessonOutline } from './lesson-wizard';
 import { writeLesson, type LessonModel } from './lesson-writer';
 
-type Step = { id: string; label: string; status: 'working' | 'complete' | 'failed'; updatedAt: string };
+type Step = {
+  id: string;
+  label: string;
+  status: 'working' | 'complete' | 'failed';
+  updatedAt: string;
+  detail?: string;
+  items?: string[];
+};
 
 type TurnInput = {
   threadId: string;
@@ -168,7 +175,8 @@ export function inBackground(work: () => Promise<void>) {
 }
 
 export function startAgentTurn(env: ApiEnv, p: AuthPrincipal, taskId: string) {
-  const ai = aiConfig(env, p.tenantId);
+  // The balance was checked when the turn was queued; a running lesson build is never cut off.
+  const ai = aiConfig(env, p, { checkBalance: false });
   if (!ai) return; // AI turned off: the task waits in the jobs table.
   inBackground(() => runAgentTurn(ai, p, taskId));
 }
@@ -189,9 +197,23 @@ export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: strin
     }),
   );
   const steps: Step[] = [];
-  const progress = async (id: string, label: string, status: Step['status']) => {
+  const progress = async (
+    id: string,
+    label: string,
+    status: Step['status'],
+    extra: { detail?: string; item?: string } = {},
+  ) => {
     const at = steps.findIndex((s) => s.id === id);
-    const step = { id, label, status, updatedAt: new Date().toISOString() };
+    const before = at >= 0 ? steps[at] : undefined;
+    const items = extra.item ? [...(before?.items ?? []), extra.item].slice(-40) : before?.items;
+    const step: Step = {
+      id,
+      label,
+      status,
+      updatedAt: new Date().toISOString(),
+      ...(extra.detail ?? before?.detail ? { detail: extra.detail ?? before?.detail } : {}),
+      ...(items ? { items } : {}),
+    };
     if (at >= 0) steps[at] = step;
     else steps.push(step);
     await withTenant(p.tenantId, (tx) =>
