@@ -1,5 +1,5 @@
 import 'server-only';
-import { portalOrigin } from '../lib/portal-origin';
+import { portalOrigin, webOrigin } from '../lib/portal-origin';
 import { z } from 'zod';
 
 const blank = (value: unknown) => (value === '' ? undefined : value);
@@ -16,7 +16,7 @@ const schema = z.object({
   ADMIN_IP_ALLOWLIST: text,
   GOOGLE_CLIENT_ID: text,
   GOOGLE_CLIENT_SECRET: text,
-  PUBLIC_WEB_ORIGIN: z.preprocess(blank, z.string().url().default('http://localhost:3000')),
+  PUBLIC_WEB_ORIGIN: z.preprocess(blank, z.string().url().optional()),
   DB_GATEWAY_ENV: z.enum(['prod', 'staging']),
 });
 
@@ -44,7 +44,7 @@ export function env(): AdminEnv {
   // Local development may borrow an existing secret; a deployed portal must have its own.
   const secret = value.ADMIN_AUTH_SECRET ?? (local ? value.JWT_REFRESH_SECRET : undefined);
   if (!secret || secret.length < (local ? 16 : 32))
-    problems.push('ADMIN_AUTH_SECRET must be at least 32 random characters');
+    problems.push('ADMIN_AUTH_SECRET must be at least 32 random characters (generate one with: openssl rand -base64 48)');
   if (value.JWT_ACCESS_SECRET && value.JWT_ACCESS_SECRET.length < 16)
     problems.push('JWT_ACCESS_SECRET must be the web app\'s access-token secret');
   if (secret && secret === value.JWT_ACCESS_SECRET) problems.push('ADMIN_AUTH_SECRET must differ from JWT_ACCESS_SECRET');
@@ -60,7 +60,7 @@ export function env(): AdminEnv {
       value.GOOGLE_CLIENT_ID && value.GOOGLE_CLIENT_SECRET
         ? { clientId: value.GOOGLE_CLIENT_ID, clientSecret: value.GOOGLE_CLIENT_SECRET }
         : null,
-    webOrigin: new URL(value.PUBLIC_WEB_ORIGIN).origin,
+    webOrigin: webOrigin(value.PUBLIC_WEB_ORIGIN, process.env.VERCEL_ENV).origin,
     lessoncloudSecret: value.JWT_ACCESS_SECRET ?? null,
     database: value.DB_GATEWAY_ENV,
   });
