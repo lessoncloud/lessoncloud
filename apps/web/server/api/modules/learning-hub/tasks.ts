@@ -16,6 +16,13 @@ export function taskCredits(kind: string, input: unknown) {
   return TASK_CREDITS[kind] ?? 0;
 }
 
+/** The lesson a task works on, when it names one (a revision or an update of a saved lesson). */
+function taskLesson(input: unknown): string | null {
+  const i = input as { planId?: unknown; context?: { plan?: { id?: unknown } } } | null;
+  const id = i?.planId ?? i?.context?.plan?.id;
+  return typeof id === 'string' && id ? id : null;
+}
+
 /**
  * Gives back the price of background tasks that failed or never ran. Idempotent: each refund has its
  * own ledger key, and only what was actually charged is returned.
@@ -23,7 +30,7 @@ export function taskCredits(kind: string, input: unknown) {
 export async function refundFailedTasks(p: Pick<AuthPrincipal, 'userId' | 'tenantId'>) {
   const [found] = await gatewayQuery([
     {
-      sql: `SELECT t.id, CAST(-c.delta AS CHAR) FROM learning_tasks t
+      sql: `SELECT t.id, CAST(-c.delta AS CHAR), c.lesson_plan_id FROM learning_tasks t
         JOIN credit_transactions c ON c.user_id = t.owner_id AND c.event_key = CONCAT('task:', t.id)
         LEFT JOIN credit_transactions r ON r.user_id = t.owner_id AND r.event_key = CONCAT('refund:', t.id)
         WHERE t.owner_id = ? AND t.tenant_id = ? AND t.status IN ('failed', 'expired')
@@ -32,8 +39,8 @@ export async function refundFailedTasks(p: Pick<AuthPrincipal, 'userId' | 'tenan
       params: [p.userId, p.tenantId],
     },
   ]);
-  for (const [id, amount] of (found?.rows ?? []) as [string, string][])
-    await postCredits(p, `refund:${id}`, 'adjustment', Number(amount)).catch((e: Error) =>
+  for (const [id, amount, lessonPlanId] of (found?.rows ?? []) as [string, string, string | null][])
+    await postCredits(p, `refund:${id}`, 'adjustment', Number(amount), { lessonPlanId }).catch((e: Error) =>
       console.warn('[credits] refund failed', id, e.message),
     );
 }
@@ -135,6 +142,7 @@ export async function enqueueLearningTask(
       return db.learningTask.update({ where: { id: task.id }, data: { status: 'failed', error } });
     });
   // Charged once queued; refundFailedTasks gives it back if the task fails or never runs.
-  if (price) await chargeCredits(p, `task:${task.id}`, price);
+  if (price)
+    await chargeCredits(p, `task:${task.id}`, price, { lessonPlanId: taskLesson(input) ?? task.id });
   return task;
 }

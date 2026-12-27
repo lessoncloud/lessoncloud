@@ -29,6 +29,7 @@ export default async function Page() {
     todo.push({ href: '/jobs?status=queued', urgent: true, text: `The AI worker isn’t picking up work. ${plural(queue.queued, 'job')} waiting, the oldest for ${duration(queue.oldestSeconds)}.` });
   if (queue.failed) todo.push({ href: '/jobs?status=failed', text: `${plural(queue.failed, 'AI job')} failed in the last 24 hours.` });
   if (data.feedback) todo.push({ href: '/feedback', text: `${plural(data.feedback, 'feedback message')} to read.` });
+  if (data.pioneers) todo.push({ href: '/pioneers', text: `${plural(data.pioneers, 'Pioneer application')} to decide.` });
   if (can(me.role, 'team.manage')) {
     if (data.failedSignins >= 5) todo.push({ href: '/audit?action=platform.signin.failed', urgent: true, text: `${count(data.failedSignins)} failed admin sign-ins in the last 24 hours.` });
     if (data.admins < 2) todo.push({ href: '/team', text: 'Only one administrator can sign in. Add a second, so a lost phone can’t lock everyone out.' });

@@ -16661,6 +16661,8 @@ body:has(.slide-model-dialog[open]) { overflow: hidden; }
 .lesson-readiness-list li > svg { flex-shrink:0; }
 .lesson-publish-reward { display:flex; align-items:center; gap:8px; margin:0; padding:10px 12px; border-radius:12px; background:#fff7e6; color:#8a4b00; font-size:13.5px; font-weight:600; }
 .lesson-publish-reward > svg { flex-shrink:0; }
+.lesson-publish-reward[data-tone='warn'] { background:#fdecec; color:#a12a2a; }
+.lesson-publish-reward strong { font-weight:700; }
 .lesson-publish-links { display:flex; flex-wrap:wrap; gap:8px; }
 .lesson-publish-links > a { display:inline-flex; align-items:center; gap:6px; }
 .lesson-share-link { display:flex; gap:14px; align-items:center; padding:14px; border:1px solid #d6e9dd; border-radius:14px; background:#f3faf6; }
@@ -16786,3 +16788,10 @@ a.studio-top-secondary { text-decoration:none; }
 .build-items li { display:flex; align-items:center; gap:6px; color:#4b4f5c; font-size:12.5px; animation:plan-in 0.35s cubic-bezier(0.2,0.8,0.2,1) both; }
 .build-items li svg { flex-shrink:0; color:#157347; }
 .build-bubble-count { margin-left:4px; color:#5b8f6f; font-weight:400; }
+
+/* LessonCloud Pioneers: sidebar chip and the member badge beside the name. */
+.agent-pioneer-chip { margin-left:auto; padding:1px 7px; border-radius:999px; background:#f4f1ff; color:#5b4bdb; font-size:11px; font-weight:700; line-height:18px; }
+.agent-pioneer-chip[data-state='approved'] { background:linear-gradient(135deg,#f6e7bf,#e9c46a); color:#5a3f00; font-family:var(--vs-font-mono); }
+.agent-pioneer-chip[data-state='applied'] { background:#eef2ff; color:#3b2f9e; }
+.agent-workspace.agent-shell-v2.agent-sidebar-collapsed .agent-sidebar .agent-pioneer-chip { display:none; }
+.agent-pioneer-badge { display:inline-block; width:16px; height:16px; margin-left:5px; vertical-align:-3px; border-radius:50%; }

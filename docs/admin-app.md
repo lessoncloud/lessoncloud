@@ -11,6 +11,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Accounts | Find people, change role, sign out, suspend, give admin access | Yes | No |
 | Public lessons | Review and take down | Yes | Yes |
 | Feedback | Read and resolve | Yes | Yes |
+| Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV | Yes | View only |
 | Announcements | Send to and withdraw from people's notifications | Yes | No |
 | AI jobs | Retry, cancel, close stale jobs | Yes | Yes |
 | System | Web app, AI worker and database health | Yes | No |

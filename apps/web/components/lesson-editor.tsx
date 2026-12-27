@@ -18,6 +18,8 @@ import {
   noteLessonProgress,
   useLessonImpact,
   useLessonReadiness,
+  useLessonRefill,
+  LessonRefillNotice,
   type Audience,
 } from './lesson-publish';
 import {
@@ -36,7 +38,6 @@ import {
   CircleCheck,
   CircleDot,
   Pencil,
-  Gift,
   Sparkles,
   BarChart3,
 } from 'lucide-react';
@@ -56,8 +57,9 @@ import {
 } from '@lessoncloud/types';
 import { API_PUBLIC_BASE, ApiRequestError, apiFetch } from '../lib/api';
 import { useLearningProfile } from '../lib/learning-profile';
+import { REFILL_HOLD_DAYS } from '../lib/free-credits';
+import { usePioneer } from '../lib/use-pioneer';
 import { useRegionalSettings } from '../lib/regional-settings';
-import { PUBLISH_REWARD } from '../lib/free-credits';
 import { useSession } from '../lib/session';
 import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { AgentActivity, type AgentActivityStep } from './agent-activity';
@@ -493,6 +495,8 @@ export function LessonEditor({ id }: { id?: string }) {
   const readiness = useLessonReadiness(id, draft, upToDate && shareable);
   const readyCount = readiness.filter((item) => item.done).length;
   const impact = useLessonImpact(id, published);
+  const refill = useLessonRefill(id, !!id);
+  const pioneerQuery = usePioneer();
   // Opening a question section counts towards the readiness checklist.
   useEffect(() => {
     if (sectionId) noteLessonProgress(id, { section: sectionId });
@@ -531,7 +535,7 @@ export function LessonEditor({ id }: { id?: string }) {
       const r = await apiFetch<{
         release: NonNullable<Draft['release']>;
         share: { code: string } | null;
-        reward: { credits: number; remaining: number } | null;
+        refill: { credits: number; releaseAt: string } | null;
       }>(`/learning/lesson-plans/${id}/publish`, {
         method: 'POST',
         body: {
@@ -554,10 +558,10 @@ export function LessonEditor({ id }: { id?: string }) {
       void queryClient.invalidateQueries({ queryKey: ['lesson-shares'] });
       void queryClient.invalidateQueries({ queryKey: ['lesson-impact', id] });
       void queryClient.invalidateQueries({ queryKey: ['material-files'] });
-      if (r.reward) {
-        void queryClient.invalidateQueries({ queryKey: ['credits'] });
-        void queryClient.invalidateQueries({ queryKey: ['notifications'] });
-      }
+      // Publishing or leaving Discover can start, cancel or take back a refill.
+      void queryClient.invalidateQueries({ queryKey: ['lesson-refill', id] });
+      void queryClient.invalidateQueries({ queryKey: ['credits'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
       const done =
         r.release.licensing?.status === 'pending'
           ? 'Digital licence requested. This release stays private until its transaction is confirmed.'
@@ -572,10 +576,20 @@ export function LessonEditor({ id }: { id?: string }) {
                   : upToDate
                     ? 'Only you can open it now. Earlier links were turned off.'
                     : 'Published. Only you can open it until you share it.';
+      // A first lesson on Discover opens the Pioneers application.
+      const firstPublic =
+        visibility === 'public' && r.release.visibility === 'public' && pioneerQuery.data?.status === 'none' && !pioneerQuery.data.publicLessons;
+      if (visibility === 'public') void queryClient.invalidateQueries({ queryKey: ['pioneer'] });
       setMessage(
-        r.reward
-          ? `${done} You earned ${formatNumber(r.reward.credits)} credits.`
-          : done,
+        [
+          done,
+          r.refill
+            ? `${formatNumber(r.refill.credits)} credits it used come back in ${REFILL_HOLD_DAYS} days while it stays on Discover.`
+            : '',
+          firstPublic ? 'You can now apply to be a LessonCloud Pioneer: open Pioneers in the sidebar.' : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
       );
     });
   }
@@ -882,12 +896,11 @@ export function LessonEditor({ id }: { id?: string }) {
               {published && status.state === 'link' && shareCode && <LessonShareLink code={shareCode} large />}
               {release && <PublicLink release={release} />}
               {published && impact.data && <LessonImpact counts={impact.data} />}
-              {status.state !== 'public' && (
-                <p className="lesson-publish-reward">
-                  <Gift size={16} aria-hidden />
-                  Publish this lesson to Discover for the first time and earn {formatNumber(PUBLISH_REWARD)} credits.
-                </p>
-              )}
+              <LessonRefillNotice
+                refill={refill.data}
+                isPublic={status.state === 'public'}
+                choice={visibility}
+              />
               {upToDate && !audienceChanged ? (
                 <p className="lesson-publish-current">
                   Students see this version. Edit the lesson and come back here to publish your
@@ -1319,7 +1332,7 @@ export function LessonEditor({ id }: { id?: string }) {
               <Sparkles size={18} aria-hidden />
               <p>
                 <strong>Your lesson is ready.</strong> Publish it to Discover so anyone can open
-                it, and earn {formatNumber(PUBLISH_REWARD)} credits.
+                it, and get back the credits its AI work used.
               </p>
               <button
                 type="button"

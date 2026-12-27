@@ -18,6 +18,7 @@ import {
   type LessonPlan,
 } from '@lessoncloud/types';
 import { aiConfig, type AiConfig } from '../../lib/ai';
+import { tagLessonCharges } from '../../lib/credit-ledger';
 import type { ApiEnv } from '../../env';
 import { lessonAsset, validatePlan } from '../lesson-plans/service';
 import { draftLessonOutline } from './lesson-wizard';
@@ -181,7 +182,9 @@ export function startAgentTurn(env: ApiEnv, p: AuthPrincipal, taskId: string) {
   inBackground(() => runAgentTurn(ai, p, taskId));
 }
 
-export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: string) {
+export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: string) {
+  // Charges are tagged with the task until the lesson exists, then moved onto it.
+  let ai: AiConfig = { ...aiFor, lessonPlanId: aiFor.lessonPlanId ?? taskId };
   // Claim it: only one run may move it from queued to active.
   const claimed = await withTenant(p.tenantId, (tx) =>
     tx.learningTask.updateMany({
@@ -230,6 +233,7 @@ export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: strin
     const input = task?.input as TurnInput | undefined;
     if (!input?.context) throw new Error('This request is missing its details.');
     const { context } = input;
+    if (context.plan?.id) ai = { ...ai, lessonPlanId: context.plan.id };
     const previous = context.plan ? lessonPlanSchema.safeParse(context.plan.definition) : null;
     const models = context.availableLessonModels ?? (previous?.success
       ? await modelsFromPlan(p, previous.data)
@@ -333,6 +337,7 @@ export async function runAgentTurn(ai: AiConfig, p: AuthPrincipal, taskId: strin
       });
       await progress('save', 'Saving to Teaching materials', 'complete');
     }
+    await tagLessonCharges(p, taskId, planId);
 
     const message = context.plan
       ? `Updated “${definition.title}”.`

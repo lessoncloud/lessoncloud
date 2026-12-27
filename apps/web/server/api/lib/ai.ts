@@ -23,17 +23,24 @@ export interface AiConfig {
    * when it started (an agent turn), so a long run is never cut off halfway.
    */
   readonly checkBalance: boolean;
+  /** The lesson this work is for (or the task building it), recorded with each charge. */
+  readonly lessonPlanId?: string;
 }
 
 /** AI for one person. `AI_JOBS=off` turns it off (calls then fall back or report it). */
 export function aiConfig(
   env: { AI_JOBS?: string },
   p: { tenantId: string; userId: string },
-  options: { checkBalance?: boolean } = {},
+  options: { checkBalance?: boolean; lessonPlanId?: string } = {},
 ): AiConfig | null {
   return env.AI_JOBS === 'off'
     ? null
-    : { tenantId: p.tenantId, userId: p.userId, checkBalance: options.checkBalance ?? true };
+    : {
+        tenantId: p.tenantId,
+        userId: p.userId,
+        checkBalance: options.checkBalance ?? true,
+        ...(options.lessonPlanId ? { lessonPlanId: options.lessonPlanId } : {}),
+      };
 }
 
 /** Tokens in a request: its text, plus a fixed amount for each picture. */
@@ -172,7 +179,9 @@ export async function chat(
         reported(answer.usage?.output) ??
           estimateTokens(typeof answer.text === 'string' ? answer.text.length : 0),
       );
-      await chargeCredits(ai, `ai:${(options.feature ?? 'chat').slice(0, 40)}:${jobId}`, used);
+      await chargeCredits(ai, `ai:${(options.feature ?? 'chat').slice(0, 40)}:${jobId}`, used, {
+        lessonPlanId: ai.lessonPlanId,
+      });
     },
   );
   const text = typeof result.text === 'string' ? result.text : '';

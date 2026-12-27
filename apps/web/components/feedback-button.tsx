@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { Check, Heart, Lightbulb, Loader2, MessageSquareText, ThumbsUp, TriangleAlert } from 'lucide-react';
 import { ApiRequestError, apiFetch } from '../lib/api';
 
@@ -18,6 +18,14 @@ export function FeedbackButton() {
   const [message, setMessage] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState('');
+  // Other parts of the app (the Pioneer Circle) can open this menu: dispatch `lc:open-feedback`.
+  useEffect(() => {
+    const open = () => {
+      if (menu.current) menu.current.open = true;
+    };
+    window.addEventListener('lc:open-feedback', open);
+    return () => window.removeEventListener('lc:open-feedback', open);
+  }, []);
 
   async function send() {
     if (message.trim().length < 3) return;

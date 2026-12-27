@@ -90,3 +90,21 @@
   .lesson-draft .learning-attach span { flex-shrink:0; }
 }
 .lesson-draft textarea::placeholder { color:#697188; opacity:1; }
+
+.mission-home .pioneer-invite {
+  display:grid;
+  grid-template-columns: 2fr 3fr;
+  background:#f6f2ff;
+  border-radius:28px;
+  margin-top:38px;
+  overflow:hidden;
+}
+.pioneer-invite img { width:100%; height:100%; object-fit:cover; }
+.pioneer-invite > div { padding:clamp(28px,4vw,64px); align-self:center; }
+.pioneer-invite h2 { font-size:clamp(28px,3vw,44px); font-weight:800; letter-spacing:-.045em; margin:14px 0; line-height:1.15; }
+.pioneer-invite p:not(.kicker) { max-width:520px; line-height:1.7; color:#555572; }
+.pioneer-invite a { display:inline-flex; gap:10px; align-items:center; margin-top:20px; color:#4338ca; font-weight:700; }
+@media(max-width:760px) {
+  .mission-home .pioneer-invite { grid-template-columns:1fr; }
+  .pioneer-invite img { max-height:260px; }
+}

@@ -16,12 +16,13 @@ import {
   Share2,
   Send,
   X,
+  Gift,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { LessonPlan } from '@lessoncloud/types';
 import { apiFetch } from '../lib/api';
 import { useRegionalSettings } from '../lib/regional-settings';
-import { PUBLISH_REWARD } from '../lib/free-credits';
+import { REFILL_HOLD_DAYS } from '../lib/free-credits';
 import { action } from './learning-ui';
 
 export type Audience = 'private' | 'link' | 'institution' | 'public';
@@ -203,6 +204,78 @@ export interface LessonImpactCounts {
   finished: number;
 }
 
+/** Publish & Refill numbers for one lesson. */
+export type LessonRefillState = { used: number; pending: number; releaseAt: string | null; released: number };
+
+export function useLessonRefill(planId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['lesson-refill', planId],
+    enabled: !!planId && enabled,
+    queryFn: () => apiFetch<LessonRefillState>(`/learning/lesson-plans/${planId}/refill`),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * What publishing does to this lesson's credits: what its AI work used, what is on its way back and
+ * when, and what leaving Discover would take back. `choice` is the audience being chosen.
+ */
+export function LessonRefillNotice({
+  refill,
+  isPublic,
+  choice,
+}: {
+  refill: LessonRefillState | undefined;
+  isPublic: boolean;
+  choice: string;
+}) {
+  const { formatNumber, formatter } = useRegionalSettings();
+  const formatDate = (d: Date) => formatter?.format(d) ?? d.toLocaleDateString();
+  if (!refill || (!refill.used && !refill.pending && !refill.released)) return null;
+  const uncovered = Math.max(refill.used - refill.pending - refill.released, 0);
+  const leaving = isPublic && choice !== 'public';
+  let text: React.ReactNode;
+  if (leaving && (refill.pending || refill.released))
+    text = (
+      <>
+        Leaving Discover{' '}
+        {refill.released ? <>takes back {formatNumber(refill.released)} refilled credits</> : null}
+        {refill.released && refill.pending ? ' and ' : ''}
+        {refill.pending ? <>cancels {formatNumber(refill.pending)} credits on their way</> : null}.
+      </>
+    );
+  else if (isPublic && refill.pending)
+    text = (
+      <>
+        <strong>Publish &amp; Refill:</strong> {formatNumber(refill.pending)} credits arrive
+        {refill.releaseAt ? <> on {formatDate(new Date(refill.releaseAt))}</> : null} while the lesson
+        stays on Discover.
+      </>
+    );
+  else if (isPublic && !uncovered)
+    text = (
+      <>
+        <strong>Publish &amp; Refill:</strong> all {formatNumber(refill.released)} credits this lesson used
+        are back in your balance.
+      </>
+    );
+  else if (uncovered)
+    text = (
+      <>
+        <strong>Publish &amp; Refill:</strong> this lesson’s AI work used {formatNumber(uncovered)} credits
+        {refill.released || refill.pending ? ' not yet refilled' : ''}. Publish it to Discover and they
+        come back {REFILL_HOLD_DAYS} days later, while it stays public.
+      </>
+    );
+  else return null;
+  return (
+    <p className="lesson-publish-reward" data-tone={leaving ? 'warn' : undefined}>
+      <Gift size={16} aria-hidden />
+      <span>{text}</span>
+    </p>
+  );
+}
+
 export function useLessonImpact(planId: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: ['lesson-impact', planId],
@@ -244,7 +317,6 @@ export function PresentShareButton({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const client = useQueryClient();
-  const { formatNumber } = useRegionalSettings();
   const [code, setCode] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -311,8 +383,8 @@ export function PresentShareButton({
           {!release.reviewed ? (
             <>
               <p className="lesson-publish-current">
-                You’re presenting a draft. Publish it first, then share its link here. Publishing
-                it to Discover for the first time earns {formatNumber(PUBLISH_REWARD)} credits.
+                You’re presenting a draft. Publish it first, then share its link here. Publish it
+                to Discover and the credits it used come back to you.
               </p>
               {release.planId && (
                 <Link className="lesson-publish-primary" href={`/workspace/drafts/${release.planId}?publish=1`}>

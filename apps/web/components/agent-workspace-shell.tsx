@@ -19,6 +19,7 @@ import {
   Files,
   FilePenLine,
   UsersRound,
+  Inbox,
   LayoutGrid,
   LogOut,
   X,
@@ -50,6 +51,7 @@ import { Avatar } from './ui/avatar';
 import { BrandLogo } from './brand-logo';
 import type { Permission } from '@lessoncloud/types';
 import { recordRoute } from '../lib/return-path';
+import { usePioneer } from '../lib/use-pioneer';
 const groups = [
   {
     title: 'Workspace',
@@ -57,7 +59,7 @@ const groups = [
       { href: '/workspace', label: 'Home', icon: House },
       { href: '/workspace/lessons', label: 'My lessons', icon: BookOpen },
       { href: '/workspace/lessons?filter=drafts', label: 'Drafts', icon: FilePenLine },
-      { href: '/workspace/lessons?filter=shared', label: 'Shared with me', icon: UsersRound },
+      { href: '/workspace/lessons?filter=shared', label: 'Shared with me', icon: Inbox },
       { href: '/workspace/teams', label: 'Teaching teams', icon: UsersRound },
       { href: '/workspace/progress', label: 'My progress', icon: Activity },
     ],
@@ -167,6 +169,7 @@ export function AgentWorkspaceShell({
   }
   const profile = useLearningProfile();
   useMenuLightDismiss();
+  const pioneer = usePioneer();
   const platform = useQuery({
     queryKey: ['platform-access'],
     enabled: !!session,
@@ -299,6 +302,12 @@ export function AgentWorkspaceShell({
       : i.href === pathname)?.label ??
     (isWorkspaceNavItemCurrent(pathname, '', modelLabPath)
       ? studioTools.model.label
+      : pathname === '/workspace/pioneers/profile'
+        ? 'Pioneers / Teaching profile'
+        : pathname.startsWith('/workspace/pioneers')
+          ? pioneer.data?.status === 'approved'
+            ? 'Pioneer Circle'
+            : 'Pioneers'
       : pathname.startsWith('/workspace/library/')
         ? 'Model library / Model'
         : pathname.includes('/notifications')
@@ -470,6 +479,25 @@ export function AgentWorkspaceShell({
           </div>
         )}
         <nav className="agent-nav agent-footer-nav" aria-label="Account">
+          {/* LessonCloud Pioneers: the way in, then the applicant's status, then the member's number. */}
+          {!assetPage && pioneer.data && (
+            <Link
+              href="/workspace/pioneers"
+              aria-label="Pioneers"
+              aria-current={pathname.startsWith('/workspace/pioneers') ? 'page' : undefined}
+              onClick={closeNav}
+            >
+              <Compass size={18} strokeWidth={1.5} />
+              <span>Pioneers</span>
+              <span className="agent-pioneer-chip" data-state={pioneer.data.status}>
+                {pioneer.data.status === 'approved'
+                  ? `#${String(pioneer.data.number ?? 0).padStart(3, '0')}`
+                  : pioneer.data.status === 'applied'
+                    ? 'Applied'
+                    : 'New'}
+              </span>
+            </Link>
+          )}
           {assetPage && (
             <Link href="/workspace" aria-label="Learning workspace" onClick={closeNav}>
               <BookOpen size={18} strokeWidth={1.5} />
@@ -544,7 +572,12 @@ export function AgentWorkspaceShell({
           >
             <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} size="sm" />
             <span className="agent-account-name">
-              <strong>{session?.user.fullName ?? 'Your account'}</strong>
+              <strong>
+                {session?.user.fullName ?? 'Your account'}
+                {pioneer.data?.status === 'approved' && (
+                  <img className="agent-pioneer-badge" src="/pioneers/pioneer-badge.webp" alt="Pioneer" title={`Pioneer #${pioneer.data.number}`} width={16} height={16} />
+                )}
+              </strong>
               <small>{profile?.workspace.name ?? roleLabel}</small>
             </span>
           </summary>

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Activity, BookOpen, Building2, ExternalLink, Gauge, History, LogOut, Megaphone, Menu, MessageSquare, Search, Server, ShieldCheck, UserCog, Users, X,
   type LucideIcon,
+  Compass,
 } from 'lucide-react';
 import { can, ROLE_LABEL, type Permission, type PlatformRole } from '@/lib/permissions';
 import { endSession, keepAlive } from '@/server/auth-actions';
@@ -27,6 +28,7 @@ const NAV: { title: string; items: Item[] }[] = [
     items: [
       { href: '/lessons', label: 'Public lessons', icon: BookOpen, permission: 'content.read' },
       { href: '/feedback', label: 'Feedback', icon: MessageSquare, permission: 'feedback.read' },
+      { href: '/pioneers', label: 'Pioneers', icon: Compass, permission: 'pioneers.read' },
       { href: '/announcements', label: 'Announcements', icon: Megaphone, permission: 'announcements.manage' },
     ],
   },

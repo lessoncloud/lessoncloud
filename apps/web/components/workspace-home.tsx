@@ -33,6 +33,8 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useSession } from '../lib/session';
+import { usePioneer } from '../lib/use-pioneer';
+import { PIONEER_PLUS_DAYS, PIONEER_WELCOME, type PioneerMe } from '../lib/pioneers';
 import { LoadingState } from './orbit-loader';
 
 const LessonWizard = dynamic(() => import('./lesson-wizard').then((m) => m.LessonWizard), {
@@ -59,6 +61,8 @@ type Banner = {
   /** What the button does: start a lesson from this prompt, open the planner ('lesson'), or go to a path. */
   prompt?: string;
   action?: 'lesson' | (string & {});
+  /** Where "Learn more" goes (help by default). */
+  more?: string;
 };
 
 const BANNERS: Banner[] = [
@@ -103,6 +107,46 @@ const BANNERS: Banner[] = [
     prompt: 'How volcanoes form and erupt, for Grade 8, 40 minutes, in Bahasa Indonesia',
   },
 ];
+
+/** The Pioneers slide: invites, then reports the application, then welcomes the member back. */
+function pioneerBanner(me: PioneerMe | undefined): Banner | null {
+  if (!me) return null;
+  const image = '/pioneers/pioneer-banner.webp';
+  if (me.status === 'approved')
+    return {
+      key: 'pioneer',
+      image: '/pioneers/pioneer-badge.webp',
+      points: ['New features before anyone else', 'Publish & Refill on every lesson', 'A direct line to the team', 'Your number, your badge'],
+      title: `Welcome back, Pioneer #${String(me.number ?? 0).padStart(3, '0')}`,
+      cta: 'Open the Pioneer Circle',
+      action: '/workspace/pioneers',
+      more: '/workspace/pioneers',
+    };
+  if (me.status === 'applied')
+    return {
+      key: 'pioneer',
+      image,
+      points: ['✓ Teaching profile answered', '✓ A lesson on Discover', '✓ Application sent', 'We’ll tell you in notifications'],
+      title: 'Your Pioneer application is in',
+      cta: 'See your application',
+      action: '/workspace/pioneers',
+      more: '/workspace/pioneers',
+    };
+  return {
+    key: 'pioneer',
+    image,
+    points: [
+      me.basicsDone ? '✓ Teaching profile answered' : 'Answer a few teaching questions',
+      me.publicLessons ? '✓ A lesson on Discover' : 'Publish one lesson to Discover',
+      `${PIONEER_WELCOME.toLocaleString('en')} welcome credits + ${PIONEER_PLUS_DAYS} days of Plus`,
+      'Shape what LessonCloud builds next',
+    ],
+    title: 'Become a LessonCloud Pioneer',
+    cta: me.canApply ? 'Apply now' : 'Finish the steps',
+    action: '/workspace/pioneers',
+    more: '/workspace/pioneers',
+  };
+}
 
 const QUICKSTARTS: {
   title: string;
@@ -185,6 +229,10 @@ export function WorkspaceHome() {
   const [plusOpen, setPlusOpen] = useState(false);
   const [placeholder, setPlaceholder] = useState(0);
   const [slide, setSlide] = useState(0);
+  const pioneer = usePioneer();
+  // The Pioneers slide comes first, until a member has seen the Circle.
+  const pioneerSlide = pioneerBanner(pioneer.data);
+  const banners = pioneerSlide ? [pioneerSlide, ...BANNERS] : BANNERS;
   const [paused, setPaused] = useState(false);
   const [filter, setFilter] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
@@ -196,9 +244,9 @@ export function WorkspaceHome() {
   }, []);
   useEffect(() => {
     if (paused || lesson || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const timer = setInterval(() => setSlide((i) => (i + 1) % BANNERS.length), 7000);
+    const timer = setInterval(() => setSlide((i) => (i + 1) % banners.length), 7000);
     return () => clearInterval(timer);
-  }, [paused, lesson]);
+  }, [paused, lesson, banners.length]);
   useEffect(() => {
     const area = box.current;
     if (!area) return;
@@ -265,7 +313,7 @@ export function WorkspaceHome() {
       </div>
     );
 
-  const banner = BANNERS[slide]!;
+  const banner = banners[slide % banners.length]!;
   const quickActions: { label: string; detail: string; icon: Icon; onClick?: () => void; href?: string }[] = [
     { label: 'Lesson', detail: 'Plan a class step by step', icon: Sparkles, onClick: () => startLesson('') },
     { ...studioTools.model, detail: 'Label a model with AI' },
@@ -404,7 +452,7 @@ export function WorkspaceHome() {
               >
                 {banner.cta}
               </button>
-              <Link href="/workspace/help" className="home-banner-more">
+              <Link href={banner.more ?? '/workspace/help'} className="home-banner-more">
                 Learn more
               </Link>
             </div>
@@ -412,12 +460,12 @@ export function WorkspaceHome() {
           <img src={banner.image} alt="" className="home-banner-art" />
         </div>
         <div className="home-dots" role="tablist" aria-label="Choose a banner">
-          {BANNERS.map((item, index) => (
+          {banners.map((item, index) => (
             <button
               key={item.key}
               type="button"
               role="tab"
-              aria-selected={index === slide}
+              aria-selected={index === slide % banners.length}
               aria-label={item.title}
               onClick={() => setSlide(index)}
             />

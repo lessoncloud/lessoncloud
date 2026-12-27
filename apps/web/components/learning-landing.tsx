@@ -91,6 +91,15 @@ export function LearningLanding() {
           <p><Lock size={15}/> Private until you share it</p>
         </div>
       </section>
+      <section className="pioneer-invite">
+        <img src="/pioneers/pioneer-banner.webp" alt="" loading="lazy" width="1100" height="733" />
+        <div>
+          <p className="kicker"><Orbit size={18}/> LessonCloud Pioneers</p>
+          <h2>Help shape 3D teaching.</h2>
+          <p>Try new tools with your students and tell us what worked, what got in the way and what your classroom needs next.</p>
+          <Link href="/pioneers">Explore the program <ArrowRight size={17}/></Link>
+        </div>
+      </section>
       <section className="join">
         <h2>What will your class explore?</h2>
         <Link className="primary" href="/learn/signup">Create a free workspace <ArrowRight size={18}/></Link>

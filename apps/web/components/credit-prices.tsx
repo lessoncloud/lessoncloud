@@ -2,7 +2,7 @@
 /** Credit prices and amounts, written in each person's regional number style. */
 import Link from 'next/link';
 import { CREDIT_PRICE_LIST, CREDIT_RATES, TASK_ESTIMATE, priceLabel } from '../lib/credit-rates';
-import { FREE_CREDITS, PUBLISH_REWARD } from '../lib/free-credits';
+import { FREE_CREDITS, REFILL_HOLD_DAYS } from '../lib/free-credits';
 import { useRegionalSettings } from '../lib/regional-settings';
 
 export function useCreditFormat() {
@@ -74,8 +74,8 @@ export function CreditPricesGuide() {
           model plan switch to their non-AI version when credits run short, so you can keep working.
         </li>
         <li>
-          <strong className="text-ink">Earn credits:</strong> publish a lesson to Discover for the first
-          time and get {n(PUBLISH_REWARD)} credits.
+          <strong className="text-ink">Publish &amp; Refill:</strong> publish a lesson to Discover and
+          the credits its AI work used come back {REFILL_HOLD_DAYS} days later, while it stays public.
         </li>
         <li>
           <strong className="text-ink">Free of charge:</strong> reading your PDFs and exporting lessons as

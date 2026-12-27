@@ -43,10 +43,23 @@ when it stops being true. Never put secrets here.
   use MySQL syntax (not MariaDB-only `ADD COLUMN IF NOT EXISTS`), and keep `schema.sql` and
   `packages/db/prisma/schema.prisma` in step. `mysql` isn't on PATH on that PC; open it with
   `& (Get-ChildItem "C:\Program Files\MySQL\MySQL Server*\bin\mysql.exe")[0].FullName -u root -p`.
-- **Publishing reward (since 2026-12-26):** a lesson earns its author 5,000 credits once, the
-  first time it's published to Discover (public only; link, institution and "Only me" earn nothing). Ledger row
-  `credit_transactions` event `grant`, key `publish-reward:<planId>`; code in
-  `apps/web/server/api/modules/lesson-plans/publishing.ts`. Balances may exceed the monthly allowance.
+- **Publish & Refill (since 2026-12-27, replaces the flat 5,000 publish reward):** a lesson public
+  on Discover earns back the credits its AI work used. Charges carry `credit_transactions.lesson_plan_id`
+  (the lesson, or the task building it until the lesson exists). Publishing creates a pending
+  `credit_refills` row held `REFILL_HOLD_DAYS` (14); the daily cron and a credits view release it
+  (ledger `refill:<id>`, grant). Leaving Discover cancels pending and takes released back
+  (`takeback:<id>`); what the balance can't cover goes to `credit_debts`, paid from later refills.
+  Free accounts get at most `FREE_REFILL_MONTHLY_CAP` (100,000) a month. Old `publish-reward:` grants
+  count as already refilled. Code: `apps/web/server/api/lib/lesson-refill.ts`; constants in
+  `apps/web/lib/free-credits.ts`.
+- **LessonCloud Pioneers (since 2026-12-27):** rules and constants in `apps/web/lib/pioneers.ts`; API
+  `apps/web/server/api/modules/pioneers/routes.ts` (`/pioneers/me|profile|apply|circle`); pages
+  `/workspace/pioneers` (join page, or the Pioneer Circle for members) and `/workspace/pioneers/profile`.
+  Apply needs the teaching-profile basics plus one lesson public on Discover. Admins approve at
+  admin `/pioneers`: next number, `pioneer-welcome:<userId>` 30,000 credits once, and on Free,
+  Plus for 60 days (`subscriptions.provider='pioneer'`, reverted by the daily cron). Passport
+  completion pays `passport-reward:<userId>` 5,000 once. The daily cron flags members inactive 30
+  days and removes them 21 days later. Art in `apps/web/public/pioneers/` (made with the Codex CLI).
 - **Plans (2026-12-27):** Monthly USD plans Free $0 / 20,000 tokens, Plus $5 / 200,000 and Pro $15 / 500,000 with teaching Teams. One LessonCloud token equals one ledger credit. Rates live in apps/web/lib/free-credits.ts.
 - **Publish reminders (since 2026-12-26):** Vercel Cron calls `/api/v1/internal/publish-reminders`
   daily (`apps/web/vercel.json`); it needs `CRON_SECRET` set in Vercel, and is off without it.

@@ -14,6 +14,8 @@ export type Permission =
   | 'jobs.manage'
   | 'feedback.read'
   | 'feedback.manage'
+  | 'pioneers.read'
+  | 'pioneers.manage'
   | 'announcements.manage'
   | 'audit.read'
   | 'team.manage'
@@ -28,6 +30,7 @@ const MODERATOR: readonly Permission[] = [
   'jobs.manage',
   'feedback.read',
   'feedback.manage',
+  'pioneers.read',
 ];
 
 export const ROLE_LABEL: Record<PlatformRole, string> = {

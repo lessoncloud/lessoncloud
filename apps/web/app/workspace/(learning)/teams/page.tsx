@@ -1,5 +1,6 @@
 'use client';
 
+import { TeamWelcome } from './team-welcome';
 import Link from 'next/link';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -28,14 +29,19 @@ export default function TeamsPage() {
   const data = list.data;
   const busy = change.isPending;
   return (
-    <LearningLayout
-      title="Teaching teams"
-      description="Plan a lesson together, then take your shared outline into your own lesson builder."
-    >
+    <LearningLayout title="Teaching teams" description="Create and share lesson outlines with colleagues.">
       {list.error && <Notice error>{list.error.message}</Notice>}
       {list.isPending && <Notice>Loading teams…</Notice>}
       {data && !data.ready && <Notice>Teaching teams are awaiting platform setup.</Notice>}
-      {data?.ready && (
+      {change.error && <Notice error>{change.error.message}</Notice>}
+      {!list.isPending && !data?.teams.length && (
+        <TeamWelcome
+          canHost={!!data?.canHost}
+          busy={busy}
+          onAction={data?.ready ? (body) => change.mutate(body) : undefined}
+        />
+      )}
+      {data?.ready && data.teams.length > 0 && (
         <div className="space-y-5">
           <Panel>
             <div className="flex flex-wrap gap-4">
@@ -93,7 +99,7 @@ export default function TeamsPage() {
               private.
             </p>
           </Panel>
-          {change.error && <Notice error>{change.error.message}</Notice>}
+
           {data.teams.map((team) => {
             const mine = me === team.owner;
             const editing = draft?.team.owner === team.owner ? draft : undefined;

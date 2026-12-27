@@ -6,7 +6,12 @@ export const PLANS = {
 } as const;
 export type Plan = keyof typeof PLANS;
 export const FREE_CREDITS = PLANS.free.tokens;
-export const PUBLISH_REWARD = 5_000;
+/**
+ * Publish & Refill: a lesson public on Discover earns back the credits its AI work used, after a
+ * holding period. Free accounts can receive at most this many refilled credits a month.
+ */
+export const REFILL_HOLD_DAYS = 14;
+export const FREE_REFILL_MONTHLY_CAP = 100_000;
 
 export function isPlan(code: string): code is Plan {
   return Object.hasOwn(PLANS, code);

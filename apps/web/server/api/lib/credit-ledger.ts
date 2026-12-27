@@ -9,6 +9,12 @@ import { FREE_CREDITS } from '../../../lib/free-credits';
 import { ConflictError } from './errors';
 
 type Who = { userId: string; tenantId: string };
+/**
+ * Which lesson a charge was for (`credit_transactions.lesson_plan_id`), so publishing can refill
+ * exactly what the lesson used. Work that runs before the lesson exists is tagged with its task id
+ * and re-tagged with the lesson once it is saved (`tagLessonCharges`).
+ */
+export type ChargeFor = { lessonPlanId?: string | null };
 
 /** The ledger's latest balance; before any ledger row, the profile's free credits. */
 const HEAD = `COALESCE((SELECT h.balance_after FROM credit_transactions h WHERE h.user_id=u.id
@@ -68,8 +74,9 @@ export async function requireCredits(who: Who, needed: number) {
 export async function postCredits(
   who: Who,
   key: string,
-  type: 'usage' | 'adjustment',
+  type: 'usage' | 'adjustment' | 'grant',
   amount: number,
+  { lessonPlanId }: ChargeFor = {},
 ) {
   if (!Number.isSafeInteger(amount) || amount === 0) return false;
   const scope = [who.userId, who.tenantId];
@@ -77,11 +84,12 @@ export async function postCredits(
     [
       { sql: "SELECT id FROM users WHERE id=? AND tenant_id=? AND status='active' FOR UPDATE", params: scope },
       {
-        sql: `INSERT IGNORE INTO credit_transactions (user_id,event_key,event_type,delta,balance_after)
-          SELECT h.id, ?, ?, GREATEST(h.b + ?, 0) - h.b, GREATEST(h.b + ?, 0)
+        sql: `INSERT IGNORE INTO credit_transactions
+            (user_id,event_key,event_type,lesson_plan_id,delta,balance_after)
+          SELECT h.id, ?, ?, ?, GREATEST(h.b + ?, 0) - h.b, GREATEST(h.b + ?, 0)
           FROM (SELECT u.id, ${HEAD} AS b FROM users u
             WHERE u.id=? AND u.tenant_id=? AND u.status='active') h`,
-        params: [key.slice(0, 128), type, amount, amount, ...scope],
+        params: [key.slice(0, 128), type, lessonPlanId?.slice(0, 36) ?? null, amount, amount, ...scope],
       },
       {
         sql: `UPDATE users u SET u.learning_profile=JSON_SET(COALESCE(u.learning_profile, JSON_OBJECT()),
@@ -96,10 +104,22 @@ export async function postCredits(
   return !!insert?.affectedRows;
 }
 
+/** Moves charges tagged with a task (or other placeholder) onto the lesson it produced. */
+export async function tagLessonCharges(who: Who, from: string, lessonPlanId: string) {
+  if (from === lessonPlanId) return;
+  await gatewayQuery([
+    {
+      sql: `UPDATE credit_transactions t JOIN users u ON u.id = t.user_id
+        SET t.lesson_plan_id = ? WHERE t.user_id = ? AND u.tenant_id = ? AND t.lesson_plan_id = ?`,
+      params: [lessonPlanId, who.userId, who.tenantId, from],
+    },
+  ]).catch((e: Error) => console.warn('[credits] tagging failed', from, e.message));
+}
+
 /** Charges AI work. A failure to record it is logged, never shown as the work failing. */
-export async function chargeCredits(who: Who, key: string, credits: number) {
+export async function chargeCredits(who: Who, key: string, credits: number, chargeFor: ChargeFor = {}) {
   try {
-    return await postCredits(who, key, 'usage', -Math.abs(credits));
+    return await postCredits(who, key, 'usage', -Math.abs(credits), chargeFor);
   } catch (e) {
     console.warn('[credits] charge failed', key, (e as Error).message);
     return false;
@@ -125,8 +145,11 @@ export async function creditHistory({ userId, tenantId }: Who, limit = 30) {
   const [r] = await gatewayQuery([
     {
       sql: `SELECT t.event_key, t.event_type, CAST(t.delta AS CHAR), CAST(t.balance_after AS CHAR),
-          DATE_FORMAT(t.created_at, '%Y-%m-%dT%H:%i:%s.000Z'), lt.kind
+          DATE_FORMAT(t.created_at, '%Y-%m-%dT%H:%i:%s.000Z'), lt.kind, COALESCE(lp.title, rp.title)
         FROM credit_transactions t JOIN users u ON u.id = t.user_id
+        LEFT JOIN lesson_plans lp ON t.event_key LIKE 'refill:%' AND lp.id = t.lesson_plan_id
+        LEFT JOIN credit_refills rf ON t.event_key LIKE 'takeback:%' AND rf.id = SUBSTRING(t.event_key, 10)
+        LEFT JOIN lesson_plans rp ON rp.id = rf.plan_id
         LEFT JOIN learning_tasks lt ON lt.owner_id = t.user_id
           AND t.event_key IN (CONCAT('task:', lt.id), CONCAT('refund:', lt.id))
         WHERE t.user_id = ? AND u.tenant_id = ?
@@ -134,7 +157,7 @@ export async function creditHistory({ userId, tenantId }: Who, limit = 30) {
       params: [userId, tenantId],
     },
   ]);
-  return ((r?.rows ?? []) as string[][]).map(([key, type, delta, balance, at, kind]) => {
+  return ((r?.rows ?? []) as (string | null)[][]).map(([key, type, delta, balance, at, kind, title]) => {
     const [prefix, feature] = key!.split(':');
     const label =
       prefix === 'ai'
@@ -145,7 +168,15 @@ export async function creditHistory({ userId, tenantId }: Who, limit = 30) {
             ? `Refund · ${TASK_LABEL[kind ?? ''] ?? 'task that didn’t finish'}`
             : prefix === 'publish-reward'
               ? 'Reward · lesson published to Discover'
-              : type === 'renewal'
+              : prefix === 'passport-reward'
+                ? 'Reward · Pioneer Passport completed'
+                : prefix === 'pioneer-welcome'
+                  ? 'Welcome to LessonCloud Pioneers'
+              : prefix === 'refill'
+                ? `Publish & Refill · ${title ?? 'lesson on Discover'}`
+                : prefix === 'takeback'
+                  ? `Refill taken back · ${title ?? 'lesson left Discover'}`
+                  : type === 'renewal'
                 ? 'Monthly token top-up'
                 : type === 'opening' || key === 'initial'
                   ? 'Free credits'

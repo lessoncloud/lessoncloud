@@ -9,8 +9,8 @@ import { readLearningFile, isLearningStoragePath } from '@lessoncloud/db';
 import { lessonAnnotationRoutes } from './annotations';
 import { startAgentTurn } from '../learning-agent/agent-runner';
 import { lessonPreview } from './preview';
+import { lessonRefill, syncLessonRefill } from '../../lib/lesson-refill';
 import {
-  awardPublishReward,
   createLessonShare,
   ensureLessonShare,
   lessonImpact,
@@ -698,9 +698,8 @@ export async function lessonPlanRoutes(
       );
     const share =
       input.visibility === 'link' ? await ensureLessonShare(p, release.id, env.JWT_REFRESH_SECRET) : null;
-    // The reward is for publishing to Discover, once the release is actually public.
-    const reward =
-      release.visibility === 'public' ? await awardPublishReward(p, id, def.title) : null;
+    // Publish & Refill: public on Discover starts a refill; any other audience withdraws one.
+    const refill = await syncLessonRefill(p, id, def.title);
     return reply.code(201).send({
       release: {
         id: release.id,
@@ -711,8 +710,16 @@ export async function lessonPlanRoutes(
         shared: !!share || undefined,
       },
       share,
-      reward,
+      refill: refill?.started ?? null,
     });
+  });
+  // Publish & Refill: what the lesson's AI work used and how much of it is coming back.
+  app.get('/learning/lesson-plans/:id/refill', auth, async (request, reply) => {
+    const p = request.principal!,
+      { id } = idParams.parse(request.params);
+    await owned(p, id);
+    reply.header('Cache-Control', 'private, no-store');
+    return lessonRefill(p, id);
   });
   app.get('/learning/lesson-plans/releases/:id', auth, async (request) => {
     const p = request.principal!,

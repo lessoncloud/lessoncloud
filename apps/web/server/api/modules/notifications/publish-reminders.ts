@@ -9,6 +9,7 @@
  * once per lesson: in the notification centre and, when email is configured, by one email. An
  * author gets at most one reminder a week, and none when they have turned reminders off.
  */
+// The same daily job also releases Publish & Refill credits whose holding period ended.
 import { timingSafeEqual } from 'node:crypto';
 import { withTenant } from '@lessoncloud/db';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
@@ -18,8 +19,8 @@ import type { ApiEnv } from '../../env';
 import { ForbiddenError, NotFoundError } from '../../lib/errors';
 import { parseBody } from '../../lib/http';
 import { createMailer } from '../../lib/mail';
-import { PUBLISH_REWARD } from '../../../../lib/free-credits';
-import { localeNumberFormat } from '../../lib/credit-ledger';
+import { releaseDueRefills } from '../../lib/lesson-refill';
+import { pioneerUpkeep } from '../pioneers/routes';
 
 const BATCH = 40;
 const escapeHtml = (value: string) =>
@@ -68,6 +69,16 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     if (!secret || given.length !== wanted.length || !timingSafeEqual(given, wanted))
       throw new NotFoundError('Route');
     reply.header('Cache-Control', 'no-store');
+    // Publish & Refill: give back credits for lessons whose holding period ended.
+    const refillsReleased = await releaseDueRefills().catch((e: Error) => {
+      console.warn('[credits] daily refill release failed', e.message);
+      return 0;
+    });
+    // Pioneers: end free Plus that ran out, flag and remove inactive members.
+    const pioneers = await pioneerUpkeep().catch((e: Error) => {
+      console.warn('[pioneers] daily upkeep failed', e.message);
+      return null;
+    });
 
     // Cross-workspace by design: this job runs for the platform, not for one signed-in user.
     const [found] = await gatewayQuery([
@@ -92,11 +103,8 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     const seen = new Set<string>();
     const due = (found?.rows ?? [])
       .map((r) => {
-        const [planId, title, tenantId, userId, email, name, language, region] = r as string[];
-        return {
-          planId: planId!, title: title!, tenantId: tenantId!, userId: userId!, email, name,
-          reward: localeNumberFormat(language, region)(PUBLISH_REWARD),
-        };
+        const [planId, title, tenantId, userId, email, name] = r as string[];
+        return { planId: planId!, title: title!, tenantId: tenantId!, userId: userId!, email, name };
       })
       .filter((r) => !seen.has(r.userId) && seen.add(r.userId))
       .slice(0, BATCH);
@@ -116,7 +124,7 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
             payload: {
               planId: lesson.planId,
               title: `“${lesson.title}” is ready to publish`,
-              body: `Publish it to Discover so anyone can open it, and earn ${lesson.reward} credits.`,
+              body: 'Publish it to Discover so anyone can open it, and get back the credits it used.',
               href,
             },
           },
@@ -130,9 +138,9 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
         await mailer.send({
           to: lesson.email,
           subject: `Your lesson “${lesson.title}” is ready to publish`,
-          text: `${hello}\n\nYour lesson “${lesson.title}” is saved as a draft. Publish it to Discover so students and other teachers can open it, and earn ${lesson.reward} credits.\n\nPublish now: ${link}\n\nDon't want these reminders? Turn them off in Notifications: ${settings}\n`,
+          text: `${hello}\n\nYour lesson “${lesson.title}” is saved as a draft. Publish it to Discover so students and other teachers can open it, and get back the credits it used to build.\n\nPublish now: ${link}\n\nDon't want these reminders? Turn them off in Notifications: ${settings}\n`,
           html: `<p>${escapeHtml(hello)}</p>
-<p>Your lesson <strong>${escapeHtml(lesson.title)}</strong> is saved as a draft. Publish it to Discover so students and other teachers can open it, and earn ${lesson.reward} credits.</p>
+<p>Your lesson <strong>${escapeHtml(lesson.title)}</strong> is saved as a draft. Publish it to Discover so students and other teachers can open it, and get back the credits it used to build.</p>
 <p><a href="${escapeHtml(link)}">Publish your lesson</a></p>
 <p style="color:#667085;font-size:13px">Don't want these reminders? <a href="${escapeHtml(settings)}">Turn them off in Notifications</a>.</p>`,
         });
@@ -141,6 +149,6 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
         console.warn('[publish-reminders] email failed', lesson.planId, (e as Error).message);
       }
     }
-    return { reminded: due.length, emailed };
+    return { reminded: due.length, emailed, refillsReleased, pioneers };
   });
 }

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, BookOpen, Box, Check, Orbit, Rocket, Users, Sparkles } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import { PLANS, PUBLISH_REWARD, type Plan, type Balance } from '../../lib/free-credits';
+import { PLANS, REFILL_HOLD_DAYS, FREE_REFILL_MONTHLY_CAP, type Plan, type Balance } from '../../lib/free-credits';
 import { creationEstimate, TASK_CREDITS, SCENE_RANGE } from '../../lib/credit-rates';
 import { useSession } from '../../lib/session';
 
@@ -182,8 +182,11 @@ export function Pricing() {
           existing balance stays intact.
         </details>
         <details>
-          <summary>Can I earn more tokens?</summary>Earn {format(PUBLISH_REWARD)} tokens the first time you
-          publish each lesson publicly to Discover. Private and link-only sharing do not earn rewards.
+          <summary>Can I earn tokens back?</summary>Yes, with Publish &amp; Refill. Publish a lesson
+          publicly to Discover and the tokens its AI work used come back {REFILL_HOLD_DAYS} days later,
+          while it stays public. Moving it off Discover cancels or takes back the refill. Free accounts
+          can be refilled up to {format(FREE_REFILL_MONTHLY_CAP)} tokens a month. Private, link and
+          institution sharing don’t earn refills.
         </details>
         <details>
           <summary>Who can use Teams?</summary>Each Pro teacher can host one team with up to 100 shared lesson

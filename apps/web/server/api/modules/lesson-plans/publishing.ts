@@ -1,15 +1,11 @@
 /**
- * What happens around publishing a lesson: links students can open, the one-time credit reward,
+ * What happens around publishing a lesson: links students can open (credits: lib/lesson-refill.ts),
  * and what the author sees afterwards (who opened, studied and finished it).
  */
 import { createHmac, randomUUID } from 'node:crypto';
 import { recordAudit, withTenant, type TenantClient } from '@lessoncloud/db';
-import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import type { AuthPrincipal } from '@lessoncloud/types';
-import { FREE_CREDITS, PUBLISH_REWARD } from '../../../../lib/free-credits';
 import { digest } from './service';
-import { monthlyBalance } from '../../lib/monthly-credits';
-import { numberFormatFor } from '../../lib/credit-ledger';
 
 /**
  * A link's secret is derived from its id with a server key, so the author can see the same link
@@ -57,73 +53,6 @@ export async function lessonShares(p: AuthPrincipal, releaseId: string, key: str
 export async function ensureLessonShare(p: AuthPrincipal, releaseId: string, key: string) {
   const live = (await lessonShares(p, releaseId, key)).find((s) => s.code);
   return live ? { shareId: live.id, code: live.code! } : createLessonShare(p, releaseId, key);
-}
-
-/**
- * 5,000 credits the first time a lesson is published to Discover (public). Once per lesson: the
- * ledger's unique (user, event key) makes a retry, a republish or going public again a no-op.
- */
-export async function awardPublishReward(p: AuthPrincipal, planId: string, title: string) {
-  if (p.authMethod !== 'jwt' || p.readOnly) return null;
-  await monthlyBalance(p);
-  const key = `publish-reward:${planId}`;
-  const scope = [p.userId, p.tenantId];
-  const head = `COALESCE((SELECT h.balance_after FROM credit_transactions h WHERE h.user_id=u.id
-      ORDER BY h.id DESC LIMIT 1),
-    CAST(JSON_UNQUOTE(JSON_EXTRACT(u.learning_profile,'$.freeCredits')) AS UNSIGNED), ?)`;
-  const [, insert, , balance] = await gatewayQuery(
-    [
-      { sql: "SELECT id FROM users WHERE id=? AND tenant_id=? AND status='active' FOR UPDATE", params: scope },
-      {
-        sql: `INSERT IGNORE INTO credit_transactions (user_id,event_key,event_type,delta,balance_after)
-          SELECT u.id, ?, 'grant', ?, ${head} + ?
-          FROM users u WHERE u.id=? AND u.tenant_id=? AND u.status='active'`,
-        params: [key, PUBLISH_REWARD, FREE_CREDITS, PUBLISH_REWARD, ...scope],
-      },
-      {
-        sql: `UPDATE users u SET u.learning_profile=JSON_SET(COALESCE(u.learning_profile, JSON_OBJECT()),
-            '$.freeCredits', (SELECT t.balance_after FROM credit_transactions t WHERE t.user_id=u.id
-              ORDER BY t.id DESC LIMIT 1))
-          WHERE u.id=? AND u.tenant_id=?
-            AND EXISTS (SELECT 1 FROM credit_transactions t WHERE t.user_id=u.id)`,
-        params: scope,
-      },
-      {
-        sql: 'SELECT CAST(balance_after AS CHAR) FROM credit_transactions WHERE user_id=? ORDER BY id DESC LIMIT 1',
-        params: [p.userId],
-      },
-    ],
-    { transaction: true },
-  );
-  if (!insert?.affectedRows) return null;
-  const remaining = Number(balance?.rows?.[0]?.[0] ?? 0);
-  const n = await numberFormatFor(p);
-  await withTenant(p.tenantId, async (db) => {
-    await db.notification.create({
-      data: {
-        tenantId: p.tenantId,
-        userId: p.userId,
-        type: 'lesson.publish_reward',
-        payload: {
-          planId,
-          title: `You earned ${n(PUBLISH_REWARD)} credits`,
-          body: `Thanks for publishing “${title}” to Discover. The credits are in your balance now.`,
-          href: `/workspace/drafts/${planId}`,
-        },
-      },
-    });
-    await recordAudit(
-      {
-        action: 'credits.publish_reward',
-        entityType: 'lesson-plan',
-        entityId: planId,
-        actorId: p.userId,
-        afterState: { credits: PUBLISH_REWARD, remaining },
-      },
-      db,
-    );
-  });
-  return { credits: PUBLISH_REWARD, remaining };
 }
 
 /** How many people opened, studied and finished any published version of the lesson. */

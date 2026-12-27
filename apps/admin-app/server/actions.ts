@@ -623,3 +623,113 @@ export async function changePlan(input: unknown): Promise<Result> {
     return { message: 'Plan changed. The next balance check will apply the monthly allowance.' };
   });
 }
+
+// ------------------------------------------------------------------ pioneers
+
+/** Kept in step with apps/web/lib/pioneers.ts and apps/web/lib/free-credits.ts. */
+const PIONEER_WELCOME = 30_000;
+const PIONEER_PLUS_DAYS = 60;
+const FREE_TOKENS = 20_000;
+const pioneerDecision = z.object({ id, note: z.string().trim().max(500).optional().default('') }).strict();
+const notify = (userId: string, title: string, body: string, eventId: string) =>
+  sql(
+    `INSERT INTO notifications (id, tenant_id, user_id, type, payload, created_at)
+     SELECT UUID(), u.tenant_id, u.id, 'pioneer.decision', ?, UTC_TIMESTAMP(3) FROM users u WHERE u.id = ? AND ${APPLIED}`,
+    [JSON.stringify({ title, body, href: '/workspace/pioneers' }), userId, eventId],
+  );
+
+/**
+ * Approves an application: the next Pioneer number (kept if they were a member before), the
+ * welcome credits once ever, and Plus for 60 days if they are on Free and never had it.
+ */
+export async function approvePioneer(input: unknown): Promise<Result> {
+  return run({ permission: 'pioneers.manage', schema: pioneerDecision }, input, async (me, data) => {
+    const welcomed = `EXISTS (SELECT 1 FROM credit_transactions w WHERE w.user_id = ? AND w.event_key = CONCAT('pioneer-welcome:', ?))`;
+    const head = `COALESCE((SELECT h.balance_after FROM credit_transactions h WHERE h.user_id = u.id ORDER BY h.id DESC LIMIT 1),
+      CAST(JSON_UNQUOTE(JSON_EXTRACT(u.learning_profile, '$.freeCredits')) AS UNSIGNED), ${FREE_TOKENS})`;
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.pioneer.approved', targetId: data.id, details: { note: data.note || null } },
+      { from: 'pioneers pi JOIN users u ON u.id = pi.user_id', where: "pi.user_id = ? AND pi.status = 'applied' AND u.status = 'active'", params: [data.id] },
+      (event) => [
+        sql(`SELECT id FROM users WHERE id = ? FOR UPDATE`, [data.id]),
+        sql(
+          `UPDATE pioneers SET status = 'approved', decided_at = UTC_TIMESTAMP(3), decided_by = ?, decision_note = ?,
+             last_active_at = UTC_TIMESTAMP(3), flagged_at = NULL,
+             number = COALESCE(number, (SELECT n FROM (SELECT COALESCE(MAX(number), 0) + 1 AS n FROM pioneers) x)),
+             plus_until = IF(NOT ${welcomed} AND (SELECT s.plan_code FROM subscriptions s WHERE s.user_id = ?) = 'free',
+               UTC_TIMESTAMP(3) + INTERVAL ${PIONEER_PLUS_DAYS} DAY, plus_until)
+           WHERE user_id = ? AND status = 'applied' AND ${APPLIED}`,
+          [me.userId, data.note || null, data.id, data.id, data.id, data.id, event],
+        ),
+        sql(
+          `UPDATE subscriptions SET plan_code = 'plus', provider = 'pioneer', period_end = UTC_TIMESTAMP(3) + INTERVAL ${PIONEER_PLUS_DAYS} DAY
+           WHERE user_id = ? AND plan_code = 'free' AND status = 'active' AND NOT ${welcomed} AND ${APPLIED}`,
+          [data.id, data.id, data.id, event],
+        ),
+        sql(
+          `INSERT IGNORE INTO credit_transactions (user_id, event_key, event_type, delta, balance_after)
+           SELECT u.id, CONCAT('pioneer-welcome:', u.id), 'grant', ${PIONEER_WELCOME}, ${head} + ${PIONEER_WELCOME}
+           FROM users u WHERE u.id = ? AND ${APPLIED}`,
+          [data.id, event],
+        ),
+        sql(
+          `UPDATE users u SET u.learning_profile = JSON_SET(COALESCE(u.learning_profile, JSON_OBJECT()), '$.freeCredits',
+             (SELECT t.balance_after FROM credit_transactions t WHERE t.user_id = u.id ORDER BY t.id DESC LIMIT 1))
+           WHERE u.id = ? AND EXISTS (SELECT 1 FROM credit_transactions t WHERE t.user_id = u.id) AND ${APPLIED}`,
+          [data.id, event],
+        ),
+        notify(
+          data.id,
+          'Welcome to LessonCloud Pioneers',
+          'You are now a Pioneer: one of the teachers leading change in the classroom. Open the Pioneer Circle to see what’s yours.',
+          event,
+        ),
+      ],
+    );
+    if (!done) throw new Refused('This application was already decided, or the account is suspended.');
+    return { message: 'Approved. They’re a Pioneer now.' };
+  });
+}
+
+export async function declinePioneer(input: unknown): Promise<Result> {
+  return run({ permission: 'pioneers.manage', schema: pioneerDecision }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.pioneer.declined', targetId: data.id, details: { note: data.note || null } },
+      { from: 'pioneers pi', where: "pi.user_id = ? AND pi.status = 'applied'", params: [data.id] },
+      (event) => [
+        sql(
+          `UPDATE pioneers SET status = 'declined', decided_at = UTC_TIMESTAMP(3), decided_by = ?, decision_note = ?
+           WHERE user_id = ? AND status = 'applied' AND ${APPLIED}`,
+          [me.userId, data.note || null, data.id, event],
+        ),
+        notify(
+          data.id,
+          'About your Pioneer application',
+          data.note || 'We can’t add you to the Pioneers right now. Keep publishing lessons, and apply again later.',
+          event,
+        ),
+      ],
+    );
+    if (!done) throw new Refused('This application was already decided.');
+    return { message: 'Declined. They were told in their notifications.' };
+  });
+}
+
+export async function removePioneer(input: unknown): Promise<Result> {
+  return run({ permission: 'pioneers.manage', schema: pioneerDecision }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.pioneer.removed', targetId: data.id, details: { note: data.note || null } },
+      { from: 'pioneers pi', where: "pi.user_id = ? AND pi.status = 'approved'", params: [data.id] },
+      (event) => [
+        sql(
+          `UPDATE pioneers SET status = 'removed', decided_at = UTC_TIMESTAMP(3), decided_by = ?, decision_note = ?
+           WHERE user_id = ? AND status = 'approved' AND ${APPLIED}`,
+          [me.userId, data.note || null, data.id, event],
+        ),
+        notify(data.id, 'Your Pioneer status ended', data.note || 'Your Pioneer status has ended. You can apply again later.', event),
+      ],
+    );
+    if (!done) throw new Refused('They aren’t an approved Pioneer.');
+    return { message: 'Pioneer status removed.' };
+  });
+}

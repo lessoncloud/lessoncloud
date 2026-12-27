@@ -29,6 +29,7 @@ import { jobRoutes } from './modules/jobs/routes';
 import { notificationRoutes } from './modules/notifications/routes';
 import { publishReminderRoutes } from './modules/notifications/publish-reminders';
 import { feedbackRoutes } from './modules/feedback/routes';
+import { pioneerRoutes } from './modules/pioneers/routes';
 import { sketchfabRoutes } from './modules/tools/sketchfab';
 import { authRoutes } from './modules/auth/routes';
 import { googleRoutes } from './modules/auth/google-routes';
@@ -262,6 +263,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(notificationRoutes, { prefix: '/api/v1' });
   await app.register(publishReminderRoutes, { prefix: '/api/v1', env });
   await app.register(feedbackRoutes, { prefix: '/api/v1' });
+  await app.register(pioneerRoutes, { prefix: '/api/v1' });
   // FR-6.5 — polling for any long-running operation, and FR-12.3 — API key management.
   await app.register(jobRoutes, { prefix: '/api/v1' });
   await app.register(learningAssetPickerRoutes, { prefix: '/api/v1', env, producer });
