@@ -57,7 +57,7 @@ export function modelPlanRoutes(app: ApiApp, env: ApiEnv) {
             {
               role: 'system',
               content: [
-                'You plan the 3D models for a school lesson in LessonCloud. Each model gets its own explore section with labelled parts.',
+                'You plan the 3D models for a school, college or university lesson in LessonCloud. Each model gets its own explore section with labelled parts.',
                 `Reply with JSON only: {"models":[{"name":"…","search":"…","why":"…"}]} with 1 to ${max} items, in teaching order.`,
                 '- name: the object, in two to four words a teacher would use ("Compound microscope", "Human heart").',
                 '- search: the words to search a 3D model library for it, plain English, two or three words, no "3D" or "model".',

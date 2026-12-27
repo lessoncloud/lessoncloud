@@ -65,7 +65,8 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
       const parts = meaningfulParts(input.parts);
       const lang = languageName(input.language);
       const system = [
-        'You write teaching labels (hotspots) for a 3D model used in a school lesson.',
+        'You write teaching labels (hotspots) for a 3D model used in a school, college or university lesson.',
+        'Match the depth and vocabulary to the audience: everyday words for young pupils, discipline terms for college and university students.',
         'Each label points at one real feature of the model a learner should notice.',
         'Reply with JSON only: {"labels":[{"label":"…","title":"…","body":"…","ask":"…","part":1}]}.',
         '- label: 1-4 words, the name shown on the pin.',
@@ -81,7 +82,7 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
       const user = [
         `Model: ${input.title}`,
         input.topic ? `Lesson topic: ${input.topic}` : null,
-        `Audience: ${input.audience || 'school students'}`,
+        `Audience: ${input.audience || 'students'}`,
         `Number of labels: ${input.count}`,
         parts.length
           ? `Parts of the model:\n${parts

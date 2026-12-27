@@ -1,15 +1,22 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowUp, ArrowRight, BookOpen, Languages, Lock, Plus, Presentation, Sparkles, Orbit, PencilLine, ScanEye } from 'lucide-react';
+import { ArrowUp, ArrowRight, BookOpen, Building2, GraduationCap, Languages, Lock, Plus, Presentation, School, Sparkles, Orbit, PencilLine, ScanEye } from 'lucide-react';
 import { MarketHeader, MarketFooter } from './market-shell';
-import { SaturnDemo } from './saturn-demo';
+import { LandingHero } from './landing-hero';
 import './learning-landing.css';
 
 const values = [
   [ScanEye, 'Curiosity comes first', 'Let students turn a model, zoom in and test a prediction before you reveal the answer.'],
   [Languages, 'Teach in familiar words', 'Teach in 13 languages so students can connect what they see with words they know.'],
-  [PencilLine, 'Teachers have the final say', 'Start with your own materials, edit the AI draft and decide what to share. Lessons start private.'],
+  [PencilLine, 'Educators have the final say', 'Start with your own materials, edit the AI draft and decide what to share. Lessons start private.'],
+] as const;
+
+/** Who LessonCloud is for, each with a lesson request to try. */
+const audiences = [
+  [School, 'Schools', 'Class 1 to 12, on any board. Short 3D moments that get the whole class predicting and talking.', 'Teach Class 6 why Saturn’s rings seem to disappear. We have 30 minutes.'],
+  [Building2, 'Colleges and polytechnics', 'Diploma and undergraduate courses. Take apart an engine, a circuit or a cell in the lab or the lecture.', 'Explain how a four-stroke engine works to 1st year mechanical engineering students, 50 minutes.'],
+  [GraduationCap, 'Universities', 'Undergraduate and postgraduate teaching, from first-year anatomy to research seminars, with your own papers and notes.', 'Teach the cardiac cycle to 1st year MBBS students using my lecture notes, 60 minutes.'],
 ] as const;
 
 export function LearningLanding() {
@@ -22,18 +29,12 @@ export function LearningLanding() {
   return (
     <main id="main" className="mission-home">
       <MarketHeader />
-      <section className="universe" id="platform">
-        <div className="invitation">
-          <p className="kicker"><Orbit size={18}/> Our mission</p>
-          <h1>3D in Every <span>Classroom.</span></h1>
-          <p>Turn a planet, look inside a heart or take apart a machine. Create 3D lessons your students can explore from every angle.</p>
-          <div className="choices">
-            <a className="primary" href="#plan">Plan a free lesson <ArrowRight size={18}/></a>
-            <Link href="/learn/discover?tab=lessons">Explore lessons</Link>
-          </div>
-        </div>
-        <SaturnDemo/>
-      </section>
+      <LandingHero
+        onPrompt={(text) => {
+          setPrompt(text);
+          document.getElementById('plan')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+      />
       <section className="principles" aria-label="Our values">
         {values.map(([Icon,title,body])=>(
           <article key={title}>
@@ -43,13 +44,34 @@ export function LearningLanding() {
           </article>
         ))}
       </section>
+      <section className="audiences" id="who" aria-labelledby="who-heading">
+        <h2 id="who-heading">For every classroom and lecture hall.</h2>
+        <div>
+          {audiences.map(([Icon, title, body, example]) => (
+            <article key={title}>
+              <Icon size={26} />
+              <h3>{title}</h3>
+              <p>{body}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrompt(example);
+                  document.getElementById('plan')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                Try: “{example}” <ArrowRight size={15} />
+              </button>
+            </article>
+          ))}
+        </div>
+      </section>
       <section className="workshop" id="how-it-works">
         <div>
           <p className="kicker"><Presentation size={18}/> How it works</p>
           <h2>Start with a question.</h2>
           <p>Why do Saturn’s rings seem to disappear when we look at them edge-on? Ask students to predict what they’d see from above, then compare the two views.</p>
           <ol>
-            <li>Describe your class, topic and time limit.</li>
+            <li>Describe your class or course, topic and time limit.</li>
             <li>Choose a model and refine the lesson plan.</li>
             <li>Present live or share a link for independent study.</li>
           </ol>
@@ -73,7 +95,7 @@ export function LearningLanding() {
               maxLength={4000}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Teach Class 6 why Saturn’s rings seem to disappear. We have 30 minutes…"
+              placeholder="Teach Class 6 why Saturn’s rings seem to disappear, or the cardiac cycle to 1st year MBBS. We have 30 minutes…"
               rows={2}
             />
             <div>
@@ -96,7 +118,7 @@ export function LearningLanding() {
         <div>
           <p className="kicker"><Orbit size={18}/> LessonCloud Pioneers</p>
           <h2>Help shape 3D teaching.</h2>
-          <p>Try new tools with your students and tell us what worked, what got in the way and what your classroom needs next.</p>
+          <p>Try new tools with your students and tell us what worked, what got in the way and what your class or course needs next.</p>
           <Link href="/pioneers">Explore the program <ArrowRight size={17}/></Link>
         </div>
       </section>

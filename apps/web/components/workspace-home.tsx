@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Atom,
+  Dna,
   Cog,
   Globe2,
   GraduationCap,
@@ -48,6 +49,8 @@ const PLACEHOLDERS = [
   'Teach photosynthesis to Class 7 in 40 minutes…',
   'A 3D tour of the human heart for Grade 9…',
   'Gear trains for 2nd-year mechanical engineering…',
+  'The cardiac cycle for 1st year MBBS, using my lecture notes…',
+  'Protein structure for M.Sc biochemistry, 60 minutes…',
   'ज्वालामुखी पर कक्षा 8 के लिए पाठ…',
 ];
 const LEO_PUBLIC_LABEL = `Leo V${LESSON_CONTENT_GENERATION_VERSION.serviceVersion.split('.')[0]}`;
@@ -63,6 +66,8 @@ type Banner = {
   action?: 'lesson' | (string & {});
   /** Where "Learn more" goes (help by default). */
   more?: string;
+  /** A square emblem rather than a wide scene: shown whole instead of filling the art area. */
+  emblem?: boolean;
 };
 
 const BANNERS: Banner[] = [
@@ -116,6 +121,7 @@ function pioneerBanner(me: PioneerMe | undefined): Banner | null {
     return {
       key: 'pioneer',
       image: '/pioneers/pioneer-badge.webp',
+      emblem: true,
       points: ['New features before anyone else', 'Publish & Refill on every lesson', 'A direct line to the team', 'Your number, your badge'],
       title: `Welcome back, Pioneer #${String(me.number ?? 0).padStart(3, '0')}`,
       cta: 'Open the Pioneer Circle',
@@ -163,6 +169,8 @@ const QUICKSTARTS: {
   { title: 'Volcanoes', detail: 'Class 8 · 40 min', subject: 'Geography', icon: Mountain, tone: 'amber', prompt: 'How volcanoes form and erupt, for Class 8, 40 minutes' },
   { title: 'Atoms and molecules', detail: 'Class 9 · 40 min', subject: 'Chemistry', icon: Atom, tone: 'indigo', prompt: 'Atoms and molecules for Class 9, 40 minutes' },
   { title: 'The solar system', detail: 'Class 6 · 30 min', subject: 'Physics', icon: Globe2, tone: 'sky', prompt: 'The solar system for Class 6, 30 minutes' },
+  { title: 'The cardiac cycle', detail: '1st year MBBS · 60 min', subject: 'Medicine', icon: HeartPulse, tone: 'rose', prompt: 'The cardiac cycle and heart valves for 1st year MBBS students, 60 minutes' },
+  { title: 'DNA replication', detail: 'B.Sc year 2 · 50 min', subject: 'Biology', icon: Dna, tone: 'indigo', prompt: 'DNA replication for 2nd year B.Sc biology, 50 minutes' },
   { title: 'Label a 3D model with AI', detail: 'Pins, notes and questions', subject: '3D Studio', icon: ModelLabIcon, tone: 'violet', href: modelLabPath },
   { title: 'Browse 3D experiences', detail: 'Ready-made models', subject: '3D Studio', icon: ExperienceGalleryIcon, tone: 'teal', href: experienceGalleryPath },
 ];
@@ -457,7 +465,11 @@ export function WorkspaceHome() {
               </Link>
             </div>
           </div>
-          <img src={banner.image} alt="" className="home-banner-art" />
+          <img
+            src={banner.image}
+            alt=""
+            className={banner.emblem ? 'home-banner-art home-banner-art--emblem' : 'home-banner-art'}
+          />
         </div>
         <div className="home-dots" role="tablist" aria-label="Choose a banner">
           {banners.map((item, index) => (

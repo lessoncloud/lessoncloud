@@ -11716,7 +11716,8 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
   grid-template-columns: minmax(180px, 0.8fr) minmax(260px, 1.1fr) minmax(0, 1fr);
   align-items: center;
   gap: 24px;
-  min-height: 250px;
+  /* Every slide is the same height, so the carousel doesn't jump between banners. */
+  height: 260px;
   overflow: hidden;
   padding: 30px 0 30px 40px;
   border: 1px solid #ececf0;
@@ -11786,15 +11787,23 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
   color: #15161c;
 }
 .home-banner-art {
-  align-self: stretch;
-  width: 100%;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 38%;
   height: 100%;
-  min-height: 250px;
-  margin: -30px 0;
   object-fit: cover;
   object-position: 70% 50%;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%);
   mask-image: linear-gradient(90deg, transparent, #000 22%);
+}
+.home-banner-art--emblem {
+  object-fit: contain;
+  object-position: 100% 50%;
+  /* The square picture starts part-way in, so its own edge needs a longer fade. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 16%, #000 46%);
+  mask-image: linear-gradient(90deg, transparent 16%, #000 46%);
 }
 .home-dots {
   display: flex;
@@ -11986,6 +11995,7 @@ body:has(.agent-shell-v2) {
 @media (max-width: 900px) {
   .home-banner-card {
     grid-template-columns: 1fr;
+    height: 230px;
     padding: 26px;
     text-align: center;
   }
@@ -11995,6 +12005,7 @@ body:has(.agent-shell-v2) {
   .home-banner-art {
     position: absolute;
     inset: 0;
+    width: 100%;
     margin: 0;
     opacity: 0.22;
     -webkit-mask-image: none;

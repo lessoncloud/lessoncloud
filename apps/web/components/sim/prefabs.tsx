@@ -98,7 +98,7 @@ export function LiveText({ text, position, store, tone }: { text: () => string; 
   }, [store]);
   const at = useMemo(() => new T.Vector3(...position), [position]);
   return (
-    <SceneLabel position={at}>
+    <SceneLabel position={at} xr={{ text: String(value) }}>
       <span className={tone === 'light' ? css.tagLight : css.tag}>{value}</span>
     </SceneLabel>
   );

@@ -8,15 +8,18 @@ import {
   CLASS_SIZES,
   COUNTRIES,
   DEVICES,
-  GRADES,
   HEARD_FROM,
+  HIGHER_GRADES,
+  INSTITUTIONS,
   INTERNET,
   LANGUAGES,
   PASSPORT_REWARD,
   ROLES,
+  SCHOOL_GRADES,
   SUBJECTS,
   YEARS,
   basicsDone,
+  isHigherEd,
   passportDone,
   type PioneerMe,
   type TeachingProfile,
@@ -77,6 +80,7 @@ export function TeachingProfileForm({ me, basicsOnly = false, onSaved }: { me: P
   const client = useQueryClient();
   const { formatNumber } = useRegionalSettings();
   const [p, setP] = useState<TeachingProfile>(me.profile);
+  const higher = isHigherEd(p.institution);
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState('');
   const set = <K extends keyof TeachingProfile>(key: K, value: TeachingProfile[K]) => {
@@ -113,16 +117,23 @@ export function TeachingProfileForm({ me, basicsOnly = false, onSaved }: { me: P
         <Field label="I am a">
           <Select value={p.role} options={ROLES} onChange={(v) => set('role', v as TeachingProfile['role'])} />
         </Field>
+        <Field label="I teach at a">
+          <Select
+            value={p.institution}
+            options={INSTITUTIONS}
+            onChange={(v) => set('institution', v as TeachingProfile['institution'])}
+          />
+        </Field>
         <Field label="Country">
           <Select value={p.country} options={COUNTRIES} onChange={(v) => set('country', v as TeachingProfile['country'])} />
         </Field>
         <Field label="City or town">
           <input className={styles.input} value={p.city ?? ''} maxLength={120} onChange={(e) => set('city', e.target.value)} />
         </Field>
-        <Field label="School or institution">
+        <Field label={higher ? 'College or university' : 'School, college or university'}>
           <input className={styles.input} value={p.school ?? ''} maxLength={200} onChange={(e) => set('school', e.target.value)} />
         </Field>
-        <Field label="Board or curriculum">
+        <Field label={higher ? 'Syllabus or curriculum' : 'Board, curriculum or syllabus'}>
           <Select value={p.board} options={BOARDS} onChange={(v) => set('board', v as TeachingProfile['board'])} />
         </Field>
         {p.board === 'other' ? (
@@ -130,18 +141,23 @@ export function TeachingProfileForm({ me, basicsOnly = false, onSaved }: { me: P
             <input className={styles.input} value={p.boardOther ?? ''} maxLength={120} onChange={(e) => set('boardOther', e.target.value)} />
           </Field>
         ) : (
-          <Field label="Students in a class, on average">
+          <Field label={higher ? 'Students in a class or lecture, on average' : 'Students in a class, on average'}>
             <Select value={p.classSize} options={CLASS_SIZES} onChange={(v) => set('classSize', v as TeachingProfile['classSize'])} />
           </Field>
         )}
         {p.board === 'other' && (
-          <Field label="Students in a class, on average">
+          <Field label={higher ? 'Students in a class or lecture, on average' : 'Students in a class, on average'}>
             <Select value={p.classSize} options={CLASS_SIZES} onChange={(v) => set('classSize', v as TeachingProfile['classSize'])} />
           </Field>
         )}
       </div>
-      <Field label="Classes I teach">
-        <Chips value={p.grades} options={GRADES} onChange={(v) => set('grades', v as TeachingProfile['grades'])} />
+      <Field label={higher ? 'Years I teach' : 'Classes or years I teach'}>
+        {/* College and university levels first for lecturers, school classes first for everyone else. */}
+        <Chips
+          value={p.grades}
+          options={higher ? [...HIGHER_GRADES, ...SCHOOL_GRADES] : [...SCHOOL_GRADES, ...HIGHER_GRADES]}
+          onChange={(v) => set('grades', v as TeachingProfile['grades'])}
+        />
       </Field>
       <Field label="Subjects I teach">
         <Chips value={p.subjects} options={SUBJECTS} onChange={(v) => set('subjects', v as TeachingProfile['subjects'])} />
@@ -150,7 +166,7 @@ export function TeachingProfileForm({ me, basicsOnly = false, onSaved }: { me: P
       {!basicsOnly && (
         <fieldset className={styles.passportExtra}>
           <legend>
-            Your classroom{' '}
+            {higher ? 'Your teaching' : 'Your classroom'}{' '}
             <span className={styles.hint}>
               {me.passportRewarded
                 ? 'Thank you, your Passport is complete.'
@@ -190,14 +206,14 @@ export function TeachingProfileForm({ me, basicsOnly = false, onSaved }: { me: P
           <label className={styles.check}>
             <input type="checkbox" checked={!!p.researchOptIn} onChange={(e) => set('researchOptIn', e.target.checked)} />
             <span>
-              LessonCloud may use my answers, without my name, to research how classrooms teach. Change this any time.
+              LessonCloud may use my answers, without my name, to research how schools, colleges and universities teach. Change this any time.
             </span>
           </label>
         </fieldset>
       )}
 
       <p className={styles.privacy}>
-        We use these answers to shape LessonCloud for classrooms like yours. They are never shown to other
+        We use these answers to shape LessonCloud for classrooms and lecture halls like yours. They are never shown to other
         teachers or sold. The Pioneer Circle shows only your first name and city.
       </p>
       {error && <p role="alert" className={styles.error}>{error}</p>}

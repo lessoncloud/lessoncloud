@@ -33,6 +33,8 @@ import type { CaptureLearningViews, LearningModelView } from '../lib/model-learn
  */
 import { hotspotAnchor } from '../lib/model-hotspots';
 import { SceneLabel } from './scene-label';
+import { useXRKit, XRExportRoot, XRStage } from './xr/xr-kit';
+import { XRButtons, XROverlay } from './xr/xr-buttons';
 import {
   ContactShadows,
   Grid,
@@ -762,7 +764,14 @@ function ModelScene({
                   onMove={interaction.onPinMove}
                 />
               )}
-            <SceneLabel position={position}>
+            <SceneLabel
+              position={position}
+              xr={{
+                text: interaction.showLabels || selected ? `${index + 1}  ${hotspot.label}` : String(index + 1),
+                active: selected,
+                onSelect: interaction.disabled ? undefined : () => interaction.onSelect?.(hotspot.id),
+              }}
+            >
               <button
                 type="button"
                 aria-label={`Scene target ${interaction.showLabels ? hotspot.label : index + 1}`}
@@ -1719,6 +1728,7 @@ export function ModelViewer({
   onGeometryDecoded,
 }: ModelViewerProps) {
   const [guided, setGuided] = useState<GuidedModel>();
+  const xr = useXRKit('model');
   const [tourUrl, setTourUrl] = useState<string>();
   const useTour = presentation && !interaction?.editorMode;
   const previewable = canPreviewNatively(format);
@@ -2111,7 +2121,7 @@ export function ModelViewer({
               damping still animate. The two things here that genuinely need a continuous frame —
               turntable rotation and a playing animation clip — opt back into `always` while they run.
             */
-            frameloop={spinning || animated ? 'always' : 'demand'}
+            frameloop={spinning || animated || xr.mode !== 'none' ? 'always' : 'demand'}
             gl={{
               antialias: true,
               // Required by the export button: without it the drawing buffer is cleared after each
@@ -2139,7 +2149,9 @@ export function ModelViewer({
               <OrthographicCamera makeDefault position={[3, 2, 4]} near={0.01} far={1_000} />
             ) : null}
 
+            <XRStage kit={xr}>
             <Suspense fallback={null}>
+              <XRExportRoot kit={xr}>
               <group ref={modelRef}>
                 <Model
                   onExperience={useTour ? setGuided : undefined}
@@ -2152,9 +2164,11 @@ export function ModelViewer({
                   onClips={handleClips}
                 />
               </group>
+              </XRExportRoot>
             </Suspense>
+            </XRStage>
 
-            {floor !== null ? (
+            {floor !== null && xr.mode === 'none' ? (
               <SceneHelpers
                 floor={floor}
                 span={span}
@@ -2178,7 +2192,8 @@ export function ModelViewer({
               dampingFactor={0.08}
               enablePan
               enableZoom={zoomEnabled}
-              autoRotate={spinning}
+              enabled={xr.mode === 'none'}
+              autoRotate={spinning && xr.mode === 'none'}
               autoRotateSpeed={0.9}
             />
 
@@ -2194,6 +2209,10 @@ export function ModelViewer({
             <CaptureBridge register={registerCapture} />
           </Canvas>
         </ViewerBoundary>
+        {!interaction?.editorMode && !faulted && (
+          <XRButtons kit={xr} compact={compact} className="absolute bottom-3 right-3 z-10" />
+        )}
+        <XROverlay kit={xr} />
       </div>
 
       {interaction?.editorMode && (

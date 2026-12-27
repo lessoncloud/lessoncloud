@@ -51,7 +51,7 @@ Start here: `overview`, `getting-started`, `accounts`, `academy-site`
 Learning path: `learning-paths`, `certification-levels`, `level-1`, `level-2`, `level-3`  
 Teacher courses: `course-1-1`, `course-1-2`, `course-1-3`  
 Create and teach: `create-a-lesson`, `lesson-planner`, `edit-a-draft`, `study-a-lesson`, `present-a-lesson`, `share-and-join`, `languages`, `review-before-teaching`, `progress-and-discover`  
-Models and sources: `model-lab`, `labels-and-studio`, `scene-builder`, `sources-and-folders`  
+Models and sources: `model-lab`, `labels-and-studio`, `scene-builder`, `vr-and-ar`, `sources-and-folders`  
 Reference: `glossary`, `troubleshooting`, `update-levels`
 
 ## Workspace labels the handbook follows

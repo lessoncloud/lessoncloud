@@ -75,6 +75,22 @@ when it stops being true. Never put secrets here.
   never code. New behaviours or components go in the schema/catalogue and the renderer together.
   Tests that import `@lessoncloud/types/scene` statically from `apps/web` fail under `tsx`; test
   shared logic in `packages/types` instead.
+- **VR and AR (since 2026-12-27, branch `feature/vr-ar`):** shared toolkit in `apps/web/components/xr/`
+  (`@react-three/xr`). A viewer calls `useXRKit()`, wraps its canvas content in `<XRStage>` and shows
+  `<XRButtons>` / `<XROverlay>`. Used by `ExperiencePlayer`, `ModelViewer` and the Discover viewer.
+  Page elements can't show in a headset: `SceneLabel` takes an `xr` prop and draws a 3D tag instead;
+  panels are canvas textures (`XRPanel`). Content marked `userData.xrIgnore` is left out of fitting.
+  iPhone Cardboard is split-screen stereo with the motion sensor; iPhone AR is a USDZ export to Quick
+  Look. `next.config.ts` sends `Permissions-Policy: xr-spatial-tracking=(self)` and allows
+  cdn.jsdelivr.net for controller models. The library's emulator is off; test on a laptop with
+  Meta's Immersive Web Emulator extension, or `iwer` with `installRuntime({ forceInstall: true })`.
+- **Colleges and universities (since 2026-12-27, branch `feature/vr-ar`):** the platform targets
+  school teachers and college/university lecturers. `flowBandFor` (in
+  `packages/types/src/dto/lesson-wizard.ts`) returns `'6–8' | '9–12' | 'higher'`; `parseLessonPrompt`
+  reads degree names, "2nd year B.Sc" and "Semester N". Teaching profiles have an `institution`
+  (school/college/university/coaching/other), role `lecturer` and class size `over_100`
+  (migration 06); `apps/web/lib/pioneers.ts` holds the lists and `isHigherEd()`. Prompts say
+  "school, college or university"; `lesson.content` 1.5.0, `lesson.outline` 1.2.0.
 - **Shared sign-in (since 2026-12-27):** web sets `vs_access`/`vs_refresh` on `COOKIE_DOMAIN`
   (`.lessoncloud.app` in production) when set. Admin reads `vs_access` with the web app's
   `JWT_ACCESS_SECRET` to offer "Continue as …", but still asks the authenticator code/passkey and

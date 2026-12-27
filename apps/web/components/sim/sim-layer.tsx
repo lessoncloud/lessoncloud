@@ -1,10 +1,10 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import * as T from 'three';
 import { fillTemplate, type SimBehaviour, type SimEntity, type SimLayer as Sim } from '@lessoncloud/types/scene';
 import { axisIndex, DEG, Effects, pathCurve, resolveTarget, type SimStore } from '../../lib/sim/runtime';
-import { SceneLabel } from '../scene-label';
+import { SceneLabel, type SceneLabelXR } from '../scene-label';
 import { EmitterParticles, FlowParticles } from './particles';
 import { LiveText, Liquid, materialProps, Prefab } from './prefabs';
 import css from './sim.module.css';
@@ -16,6 +16,8 @@ import css from './sim.module.css';
  */
 export function SimLayer({ sim, store, root }: { sim: Sim; store: SimStore; root: () => T.Object3D | null }) {
   const entities = useRef(new Map<string, T.Object3D>());
+  // Only the open note: lets VR/AR pins show which one is open without redrawing every frame.
+  const openId = useSyncExternalStore(store.subscribe, () => store.openHotspot, () => null);
   const curves = useMemo(() => new Map(sim.paths.map((p) => [p.id, pathCurve(p)])), [sim.paths]);
   const ids = useMemo(() => new Set(sim.entities.map((e) => e.id)), [sim.entities]);
   const children = useMemo(() => {
@@ -50,7 +52,13 @@ export function SimLayer({ sim, store, root }: { sim: Sim; store: SimStore; root
         ) : null,
       )}
       {sim.hotspots.map((h, i) => (
-        <Pin key={h.id} target={h.target} offset={h.offset} ctx={ctx}>
+        <Pin
+          key={h.id}
+          target={h.target}
+          offset={h.offset}
+          ctx={ctx}
+          xr={{ text: String(i + 1), active: openId === h.id, onSelect: () => store.open(store.openHotspot === h.id ? null : h.id) }}
+        >
           <button
             type="button"
             className={css.pin}
@@ -64,7 +72,7 @@ export function SimLayer({ sim, store, root }: { sim: Sim; store: SimStore; root
       {sim.modelEdits
         .filter((m) => m.label)
         .map((m) => (
-          <Pin key={m.id} target={m.target} offset={[0, 0.3, 0]} ctx={ctx}>
+          <Pin key={m.id} target={m.target} offset={[0, 0.3, 0]} ctx={ctx} xr={{ text: m.label! }}>
             <span className={css.tag}>{m.label}</span>
           </Pin>
         ))}
@@ -112,7 +120,19 @@ function Attached({ target, ctx, children }: { target: string; ctx: Ctx; childre
 }
 
 /** A screen pin that follows a target. */
-function Pin({ target, offset, ctx, children }: { target: string; offset?: [number, number, number]; ctx: Ctx; children: ReactNode }) {
+function Pin({
+  target,
+  offset,
+  ctx,
+  children,
+  xr,
+}: {
+  target: string;
+  offset?: [number, number, number];
+  ctx: Ctx;
+  children: ReactNode;
+  xr?: SceneLabelXR;
+}) {
   const group = useRef<T.Group>(null);
   const box = useMemo(() => new T.Box3(), []);
   const at = useMemo(() => new T.Vector3(), []);
@@ -125,11 +145,17 @@ function Pin({ target, offset, ctx, children }: { target: string; offset?: [numb
     // A model piece has no useful origin: use the middle of its box.
     if (target.includes('#')) box.setFromObject(o).getCenter(at);
     else o.getWorldPosition(at);
-    group.current.position.copy(at).add(zero.set(...(offset ?? [0, 0.6, 0])));
+    at.add(zero.set(...(offset ?? [0, 0.6, 0])));
+    // The pin's parent may be moved or scaled (VR and AR placement): work in its own space.
+    group.current.parent?.worldToLocal(at);
+    group.current.position.copy(at);
+    zero.set(0, 0, 0);
   });
   return (
     <group ref={group}>
-      <SceneLabel position={zero}>{children}</SceneLabel>
+      <SceneLabel position={zero} xr={xr}>
+        {children}
+      </SceneLabel>
     </group>
   );
 }

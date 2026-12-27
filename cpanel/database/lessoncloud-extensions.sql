@@ -117,7 +117,8 @@ CREATE TABLE IF NOT EXISTS credit_debts (
 -- 4. Pioneer Passport: where and what a teacher teaches. Lists are JSON arrays of fixed codes.
 CREATE TABLE IF NOT EXISTS teacher_profiles (
   user_id CHAR(36) NOT NULL PRIMARY KEY,
-  role ENUM('teacher','head_of_department','principal','tutor','student','other') NULL,
+  role ENUM('teacher','lecturer','head_of_department','principal','tutor','student','other') NULL,
+  institution ENUM('school','college','university','coaching','other') NULL,
   country CHAR(2) NULL,
   region VARCHAR(120) NULL,
   city VARCHAR(120) NULL,
@@ -126,7 +127,7 @@ CREATE TABLE IF NOT EXISTS teacher_profiles (
   board_other VARCHAR(120) NULL,
   grades JSON NULL,
   subjects JSON NULL,
-  class_size ENUM('under_20','20_40','40_60','over_60') NULL,
+  class_size ENUM('under_20','20_40','40_60','over_60','over_100') NULL,
   sections SMALLINT UNSIGNED NULL,
   languages JSON NULL,
   years_teaching ENUM('under_2','2_5','5_10','10_20','over_20') NULL,

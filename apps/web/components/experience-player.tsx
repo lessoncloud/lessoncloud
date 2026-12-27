@@ -1,8 +1,8 @@
 'use client';
 import { SceneLabel } from './scene-label';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, createPortal, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera, OrthographicCamera } from '@react-three/drei';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as T from 'three';
@@ -11,9 +11,15 @@ import { simLayer, type SimLayer as Sim } from '@lessoncloud/types/scene';
 import { SimStore } from '../lib/sim/runtime';
 import { SimLayer } from './sim/sim-layer';
 import { SimPanel } from './sim/sim-panel';
+import { useXRKit, XRExportRoot, XRStage, type XRPanelExtra } from './xr/xr-kit';
+import { XRButtons, XROverlay } from './xr/xr-buttons';
+import { useXRMode } from './xr/xr-context';
+import { buildSimPanel } from './xr/sim-xr-panel';
 import css from './experience-player.module.css';
 
 type Clock = { time: number; playing: boolean; rate: number; clicks: Record<number, number> };
+
+const LABEL_OFFSET = new T.Vector3(0, 1.28, 0);
 
 function Playback({
   experience,
@@ -43,6 +49,7 @@ function Playback({
   const root = useMemo(() => clone(experience.root), [experience.root]);
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => invalidate(), [invalidate, revision]);
+  const inXR = useXRMode().mode !== 'none';
   const mixer = useMemo(() => new T.AnimationMixer(root), [root]);
   const actions = useMemo(
     () => tour.objects.map((o) => (o.track ? mixer.clipAction(animations[o.track.index]!) : null)),
@@ -99,8 +106,8 @@ function Playback({
     <>
       <ambientLight intensity={tour.ambient} />
       <directionalLight position={[5, 7, 4]} intensity={tour.light} />
-      {tour.ground && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.02, 0]}>
+      {tour.ground && !inXR && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.02, 0]} userData={{ xrIgnore: true }}>
           <planeGeometry args={[100, 100]} />
           <meshStandardMaterial color="#bac6da" />
         </mesh>
@@ -121,14 +128,17 @@ function Playback({
       {labels &&
         tour.objects.map(
           (o, i) =>
-            o.label && (
-              <SceneLabel
-                key={i}
-                position={root.children[i]!.localToWorld(new T.Vector3(0, 1.28, 0))}
-              >
-                <span className={css.tag}>{o.label}</span>
-              </SceneLabel>
-            ),
+            o.label &&
+            root.children[i] &&
+            // Inside the object, so the label follows it when VR or AR moves the scene.
+            <Fragment key={i}>
+              {createPortal(
+                <SceneLabel position={LABEL_OFFSET} xr={{ text: o.label }}>
+                  <span className={css.tag}>{o.label}</span>
+                </SceneLabel>,
+                root.children[i]!,
+              )}
+            </Fragment>
         )}
       {view.ortho ? (
         <OrthographicCamera
@@ -149,7 +159,7 @@ function Playback({
           fov={view.fov}
         />
       )}
-      <OrbitControls key={'controls' + reset} makeDefault target={view.target} />
+      <OrbitControls key={'controls' + reset} makeDefault target={view.target} enabled={!inXR} />
       {sim && <SimLayer sim={sim.layer} store={sim.store} root={() => root} />}
     </>
   );
@@ -227,23 +237,63 @@ export function ExperiencePlayer({
   function playObject(i: number) {
     update({ playing: true, clicks: { ...clock.current.clicks, [i]: clock.current.time } });
   }
+  const kit = useXRKit('scene');
+  // The VR panel: the tour step with Previous / Next, then the simulation's controls.
+  const xrPanel: XRPanelExtra = {
+    version: [index, finished, answer],
+    liveMs: sim ? 250 : undefined,
+    build: (b) => {
+      if (finished) {
+        b.title('Tour complete');
+        if (tour.goal) b.text(tour.goal);
+        b.buttons([{ label: 'Explore again', act: () => visit(0), wide: true }]);
+      } else if (step) {
+        b.title(step.title);
+        if (step.note) b.text(step.note, { lines: 7 });
+        if (step.question) b.text(step.question, { bold: true, color: '#161b2e', lines: 3 });
+        if (step.question && step.answer) {
+          if (answer) b.text(step.answer, { lines: 6 });
+          b.buttons([{ label: answer ? 'Hide explanation' : 'Check your thinking', act: () => reveal(!answer), wide: true }]);
+        }
+        if (tour.shots.length > 1 || step)
+          b.buttons([
+            { label: 'Previous', act: () => visit(index - 1), disabled: !index },
+            { label: `${index + 1} / ${tour.shots.length}`, act: () => undefined, disabled: true },
+            {
+              label: index + 1 === tour.shots.length ? 'Finish' : 'Next',
+              act: () => (index + 1 === tour.shots.length ? complete() : visit(index + 1)),
+              active: true,
+            },
+          ]);
+      } else if (tour.title) b.title(tour.title);
+      if (sim) {
+        if (step || finished) b.divider();
+        buildSimPanel(b, sim.layer, sim.store);
+      }
+    },
+  };
   return (
     <div className={css.player} style={{ background: tour.sky }}>
-      <Canvas frameloop="demand">
-        <Playback
-          experience={experience}
-          index={index}
-          clock={clock.current}
-          report={report}
-          stop={play}
-          playObject={playObject}
-          labels={labels}
-          revision={seek}
-          reset={reset}
-          sim={sim}
-        />
+      <Canvas frameloop={kit.mode === 'none' ? 'demand' : 'always'}>
+        <XRStage kit={kit} panel={xrPanel}>
+          <XRExportRoot kit={kit}>
+            <Playback
+              experience={experience}
+              index={index}
+              clock={clock.current}
+              report={report}
+              stop={play}
+              playObject={playObject}
+              labels={labels}
+              revision={seek}
+              reset={reset}
+              sim={sim}
+            />
+          </XRExportRoot>
+        </XRStage>
       </Canvas>
       {sim && <SimPanel sim={sim.layer} store={sim.store} dockCaption />}
+      <XROverlay kit={kit}>{sim && <SimPanel sim={sim.layer} store={sim.store} dockCaption />}</XROverlay>
       <div className={css.top}>
         <strong>{tour.title}</strong>
         <button onClick={() => setReset((n) => n + 1)}>Reset view</button>
@@ -252,6 +302,7 @@ export function ExperiencePlayer({
             {labels ? 'Hide' : 'Show'} labels
           </button>
         )}
+        <XRButtons kit={kit} />
         {onClose && <button onClick={onClose}>Close</button>}
       </div>
       <div className={css.panel}>

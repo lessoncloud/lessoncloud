@@ -23,12 +23,25 @@ const options = <T extends string>(list: readonly (readonly [T, string])[]): Opt
 
 export const ROLES = options([
   ['teacher', 'Teacher'],
+  ['lecturer', 'Lecturer or professor'],
   ['head_of_department', 'Head of department'],
-  ['principal', 'Principal or school leader'],
+  ['principal', 'Principal, dean or institution leader'],
   ['tutor', 'Tutor or coaching teacher'],
-  ['student', 'Student teacher'],
+  ['student', 'Student teacher or teaching assistant'],
   ['other', 'Something else'],
 ] as const);
+
+/** Where someone teaches. */
+export const INSTITUTIONS = options([
+  ['school', 'School'],
+  ['college', 'College or polytechnic'],
+  ['university', 'University'],
+  ['coaching', 'Coaching or tuition centre'],
+  ['other', 'Somewhere else'],
+] as const);
+
+/** True when the place is a college or university, for wording and the levels shown first. */
+export const isHigherEd = (institution: string | null | undefined) => institution === 'college' || institution === 'university';
 
 export const COUNTRIES = options([
   // Where most LessonCloud teachers are, first; then English-medium and international-curriculum countries, A–Z.
@@ -124,14 +137,28 @@ export const BOARDS = options([
   ['kssm', 'KSSR / KSSM (Malaysia)'],
   ['merdeka', 'Kurikulum Merdeka (Indonesia)'],
   ['national', 'Another national curriculum'],
+  ['university', 'University or college syllabus'],
+  ['technical', 'Polytechnic or technical board (e.g. AICTE, state board of technical education)'],
   ['other', 'Other'],
 ] as const);
 
 export const GRADES = options([
   ['pre', 'Pre-primary'],
   ...Array.from({ length: 12 }, (_, i) => [String(i + 1), `Class ${i + 1}`] as const),
-  ['college', 'College'],
+  // "college" is kept for profiles saved before the levels below existed.
+  ['college', 'College (any year)'],
+  ['diploma', 'Diploma or polytechnic'],
+  ['ug1', 'Undergraduate year 1'],
+  ['ug2', 'Undergraduate year 2'],
+  ['ug3', 'Undergraduate year 3'],
+  ['ug4', 'Undergraduate year 4 or later'],
+  ['pg', 'Postgraduate (master’s)'],
+  ['phd', 'Doctoral (PhD)'],
 ] as const);
+
+/** School levels and college/university levels, to show the right set first. */
+export const SCHOOL_GRADES = GRADES.filter((g) => g.value === 'pre' || /^\d+$/.test(g.value));
+export const HIGHER_GRADES = GRADES.filter((g) => !SCHOOL_GRADES.includes(g));
 
 export const SUBJECTS = options([
   ['science', 'Science'],
@@ -147,6 +174,12 @@ export const SUBJECTS = options([
   ['computers', 'Computer science'],
   ['evs', 'EVS'],
   ['arts', 'Art and design'],
+  ['engineering', 'Engineering'],
+  ['medicine', 'Medicine, nursing and health sciences'],
+  ['commerce', 'Commerce, business and economics'],
+  ['architecture', 'Architecture'],
+  ['agriculture', 'Agriculture'],
+  ['psychology', 'Psychology'],
   ['other', 'Other'],
 ] as const);
 
@@ -154,7 +187,8 @@ export const CLASS_SIZES = options([
   ['under_20', 'Under 20'],
   ['20_40', '20–40'],
   ['40_60', '40–60'],
-  ['over_60', 'Over 60'],
+  ['over_60', '60–100'],
+  ['over_100', 'Over 100 (lecture hall)'],
 ] as const);
 
 export const YEARS = options([
@@ -213,6 +247,7 @@ const text = (max: number) => z.string().trim().max(max);
 export const teachingProfileSchema = z
   .object({
     role: pick(ROLES).nullable().optional(),
+    institution: pick(INSTITUTIONS).nullable().optional(),
     country: pick(COUNTRIES).nullable().optional(),
     region: text(120).nullable().optional(),
     city: text(120).nullable().optional(),

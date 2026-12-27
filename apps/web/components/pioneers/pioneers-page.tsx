@@ -69,7 +69,7 @@ const PERKS = (n: (v: number) => string) => [
   { icon: Star, title: 'Your Pioneer number', text: 'A numbered badge that shows you were here first.' },
   { icon: Sparkles, title: 'New features first', text: 'Try what we build before anyone else.' },
   { icon: MessageSquareHeart, title: 'A direct line to the team', text: 'Your feedback decides what we build next.' },
-  { icon: Users, title: 'The Pioneer Circle', text: 'A home for the teachers shaping LessonCloud.' },
+  { icon: Users, title: 'The Pioneer Circle', text: 'A home for the teachers and lecturers shaping LessonCloud.' },
 ];
 
 function PioneerJoin({ me }: { me: PioneerMe }) {
@@ -100,10 +100,10 @@ function PioneerJoin({ me }: { me: PioneerMe }) {
       <section className={styles.joinHero}>
         <div className={styles.joinCopy}>
           <span className={styles.eyebrow}><Compass size={14} aria-hidden /> LessonCloud Pioneers</span>
-          <h1>Lead the change in your classroom.</h1>
+          <h1>Lead the change in your classroom or lecture hall.</h1>
           <p>
-            Pioneers are the first teachers to build with LessonCloud. They try new things first, tell us what
-            works in real classrooms, and shape what we make next.
+            Pioneers are the first teachers and lecturers to build with LessonCloud, in schools, colleges and
+            universities. They try new things first, tell us what works in real classes, and shape what we make next.
           </p>
         </div>
         <img className={styles.joinArt} src="/pioneers/pioneer-banner.webp" alt="" width={1100} height={733} />
@@ -205,7 +205,7 @@ function PioneerJoin({ me }: { me: PioneerMe }) {
                         maxLength={1000}
                         value={motivation}
                         onChange={(e) => setMotivation(e.target.value)}
-                        placeholder="What would change in your classroom? What should we build?"
+                        placeholder="What would change in your class or lectures? What should we build?"
                         required
                       />
                     </label>
@@ -259,8 +259,8 @@ function PioneerCircle({ me }: { me: PioneerMe }) {
           <span className={styles.eyebrow}><Compass size={14} aria-hidden /> The Pioneer Circle</span>
           <h1>Thank you, {first}.</h1>
           <p>
-            You are one of the teachers leading change in the classroom. Every lesson you build and every
-            note you send shapes LessonCloud for classrooms everywhere.
+            You are one of the educators leading change in classrooms and lecture halls. Every lesson you build
+            and every note you send shapes LessonCloud for schools, colleges and universities everywhere.
           </p>
         </div>
       </section>

@@ -23,10 +23,10 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.5.0` | `1.4.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.5.0` | `1.5.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
-| `lesson.outline` | `1.1.0` | `1.1.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
+| `lesson.outline` | `1.1.0` | `1.2.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
 | Prompt interpretation | Unversioned | Unversioned | Intent | Existing intent parsing and rules are unchanged. |
 | Image generation and 3D processing | Worker-owned; not reliably recorded in this repo | Worker-owned | Asset/media schemas | Queued to Leo/Mig. Version worker prompts, model revisions, preprocessing and postprocessing in the worker registry, then return provenance with outputs. |
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
@@ -86,6 +86,15 @@ The worker must echo the resolved provider/model revision and the exact contract
 ## Current change recorded
 
 The 3D-first editable presentation prompt and slide enrichment guidance are included in `lesson.content` prompt set `1.0.0`, the bootstrap baseline for this registry. The update path now executes the tracked writer in the app and returns a reviewable proposal, so the service contract is `1.1.0`; this does not change prompt set `1.0.0`. Future prompt edits must bump `promptSetVersion`. Presentation editor changes remain tracked separately by `presentationEditorVersion`.
+
+### College and university: `lesson.content` prompt set 1.5.0, `lesson.outline` prompt set 1.2.0, model labels and model plan (2026-12-27)
+
+Lessons can be for college and university students, not only school classes.
+
+- **Prompts:** the lesson writer, outline planner, fact-checker, 3D label writer (`studio-ai.ts`) and model planner (`model-plan.ts`) now say "school, college and university" instead of "school". The writer pitches depth and vocabulary to the audience instead of "age-appropriate", and for higher education asks for discipline terms, real cases or data, and reasoning, application and critique. The fact-checker compares with "a standard textbook at that level". The label writer's default audience is "students".
+- **Flow band:** `flowSchema.band` (`packages/types/src/dto/presentation-flow.ts`) gains `higher` beside `6–8` and `9–12`. `flowBandFor` returns it for college and university audiences (1st year, semester, UG/PG, degrees, diploma). Section and flow scaffolds use "discipline terms, a real case or data, and ask where the model or theory breaks down" for it.
+- **Prompt interpretation:** `parseLessonPrompt` also reads semesters, degree names (B.Sc, M.Tech, MBBS, MBA, PhD…), college and university. `CLASS_CHOICES` adds Final year UG and Postgraduate.
+- **Compatibility:** additive. Stored flows with `6–8` or `9–12` still validate; queued jobs are unaffected. Model labels and the model plan have no version constant yet; this entry records the change.
 
 ### `lesson.content` 1.5.0 / prompt set 1.4.0 (2026-12-26)
 

@@ -168,8 +168,12 @@ export async function writeLesson(
     return { objectiveIndex: i, objective, level, evidence: bloomEvidence[level] };
   }) ?? [];
   const system =
-    'You write school lessons for teachers in India. Be accurate, concrete and age-appropriate for ' +
-    `${briefing.audience}. Write in ${language}. Answer with one JSON object only, no prose.` +
+    'You write lessons for school teachers and for college and university lecturers, mostly in India and South-East Asia. ' +
+    `Be accurate, concrete and pitched at the depth and vocabulary right for ${briefing.audience}` +
+    (flowBandFor(briefing.audience) === 'higher'
+      ? ' (higher education: use discipline terms, real cases or data, and expect students to reason, apply and critique)'
+      : '') +
+    `. Write in ${language}. Answer with one JSON object only, no prose.` +
     (slides
       ? ' For presentations, design each slide to support the teacher-led explanation and the 3D model: keep on-slide reading short, make the model or a clear diagram do meaningful explanatory work, name what learners should notice, and include a practical spoken, written, partner or whole-class response. Use only visuals and model details supported by the supplied lesson materials. Do not add games, animation or trivia by default.'
       : ' Keep student reading in short, well-grouped chunks and distinguish learner-facing content from private teacher notes.');
@@ -486,7 +490,9 @@ export async function writeLesson(
           'Teach only this stage of the confirmed outline. Keep the purpose and sequence intact. ' +
           (flowBandFor(briefing.audience) === '6–8'
             ? 'Use a familiar situation, one short sentence and everyday labels. '
-            : 'Use precise terms and ask which assumption changes in a contrasting case. ') +
+            : flowBandFor(briefing.audience) === 'higher'
+              ? 'Use discipline terms, a real case or data, and ask where the model or theory breaks down. '
+              : 'Use precise terms and ask which assumption changes in a contrasting case. ') +
           'Separate observation from inference. Ask for a reason before revealing an answer. ' +
           'When asking for transfer, give a specific new case for an independent response. ' +
           'Use only supplied visual features. Without a visual, use the source evidence or a paper sketch. ' +
@@ -864,8 +870,8 @@ async function keepAccurate(ai: AiConfig, system: string, cards: unknown[][]): P
       verdicts: z.array(z.object({ id: z.coerce.number(), accurate: z.union([z.boolean(), z.string()]) })),
     }),
     system,
-    'You are a strict fact-checker for school lessons. For each statement, answer "accurate": true ' +
-      'only if a standard school textbook would confirm it exactly as written. Answer false if any ' +
+    'You are a strict fact-checker for school, college and university lessons. For each statement, answer "accurate": true ' +
+      'only if a standard textbook at that level would confirm it exactly as written. Answer false if any ' +
       'part is wrong, exaggerated, oversimplified to the point of being untrue, or if you are not ' +
       `sure.\nStatements: ${JSON.stringify(claims)}\n` +
       'Answer {"verdicts": [{"id": 1, "accurate": true}, ...]} with one verdict per statement.',

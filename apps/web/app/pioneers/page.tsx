@@ -19,9 +19,9 @@ import {
 } from '../../lib/pioneers';
 import styles from './page.module.css';
 
-const title = 'LessonCloud Pioneers | Early access for teachers';
+const title = 'LessonCloud Pioneers | Early access for teachers and lecturers';
 const description =
-  'Try new 3D teaching tools, share classroom feedback and help shape LessonCloud. Explore the benefits and learn how to apply.';
+  'Try new 3D teaching tools in your school, college or university, share feedback and help shape LessonCloud. Explore the benefits and learn how to apply.';
 export const metadata = {
   title,
   description,
@@ -52,14 +52,14 @@ const benefits = [
   [
     UsersRound,
     'The Pioneer Circle',
-    'Meet fellow educators and see who else is bringing 3D into the classroom.',
+    'Meet fellow educators and see who else is bringing 3D into classrooms and lecture halls.',
   ],
 ] as const;
 
 const steps = [
   [
     'Start your Pioneer Passport',
-    'Tell us where you teach, which curriculum you follow and the subjects and grades you cover.',
+    'Tell us where you teach (school, college or university), which curriculum or syllabus you follow, and your subjects and years.',
   ],
   [
     'Publish one lesson',
@@ -98,7 +98,7 @@ export default function PublicPioneers() {
               Help shape <em>LessonCloud.</em>
             </h1>
             <p>
-              Join our early access program for teachers. Try new 3D tools with your students. Share what made
+              Join our early access program for school teachers and college and university lecturers. Try new 3D tools with your students. Share what made
               a concept click and help us decide what to build next.
             </p>
             <div className={styles.actions}>
@@ -125,7 +125,7 @@ export default function PublicPioneers() {
             <article className={styles.badge}>
               <img loading="lazy" src="/pioneers/pioneer-badge.webp" width="84" height="84" alt="" />
               <h3>Your Pioneer number</h3>
-              <p>A numbered badge recognizes your place among LessonCloud’s early teachers.</p>
+              <p>A numbered badge recognizes your place among LessonCloud’s early educators.</p>
             </article>
           </div>
         </section>

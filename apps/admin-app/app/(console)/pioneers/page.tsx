@@ -15,9 +15,15 @@ const STATUS: Record<string, [Tone, string]> = {
   declined: ['plain', 'Declined'],
   removed: ['bad', 'Removed'],
 };
-const SIZE: Record<string, string> = { under_20: 'Under 20', '20_40': '20–40', '40_60': '40–60', over_60: 'Over 60' };
+const SIZE: Record<string, string> = {
+  under_20: 'Under 20', '20_40': '20–40', '40_60': '40–60', over_60: '60–100', over_100: 'Over 100',
+};
 const ROLE: Record<string, string> = {
-  teacher: 'Teacher', head_of_department: 'Head of department', principal: 'School leader', tutor: 'Tutor', student: 'Student teacher', other: 'Other',
+  teacher: 'Teacher', lecturer: 'Lecturer or professor', head_of_department: 'Head of department',
+  principal: 'Principal, dean or leader', tutor: 'Tutor', student: 'Student teacher or TA', other: 'Other',
+};
+const PLACE: Record<string, string> = {
+  school: 'School', college: 'College', university: 'University', coaching: 'Coaching centre', other: 'Other',
 };
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -51,8 +57,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       </PageHead>
       <Section title="Who they are" className="mb-6">
         <div className="flex flex-wrap gap-8">
+          <Top title="Teaches at" rows={insights.institutions} label={(s) => PLACE[s] ?? s} />
           <Top title="Cities" rows={insights.cities} />
-          <Top title="Boards" rows={insights.boards} />
+          <Top title="Boards and syllabi" rows={insights.boards} />
           <Top title="Subjects" rows={insights.subjects} />
           <Top title="Class size" rows={insights.sizes} label={(s) => SIZE[s] ?? s} />
         </div>
@@ -88,7 +95,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
                     <span className="text-ink-dim">{p.email}</span>
                   </div>
                   <p className="mt-1 text-sm text-ink-dim">
-                    {[p.role && (ROLE[p.role] ?? p.role), p.school, p.place, p.board, p.classSize && `${SIZE[p.classSize] ?? p.classSize} per class`].filter(Boolean).join(' · ')}
+                    {[p.role && (ROLE[p.role] ?? p.role), p.institution && (PLACE[p.institution] ?? p.institution), p.school, p.place, p.board, p.classSize && `${SIZE[p.classSize] ?? p.classSize} per class`].filter(Boolean).join(' · ')}
                   </p>
                   {(p.grades.length > 0 || p.subjects.length > 0) && (
                     <p className="mt-1 text-sm text-ink-dim">Classes {p.grades.join(', ') || '—'} · {p.subjects.join(', ') || '—'}</p>

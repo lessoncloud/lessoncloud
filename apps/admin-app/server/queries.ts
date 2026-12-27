@@ -772,8 +772,8 @@ export function listPioneers(search: Search) {
     {
       select: `pi.user_id, pi.status, pi.number, pi.motivation, pi.applied_at, pi.decided_at, pi.decision_note,
         pi.plus_until, pi.last_active_at, pi.flagged_at, u.full_name, u.email, t.name AS workspace, s.plan_code,
-        tp.role, tp.country, tp.region, tp.city, tp.school, tp.board, tp.board_other, tp.grades, tp.subjects,
-        tp.class_size, tp.basics_done_at, tp.passport_done_at, ${PUBLIC_LESSONS_OF} AS public_lessons`,
+        tp.role, tp.institution, tp.country, tp.region, tp.city, tp.school, tp.board, tp.board_other, tp.grades,
+        tp.subjects, tp.class_size, tp.basics_done_at, tp.passport_done_at, ${PUBLIC_LESSONS_OF} AS public_lessons`,
       from: PIONEER_FROM,
       where,
       order: status === 'approved' || status === 'flagged' ? 'pi.number, pi.user_id' : 'pi.applied_at DESC, pi.user_id',
@@ -795,6 +795,7 @@ export function listPioneers(search: Search) {
       workspace: maybe(row.workspace),
       plan: str(row.plan_code) || 'free',
       role: maybe(row.role),
+      institution: maybe(row.institution),
       place: [row.city, row.region, row.country].filter(Boolean).map(String).join(', '),
       school: maybe(row.school),
       board: row.board === 'other' ? maybe(row.board_other) ?? 'Other' : maybe(row.board),
@@ -809,7 +810,7 @@ export function listPioneers(search: Search) {
 
 /** Counts for the top of the page and who teaches where. */
 export async function pioneerInsights() {
-  const [counts, cities, boards, sizes, subjects] = await read(
+  const [counts, cities, boards, sizes, subjects, institutions] = await read(
     sql(`SELECT CAST(COALESCE(SUM(status = 'applied'), 0) AS SIGNED) AS applied,
         CAST(COALESCE(SUM(status = 'approved'), 0) AS SIGNED) AS approved,
         CAST(COALESCE(SUM(status = 'approved' AND flagged_at IS NOT NULL), 0) AS SIGNED) AS flagged,
@@ -823,6 +824,8 @@ export async function pioneerInsights() {
       GROUP BY tp.class_size ORDER BY n DESC`),
     sql(`SELECT j.subject AS label, COUNT(*) AS n FROM teacher_profiles tp,
       JSON_TABLE(tp.subjects, '$[*]' COLUMNS (subject VARCHAR(40) PATH '$')) j GROUP BY j.subject ORDER BY n DESC LIMIT 8`),
+    sql(`SELECT tp.institution AS label, COUNT(*) AS n FROM teacher_profiles tp WHERE tp.institution IS NOT NULL
+      GROUP BY tp.institution ORDER BY n DESC`),
   );
   const pairs = (rows: Row[] | undefined) => (rows ?? []).map((r) => ({ label: str(r.label), n: num(r.n) }));
   const c = counts?.[0];
@@ -835,6 +838,7 @@ export async function pioneerInsights() {
     boards: pairs(boards),
     sizes: pairs(sizes),
     subjects: pairs(subjects),
+    institutions: pairs(institutions),
   };
 }
 
@@ -842,19 +846,20 @@ export async function pioneerInsights() {
 export async function pioneerExport() {
   const [rows] = await read(
     sql(`SELECT u.full_name, u.email, t.name AS workspace, COALESCE(pi.status, '') AS status, pi.number,
-        tp.role, tp.country, tp.region, tp.city, tp.school, tp.board, tp.board_other, tp.grades, tp.subjects,
-        tp.class_size, tp.sections, tp.languages, tp.years_teaching, tp.devices, tp.internet, tp.heard_from,
+        tp.role, tp.institution, tp.country, tp.region, tp.city, tp.school, tp.board, tp.board_other, tp.grades,
+        tp.subjects, tp.class_size, tp.sections, tp.languages, tp.years_teaching, tp.devices, tp.internet, tp.heard_from,
         tp.research_opt_in, tp.created_at
       FROM teacher_profiles tp JOIN users u ON u.id = tp.user_id LEFT JOIN tenants t ON t.id = u.tenant_id
       LEFT JOIN pioneers pi ON pi.user_id = tp.user_id ORDER BY tp.created_at`),
   );
-  const header = ['Name', 'Email', 'Workspace', 'Pioneer status', 'Pioneer number', 'Role', 'Country', 'Region', 'City',
-    'School', 'Board', 'Grades', 'Subjects', 'Class size', 'Sections', 'Languages', 'Years teaching', 'Devices',
+  const header = ['Name', 'Email', 'Workspace', 'Pioneer status', 'Pioneer number', 'Role', 'Teaches at', 'Country',
+    'Region', 'City', 'School, college or university', 'Board or syllabus', 'Grades', 'Subjects', 'Class size', 'Sections', 'Languages', 'Years teaching', 'Devices',
     'Internet', 'Heard from', 'Research opt-in', 'Profile created'];
   return {
     header,
     rows: (rows ?? []).map((r) => [
-      str(r.full_name), str(r.email), str(r.workspace), str(r.status), str(r.number), str(r.role), str(r.country),
+      str(r.full_name), str(r.email), str(r.workspace), str(r.status), str(r.number), str(r.role), str(r.institution),
+      str(r.country),
       str(r.region), str(r.city), str(r.school), r.board === 'other' ? str(r.board_other) || 'other' : str(r.board),
       list(r.grades).join(' '), list(r.subjects).join(' '), str(r.class_size), str(r.sections),
       list(r.languages).join(' '), str(r.years_teaching), list(r.devices).join(' '), str(r.internet),

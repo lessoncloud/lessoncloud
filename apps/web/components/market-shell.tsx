@@ -18,9 +18,9 @@ export function MarketHeader() {
           <Wordmark variant="light" />
         </Link>
         <div className="learning-site-links">
-          <Link href="/#how-it-works">How it works</Link>
           <Link href="/learn/discover">Explore</Link>
           <Link href="/pioneers">Pioneers</Link>
+          <a href="https://academy.lessoncloud.app">Academy</a>
           <Link href="/pricing">Pricing</Link>
         </div>
         <Link className="learning-outline" href="/login?next=/workspace">
@@ -40,6 +40,7 @@ export function MarketFooter() {
       <nav aria-label="Footer">
         <Link href="/learn/discover?tab=lessons">Lessons</Link>
         <Link href="/pioneers">Pioneers</Link>
+        <a href="https://academy.lessoncloud.app">Academy</a>
         <Link href="/pricing">Pricing</Link>
         <Link href="/login">Sign in</Link>
         <Link href="/workspace">Workspace</Link>

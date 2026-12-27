@@ -54,6 +54,8 @@ export const CLASS_CHOICES = [
   'Class 11–12',
   '1st year UG',
   '2nd year engineering',
+  'Final year UG',
+  'Postgraduate',
 ] as const;
 export const LENGTH_CHOICES = [30, 40, 45, 60] as const;
 
@@ -80,24 +82,32 @@ export function parseLessonPrompt(prompt: string): ParsedLessonPrompt {
     /\b(?:class|std\.?|standard)\s*(\d{1,2})(?:\s*(?:-|–|to)\s*(\d{1,2}))?\b/i,
   );
   const grade = text.match(/\bgrade\s*(\d{1,2})(?:\s*(?:-|–|to)\s*(\d{1,2}))?\b/i);
-  const year = text.match(new RegExp(`\\b${ORDINAL}[- ]year\\b((?:\\s+[a-z&]+){0,3})`, 'i'));
+  const year = text.match(new RegExp(`\\b${ORDINAL}[- ]year\\b((?:\\s+[a-z&][a-z&.]*){0,3})`, 'i'));
   const level = text.match(
-    /\b(undergraduates?|postgraduates?|high school|middle school|primary school|ug|pg|b\.?tech|diploma)\b/i,
+    /\b(undergraduates?|postgraduates?|high school|middle school|primary school|ug|pg|b\.?tech|m\.?tech|b\.?sc|m\.?sc|b\.?com|mbbs|mba|ph\.?d|doctoral|master'?s|bachelor'?s|diploma|polytechnic|college|university)\b/i,
   );
+  const semester = text.match(/\b(?:semester|sem)\s*(\d{1,2})\b/i);
   if (cls) audience = `Class ${cls[1]}${cls[2] ? `–${cls[2]}` : ''}`;
   else if (grade) audience = `Grade ${grade[1]}${grade[2] ? `–${grade[2]}` : ''}`;
   else if (year) {
     const rest = (year[2] ?? '')
       .trim()
       .split(' ')
-      .filter((word) => !/^(students?|learners?|class|in|for|with|and|the|a)$/i.test(word))
+      .map((word) => word.replace(/\.+$/, (dots) => (/\.[a-z]/i.test(word) ? dots : '')))
+      .filter((word) => word && !/^(students?|learners?|class|in|for|with|and|the|a|using|my|on)$/i.test(word))
       .join(' ');
     audience = `${year[1]!
       .replace(/^first$/i, '1st')
       .replace(/^second$/i, '2nd')
       .replace(/^third$/i, '3rd')} year${rest ? ` ${rest}` : ''}`;
-  } else if (level)
-    audience = level[1]!.replace(/^ug$/i, 'Undergraduate').replace(/^pg$/i, 'Postgraduate');
+  } else if (semester) audience = `Semester ${semester[1]}`;
+  else if (level)
+    audience = level[1]!
+      .replace(/^ug$/i, 'Undergraduate')
+      .replace(/^pg$/i, 'Postgraduate')
+      .replace(/^(college|university)$/i, (w) => `${w[0]!.toUpperCase()}${w.slice(1).toLowerCase()} students`)
+      .replace(/^(master'?s|doctoral|ph\.?d)$/i, 'Postgraduate')
+      .replace(/^bachelor'?s$/i, 'Undergraduate');
 
   const minutesMatch = text.match(/\b(\d{2,3})\s*-?\s*(?:min|mins|minutes?)\b/i);
   const hourMatch = text.match(/\b(?:an?|one|1)\s*(?:-|\s)?hour\b/i);
@@ -215,12 +225,22 @@ export const lessonGoalSchema = z.preprocess(
 );
 export type LessonGoal = z.output<typeof lessonGoalSchema>;
 
-/** The grade band a presentation flow is written for, from the class: up to class 8, or older. */
-export function flowBandFor(audience: string | null | undefined): '6–8' | '9–12' {
+/**
+ * The band a presentation flow is written for: school up to class 8, school class 9–12, or
+ * college and university (`higher`).
+ */
+export function flowBandFor(audience: string | null | undefined): '6–8' | '9–12' | 'higher' {
   const text = audience ?? '';
-  const n = text.match(/\b(?:class|grade|std|standard|year)\s*(\d{1,2})\b/i);
+  const n = text.match(/\b(?:class|grade|std|standard)\s*(\d{1,2})\b/i);
   if (n) return Number(n[1]) <= 8 ? '6–8' : '9–12';
-  if (/\b(college|university|ug|pg|b\.?tech|engineering|degree|diploma|semester|year)\b/i.test(text)) return '9–12';
+  if (
+    /\b(college|university|undergrad\w*|postgrad\w*|ug|pg|b\.?tech|m\.?tech|b\.?sc|m\.?sc|b\.?com|mbbs|mba|ph\.?d|doctoral|master'?s|bachelor'?s|engineering|degree|diploma|polytechnic|semester|sem|lecture)\b/i.test(text) ||
+    /\b(?:1st|2nd|3rd|4th|first|second|third|fourth|final)[- ]year\b/i.test(text)
+  )
+    return 'higher';
+  // "Year 7" (UK and Australian schools) counts like a class number.
+  const y = text.match(/\byear\s*(\d{1,2})\b/i);
+  if (y) return Number(y[1]) <= 8 ? '6–8' : '9–12';
   return '6–8';
 }
 

@@ -9,7 +9,7 @@ import { z } from 'zod';
 export const LESSON_CONTENT_GENERATION_VERSION = {
   serviceId: 'lesson.content',
   serviceVersion: '1.5.0',
-  promptSetVersion: '1.4.0',
+  promptSetVersion: '1.5.0',
   outputSchemaVersion: 3,
 } as const;
 
@@ -34,5 +34,5 @@ export const LESSON_FOCUS_VERSION = {
   serviceId: 'lesson.focus', serviceVersion: '1.1.0', promptSetVersion: '1.1.0', outputSchemaVersion: 2,
 } as const;
 export const LESSON_OUTLINE_VERSION = {
-  serviceId: 'lesson.outline', serviceVersion: '1.1.0', promptSetVersion: '1.1.0', outputSchemaVersion: 2,
+  serviceId: 'lesson.outline', serviceVersion: '1.1.0', promptSetVersion: '1.2.0', outputSchemaVersion: 2,
 } as const;

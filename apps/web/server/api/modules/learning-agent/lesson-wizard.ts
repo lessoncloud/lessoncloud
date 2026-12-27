@@ -78,7 +78,7 @@ async function aiOutline(ai: AiConfig, input: OutlineRequest): Promise<LessonOut
   const language = lessonLanguageName(input.language);
   const models = input.models.map((m) => `${m.reference} = "${m.title}"`).join('; ');
   const system =
-    'You plan school lessons for teachers in India. Answer with one JSON object only, no prose. ' +
+    'You plan lessons for school teachers and college and university lecturers. Answer with one JSON object only, no prose. ' +
     `Write every title and summary in ${language}. Keep summaries to one or two short sentences ` +
     'saying what the teacher and class do in that section. Section roles: hook = a short opener ' +
     'with a surprising fact and a question for everyone; explore = the class studies the named 3D ' +

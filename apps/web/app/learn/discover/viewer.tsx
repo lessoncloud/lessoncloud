@@ -17,6 +17,14 @@ import {
 } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { BrandLogo } from "../../../components/brand-logo";
+import {
+  useXRKit,
+  XRExportRoot,
+  XRStage,
+  type XRPanelExtra,
+} from "../../../components/xr/xr-kit";
+import { XRButtons, XROverlay } from "../../../components/xr/xr-buttons";
+import { useXRMode } from "../../../components/xr/xr-context";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -243,6 +251,7 @@ function Scene({
     },
   );
   const camera = useThree((s) => s.camera);
+  const inXR = useXRMode().mode !== "none";
   const orbit = useRef<React.ComponentRef<typeof OrbitControls>>(null);
   const aspect = useThree((s) => s.size.width / s.size.height);
   const object = useMemo(() => {
@@ -294,10 +303,15 @@ function Scene({
         touches={{ ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }}
         minDistance={0.3}
         maxDistance={18}
+        enabled={!inXR}
       />
-      <CameraFocus focus={focus} distance={distance} reset={reset} />
+      {!inXR && <CameraFocus focus={focus} distance={distance} reset={reset} />}
       {pins.map(({ position: p, label }, i) => (
-        <SceneLabel key={i} position={new Vector3(p.x, p.y, p.z)}>
+        <SceneLabel
+          key={i}
+          position={new Vector3(p.x, p.y, p.z)}
+          xr={{ text: active === i ? `${i + 1}  ${label}` : String(i + 1), active: active === i, onSelect: () => select(i) }}
+        >
           <button
             title={label}
             aria-label={`Marker ${i + 1}: ${label}`}
@@ -410,6 +424,24 @@ export default function Viewer({
     show(true);
     toggle(false);
   }
+  const xr = useXRKit("model");
+  // In VR the open marker's note shows on the floating panel.
+  const xrPanel: XRPanelExtra | null = pins.length
+    ? {
+        version: [active, lang, visible],
+        build: (b) => {
+          if (current) {
+            b.title(`${active + 1}. ${copy(current)?.title || current.label}`);
+            if (copy(current)?.body) b.text(copy(current)!.body, { lines: 9 });
+          } else b.text("Select a numbered marker to read about it.");
+          b.buttons([
+            { label: "Previous", act: () => step(-1) },
+            { label: visible ? "Hide markers" : "Show markers", act: () => show(!visible) },
+            { label: "Next", act: () => step(1), active: true },
+          ]);
+        },
+      }
+    : null;
   function step(d: number) {
     select(
       active < 0
@@ -467,7 +499,9 @@ export default function Viewer({
             camera={{ fov: 42, position: [0, 0.35, 3.7] }}
             dpr={[1, 2]}
           >
+            <XRStage kit={xr} panel={xrPanel}>
             <Suspense fallback={null}>
+              <XRExportRoot kit={xr}>
               <Scene
                 url={url}
                 ready={ready}
@@ -478,10 +512,13 @@ export default function Viewer({
                 reset={reset}
                 focus={current?.position}
               />
+              </XRExportRoot>
             </Suspense>
+            </XRStage>
           </Canvas>
         </Boundary>
       </div>
+      <XROverlay kit={xr} />
       <p
         id="viewer-instructions"
         className="sr-only pointer-events-none z-20 lg:peer-focus-visible:not-sr-only lg:peer-focus-visible:!absolute lg:peer-focus-visible:left-6 lg:peer-focus-visible:top-40 lg:peer-focus-visible:max-w-48 lg:peer-focus-visible:rounded-xl lg:peer-focus-visible:bg-white lg:peer-focus-visible:p-3 lg:peer-focus-visible:text-sm"
@@ -531,7 +568,8 @@ export default function Viewer({
             </h2>
           </div>
         </div>
-        <div className={panel + " flex p-1.5 max-[420px]:self-end"}>
+        <div className={panel + " flex items-center p-1.5 max-[420px]:self-end"}>
+          {loaded && <XRButtons kit={xr} compact className="mr-1" />}
           <button
             title={visible ? "Hide markers" : "Show markers"}
             aria-label="Markers"

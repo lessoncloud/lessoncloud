@@ -30,9 +30,11 @@ import { parseBody } from '../../lib/http';
 
 type Who = { userId: string; tenantId: string };
 
+/** Keep PROFILE_SIZE equal to the number of columns listed here. */
 const PROFILE_COLUMNS = `p.role, p.country, p.region, p.city, p.school, p.board, p.board_other, p.grades,
   p.subjects, p.class_size, p.sections, p.languages, p.years_teaching, p.devices, p.internet,
-  p.heard_from, p.research_opt_in`;
+  p.heard_from, p.research_opt_in, p.institution`;
+const PROFILE_SIZE = PROFILE_COLUMNS.split(',').length;
 
 const list = (v: unknown): string[] => {
   if (Array.isArray(v)) return v.map(String);
@@ -52,9 +54,10 @@ const iso = (v: unknown) => (v ? new Date(`${String(v).replace(' ', 'T')}Z`).toI
 function profileOf(row: unknown[] | undefined): TeachingProfile {
   if (!row) return {};
   const [role, country, region, city, school, board, boardOther, grades, subjects, classSize, sections,
-    languages, yearsTeaching, devices, internet, heardFrom, researchOptIn] = row;
+    languages, yearsTeaching, devices, internet, heardFrom, researchOptIn, institution] = row;
   return {
     role: opt(role) as TeachingProfile['role'],
+    institution: opt(institution) as TeachingProfile['institution'],
     country: opt(country) as TeachingProfile['country'],
     region: opt(region),
     city: opt(city),
@@ -93,8 +96,8 @@ export async function pioneerMe({ userId, tenantId }: Who): Promise<PioneerMe> {
     },
   ]);
   const row = (r?.rows?.[0] ?? []) as unknown[];
-  const profile = profileOf(row.slice(0, 17));
-  const [status, number, appliedAt, decidedAt, note, plusUntil, flaggedAt, publicLessons, rewarded] = row.slice(17);
+  const profile = profileOf(row.slice(0, PROFILE_SIZE));
+  const [status, number, appliedAt, decidedAt, note, plusUntil, flaggedAt, publicLessons, rewarded] = row.slice(PROFILE_SIZE);
   const basics = basicsDone(profile);
   const st = (opt(status) ?? 'none') as PioneerStatus;
   const lessons = Number(publicLessons ?? 0);
@@ -155,20 +158,21 @@ async function saveProfile(p: AuthPrincipal, input: TeachingProfile) {
     next.internet ?? null,
     next.heardFrom ?? null,
     next.researchOptIn ? 1 : 0,
+    next.institution ?? null,
   ];
   await gatewayQuery([
     {
       sql: `INSERT INTO teacher_profiles (user_id, role, country, region, city, school, board, board_other,
           grades, subjects, class_size, sections, languages, years_teaching, devices, internet, heard_from,
-          research_opt_in, basics_done_at, passport_done_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          research_opt_in, institution, basics_done_at, passport_done_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
           ${basics ? 'UTC_TIMESTAMP(3)' : 'NULL'}, ${passport ? 'UTC_TIMESTAMP(3)' : 'NULL'})
         ON DUPLICATE KEY UPDATE role = VALUES(role), country = VALUES(country), region = VALUES(region),
           city = VALUES(city), school = VALUES(school), board = VALUES(board), board_other = VALUES(board_other),
           grades = VALUES(grades), subjects = VALUES(subjects), class_size = VALUES(class_size),
           sections = VALUES(sections), languages = VALUES(languages), years_teaching = VALUES(years_teaching),
           devices = VALUES(devices), internet = VALUES(internet), heard_from = VALUES(heard_from),
-          research_opt_in = VALUES(research_opt_in),
+          research_opt_in = VALUES(research_opt_in), institution = VALUES(institution),
           basics_done_at = ${basics ? 'COALESCE(basics_done_at, UTC_TIMESTAMP(3))' : 'NULL'},
           passport_done_at = ${passport ? 'COALESCE(passport_done_at, UTC_TIMESTAMP(3))' : 'NULL'}`,
       params: [p.userId, ...values],

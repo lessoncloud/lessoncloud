@@ -17,7 +17,8 @@ export type DocBlock =
   | { type: 'list'; items: string[] }
   | { type: 'note'; text: string }
   | { type: 'image'; src: string; alt: string; caption: string }
-  | { type: 'table'; headers: string[]; rows: string[][] };
+  | { type: 'table'; headers: string[]; rows: string[][] }
+  | { type: 'sources'; items: { cite: string; title: string; url: string; finding: string }[] };
 
 export type AcademyDoc = {
   slug: string;
@@ -52,6 +53,10 @@ const table = (headers: string[], rows: string[][]): DocBlock => ({
   headers,
   rows,
 });
+/** Research with a link to the paper (its DOI), and what it found in plain words. */
+const sources = (
+  ...items: { cite: string; title: string; url: string; finding: string }[]
+): DocBlock => ({ type: 'sources', items });
 
 const HANDBOOK_DOCS: AcademyDoc[] = [
   {
@@ -71,6 +76,9 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
           p(
             'LessonCloud is the signed-in app. That is where you create a lesson, open a 3D model, present to a class, or study a shared lesson.',
           ),
+          p(
+            'Academy is for school teachers and for college and university lecturers. The steps are the same at every level: describe your class, and LessonCloud pitches the lesson to it, from Class 1 to final-year undergraduates and postgraduates.',
+          ),
         ],
       },
       {
@@ -81,6 +89,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
             [
               ['A teacher, and 3D is new', 'Getting started, then Level 1 Explorer', 'Course 1.1, then 1.2, then 1.3'],
               ['A teacher who already makes lessons', 'Level 2 or Level 3', 'The matching skill articles'],
+              ['A college or university lecturer', 'Getting started, then Level 2', 'Name the course and year in your prompt, such as "2nd year B.Sc" or "Semester 3 B.Tech"'],
               ['A learner with a link or lesson code', 'Study a lesson, then Share and join', 'My progress after you save work'],
             ],
           ),
@@ -1488,7 +1497,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
     summary: 'Arrange more than one object into a guided 3D scene, save it, and use it in a lesson.',
     group: 'Models and sources',
     audience: 'Teachers who need a relationship, not only one model',
-    related: ['model-lab', 'course-1-2', 'create-a-lesson', 'level-2'],
+    related: ['model-lab', 'vr-and-ar', 'course-1-2', 'create-a-lesson', 'level-2'],
     practicePath: '/workspace/scene-builder',
     practiceLabel: 'Open Scene Builder',
     sections: [
@@ -1544,6 +1553,163 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
             'You can reopen it from the library after a refresh.',
             'The lesson that uses it still opens in Study and Present.',
             'The class can tell which object is which from the back row.',
+          ),
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'vr-and-ar',
+    title: 'VR and AR in class',
+    summary:
+      'Open a model or scene in a headset, a phone in Cardboard, or on a real table in AR — and what research says about when it helps.',
+    group: 'Models and sources',
+    audience: 'Teachers who already use a model or scene and want students to step inside it',
+    related: ['scene-builder', 'model-lab', 'present-a-lesson', 'course-1-3'],
+    practicePath: '/workspace/experience-gallery',
+    practiceLabel: 'Try it in Experience Gallery',
+    sections: [
+      {
+        heading: 'What this is',
+        blocks: [
+          p(
+            'Every 3D model and scene in LessonCloud can now open in virtual reality (VR) or augmented reality (AR). In VR, the student stands in front of the model or scene in a calm room and can walk around it. In AR, the phone camera shows the real classroom and the model sits on a real table or floor.',
+          ),
+          p(
+            'Labels, numbered notes, tour steps and simulation controls come with it. A circuit still has its switch and voltage buttons. A tour still has Previous and Next.',
+          ),
+          note(
+            'VR and AR are for short moments, not whole lessons. Most research below found that the lesson around the headset matters more than the headset.',
+          ),
+        ],
+      },
+      {
+        heading: 'What works on which device',
+        blocks: [
+          table(
+            ['Device', 'What you get', 'How students select things'],
+            [
+              ['Headset: Meta Quest, Pico, Apple Vision Pro', 'VR, and AR on the real table (Quest passthrough)', 'Point and press the trigger, or pinch. Thumbstick to walk and turn.'],
+              ['Android phone in a Cardboard viewer', 'VR in split screen', 'Look at a label or button for a moment, or tap the screen.'],
+              ['iPhone in a Cardboard viewer', 'VR in split screen, using the motion sensor', 'Look at it for a moment, or tap. Allow motion access when asked.'],
+              ['Android phone or tablet with ARCore', 'AR on a real table or floor, with labels and controls', 'Tap the floor to place. Buttons turn, resize, move and switch to real size.'],
+              ['iPhone or iPad', 'AR in Apple’s viewer', 'The shape only: no labels, notes or simulation controls.'],
+              ['Laptop or desktop', 'A QR code to open the same page on a phone or headset', '—'],
+            ],
+          ),
+        ],
+      },
+      {
+        heading: 'Do this',
+        blocks: [
+          steps(
+            'Open the model, scene or lesson on the device the students will use.',
+            'Choose VR, Cardboard or AR at the corner of the 3D view. On a laptop, choose VR / AR and scan the QR code instead.',
+            'In AR, point at a table or the floor and tap. Start at Table size; switch to Real size when the real scale is the point, such as a skeleton or a heart.',
+            'Give one job before the headset goes on: “Find the part where the current is strongest.”',
+            'Choose Exit on the panel, or the Exit button at the top of the screen, when the job is done.',
+            'Ask students to explain what they saw in their own words, out loud or on paper.',
+          ),
+        ],
+      },
+      {
+        heading: 'Plan the moment',
+        blocks: [
+          list(
+            'Keep it short: three to five minutes in a headset is plenty for one idea.',
+            'Pair students: one wears the headset and describes; the other asks questions and writes.',
+            'Show the same view on the class screen first, so students know what to look for.',
+            'Stop and summarise after each part. Students learned more in VR when they paused to put each part into their own words (Parong and Mayer, 2018).',
+            'Leave out extras. A rich room or many moving parts can pull attention away from the idea (Makransky and others, 2019).',
+          ),
+        ],
+      },
+      {
+        heading: 'What the research says',
+        blocks: [
+          p(
+            'In plain words, the research is encouraging but mixed. Students usually enjoy VR and AR more. Learning gains depend on how the moment is designed and on what happens before and after it.',
+          ),
+          sources(
+            {
+              cite: 'Merchant and others, 2014',
+              title: 'Effectiveness of virtual reality-based instruction on students’ learning outcomes in K-12 and higher education: A meta-analysis',
+              url: 'https://doi.org/10.1016/j.compedu.2013.07.033',
+              finding:
+                'Across studies of desktop games, simulations and virtual worlds in schools and universities, students learned more on average than with other teaching. These were mostly screen-based, not headsets.',
+            },
+            {
+              cite: 'Wu, Yu and Gu, 2020',
+              title: 'Effectiveness of immersive virtual reality using head-mounted displays on learning performance: A meta-analysis',
+              url: 'https://doi.org/10.1111/bjet.13023',
+              finding:
+                'Headsets did better than non-immersive teaching, but only by a small amount on average. How it was used made a difference.',
+            },
+            {
+              cite: 'Makransky, Terkildsen and Mayer, 2019',
+              title: 'Adding immersive virtual reality to a science lab simulation causes more presence but less learning',
+              url: 'https://doi.org/10.1016/j.learninstruc.2017.12.007',
+              finding:
+                'With 52 university students, the headset version felt more real but students learned less and showed a heavier mental load than on a desktop. More immersion is not always better.',
+            },
+            {
+              cite: 'Parong and Mayer, 2018',
+              title: 'Learning science in immersive virtual reality',
+              url: 'https://doi.org/10.1037/edu0000241',
+              finding:
+                'Students enjoyed a VR biology lesson more than a slideshow but did not learn more from it. Asking them to summarise after each part of the VR lesson improved their learning.',
+            },
+            {
+              cite: 'Garzón and Acevedo, 2019',
+              title: 'Meta-analysis of the impact of Augmented Reality on students’ learning gains',
+              url: 'https://doi.org/10.1016/j.edurev.2019.04.001',
+              finding:
+                'Across 64 studies with about 4,700 students, AR lessons had a medium positive effect on learning compared with other teaching.',
+            },
+            {
+              cite: 'Akçayır and Akçayır, 2017',
+              title: 'Advantages and challenges associated with augmented reality for education: A systematic review of the literature',
+              url: 'https://doi.org/10.1016/j.edurev.2016.11.002',
+              finding:
+                'Across 68 studies, the most reported benefits of AR were better learning and motivation. The most reported problems were technical and usability problems — so test the device before class.',
+            },
+            {
+              cite: 'Minocha, Tudor and Tilling, 2017',
+              title: 'Affordances of mobile virtual reality and their role in learning and teaching',
+              url: 'https://doi.org/10.14236/ewic/HCI2017.44',
+              finding:
+                'A study of phone-based VR (Google Expeditions, with Cardboard-style viewers) in schools. It describes what phone VR offers a class, such as a first-person view of places students cannot visit. The same team noted that teachers need training and resources for it to be taken up.',
+            },
+          ),
+          note(
+            'These studies used other software, not LessonCloud. Treat them as guidance on how to plan the moment, not as proof that LessonCloud raises marks.',
+          ),
+        ],
+      },
+      {
+        heading: 'Check this',
+        blocks: [
+          list(
+            'You tried the model or scene on the same device before class.',
+            'Students know their one job before the headset goes on.',
+            'Every student who cannot or should not use a headset can follow on the class screen or in AR on a phone.',
+            'Students explain what they saw afterwards.',
+            'You follow the headset maker’s age and safety guidance, and students stop if they feel dizzy or unwell.',
+          ),
+        ],
+      },
+      {
+        heading: 'If something fails',
+        blocks: [
+          table(
+            ['Problem', 'Try this'],
+            [
+              ['No VR or AR button', 'The device or browser does not support it. On a laptop, use the QR code. On a headset, use its built-in browser.'],
+              ['AR shows no ring on the floor', 'Move the phone slowly over a well-lit table or floor with some texture. Plain white surfaces are hard to detect.'],
+              ['Cardboard does not move with my head', 'Allow motion access when the phone asks. On iPhone, reload the page and choose Cardboard again.'],
+              ['A private lesson will not open on the headset', 'Sign in to LessonCloud in the headset or phone browser first.'],
+              ['iPhone AR has no labels', 'Apple’s AR viewer shows the shape only. Use VR or Cardboard for labels and controls.'],
+            ],
           ),
         ],
       },
@@ -1889,6 +2055,7 @@ export const DOC_ORDER = [
   'model-lab',
   'labels-and-studio',
   'scene-builder',
+  'vr-and-ar',
   'present-a-lesson',
   'share-and-join',
   'level-3',

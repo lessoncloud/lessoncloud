@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'LessonCloud — your personal learning agent',
     description:
-      'Personal learning agents, interactive lessons and private model libraries for teachers and learners.',
+      'Interactive 3D lessons and private model libraries for school teachers, college and university lecturers, and their students.',
     type: 'website',
     images: [{ url: '/logo/og-image.png', width: 1200, height: 630 }],
   },

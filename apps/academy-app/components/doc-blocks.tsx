@@ -71,6 +71,26 @@ export function DocBlocks({ blocks }: { blocks: DocBlock[] }) {
             </div>
           );
         }
+        if (block.type === 'sources') {
+          return (
+            <ol key={`${block.type}-${index}`} className="space-y-3">
+              {block.items.map((item) => (
+                <li key={item.url} className="rounded-card border border-hairline px-4 py-3">
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-ink underline decoration-hairline underline-offset-4 hover:decoration-current"
+                  >
+                    {item.title}
+                  </a>
+                  <span className="block text-sm text-ink-faint">{item.cite}</span>
+                  <span className="mt-1 block">{item.finding}</span>
+                </li>
+              ))}
+            </ol>
+          );
+        }
         if (block.type === 'steps') {
           return (
             <ol key={`${block.type}-${index}`} className="list-decimal space-y-2 pl-5">

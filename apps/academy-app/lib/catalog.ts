@@ -125,6 +125,13 @@ export const PATH_MODULES: PathModule[] = [
     docSlug: 'scene-builder',
   },
   {
+    id: 'vr-ar',
+    levelId: 'level-2',
+    title: 'Step inside with VR or AR',
+    summary: 'Open a model or scene in a headset, Cardboard or AR, and plan a short moment that research supports.',
+    docSlug: 'vr-and-ar',
+  },
+  {
     id: 'teach',
     levelId: 'level-2',
     title: 'Present the lesson',
