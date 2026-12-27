@@ -1,10 +1,11 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { apiFetch, CREDITS_CHANGED } from '../lib/api';
 import { useSession } from '../lib/session';
-import { RENEW_AT, type Balance } from '../lib/free-credits';
+import { type Balance } from '../lib/free-credits';
 import { CreditPriceTable, CreditRateNote, useCreditFormat } from './credit-prices';
 
 export function CreditBalance({ billing = false }: { billing?: boolean }) {
@@ -33,11 +34,6 @@ export function CreditBalance({ billing = false }: { billing?: boolean }) {
     };
   }, [client]);
   const fmt = useCreditFormat();
-  const renew = useMutation({
-    mutationFn: () => apiFetch<Balance>('/auth/credits/renew', { method: 'POST', body: {} }),
-    onSuccess: (data) => client.setQueryData(queryKey, data),
-    onError: () => client.invalidateQueries({ queryKey }),
-  });
   if (!balance.data) return (
     <div className="acct-card acct-note" role="status">
       {balance.isError ? (
@@ -45,7 +41,7 @@ export function CreditBalance({ billing = false }: { billing?: boolean }) {
       ) : 'Loading credits…'}
     </div>
   );
-  const { total, remaining, plan, canRenew } = balance.data;
+  const { total, remaining, plan } = balance.data;
   const share = remaining / total;
   const r = 8;
   const c = 2 * Math.PI * r;
@@ -53,10 +49,9 @@ export function CreditBalance({ billing = false }: { billing?: boolean }) {
     <>
     {billing && <div className="learning-settings-connector">
       <h3>{plan} plan</h3>
-      {plan === 'Free' && balance.data.status === 'active' ? <>
-        <p>No payment method required. No recurring charges.</p>
-        <p>At {fmt(RENEW_AT)} credits or fewer, select Renew free to refill to {fmt(total)} credits.</p>
-      </> : <p>Subscription status is {balance.data.status}.</p>}
+      <p>{balance.data.status === 'active' ? 'Monthly top-up on the first of each month (UTC). One token equals one credit.' : 'Subscription inactive.'}</p>
+      <Link href="/pricing" className="font-semibold text-brand">Compare plans →</Link>
+      <Link href="/workspace/teams" className="ml-4 font-semibold text-brand">Teaching teams →</Link>
     </div>}
     <div className="acct-card acct-balance">
       <div className="acct-balance-head">
@@ -76,17 +71,11 @@ export function CreditBalance({ billing = false }: { billing?: boolean }) {
         </svg>
         <strong>Balance</strong>
         <span className="acct-plan">{plan}</span>
-        {canRenew && !session?.readOnly && (
-          <button type="button" className="acct-upgrade" disabled={renew.isPending}
-            onClick={() => renew.mutate()}>
-            {renew.isPending ? 'Renewing…' : 'Renew free'}
-          </button>
-        )}
       </div>
       <dl>
         <div>
           <dt>Total</dt>
-          <dd>{fmt(total)} credits</dd>
+          <dd>{fmt(total)} tokens</dd>
         </div>
         <div>
           <dt>Remaining</dt>
@@ -96,10 +85,6 @@ export function CreditBalance({ billing = false }: { billing?: boolean }) {
       <div className="acct-meter" aria-hidden>
         <span style={{ width: `${share * 100}%` }} />
       </div>
-      {renew.isError && <p role="alert" className="acct-note">{renew.error.message}</p>}
-      {renew.isSuccess && remaining === total && (
-        <p role="status" className="acct-note">Free credits renewed.</p>
-      )}
     </div>
     {billing && <CreditUsage />}
     </>

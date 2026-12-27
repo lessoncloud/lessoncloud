@@ -354,7 +354,7 @@ export async function getAccount(id: string) {
   if (!isId(id)) return null;
   const [[row], others, sessions, [usage], activity] = await read(
     sql(
-      `SELECT ${ACCOUNT_SELECT}, t.kind AS workspace_kind, t.status AS workspace_status, u.password_hash IS NOT NULL AS has_password,
+      `SELECT ${ACCOUNT_SELECT}, (SELECT plan_code FROM subscriptions WHERE user_id=u.id) AS plan_code, t.kind AS workspace_kind, t.status AS workspace_status, u.password_hash IS NOT NULL AS has_password,
               u.google_id IS NOT NULL AS has_google, a.secret_cipher IS NOT NULL AS enrolled FROM ${ACCOUNT_FROM} WHERE u.id = ?`,
       [id],
     ),
@@ -379,6 +379,7 @@ export async function getAccount(id: string) {
   if (!row) return null;
   return {
     ...toAccount(row),
+    plan: maybe(row.plan_code),
     workspaceKind: str(row.workspace_kind),
     workspaceStatus: str(row.workspace_status),
     hasPassword: num(row.has_password) === 1,

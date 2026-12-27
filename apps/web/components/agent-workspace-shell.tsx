@@ -58,6 +58,7 @@ const groups = [
       { href: '/workspace/lessons', label: 'My lessons', icon: BookOpen },
       { href: '/workspace/lessons?filter=drafts', label: 'Drafts', icon: FilePenLine },
       { href: '/workspace/lessons?filter=shared', label: 'Shared with me', icon: UsersRound },
+      { href: '/workspace/teams', label: 'Teaching teams', icon: UsersRound },
       { href: '/workspace/progress', label: 'My progress', icon: Activity },
     ],
   },
@@ -470,7 +471,7 @@ export function AgentWorkspaceShell({
         )}
         <nav className="agent-nav agent-footer-nav" aria-label="Account">
           {assetPage && (
-            <Link href="/workspace/lessons" aria-label="Learning workspace" onClick={closeNav}>
+            <Link href="/workspace" aria-label="Learning workspace" onClick={closeNav}>
               <BookOpen size={18} strokeWidth={1.5} />
               <span>Learning workspace</span>
               <ArrowUpRight size={14} className="agent-footer-out" />

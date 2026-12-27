@@ -1,3 +1,4 @@
+import { teamRoutes } from './teams';
 import { redirectModel } from '../learning-agent/model-storage';
 import { isScene, sendScene } from '../learning-agent/scenes';
 import { changeLessonAudience } from './licensing';
@@ -75,6 +76,7 @@ export async function lessonPlanRoutes(
   app: ApiApp,
   { env, producer }: { env: ApiEnv; producer: JobProducer },
 ) {
+  teamRoutes(app);
   lessonAnnotationRoutes(app, { env, producer });
   const auth = { preHandler: app.authenticate };
   const enqueue = (p: AuthPrincipal, kind: string, input: unknown) =>

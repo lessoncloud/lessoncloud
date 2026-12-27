@@ -19,7 +19,7 @@ export function projections(source: Source, scope?: Scope): GatewayStatement[] {
         JSON_EXTRACT(p.learning_profile,'$.appearance'), JSON_EXTRACT(p.learning_profile,'$.accessibility'),
         JSON_EXTRACT(p.learning_profile,'$.notifications') FROM users p WHERE ${where}
       AND NOT EXISTS (SELECT 1 FROM user_preferences u WHERE u.user_id=p.id)`);
-    const balance = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.learning_profile,'$.freeCredits')),200000)";
+    const balance = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.learning_profile,'$.freeCredits')),20000)";
     add(`INSERT INTO credit_transactions (user_id,event_key,event_type,delta,balance_after)
       SELECT p.id,'initial','${scope ? 'grant' : 'opening'}',${balance},${balance}
       FROM users p WHERE ${where}

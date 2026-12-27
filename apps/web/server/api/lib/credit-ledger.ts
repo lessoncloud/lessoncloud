@@ -1,3 +1,4 @@
+import { monthlyBalance } from './monthly-credits';
 /**
  * The credit ledger (`credit_transactions`): reading a balance, charging AI work and giving credits
  * back. Every write locks the user row first, so concurrent charges never read the same balance.
@@ -15,11 +16,7 @@ const HEAD = `COALESCE((SELECT h.balance_after FROM credit_transactions h WHERE 
   CAST(JSON_UNQUOTE(JSON_EXTRACT(u.learning_profile,'$.freeCredits')) AS UNSIGNED), ${FREE_CREDITS})`;
 
 export async function creditBalanceOf({ userId, tenantId }: Who): Promise<number> {
-  const [r] = await gatewayQuery([
-    { sql: `SELECT CAST(${HEAD} AS CHAR) FROM users u WHERE u.id=? AND u.tenant_id=?`, params: [userId, tenantId] },
-  ]);
-  const value = r?.rows?.[0]?.[0];
-  return value === undefined ? 0 : Number(value);
+  return (await monthlyBalance({ userId, tenantId })).remaining;
 }
 
 /** A number formatter for the locale a person chose in regional settings (English when unset). */
@@ -57,7 +54,7 @@ export async function requireCredits(who: Who, needed: number) {
   if (balance >= needed) return balance;
   const n = await numberFormatFor(who);
   throw new ConflictError(
-    `This needs about ${n(needed)} credits and you have ${n(balance)}. Renew your free credits in Settings → Billing, then try again.`,
+    `This needs about ${n(needed)} credits and you have ${n(balance)}. Review your monthly plan in Settings → Billing.`,
     'INSUFFICIENT_CREDITS',
     { needed, balance },
   );
@@ -149,7 +146,7 @@ export async function creditHistory({ userId, tenantId }: Who, limit = 30) {
             : prefix === 'publish-reward'
               ? 'Reward · lesson published to Discover'
               : type === 'renewal'
-                ? 'Free credits renewed'
+                ? 'Monthly token top-up'
                 : type === 'opening' || key === 'initial'
                   ? 'Free credits'
                   : 'Adjustment';

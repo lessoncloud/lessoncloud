@@ -44,6 +44,19 @@ export function chatCredits(inputTokens: number, outputTokens: number) {
   return Math.max(CREDIT_RATES.minimum, Math.ceil(credits));
 }
 
+export const SCENE_RANGE = [100, 450] as const;
+
+/** For planning, budget the high end of a typical scene request. */
+export function creationEstimate(tokens: number, lessonPercent?: number) {
+  const share = Math.min(100, Math.max(0, lessonPercent ?? 100));
+  // Without a split, compare the two alternatives using the full budget for each.
+  const scenePercent = lessonPercent === undefined ? 100 : 100 - share;
+  return {
+    lessons: Math.floor(tokens * share / 100 / TASK_CREDITS.plan_generate!),
+    scenes: Math.floor(tokens * scenePercent / 100 / SCENE_RANGE[1]),
+  };
+}
+
 /** What each kind of AI work typically costs, for the price list people see. */
 export const CREDIT_PRICE_LIST: readonly {
   work: string;
@@ -58,7 +71,7 @@ export const CREDIT_PRICE_LIST: readonly {
   { work: 'Create an illustration', credits: TASK_CREDITS.image_generate! },
   { work: 'Suggest 3D markers for a model', credits: [60, 120], about: true },
   { work: 'Lesson outline draft', credits: [60, 90], about: true },
-  { work: 'Build or change a 3D scene with AI', credits: [100, 450], about: true, note: 'Charged per AI answer; a fix-up pass may be added' },
+  { work: 'Build or change a 3D scene with AI', credits: SCENE_RANGE, about: true, note: 'Charged per AI answer; a fix-up pass may be added' },
   { work: 'Lesson focus, model plan or prompt check', credits: [5, 50], about: true },
 ];
 

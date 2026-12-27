@@ -96,7 +96,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     [present, setPresent] = useState(false),
     [presenterTools, setPresenterTools] = useState(false),
     // Where the lesson was opened from; Teaching materials until the browser says otherwise.
-    [backHref, setBackHref] = useState('/workspace/lessons'),
+    [backHref, setBackHref] = useState('/workspace'),
     [sectionId, setSectionId] = useState(''),
     [progress, setProgress] = useState<Progress | null>(null),
     [error, setError] = useState(''),
@@ -125,7 +125,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     setPresent(q.get('present') === 'true');
-    setBackHref(returnPath(location.pathname, '/workspace/lessons'));
+    setBackHref(returnPath(location.pathname, '/workspace'));
     localStorage.setItem('void-workspace-mode', 'learning');
     window.dispatchEvent(new Event('void-workspace-mode'));
   }, []);

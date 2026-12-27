@@ -5,7 +5,7 @@ import { Badge, Facts, PageHead, Section, Status, roleName } from '@/components/
 import { device } from '@/lib/device';
 import { actionLabel, ago, count, dateOnly } from '@/lib/format';
 import { ROLE_LABEL, type PlatformRole } from '@/lib/permissions';
-import { changeMemberRole, grantAccess, restoreAccount, signOutAccount, suspendAccount } from '@/server/actions';
+import { changePlan, changeMemberRole, grantAccess, restoreAccount, signOutAccount, suspendAccount } from '@/server/actions';
 import { secured } from '@/server/auth';
 import { getAccount } from '@/server/queries';
 
@@ -30,6 +30,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             fields={[{ name: 'role', label: 'New role', type: 'select', options: ROLES.filter((r) => r !== a.role).map((value) => ({ value, label: roleName(value) })) }, REASON]}
           />
         )}
+        {!self && a.plan && a.status === 'active' && (
+          <ActionButton label="Change plan" title={`Change ${a.name}’s plan`} confirm="Change plan"
+            action={changePlan} input={{ id }}
+            text={`Current plan is ${a.plan}. Confirm billing separately. Access continues until changed. Leaving Pro pauses their teaching team.`}
+            fields={[{ name: 'plan', label: 'Monthly plan', type: 'select', options:
+              ['free','plus','pro'].filter(value => value !== a.plan).map(value => ({value, label:value})) }, REASON]} />
+        )}
         {a.sessions.length > 0 && (
           <ActionButton label="Sign out everywhere" title={`Sign ${a.name} out everywhere?`} confirm="Sign out" action={signOutAccount} input={{ id }} text="Use this if a device was lost or someone else may be using the account. Pages already open stop working within 15 minutes." />
         )}
@@ -46,6 +53,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             items={[
               ['Workspace', <span key="w" className="flex flex-wrap items-center gap-2"><Link className="link" href={`/workspaces/${a.workspaceId}`}>{a.workspace}</Link>{a.workspaceStatus === 'suspended' && <Badge tone="bad">Workspace suspended</Badge>}</span>],
               ['Role', roleName(a.role)],
+              ['Plan', a.plan ?? 'Unassigned'],
               ['Signs in with', [a.hasGoogle && 'Google', a.hasPassword && 'Password'].filter(Boolean).join(' and ') || 'Nothing set up'],
               ['Joined', dateOnly(a.createdAt)],
               ['Last sign-in', ago(a.lastLoginAt)],

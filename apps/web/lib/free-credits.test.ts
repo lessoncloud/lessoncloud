@@ -1,25 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { creditBalance, FREE_CREDITS } from './free-credits';
+import { creditBalance, PLANS, isPlan } from './free-credits';
+import { creationEstimate } from './credit-rates';
 
-test('Free grants and refills start at the same cap', () => {
-  assert.deepEqual(creditBalance(FREE_CREDITS), {
-    plan: 'Free', total: 200_000, remaining: 200_000, canRenew: false,
-  });
+test('monthly USD plan allowances and estimates use one shared budget', () => {
+  assert.deepEqual(
+    Object.values(PLANS).map((p) => [p.usd, p.tokens, p.teams]),
+    [
+      [0, 20000, false],
+      [5, 200000, false],
+      [15, 500000, true],
+    ],
+  );
+  assert.deepEqual(
+    Object.values(PLANS).map((p) => creationEstimate(p.tokens)),
+    [
+      { lessons: 13, scenes: 44 },
+      { lessons: 133, scenes: 444 },
+      { lessons: 333, scenes: 1111 },
+    ],
+  );
+  assert.deepEqual(creationEstimate(20000, 75), { lessons: 10, scenes: 11 });
+  assert.deepEqual(creationEstimate(20000, 100), { lessons: 13, scenes: 0 });
+  assert.deepEqual(creationEstimate(20000, 0), { lessons: 0, scenes: 44 });
+  assert.equal(isPlan('constructor'), false);
 });
 
-test('Free renewal includes the threshold and exhausted accounts', () => {
-  for (const remaining of [0, 1, 19_999, 20_000])
-    assert.equal(creditBalance(remaining).canRenew, true);
-  assert.equal(creditBalance(20_001).canRenew, false);
-});
-
-test('Invalid balances cannot trigger a renewal', () => {
+test('no on-demand renewal or balance clawback', () => {
+  assert.equal(creditBalance(0).canRenew, false);
+  assert.equal(creditBalance(205000).total, 205000);
+  assert.equal(creditBalance(10, 'pro').total, 500000);
   for (const value of [-1, 0.5, NaN]) assert.throws(() => creditBalance(value));
-});
-
-test('Rewards above the free allowance raise the total', () => {
-  assert.deepEqual(creditBalance(205_000), {
-    plan: 'Free', total: 205_000, remaining: 205_000, canRenew: false,
-  });
 });

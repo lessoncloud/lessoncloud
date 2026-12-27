@@ -8,6 +8,7 @@ import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import type { AuthPrincipal } from '@lessoncloud/types';
 import { FREE_CREDITS, PUBLISH_REWARD } from '../../../../lib/free-credits';
 import { digest } from './service';
+import { monthlyBalance } from '../../lib/monthly-credits';
 import { numberFormatFor } from '../../lib/credit-ledger';
 
 /**
@@ -64,6 +65,7 @@ export async function ensureLessonShare(p: AuthPrincipal, releaseId: string, key
  */
 export async function awardPublishReward(p: AuthPrincipal, planId: string, title: string) {
   if (p.authMethod !== 'jwt' || p.readOnly) return null;
+  await monthlyBalance(p);
   const key = `publish-reward:${planId}`;
   const scope = [p.userId, p.tenantId];
   const head = `COALESCE((SELECT h.balance_after FROM credit_transactions h WHERE h.user_id=u.id

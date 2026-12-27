@@ -163,6 +163,7 @@ model Role {
 
 /// §5.1 User — one row per (person, tenant) membership.
 model User {
+  teachingTeam TeachingTeam?
   platformAccess PlatformAccess?
   learningThreads LearningThread[]
   learningFolders LearningFolder[]
@@ -988,4 +989,16 @@ model PlatformEvent {
   createdAt DateTime @default(now()) @map("created_at")
   @@index([createdAt])
   @@map("platform_events")
+}
+
+model TeachingTeam {
+  ownerId String @id @map("owner_id") @db.Char(36)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  name String @db.VarChar(100)
+  members Json
+  drafts Json
+  revision Int @default(1)
+  inviteHash String? @unique(map: "invite_hash") @map("invite_hash") @db.Char(64)
+  inviteUntil DateTime? @map("invite_until") @db.DateTime(3)
+  @@map("teaching_teams")
 }

@@ -1,8 +1,17 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowUp, ArrowUpRight, Boxes, Languages, Lock, Plus, Presentation, Sparkles, Tags } from 'lucide-react';
+import { ArrowUp, ArrowRight, BookOpen, Languages, Lock, Plus, Presentation, Sparkles, Orbit, PencilLine, ScanEye } from 'lucide-react';
 import { MarketHeader, MarketFooter } from './market-shell';
+import { SaturnDemo } from './saturn-demo';
+import './learning-landing.css';
+
+const values = [
+  [ScanEye, 'Curiosity comes first', 'Let students turn a model, zoom in and test a prediction before you reveal the answer.'],
+  [Languages, 'Teach in familiar words', 'Teach in 13 languages so students can connect what they see with words they know.'],
+  [PencilLine, 'Teachers have the final say', 'Start with your own materials, edit the AI draft and decide what to share. Lessons start private.'],
+] as const;
+
 export function LearningLanding() {
   const [prompt, setPrompt] = useState('');
   function start(attach = false) {
@@ -11,39 +20,44 @@ export function LearningLanding() {
     location.assign(attach ? '/workspace/lesson-builder?attach=true' : '/workspace/lessons?create=1');
   }
   return (
-    <main id="main" className="learning-site">
-      <div className="learning-site-sheet">
-        <MarketHeader />
-        <section className="learning-site-intro" id="platform">
-          <h1>
-            Learning,
-            <br />
-            made tangible. With 3D.
-          </h1>
-          <div className="learning-site-promise">
-            <p>
-              Turn any topic into a 3D lesson.
-              <br />
-              <strong>Models your class can turn, open and explore.</strong>
-            </p>
-            <Link href="/learn/signup" className="learning-black-button">
-              Plan a free lesson
-              <ArrowUpRight size={18} />
-            </Link>
+    <main id="main" className="mission-home">
+      <MarketHeader />
+      <section className="universe" id="platform">
+        <div className="invitation">
+          <p className="kicker"><Orbit size={18}/> Our mission</p>
+          <h1>3D in Every <span>Classroom.</span></h1>
+          <p>Turn a planet, look inside a heart or take apart a machine. Create 3D lessons your students can explore from every angle.</p>
+          <div className="choices">
+            <a className="primary" href="#plan">Plan a free lesson <ArrowRight size={18}/></a>
+            <Link href="/learn/discover?tab=lessons">Explore lessons</Link>
           </div>
-        </section>
-        <section
-          className="learning-hero-scene"
-          aria-label="Plan a lesson"
-        >
-          <img
-            src="/illustrations/learning-world.svg"
-            alt="A learner exploring a floating 3D model in a colourful world of shapes"
-            width="1440"
-            height="520"
-          />
+        </div>
+        <SaturnDemo/>
+      </section>
+      <section className="principles" aria-label="Our values">
+        {values.map(([Icon,title,body])=>(
+          <article key={title}>
+            <Icon size={26}/>
+            <h2>{title}</h2>
+            <p>{body}</p>
+          </article>
+        ))}
+      </section>
+      <section className="workshop" id="how-it-works">
+        <div>
+          <p className="kicker"><Presentation size={18}/> How it works</p>
+          <h2>Start with a question.</h2>
+          <p>Why do Saturn’s rings seem to disappear when we look at them edge-on? Ask students to predict what they’d see from above, then compare the two views.</p>
+          <ol>
+            <li>Describe your class, topic and time limit.</li>
+            <li>Choose a model and refine the lesson plan.</li>
+            <li>Present live or share a link for independent study.</li>
+          </ol>
+          <a href="https://academy.lessoncloud.app"><BookOpen size={18}/> Learn with LessonCloud Academy <ArrowRight size={16}/></a>
+        </div>
+        <div id="plan">
           <form
-            className="learning-site-composer"
+            className="lesson-draft"
             onSubmit={(e) => {
               e.preventDefault();
               start();
@@ -51,7 +65,7 @@ export function LearningLanding() {
           >
             <label htmlFor="landing-question">
               <Sparkles size={22} />
-              <span>Tell us the topic and the class. We’ll plan the first draft with you.</span>
+              <span>Plan your first lesson</span>
             </label>
             <textarea
               id="landing-question"
@@ -59,7 +73,7 @@ export function LearningLanding() {
               maxLength={4000}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="A 40-minute lesson on how the heart pumps blood, for Class 8…"
+              placeholder="Teach Class 6 why Saturn’s rings seem to disappear. We have 30 minutes…"
               rows={2}
             />
             <div>
@@ -74,117 +88,14 @@ export function LearningLanding() {
               </button>
             </div>
           </form>
-        </section>
-        <section className="learning-audiences" aria-label="Who LessonCloud is for">
-          <span>Made for the classroom</span>
-          <span>Teachers</span>
-          <span>Schools and colleges</span>
-          <span>Tutors</span>
-          <span>Curious learners</span>
-        </section>
-        <section className="learning-showcase" aria-label="What you can make">
-          <article className="learning-show learning-show-wide">
-            <div>
-              <span className="learning-show-tag">
-                <Boxes size={15} /> 3D lessons
-              </span>
-              <h3>A whole lesson around the model, in minutes.</h3>
-              <p>
-                Pick models from a huge 3D library or upload your own. LessonCloud plans the hook,
-                the exploring and the check for understanding, timed to your class.
-              </p>
-            </div>
-            <img src="/banners/banner-3d-lesson.webp" alt="A 3D heart on a lesson card with shapes and a timeline" width="1200" height="800" />
-          </article>
-          <article className="learning-show">
-            <div>
-              <span className="learning-show-tag">
-                <Tags size={15} /> Labels with AI
-              </span>
-              <h3>Every part named, with a pin you can tap.</h3>
-              <p>Numbered pins and short notes on each part. Check them, edit them, then teach.</p>
-            </div>
-            <img src="/banners/banner-ai-labels.webp" alt="A microscope with labels pointing to its parts" width="1200" height="800" />
-          </article>
-          <article className="learning-show">
-            <div>
-              <span className="learning-show-tag">
-                <Languages size={15} /> 13 languages
-              </span>
-              <h3>Teach in the language your class thinks in.</h3>
-              <p>English, Hindi, Odia, Tamil, Bengali, Malay and more, for labels and lessons alike.</p>
-            </div>
-            <img src="/banners/banner-languages.webp" alt="A globe with speech bubbles beside a blackboard" width="1200" height="800" />
-          </article>
-        </section>
-        <section className="learning-how" id="how-it-works">
-          <header>
-            <p>From an idea to a class you can present.</p>
-            <h2>
-              Less time building slides.
-              <br />
-              More time teaching.
-            </h2>
-          </header>
-          <div className="learning-how-steps">
-            <article>
-              <span>01</span>
-              <h3>Describe your class.</h3>
-              <p>
-                The topic, who it’s for and how long you have. Add your notes or a chapter if you
-                like, and we’ll start from them.
-              </p>
-            </article>
-            <article>
-              <span>02</span>
-              <h3>Choose the models.</h3>
-              <p>
-                Pick from thousands of 3D models or bring your own. Review the plan, change any
-                section or its time, and nothing is written until you say so.
-              </p>
-            </article>
-            <article>
-              <span>03</span>
-              <h3>Present it, live.</h3>
-              <p>
-                Slides sit beside a model you can turn and zoom in front of the class. Ask a
-                question, reveal the answer, then move on.
-              </p>
-            </article>
-          </div>
-          <ul className="learning-how-facts">
-            <li>
-              <Presentation size={16} /> Eight slide templates built for teaching
-            </li>
-            <li>
-              <Sparkles size={16} /> AI drafts, and you have the final say
-            </li>
-            <li>
-              <Lock size={16} /> Private until you choose to share
-            </li>
-          </ul>
-        </section>
-        <section className="learning-site-choice">
-          <div>
-            <h2>
-              Your next class,
-              <br />
-              ready before the bell.
-            </h2>
-            <p>
-              Your models and lessons start private. Review every draft, share it with your class
-              or your school when it’s ready, and come back to it next year.
-            </p>
-          </div>
-          <div>
-            <Link href="/learn/signup" className="learning-black-button">
-              Create my free workspace
-              <ArrowUpRight size={17} />
-            </Link>
-          </div>
-        </section>
-        <MarketFooter />
-      </div>
+          <p><Lock size={15}/> Private until you share it</p>
+        </div>
+      </section>
+      <section className="join">
+        <h2>What will your class explore?</h2>
+        <Link className="primary" href="/learn/signup">Create a free workspace <ArrowRight size={18}/></Link>
+      </section>
+      <MarketFooter/>
     </main>
   );
 }

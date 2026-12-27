@@ -10,7 +10,7 @@ const checks = [
   `SELECT c.id, s.id AS sub FROM lesson_categories c JOIN lesson_subcategories s ON s.category_id=c.id`,
   `SELECT COUNT(*) AS invalid FROM users WHERE JSON_EXTRACT(learning_profile,'$.freeCredits') IS NOT NULL
     AND (JSON_TYPE(JSON_EXTRACT(learning_profile,'$.freeCredits')) <> 'INTEGER'
-      OR JSON_EXTRACT(learning_profile,'$.freeCredits') NOT BETWEEN 0 AND 200000)`,
+      OR JSON_EXTRACT(learning_profile,'$.freeCredits') < 0)`,
   `SELECT COUNT(*) AS invalid FROM lesson_plans p JOIN JSON_TABLE(p.definition,'$.objectives[*]'
     COLUMNS(txt TEXT PATH '$' ERROR ON ERROR)) j ON TRUE WHERE j.txt IS NULL OR CHAR_LENGTH(j.txt)>300`,
 ];
@@ -27,7 +27,7 @@ if (apply) {
 const verify = [
   `SELECT COUNT(*) AS accounts, COUNT(s.user_id) AS subscriptions, COUNT(u.user_id) AS preferences,
     COUNT(t.id) AS balances, SUM(NOT (u.regional_settings <=> JSON_EXTRACT(p.learning_profile,'$.regionalSettings'))) AS region_differences,
-    SUM(t.balance_after <> COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.learning_profile,'$.freeCredits')),200000)) AS balance_differences
+    SUM(t.balance_after <> COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.learning_profile,'$.freeCredits')),20000)) AS balance_differences
     FROM users p LEFT JOIN subscriptions s ON s.user_id=p.id LEFT JOIN user_preferences u ON u.user_id=p.id
     LEFT JOIN credit_transactions t ON t.id=(SELECT MAX(id) FROM credit_transactions WHERE user_id=p.id)`,
   `SELECT COUNT(*) AS objectives, COUNT(o.plan_id) AS migrated,

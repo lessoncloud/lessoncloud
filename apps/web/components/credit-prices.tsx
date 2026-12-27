@@ -2,7 +2,7 @@
 /** Credit prices and amounts, written in each person's regional number style. */
 import Link from 'next/link';
 import { CREDIT_PRICE_LIST, CREDIT_RATES, TASK_ESTIMATE, priceLabel } from '../lib/credit-rates';
-import { FREE_CREDITS, PUBLISH_REWARD, RENEW_AT } from '../lib/free-credits';
+import { FREE_CREDITS, PUBLISH_REWARD } from '../lib/free-credits';
 import { useRegionalSettings } from '../lib/regional-settings';
 
 export function useCreditFormat() {
@@ -55,7 +55,7 @@ export function CreditPricesGuide() {
       <div className="mt-3 space-y-2 text-sm leading-6 text-ink-dim">
         <p>
           The Free plan starts with {n(FREE_CREDITS)} credits. Building a lesson with Leo takes about{' '}
-          {n(TASK_ESTIMATE.agent_turn!)} credits, so the free allowance covers well over a hundred lessons.
+          {n(TASK_ESTIMATE.agent_turn!)} credits, so the free allowance covers about {n(Math.floor(FREE_CREDITS / TASK_ESTIMATE.agent_turn!))} lessons.
         </p>
         <p>
           <CreditRateNote /> Each picture sent with a question counts as {n(CREDIT_RATES.imageInputTokens)}{' '}
@@ -66,8 +66,8 @@ export function CreditPricesGuide() {
       <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-ink-dim">
         <li>
           <strong className="text-ink">Not enough credits?</strong> You’ll see how many the action needs and
-          how many you have. At {n(RENEW_AT)} credits or fewer, select <em>Renew free</em> in billing to
-          refill to {n(FREE_CREDITS)}.
+          how many you have. Each month your balance tops up to your plan allowance.
+          One LessonCloud token equals one credit. <Link href="/pricing">Compare plans →</Link>
         </li>
         <li>
           <strong className="text-ink">Small helpers</strong> such as the prompt check, lesson focus and

@@ -46,7 +46,8 @@ when it stops being true. Never put secrets here.
 - **Publishing reward (since 2026-12-26):** a lesson earns its author 5,000 credits once, the
   first time it's published to Discover (public only; link, institution and "Only me" earn nothing). Ledger row
   `credit_transactions` event `grant`, key `publish-reward:<planId>`; code in
-  `apps/web/server/api/modules/lesson-plans/publishing.ts`. Balances may exceed the 200,000 free cap.
+  `apps/web/server/api/modules/lesson-plans/publishing.ts`. Balances may exceed the monthly allowance.
+- **Plans (2026-12-27):** Monthly USD plans Free $0 / 20,000 tokens, Plus $5 / 200,000 and Pro $15 / 500,000 with teaching Teams. One LessonCloud token equals one ledger credit. Rates live in apps/web/lib/free-credits.ts.
 - **Publish reminders (since 2026-12-26):** Vercel Cron calls `/api/v1/internal/publish-reminders`
   daily (`apps/web/vercel.json`); it needs `CRON_SECRET` set in Vercel, and is off without it.
 - **AI credit metering (since 2026-12-26):** every AI call is charged to the person who caused it.

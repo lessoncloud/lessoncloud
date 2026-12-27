@@ -15,14 +15,14 @@ export default function AppError({
     <section className="dashboard-error" role="alert" aria-labelledby="dashboard-error-title">
       <h1 id="dashboard-error-title">This page couldn’t load</h1>
       <p>
-        Try opening it again. If the problem continues, return to your lessons and try another page.
+        Try opening it again. If the problem continues, go back to Home and try another page.
       </p>
       <div className="learning-inline-actions">
         <Button variant="primary" onClick={reset}>
           Try again
         </Button>
-        <Link className={buttonVariants({ variant: 'outline' })} href="/workspace/lessons">
-          Back to my lessons
+        <Link className={buttonVariants({ variant: 'outline' })} href="/workspace">
+          Back to Home
         </Link>
       </div>
       <p className="text-sm text-ink-dim">Support reference: {error.digest ?? 'UI.RENDER'}</p>

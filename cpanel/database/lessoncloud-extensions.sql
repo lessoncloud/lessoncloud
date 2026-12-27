@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Signed delta. A free refill records 200000 minus the previous balance.
+-- Signed delta. Monthly renewals top up to the active plan allowance.
 CREATE TABLE IF NOT EXISTS credit_transactions (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id CHAR(36) NOT NULL,

@@ -84,10 +84,10 @@ export function RequirePermission({
 
           <div className="mt-6 flex flex-wrap gap-2">
             <Link
-              href="/workspace/lessons"
+              href="/workspace"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-control border px-4 text-[14px] font-semibold transition-all duration-200 ease-standard border-brand bg-brand text-white shadow-heat hover:border-brand-warm hover:bg-brand-warm"
             >
-              Back to overview
+              Back to Home
             </Link>
             <Link
               href="/workspace/notifications"
