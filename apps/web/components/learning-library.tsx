@@ -226,7 +226,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                           if (
                             !window.confirm(
                               model.metadata.kind === 'scene'
-                                ? 'Remove this scene from your library? Lessons using it will lose it. The models it uses stay in your library.'
+                                ? 'Remove this simulation from your library? Lessons using it will lose it. The models it uses stay in your library.'
                                 : 'Remove this model from your library? Lessons using this copy may lose access. The stored file will remain on MSS.',
                             )
                           )

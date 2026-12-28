@@ -72,6 +72,7 @@ import { SceneAiBar, type AiAnswer, type Hero } from './sim/scene-ai-bar';
 import { SimJson } from './sim/sim-json';
 import { BrandLogo } from './brand-logo';
 import css from './experience-studio.module.css';
+import { SceneThumb } from './scene-thumb';
 
 type Tool = 'translate' | 'rotate' | 'scale';
 const tools = [
@@ -257,7 +258,7 @@ function Editor({ storageKey }: { storageKey: string }) {
         }
       })
       .catch(() => {
-        if (live.current) tell('Could not open the scene. Check your connection and try again.');
+        if (live.current) tell('Could not open the simulation. Check your connection and try again.');
       })
       .finally(() => {
         if (live.current) setBusy('');
@@ -368,7 +369,7 @@ function Editor({ storageKey }: { storageKey: string }) {
   const emptyHero: Hero = simulationMode
     ? {
         title: 'Build a simulation',
-        text: 'Describe what should happen. AI builds the 3D scene with its animations, controls and notes, and you can change anything by asking again.',
+        text: 'Describe what should happen. AI builds the 3D simulation with its animations, controls and notes, and you can change anything by asking again.',
         examples: [
           'A series circuit with a battery, switch and two bulbs, showing current flow',
           'The water cycle: evaporation from the sea, clouds and rain',
@@ -377,7 +378,7 @@ function Editor({ storageKey }: { storageKey: string }) {
         starters: [{ ...circuit, primary: true }, water, earth, addModel],
       }
     : {
-        title: 'Build a scene',
+        title: 'Build a simulation',
         text: 'Describe it and AI builds it, or combine your own models, frame views and guide your learners.',
         examples: [
           'The solar system with orbits and a speed slider',
@@ -441,7 +442,7 @@ function Editor({ storageKey }: { storageKey: string }) {
    * there is reused), and the scene stores only which models it uses and where they sit.
    */
   async function publish() {
-    const title = doc.title.trim() || 'Scene';
+    const title = doc.title.trim() || 'Simulation';
     try {
       const pending = [
         ...new Set(
@@ -460,7 +461,7 @@ function Editor({ storageKey }: { storageKey: string }) {
         );
         sources[asset] = model.id;
       }
-      setBusy('Saving the scene…', pending.length ? 0.95 : undefined);
+      setBusy('Saving the simulation…', pending.length ? 0.95 : undefined);
       const project: Project = {
         ...doc,
         parts: doc.parts.map((o) => (o.asset && sources[o.asset] ? { ...o, source: sources[o.asset] } : o)),
@@ -484,8 +485,8 @@ function Editor({ storageKey }: { storageKey: string }) {
       window.history.replaceState(null, '', url);
       tell(
         pending.length
-          ? 'Scene saved to Library. Its models are stored once and reused.'
-          : 'Scene saved to Library. Choose Use in lesson to teach with it.',
+          ? 'Simulation saved to Library. Its models are stored once and reused.'
+          : 'Simulation saved to Library. Choose Use in lesson to teach with it.',
       );
     } catch (error) {
       const reason = error instanceof Error && error.message ? ` ${error.message}` : '';
@@ -496,7 +497,7 @@ function Editor({ storageKey }: { storageKey: string }) {
   }
   /** A saved scene: its description, with each model loaded from the library. */
   async function openScene(id: string): Promise<Draft> {
-    setBusy('Opening scene…');
+    setBusy('Opening simulation…');
     const saved_ = await apiFetch<{ title: string; project: Project; view: View }>(
       '/learning/library/scenes/' + id,
     );
@@ -550,7 +551,7 @@ function Editor({ storageKey }: { storageKey: string }) {
       }),
     );
     if (Object.keys(loadedFiles).length < sources.length)
-      tell('A model in this scene is no longer in your library.');
+      tell('A model in this simulation is no longer in your library.');
     return {
       project: {
         ...saved_.project,
@@ -567,7 +568,7 @@ function Editor({ storageKey }: { storageKey: string }) {
   /** One self-contained GLB of the scene, packed on request for offline use or sharing. */
   async function exportFile() {
     if (!scene.current) return;
-    setBusy('Packing the scene…');
+    setBusy('Packing the simulation…');
     // Textures are written as JPEG unless they carry transparency: PNG re-encoding of large scanned
     // textures is what made saving slow, and it multiplied the file size.
     const restore: (() => void)[] = [];
@@ -609,17 +610,17 @@ function Editor({ storageKey }: { storageKey: string }) {
       });
       if (!(result instanceof ArrayBuffer)) throw new Error();
       if (result.byteLength > 200 * 1024 * 1024) {
-        tell('This scene exceeds 200 MB. Hide a model or use smaller files.');
+        tell('This simulation exceeds 200 MB. Hide a model or use smaller files.');
         return;
       }
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([result], { type: 'model/gltf-binary' }));
-      link.download = (doc.title.trim() || 'Scene').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.glb';
+      link.download = (doc.title.trim() || 'Simulation').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.glb';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-      tell('Scene exported as one GLB file.');
+      tell('Simulation exported as one GLB file.');
     } catch {
-      tell('Could not export the scene. Hide a large model and try again.');
+      tell('Could not export the simulation. Hide a large model and try again.');
     } finally {
       for (const undo of restore) undo();
       setBusy('');
@@ -639,7 +640,7 @@ function Editor({ storageKey }: { storageKey: string }) {
       tell('');
       setStudent(buildExperience(scene.current, doc, current.current, assets.current));
     } catch {
-      tell('Could not prepare preview. Check the model clips and scene details.');
+      tell('Could not prepare preview. Check the model clips and simulation details.');
     }
   }
   function reorder(offset: number) {
@@ -692,7 +693,7 @@ function Editor({ storageKey }: { storageKey: string }) {
             </button>
             <button
               disabled={!hasContent || !!busy}
-              title="Pack the whole scene into one GLB file, for offline use"
+              title="Pack the whole simulation into one GLB file, for offline use"
               onClick={exportFile}
             >
               <Download />
@@ -700,7 +701,7 @@ function Editor({ storageKey }: { storageKey: string }) {
             </button>
             <button
               disabled={!hasContent || !!busy}
-              title="Save the scene to your library. Each model is stored once; the scene keeps where they sit, the camera, lights and tour."
+              title="Save the simulation to your library. Each model is stored once; the simulation keeps where they sit, the camera, lights and tour."
               onClick={publish}
             >
               {doc.sceneId ? 'Update in Library' : 'Save to Library'}
@@ -823,7 +824,7 @@ function Editor({ storageKey }: { storageKey: string }) {
               Capture view
             </button>
             <p>Orbit to frame a subject, then capture a view and add a teaching note.</p>
-            <button onClick={() => start(empty)}>New scene</button>
+            <button onClick={() => start(empty)}>New simulation</button>
           </aside>
         )}
         <section style={{ background: doc.sky }}>
@@ -1369,13 +1370,13 @@ function RecentScenes({
           <X />
         </button>
       </h2>
-      <p className={css.recentLead}>Pick up a scene, or close this to start with an empty one.</p>
+      <p className={css.recentLead}>Pick up a simulation, or close this to start with an empty one.</p>
       <div className={css.recentGrid}>
         <button className={css.recentCard} data-empty onClick={() => dialog.current?.close()}>
           <span className={css.recentThumb}>
             <Plus size={28} />
           </span>
-          <strong>Empty scene</strong>
+          <strong>Empty simulation</strong>
           <small>Start from scratch</small>
         </button>
         {localCopy && (
@@ -1383,7 +1384,7 @@ function RecentScenes({
             <span className={css.recentThumb}>
               <Save size={26} />
             </span>
-            <strong>{localCopy.project.title || 'Untitled scene'}</strong>
+            <strong>{localCopy.project.title || 'Untitled simulation'}</strong>
             <small>
               Draft on this device · {localCopy.project.parts.length}{' '}
               {localCopy.project.parts.length === 1 ? 'object' : 'objects'}
@@ -1393,17 +1394,17 @@ function RecentScenes({
         {scenes?.map((scene) => (
           <button key={scene.id} className={css.recentCard} onClick={() => onScene(scene.id)}>
             <span className={css.recentThumb}>
-              {scene.thumbnail ? <img src={scene.thumbnail} alt="" /> : <Box size={26} />}
+              <SceneThumb sceneId={scene.id} screenshot={scene.thumbnail} fallback={<Box size={26} />} />
             </span>
             <strong>{scene.title}</strong>
             <small>Saved {date.format(new Date(scene.createdAt))}</small>
           </button>
         ))}
       </div>
-      {!scenes && !failed && <p className={css.recentLead}>Loading your scenes…</p>}
-      {failed && <p className={css.recentLead}>Your saved scenes couldn’t load. You can still start an empty scene.</p>}
+      {!scenes && !failed && <p className={css.recentLead}>Loading your simulations…</p>}
+      {failed && <p className={css.recentLead}>Your saved simulations couldn’t load. You can still start an empty one.</p>}
       {scenes && !scenes.length && !localCopy && (
-        <p className={css.recentLead}>No saved scenes yet. Scenes you save to Library appear here.</p>
+        <p className={css.recentLead}>No saved simulations yet. Simulations you save to Library appear here.</p>
       )}
     </dialog>
   );

@@ -34,7 +34,7 @@ const benefits = [
   [
     Gift,
     `${PIONEER_WELCOME.toLocaleString('en-US')} welcome credits`,
-    'Receive a one-time grant on approval to build lessons and explore new 3D scenes.',
+    'Receive a one-time grant on approval to build lessons and explore new 3D simulations.',
   ],
   [
     Rocket,

@@ -52,6 +52,7 @@ import {
   parsePlan,
   validatePlan,
 } from './service';
+import { lessonThumbnailPrompt, thumbnailInBackground } from '../../lib/thumbnails';
 const idParams = z.object({ id: z.string().uuid() });
 const releaseQuery = z.object({ tenant: z.string().uuid() });
 interface StudyState {
@@ -214,6 +215,15 @@ export async function lessonPlanRoutes(
         },
       }),
     );
+    thumbnailInBackground({
+      who: p,
+      type: 'lesson',
+      targetId: plan.id,
+      ownerId: p.userId,
+      prompt: lessonThumbnailPrompt(plan.definition),
+      charge: true,
+      lessonPlanId: plan.id,
+    });
     return reply.code(201).send({ plan });
   });
   app.post('/learning/lesson-plans/examples/:key', auth, async (request, reply) => {
@@ -252,6 +262,15 @@ export async function lessonPlanRoutes(
         },
       }),
     );
+    thumbnailInBackground({
+      who: p,
+      type: 'lesson',
+      targetId: plan.id,
+      ownerId: p.userId,
+      prompt: lessonThumbnailPrompt(plan.definition),
+      charge: true,
+      lessonPlanId: plan.id,
+    });
     return reply.code(201).send({ plan });
   });
   app.post(
@@ -272,6 +291,15 @@ export async function lessonPlanRoutes(
           },
         }),
       );
+      thumbnailInBackground({
+        who: p,
+        type: 'lesson',
+        targetId: plan.id,
+        ownerId: p.userId,
+        prompt: lessonThumbnailPrompt(definition),
+        charge: true,
+        lessonPlanId: plan.id,
+      });
       return reply.code(201).send({ plan });
     },
   );

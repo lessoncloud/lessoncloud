@@ -261,7 +261,7 @@ export default function Gallery({
                       className="group flex h-full flex-col overflow-hidden rounded-2xl border border-hairline bg-white shadow-sm transition motion-safe:hover:-translate-y-1 hover:border-indigo-300 hover:shadow-lg"
                       href={`/learn/lessons/${item.uid}`}
                     >
-                      <LessonCover title={item.title} />
+                      <LessonCover title={item.title} lessonId={item.uid} />
                       <div className="flex flex-1 flex-col gap-2 break-words p-4">
                         {item.byline && (
                           <p className="line-clamp-2 text-xs font-semibold text-brand">

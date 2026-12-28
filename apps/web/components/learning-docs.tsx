@@ -46,7 +46,7 @@ const guides = [
   {
     id: 'scenes',
     icon: SceneBuilderIcon,
-    title: 'Build a 3D scene',
+    title: 'Build a simulation',
     steps: [
       'Open Build Simulation to arrange models into a guided experience, or describe one and AI builds it.',
       'Select Save to Library, then Use in lesson. Visit Experience Gallery to explore ready-made examples.',
@@ -57,9 +57,9 @@ const guides = [
   {
     id: 'vr-ar',
     icon: Glasses,
-    title: 'View models and scenes in VR or AR',
+    title: 'View models and simulations in VR or AR',
     steps: [
-      'Open a model, a scene or a lesson with one, and choose VR or AR at the corner of the 3D view. On a laptop, choose VR / AR to get a QR code for a phone or headset.',
+      'Open a model, a simulation or a lesson with one, and choose VR or AR at the corner of the 3D view. On a laptop, choose VR / AR to get a QR code for a phone or headset.',
       'Headsets (Quest, Pico, Vision Pro): open LessonCloud in the headset browser. Point and press the trigger, or pinch, to open labels and use the panel. Use the thumbstick to walk and turn.',
       'Google Cardboard: choose Cardboard or VR on the phone, turn it sideways and put it in the viewer. Look at a label or button for a moment to select it, or tap the screen.',
       'AR on Android: point at the floor or a table and tap to place, then turn, resize or switch to real size with the buttons. iPhone and iPad open Apple’s AR viewer, which shows the shapes without labels or controls.',

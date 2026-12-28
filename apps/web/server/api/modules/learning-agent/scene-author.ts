@@ -163,7 +163,7 @@ export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
                 ? error.message
                 : error.retryable
                   ? 'The AI is busy right now. Try again in a minute.'
-                  : 'The AI could not build this scene.',
+                  : 'The AI could not build this simulation.',
               'AI_UNAVAILABLE',
             );
           throw error;
@@ -194,7 +194,7 @@ export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
       }
       if (!best.ops.length || best.problems.includes(NOTHING_VISIBLE))
         throw new ConflictError(
-          'The AI did not build anything you can see. Try again, or describe the objects you want in the scene.',
+          'The AI did not build anything you can see. Try again, or describe the objects you want in the simulation.',
           'AI_BAD_ANSWER',
         );
       return {

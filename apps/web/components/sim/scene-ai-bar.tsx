@@ -95,7 +95,7 @@ export function SceneAiBar({
         setText('');
       }
     } catch (cause) {
-      setError(cause instanceof ApiRequestError ? cause.message : 'The scene could not be changed. Try again.');
+      setError(cause instanceof ApiRequestError ? cause.message : 'The simulation could not be changed. Try again.');
     } finally {
       setBusy(false);
     }
@@ -125,11 +125,11 @@ export function SceneAiBar({
           rows={hero ? 3 : 1}
           value={text}
           disabled={busy}
-          aria-label="Ask AI to build or change this scene"
+          aria-label="Ask AI to build or change this simulation"
           placeholder={
             hero
               ? 'e.g. Show how a hydraulic press multiplies force, with water flow and a force slider'
-              : 'Ask AI to change this scene…'
+              : 'Ask AI to change this simulation…'
           }
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -146,7 +146,7 @@ export function SceneAiBar({
       {busy && (
         <div className={css.status} role="status">
           <span>
-            Building your scene · {seconds}s{seconds > 20 ? '. Bigger scenes can take a minute.' : ''}
+            Building your simulation · {seconds}s{seconds > 20 ? '. Bigger simulations can take a minute.' : ''}
           </span>
           <i className={css.progress} aria-hidden />
         </div>

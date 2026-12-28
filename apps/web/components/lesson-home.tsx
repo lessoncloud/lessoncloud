@@ -165,7 +165,7 @@ export function LessonHome() {
                 key={s.id}
                 href={`/workspace/lessons/${s.id}?tenant=${s.tenantId}`}
               >
-                <LessonCover kind={s.preview?.kind} title={s.title} />
+                <LessonCover kind={s.preview?.kind} title={s.title} lessonId={s.id} />
                 <div className="learning-lesson-card-copy">
                   <span className="font-semibold">{s.title}</span>
                   <span className="text-sm text-ink-dim">

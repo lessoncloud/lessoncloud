@@ -72,7 +72,7 @@ export const studioTools = {
     href: sceneBuilderPath,
     label: 'Build Simulation',
     icon: SceneBuilderIcon,
-    detail: 'Combine models, or describe a scene or simulation and AI builds it',
+    detail: 'Combine models, or describe a simulation and AI builds it',
   },
   gallery: {
     href: experienceGalleryPath,

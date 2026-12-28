@@ -18,7 +18,7 @@ export function StorageUsage() {
   });
   if (!data && !isError) return <p role="status">Checking storage…</p>;
   const groups = [
-    ['library', 'Models, scenes & views', '/workspace/library', '#4f46e5'],
+    ['library', 'Models, simulations & views', '/workspace/library', '#4f46e5'],
     ['sources', 'Documents, images & text', '/workspace/sources', '#0d9488'],
     ['lessons', 'Lessons & saved versions', '/workspace/lessons', '#d97706'],
   ] as const;

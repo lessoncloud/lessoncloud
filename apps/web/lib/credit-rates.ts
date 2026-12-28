@@ -25,6 +25,9 @@ export const TASK_CREDITS: Record<string, number> = {
   image_generate: 400,
 };
 
+/** An AI cover picture for a lesson or simulation, charged once it is saved. */
+export const THUMBNAIL_CREDITS = 100;
+
 /**
  * Credits a task needs available before it starts. Agent turns run in the app and are charged per
  * AI answer, so this is only the check, sized for building a full lesson.
@@ -69,9 +72,10 @@ export const CREDIT_PRICE_LIST: readonly {
   { work: 'Generate a lesson (background)', credits: TASK_CREDITS.plan_generate! },
   { work: 'Revise a lesson or one section', credits: TASK_CREDITS.plan_revise! },
   { work: 'Create an illustration', credits: TASK_CREDITS.image_generate! },
+  { work: 'Cover picture for a lesson or simulation', credits: THUMBNAIL_CREDITS, note: 'Made once, when it is first saved' },
   { work: 'Suggest 3D markers for a model', credits: [60, 120], about: true },
   { work: 'Lesson outline draft', credits: [60, 90], about: true },
-  { work: 'Build or change a 3D scene with AI', credits: SCENE_RANGE, about: true, note: 'Charged per AI answer; a fix-up pass may be added' },
+  { work: 'Build or change a simulation with AI', credits: SCENE_RANGE, about: true, note: 'Charged per AI answer; a fix-up pass may be added' },
   { work: 'Lesson focus, model plan or prompt check', credits: [5, 50], about: true },
 ];
 

@@ -175,7 +175,7 @@ export function AnnotationStudioWorkspace({
     if (
       !shared &&
       !window.confirm(
-        'Edit shared hotspots? Changes to labels and translations are visible in every scene using this model. Private notes, quizzes and scene settings are not saved in shared mode.',
+        'Edit shared hotspots? Changes to labels and translations are visible in every simulation and lesson using this model. Private notes, quizzes and view settings are not saved in shared mode.',
       )
     )
       return;

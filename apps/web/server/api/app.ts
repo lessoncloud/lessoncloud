@@ -30,6 +30,7 @@ import { notificationRoutes } from './modules/notifications/routes';
 import { publishReminderRoutes } from './modules/notifications/publish-reminders';
 import { feedbackRoutes } from './modules/feedback/routes';
 import { pioneerRoutes } from './modules/pioneers/routes';
+import { thumbnailRoutes } from './modules/thumbnails/routes';
 import { academyRoutes } from './modules/academy/routes';
 import { sketchfabRoutes } from './modules/tools/sketchfab';
 import { authRoutes } from './modules/auth/routes';
@@ -265,6 +266,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(publishReminderRoutes, { prefix: '/api/v1', env });
   await app.register(feedbackRoutes, { prefix: '/api/v1' });
   await app.register(pioneerRoutes, { prefix: '/api/v1' });
+  await app.register(thumbnailRoutes, { prefix: '/api/v1' });
   await app.register(academyRoutes, { prefix: '/api/v1' });
   // FR-6.5 — polling for any long-running operation, and FR-12.3 — API key management.
   await app.register(jobRoutes, { prefix: '/api/v1' });

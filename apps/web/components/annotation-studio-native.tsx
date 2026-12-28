@@ -4,16 +4,18 @@ import { getExperience } from '../lib/experience-playback';
 import { ExperiencePlayer } from './experience-player';
 
 import { ModelLabIcon } from './studio-tools';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bounds, OrbitControls } from '@react-three/drei';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Compass,
   ClipboardCheck,
   Copy,
   Download,
@@ -44,7 +46,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   LESSON_LANGUAGE_CODES,
@@ -53,6 +55,7 @@ import {
 } from '@lessoncloud/types';
 import { ExperienceDetails } from './experience-details';
 import { BrandLogo } from './brand-logo';
+import { LoadingState } from './orbit-loader';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
@@ -332,6 +335,7 @@ function SurfaceModel({
   lightPosition = { x: 4, y: 6, z: 5 },
   autoRotate = false,
   cameraTargetKey,
+  openingView,
   pinRefs,
   labelDisplayMode = 'pins',
   draggingId = '',
@@ -359,6 +363,8 @@ function SurfaceModel({
   lightPosition?: { x: number; y: number; z: number };
   autoRotate?: boolean;
   cameraTargetKey?: string;
+  /** The saved opening angle (degrees). Applied before the model is framed. */
+  openingView?: { azimuth: number; polar: number } | null;
   pinRefs: React.MutableRefObject<PinOverlayRefs>;
   labelDisplayMode?: LabelDisplayMode;
   /** A label being dragged across the model, as in the 3D Playground editor. */
@@ -611,6 +617,7 @@ function SurfaceModel({
         intensity={keyIntensity}
       />
       <directionalLight position={[-4, 1, -3]} intensity={1.2} color="#f5bb8e" />
+      <OpeningAngle key={'angle-' + cameraTargetKey} scene={scene} view={openingView} />
       <Bounds key={cameraTargetKey} fit clip margin={1.45}>
         <primitive
           object={scene}
@@ -640,6 +647,39 @@ function SurfaceModel({
       />
     </>
   );
+}
+
+/**
+ * Points the camera along the saved opening angle before `Bounds` frames the model. Bounds glides
+ * the camera from its current direction, so turning the camera afterwards would be overwritten by
+ * that glide; turning it first makes the framing land on the saved angle.
+ */
+function OpeningAngle({
+  scene,
+  view,
+}: {
+  scene: THREE.Object3D;
+  view?: { azimuth: number; polar: number } | null;
+}) {
+  const camera = useThree((state) => state.camera);
+  useLayoutEffect(() => {
+    if (!view) return;
+    const center = new THREE.Box3().setFromObject(scene).getCenter(new THREE.Vector3());
+    const distance = Math.max(camera.position.distanceTo(center), 1);
+    camera.position.copy(center).add(
+      new THREE.Vector3().setFromSpherical(
+        new THREE.Spherical(
+          distance,
+          THREE.MathUtils.degToRad(view.polar),
+          THREE.MathUtils.degToRad(view.azimuth),
+        ),
+      ),
+    );
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    // Only when the model is (re)framed; later angle edits are already where the author left them.
+  }, [scene, camera]);
+  return null;
 }
 
 type LabelDisplayMode = 'callouts' | 'pins' | 'active';
@@ -759,8 +799,14 @@ function PinProjector({
       if (!inFront || !inBounds || hiddenByMode) {
         if (dot) dot.dataset.visible = 'false';
         if (card) card.dataset.visible = 'false';
-        if (line) line.dataset.visible = 'false';
-        if (elbow) elbow.dataset.visible = 'false';
+        if (line) {
+          line.dataset.visible = 'false';
+          line.dataset.active = 'false';
+        }
+        if (elbow) {
+          elbow.dataset.visible = 'false';
+          elbow.dataset.active = 'false';
+        }
         continue;
       }
 
@@ -936,8 +982,14 @@ function PinProjector({
         }
       } else {
         if (card) card.dataset.visible = 'false';
-        if (line) line.dataset.visible = 'false';
-        if (elbow) elbow.dataset.visible = 'false';
+        if (line) {
+          line.dataset.visible = 'false';
+          line.dataset.active = 'false';
+        }
+        if (elbow) {
+          elbow.dataset.visible = 'false';
+          elbow.dataset.active = 'false';
+        }
       }
     }
   });
@@ -1132,7 +1184,7 @@ export function AnnotationStudioNative({
   const [newModel, setNewModel] = useState(false);
   const [loading, setLoading] = useState(!!modelUrl);
   const [retryModel, setRetryModel] = useState(0);
-  const [received, setReceived] = useState(0);
+  const [, setReceived] = useState(0);
   const [decoding, setDecoding] = useState(false);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(initial?.annotations[0]?.id ?? '');
@@ -1165,6 +1217,8 @@ export function AnnotationStudioNative({
   saveHook.current = onAddMarkers;
   const saveQueue = useRef<{ busy: boolean; next: StudioDocument | null }>({ busy: false, next: null });
   const [learnerTab, setLearnerTab] = useState<'explore' | 'practice'>('explore');
+  /** The guide card over a slide's model: open by default, and the presenter can hide it. */
+  const [guideHidden, setGuideHidden] = useState(false);
   const [inspectorSpeaking, setInspectorSpeaking] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [quizQuestion, setQuizQuestion] = useState(0);
@@ -1185,13 +1239,21 @@ export function AnnotationStudioNative({
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [cameraResetTick, setCameraResetTick] = useState(0);
+  const openingAzimuth = document?.scene.default_view_azimuth_deg;
+  const openingPolar = document?.scene.default_view_polar_deg;
+  const openingView = useMemo(
+    () =>
+      openingAzimuth != null && openingPolar != null
+        ? { azimuth: openingAzimuth, polar: openingPolar }
+        : null,
+    [openingAzimuth, openingPolar],
+  );
   const [azDraft, setAzDraft] = useState(
     String(Math.round(initial?.scene.default_view_azimuth_deg ?? 0)),
   );
   const [elDraft, setElDraft] = useState(
     String(Math.round(90 - (initial?.scene.default_view_polar_deg ?? 68))),
   );
-  const cameraInitializedFor = useRef<string | null>(null);
   const [animationLoop, setAnimationLoop] = useState(true);
   const [animationNames, setAnimationNames] = useState<Record<string, string>>(
     initial?.scene.animation_names ?? {},
@@ -1258,30 +1320,6 @@ export function AnnotationStudioNative({
     seekSeqRef.current += 1;
     setSeekRequest({ time: safe, seq: seekSeqRef.current });
   }, []);
-  useEffect(() => {
-    if (!document || !orbitRef.current || !loaded) return;
-    const { default_view_azimuth_deg: azimuth, default_view_polar_deg: polar } = document.scene;
-    if (azimuth == null || polar == null) return;
-    if (cameraInitializedFor.current === document.id) return;
-    cameraInitializedFor.current = document.id;
-    const controls = orbitRef.current;
-    const offset = controls.object.position.clone().sub(controls.target);
-    const distance = Math.max(offset.length(), 1);
-    const spherical = new THREE.Spherical(
-      distance,
-      THREE.MathUtils.degToRad(polar),
-      THREE.MathUtils.degToRad(azimuth),
-    );
-    controls.object.position
-      .copy(controls.target)
-      .add(new THREE.Vector3().setFromSpherical(spherical));
-    controls.update();
-  }, [
-    document?.id,
-    document?.scene.default_view_azimuth_deg,
-    document?.scene.default_view_polar_deg,
-    loaded,
-  ]);
   useEffect(() => {
     setAzDraft(String(Math.round(document?.scene.default_view_azimuth_deg ?? 0)));
     setElDraft(String(Math.round(90 - (document?.scene.default_view_polar_deg ?? 68))));
@@ -3056,12 +3094,13 @@ export function AnnotationStudioNative({
       )}
 
       {loading && (
-        <div className="annotation-native-loading" role="status">
-          <span />
-          {modelUrl && !decoding ? 'Downloading the 3D model…' : 'Preparing the 3D model…'}
-          {modelCache && !decoding && received > 0 && (
-            <small aria-hidden="true">{(received / 1_000_000).toFixed(1)} MB</small>
-          )}
+        <div className="annotation-native-loading" aria-busy="true">
+          <div className="annotation-native-loading-card">
+            <LoadingState
+              variant="block"
+              label={modelUrl && !decoding ? 'Downloading the 3D model…' : 'Preparing the 3D model…'}
+            />
+          </div>
         </div>
       )}
       {error && (
@@ -4038,6 +4077,7 @@ export function AnnotationStudioNative({
                     lightPosition={document.scene.light_position ?? { x: 4, y: 6, z: 5 }}
                     autoRotate={autoRotate}
                     cameraTargetKey={`${document.id}-${cameraResetTick}`}
+                    openingView={openingView}
                     pinRefs={pinRefs}
                     labelDisplayMode={labelDisplayMode}
                   />
@@ -4416,6 +4456,7 @@ export function AnnotationStudioNative({
                   lightPosition={document.scene.light_position ?? { x: 4, y: 6, z: 5 }}
                   autoRotate={autoRotate}
                   cameraTargetKey={`${document.id}-${cameraResetTick}`}
+                  openingView={openingView}
                   pinRefs={pinRefs}
                   labelDisplayMode={labelDisplayMode}
                 />
@@ -4437,7 +4478,28 @@ export function AnnotationStudioNative({
                 concealNames={practiceConcealed}
               />
             </section>
-            <aside className="annotation-learning-panel">
+            {minimal && guideHidden && ordered.length > 0 && (
+              <button
+                type="button"
+                className="annotation-guide-show"
+                aria-expanded={false}
+                onClick={() => setGuideHidden(false)}
+              >
+                <Compass size={15} aria-hidden /> Guide · {activeStep + 1}/{ordered.length}
+              </button>
+            )}
+            <aside className={`annotation-learning-panel${minimal && guideHidden ? ' is-hidden' : ''}`}>
+              {minimal && (
+                <button
+                  type="button"
+                  className="annotation-guide-hide"
+                  aria-label="Hide the guide"
+                  title="Hide the guide"
+                  onClick={() => setGuideHidden(true)}
+                >
+                  <ChevronDown size={16} />
+                </button>
+              )}
               {learnerTab === 'explore' ? (
                 <>
                   {document.scene.description && (

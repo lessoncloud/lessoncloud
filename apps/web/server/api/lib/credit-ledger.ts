@@ -166,6 +166,8 @@ export async function creditHistory({ userId, tenantId }: Who, limit = 30) {
           ? (TASK_LABEL[kind ?? ''] ?? 'Background AI task')
           : prefix === 'refund'
             ? `Refund · ${TASK_LABEL[kind ?? ''] ?? 'task that didn’t finish'}`
+            : prefix === 'thumbnail'
+              ? `Cover picture · ${feature === 'scene' ? 'simulation' : 'lesson'}`
             : prefix === 'publish-reward'
               ? 'Reward · lesson published to Discover'
               : prefix === 'workshop-reward'

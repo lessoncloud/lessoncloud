@@ -101,7 +101,7 @@ const guide = [
     'Name the experience at the top. Under Learning goal, describe what students should be able to explain after exploring.',
   ],
   [
-    'Build the scene',
+    'Build the simulation',
     'Use Add model for a GLB, Model library or Sketchfab. For a first lesson, try Earth and Moon on an empty canvas.',
   ],
   [
@@ -110,7 +110,7 @@ const guide = [
   ],
   [
     'Plan movement',
-    'For an animated model, choose a clip and its start trigger. Try a slower speed or delay the second model. For static scenes, skip this step.',
+    'For an animated model, choose a clip and its start trigger. Try a slower speed or delay the second model. For simulations without animation, skip this step.',
   ],
   [
     'Frame a view',
@@ -118,7 +118,7 @@ const guide = [
   ],
   [
     'Check understanding',
-    'Select a view. Add a question that students can answer from the scene and an explanation they can reveal. Use the arrows to reorder views.',
+    'Select a view. Add a question that students can answer from the simulation and an explanation they can reveal. Use the arrows to reorder views.',
   ],
   [
     'Rehearse as a student',
@@ -126,7 +126,7 @@ const guide = [
   ],
   [
     'Use in a lesson',
-    'Save draft keeps one editable scene in this browser. Save to Library stores a student copy with visible objects, animations and the tour. Choose Use in lesson to start a lesson with that copy.',
+    'Save draft keeps one editable simulation in this browser. Save to Library stores a student copy with visible objects, animations and the tour. Choose Use in lesson to start a lesson with that copy.',
   ],
 ];
 export function TeacherGuide({
@@ -163,7 +163,7 @@ export function TeacherGuide({
       <progress max={guide.length} value={i + 1} />
       <h3>{title}</h3>
       <p>{body}</p>
-      {ready[i] && <small>✓ Added to your scene</small>}
+      {ready[i] && <small>✓ Added to your simulation</small>}
       {i === 1 && !doc.parts.length && <button onClick={tryExample}>Load Earth and Moon</button>}
       {i === 6 && (
         <button disabled={!ready[1]} onClick={preview}>

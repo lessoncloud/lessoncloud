@@ -99,7 +99,7 @@ export function buildExperience(
     .filter((p) => p.visible)
     .map((p, i) => {
       const source = scene.children.find((n) => n.userData.partId === p.id);
-      if (!source) throw new Error('Scene is still preparing');
+      if (!source) throw new Error('Simulation is still preparing');
       const group = clone(source);
       root.add(group);
       group.name = 'Part_' + i;

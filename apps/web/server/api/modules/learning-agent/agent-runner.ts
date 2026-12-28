@@ -23,6 +23,7 @@ import type { ApiEnv } from '../../env';
 import { lessonAsset, validatePlan } from '../lesson-plans/service';
 import { draftLessonOutline } from './lesson-wizard';
 import { writeLesson, type LessonModel } from './lesson-writer';
+import { createThumbnail, lessonThumbnailPrompt } from '../../lib/thumbnails';
 
 type Step = {
   id: string;
@@ -379,6 +380,17 @@ export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: st
           },
         });
     });
+    // A new lesson gets its cover picture once it is saved and the teacher has the result.
+    if (!context.plan)
+      await createThumbnail({
+        who: p,
+        type: 'lesson',
+        targetId: planId,
+        ownerId: p.userId,
+        prompt: lessonThumbnailPrompt(definition),
+        charge: true,
+        lessonPlanId: planId,
+      }).catch((e: Error) => console.warn('[thumbnails] lesson', planId, e.message));
   } catch (error) {
     const reason = ((error as Error).message || 'The lesson could not be written.').slice(0, 180);
     await progress('error', reason, 'failed').catch(() => undefined);

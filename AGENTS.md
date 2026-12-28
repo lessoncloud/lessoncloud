@@ -115,3 +115,10 @@ when it stops being true. Never put secrets here.
   constants; when rules change in substance, update the text, add a change-log line and bump the version.
   Governing law is India; MotionWave Studios' registration details and a court city are still to be added.
 - **Academy hosting (since 2026-12-28)** Approved Pioneers can host workshops and confirm Day 2 completion. The first attendee completion pays the Pioneer host 5,000 credits once per workshop via `workshop-reward:<workshopId>`. See `docs/ACADEMY.md`.
+- **Cover pictures (since 2026-12-28):** lessons and simulations get an AI cover (`thumbnail.cover` 1.1.0; lessons go through a text
+  step that describes the topic's objects first, never children or posed people,
+  `apps/web/server/api/lib/thumbnails.ts`) the first time they are saved: 1024×576 WebP, best quality
+  under 1 MB (about 25 KB), stored base64 in `content_thumbnails` (migration 08), served by
+  `GET /api/v1/thumbnails/:type/:id` (lesson or release id; public once on Discover). Charged
+  `THUMBNAIL_CREDITS` (100) after saving; owners redraw from the publish dialog or the My scenes card.
+  Existing items are filled free by `apps/web/scripts/backfill-thumbnails.mts`.

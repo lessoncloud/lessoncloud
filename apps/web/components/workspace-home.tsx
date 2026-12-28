@@ -25,8 +25,6 @@ import {
   HeartPulse,
   Leaf,
   Loader2,
-  Mic,
-  MicOff,
   Mountain,
   Plus,
   Search,
@@ -175,58 +173,6 @@ const QUICKSTARTS: {
   { title: 'Browse 3D experiences', detail: 'Ready-made models', subject: '3D Studio', icon: ExperienceGalleryIcon, tone: 'teal', href: experienceGalleryPath },
 ];
 
-function useDictation(onText: (text: string) => void) {
-  const [supported, setSupported] = useState(false);
-  const [listening, setListening] = useState(false);
-  const recognition = useRef<{ start(): void; stop(): void } | null>(null);
-  const handler = useRef(onText);
-  handler.current = onText;
-  useEffect(() => {
-    const W = window as unknown as Record<string, unknown>;
-    const Ctor = (W.SpeechRecognition ?? W.webkitSpeechRecognition) as
-      | (new () => {
-          lang: string;
-          interimResults: boolean;
-          continuous: boolean;
-          onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-          onend: () => void;
-          onerror: () => void;
-          start(): void;
-          stop(): void;
-        })
-      | undefined;
-    if (!Ctor) return;
-    const r = new Ctor();
-    r.lang = navigator.language || 'en-IN';
-    r.interimResults = false;
-    r.continuous = false;
-    r.onresult = (event) => {
-      const text = Array.from(event.results)
-        .map((result) => result[0]?.transcript ?? '')
-        .join(' ')
-        .trim();
-      if (text) handler.current(text);
-    };
-    r.onend = () => setListening(false);
-    r.onerror = () => setListening(false);
-    recognition.current = r;
-    setSupported(true);
-    return () => r.stop();
-  }, []);
-  return {
-    supported,
-    listening,
-    toggle() {
-      if (!recognition.current) return;
-      if (listening) recognition.current.stop();
-      else {
-        recognition.current.start();
-        setListening(true);
-      }
-    },
-  };
-}
-
 export function WorkspaceHome() {
   const router = useRouter();
   const { session } = useSession();
@@ -244,7 +190,6 @@ export function WorkspaceHome() {
   const [paused, setPaused] = useState(false);
   const [filter, setFilter] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
-  const dictation = useDictation((spoken) => setText((current) => (current ? `${current} ${spoken}` : spoken)));
 
   useEffect(() => {
     const timer = setInterval(() => setPlaceholder((i) => (i + 1) % PLACEHOLDERS.length), 4000);
@@ -325,7 +270,7 @@ export function WorkspaceHome() {
   const quickActions: { label: string; detail: string; icon: Icon; onClick?: () => void; href?: string }[] = [
     { label: 'Lesson', detail: 'Plan a class step by step', icon: Sparkles, onClick: () => startLesson('') },
     { ...studioTools.model, detail: 'Label a model with AI' },
-    { ...studioTools.scene, detail: 'Build a 3D scene or simulation with AI' },
+    { ...studioTools.scene, detail: 'Build a 3D simulation with AI' },
   ];
 
   return (
@@ -386,17 +331,6 @@ export function WorkspaceHome() {
           >
             {LEO_PUBLIC_LABEL}
           </span>
-          {dictation.supported && (
-            <button
-              type="button"
-              className={'home-mic' + (dictation.listening ? ' is-on' : '')}
-              aria-label={dictation.listening ? 'Stop dictation' : 'Dictate'}
-              aria-pressed={dictation.listening}
-              onClick={dictation.toggle}
-            >
-              {dictation.listening ? <MicOff size={18} /> : <Mic size={18} />}
-            </button>
-          )}
           <button type="submit" className="home-send" aria-label="Send" disabled={busy || text.trim().length < 2}>
             {busy ? <Loader2 size={18} className="studio-ai-spin" /> : <ArrowUp size={18} />}
           </button>

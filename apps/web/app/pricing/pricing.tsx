@@ -13,7 +13,7 @@ const format = new Intl.NumberFormat('en-US').format;
 const plans = ['free', 'plus', 'pro'] as const;
 const icons = { free: Orbit, plus: Rocket, pro: Users };
 const benefits = {
-  free: ['AI lesson planner and 3D scenes', 'Teach in 13 languages', 'PDF and PowerPoint exports'],
+  free: ['AI lesson planner and 3D simulations', 'Teach in 13 languages', 'PDF and PowerPoint exports'],
   plus: ['Everything in Free', '10× the Free token budget', 'Room for more drafts and revisions'],
   pro: ['Everything in Plus', '2.5× the Plus token budget', 'Teams for shared lesson planning'],
 };
@@ -140,7 +140,7 @@ export function Pricing() {
         <div>
           <p className="price-label">Monthly estimator</p>
           <h2>Plan your mix</h2>
-          <p>Split one token budget between lesson drafts and 3D scene requests.</p>
+          <p>Split one token budget between lesson drafts and simulation requests.</p>
           <label htmlFor="mix">
             <span>Lessons {share}%</span>
             <span>3D scenes {100 - share}%</span>

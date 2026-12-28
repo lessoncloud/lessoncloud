@@ -723,7 +723,7 @@ export function AgentWorkspaceShell({
                   <Link role="menuitem" href={studioTools.scene.href}>
                     <studioTools.scene.icon size={18} />
                     <span>
-                      <strong>3D scene</strong>
+                      <strong>Simulation</strong>
                       <small>{studioTools.scene.detail}</small>
                     </span>
                   </Link>

@@ -1,13 +1,22 @@
+'use client';
+import { useState, type ReactNode } from 'react';
 import { Box, GitBranch, Image as ImageIcon, BookOpen } from 'lucide-react';
 export type LessonVisualKind = 'model' | 'diagram' | 'process' | 'none';
-/** Small format artwork; never downloads a model or pretends to be its thumbnail. */
+/**
+ * A lesson card's picture: the lesson's AI cover when it has one (`lessonId`, a lesson or release
+ * id), over small drawn artwork that also shows while it loads or when there is none. Never
+ * downloads a model or pretends to be its thumbnail.
+ */
 export function LessonCover({
   kind = 'none',
   title = '',
+  lessonId,
 }: {
   kind?: LessonVisualKind;
   title?: string;
+  lessonId?: string;
 }) {
+  const [noImage, setNoImage] = useState(false);
   const variation = Array.from(title).reduce((n, c) => n + c.charCodeAt(0), 0) % 3;
   const Icon =
     kind === 'model'
@@ -112,6 +121,40 @@ export function LessonCover({
               ? 'Step by step'
               : 'Guided lesson'}
       </span>
+      {lessonId && !noImage && (
+        <img
+          className="lesson-cover-image"
+          src={`/api/v1/thumbnails/lesson/${lessonId}`}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setNoImage(true)}
+        />
+      )}
     </div>
+  );
+}
+
+/** A small cover for list rows: the AI picture, or `fallback` when the lesson has none. */
+export function LessonThumb({
+  lessonId,
+  fallback,
+  className = 'file-image-preview',
+}: {
+  lessonId: string;
+  fallback: ReactNode;
+  className?: string;
+}) {
+  const [noImage, setNoImage] = useState(false);
+  if (noImage) return <>{fallback}</>;
+  return (
+    <img
+      className={className}
+      src={`/api/v1/thumbnails/lesson/${lessonId}`}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => setNoImage(true)}
+    />
   );
 }

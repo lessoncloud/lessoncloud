@@ -67,7 +67,7 @@ export function LandingHero({ onPrompt }: { onPrompt: (prompt: string) => void }
       kicker: 'VR and AR',
       icon: <Glasses size={18} />,
       title: ['Step Inside', 'the Lesson.'],
-      body: 'Open any model or scene in a headset, in a Cardboard viewer, or on the desk through a phone camera. No app to install.',
+      body: 'Open any model or simulation in a headset, in a Cardboard viewer, or on the desk through a phone camera. No app to install.',
       primary: { label: 'Try a 3D model', href: '/learn/discover' },
       visual: <XRDemo />,
     },

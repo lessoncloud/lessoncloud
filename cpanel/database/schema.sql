@@ -959,3 +959,21 @@ CREATE TABLE IF NOT EXISTS academy_progress (
   FOREIGN KEY (workshop_id) REFERENCES academy_workshops(id),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS content_thumbnails (
+  target_type ENUM('lesson','scene') NOT NULL,
+  target_id CHAR(36) NOT NULL,
+  tenant_id CHAR(36) NOT NULL,
+  owner_id CHAR(36) NOT NULL,
+  mime VARCHAR(40) NOT NULL DEFAULT 'image/webp',
+  width SMALLINT UNSIGNED NOT NULL,
+  height SMALLINT UNSIGNED NOT NULL,
+  bytes INT UNSIGNED NOT NULL,
+  image MEDIUMTEXT NOT NULL,
+  provenance JSON NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (target_type, target_id),
+  INDEX content_thumbnails_owner (tenant_id, owner_id),
+  CONSTRAINT content_thumbnails_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

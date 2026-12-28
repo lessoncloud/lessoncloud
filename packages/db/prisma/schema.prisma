@@ -1033,3 +1033,22 @@ model AcademyProgress {
   @@index([userId],map:"user_id")
   @@map("academy_progress")
 }
+/// AI cover pictures (WebP, base64) for lessons (target_id = lesson_plans.id) and simulations
+/// (target_id = learning_sources.id). Written through the gateway; see apps/web/server/api/lib/thumbnails.ts.
+model ContentThumbnail {
+  targetType String @map("target_type") @db.VarChar(10)
+  targetId String @map("target_id") @db.Char(36)
+  tenantId String @map("tenant_id") @db.Char(36)
+  ownerId String @map("owner_id") @db.Char(36)
+  mime String @default("image/webp") @db.VarChar(40)
+  width Int @db.UnsignedSmallInt
+  height Int @db.UnsignedSmallInt
+  bytes Int @db.UnsignedInt
+  image String @db.MediumText
+  provenance Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  @@id([targetType,targetId])
+  @@index([tenantId,ownerId],map:"content_thumbnails_owner")
+  @@map("content_thumbnails")
+}

@@ -1487,21 +1487,27 @@ input[type='checkbox'] {
 .annotation-learning-toolbar nav { display:flex; gap:4px; padding:3px; border:1px solid var(--vs-line,#e5e5e9); border-radius:9px; background:var(--vs-surface-2,#f7f7f7); }
 .annotation-learning-toolbar nav button { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:0 11px; border:0; border-radius:7px; background:transparent; color:var(--vs-fg-dim,#62646d); font-size:11.5px; font-weight:550; cursor:pointer; }
 .annotation-learning-toolbar nav button[aria-pressed=true] { background:#fff; color:var(--vs-accent,#4338ca); box-shadow:0 1px 3px rgba(0,0,0,.08); font-weight:650; }
-.annotation-native-loading,.annotation-native-error { display:flex; align-items:center; gap:9px; margin:12px; padding:10px 12px; border:1px solid var(--vs-line,#e5e5e9); border-radius:9px; background:#fff; font-size:12px; color:var(--vs-fg-dim,#62646d); }
-.annotation-native-loading>span { width:8px; height:8px; border-radius:50%; background:var(--vs-accent,#4338ca); box-shadow:0 0 0 4px var(--fc-heat-8,#eef2ff); }
+.annotation-native-error { display:flex; align-items:center; gap:9px; margin:12px; padding:10px 12px; border:1px solid var(--vs-line,#e5e5e9); border-radius:9px; background:#fff; font-size:12px; color:var(--vs-fg-dim,#62646d); }
+
+/* Loading sits over the editor as a centred animated mark, so the layout never shifts. */
+.annotation-native-loading { position:absolute; inset:0; z-index:40; display:grid; place-items:center; background:rgb(245 243 239 / 55%); cursor:progress; }
+/* Blocks the editor while the model loads; only the small card in the middle shows progress. */
+.annotation-native-loading-card { width:max-content; max-width:calc(100% - 48px); padding:20px 28px; border:1px solid var(--vs-line,#e5e5e9); border-radius:18px; background:#fff; box-shadow:0 18px 40px -24px rgb(20 20 50 / .35); }
+.annotation-native-loading-card .lc-loading { min-height:0; padding:0; }
 .annotation-native-error { justify-content:space-between; color:#a43b26; border-color:#efc4b5; }
 .annotation-native-error button { border:0; background:none; color:#b74425; text-decoration:underline; cursor:pointer; }
 /* Screen-space 3D HTML annotation overlay — dual-gutter leader-line callouts + collision avoidance. */
 .annotation-pins-overlay { position:absolute; inset:0; z-index:8; overflow:hidden; pointer-events:none; }
 .annotation-leader-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:1; }
 .annotation-leader-line { stroke:var(--annotation-marker-color,#4338ca); stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; opacity:.68; transition:opacity 140ms ease,stroke-width 140ms ease; }
-.annotation-leader-line[data-visible="false"] { opacity:0; }
 .annotation-leader-line[data-back="true"] { opacity:.22; stroke-dasharray:3 3; }
 .annotation-leader-line[data-active="true"] { opacity:1 !important; stroke-width:2; stroke-dasharray:none; }
 .annotation-leader-node { fill:var(--annotation-marker-color,#4338ca); stroke:#fff; stroke-width:1.5; opacity:.85; transition:opacity 140ms ease; }
-.annotation-leader-node[data-visible="false"] { opacity:0; }
 .annotation-leader-node[data-back="true"] { opacity:.28; }
 .annotation-leader-node[data-active="true"] { opacity:1 !important; }
+/* Hidden wins over active (and comes later), so a line never outlives its label card. */
+.annotation-leader-svg .annotation-leader-line[data-visible="false"],
+.annotation-leader-svg .annotation-leader-node[data-visible="false"] { opacity:0 !important; visibility:hidden; }
 
 .annotation-surface-dot { position:absolute; left:0; top:0; z-index:3; width:12px; height:12px; margin:-6px 0 0 -6px; padding:0; display:grid; place-items:center; border-radius:999px; border:2px solid #fff; background:var(--annotation-marker-color,#4338ca); color:#fff; box-shadow:0 1px 6px rgba(20,18,16,.36); cursor:pointer; pointer-events:auto; will-change:transform; transition:opacity 140ms ease,box-shadow 140ms ease,width 120ms ease,height 120ms ease,margin 120ms ease; }
 .annotation-surface-dot[data-visible="false"] { opacity:0; visibility:hidden; pointer-events:none; }
@@ -11566,8 +11572,7 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
 .home-plus {
   position: relative;
 }
-.home-plus > button,
-.home-mic {
+.home-plus > button {
   display: grid;
   place-items: center;
   width: 38px;
@@ -11575,13 +11580,8 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
   border-radius: 50%;
   color: #3a3b42;
 }
-.home-plus > button:hover,
-.home-mic:hover {
+.home-plus > button:hover {
   background: #f3f3f6;
-}
-.home-mic.is-on {
-  background: #fee2e2;
-  color: #b91c1c;
 }
 .home-plus-menu {
   position: absolute;
@@ -13423,6 +13423,57 @@ body:has(.agent-shell-v2) {
   transform: none;
   pointer-events: auto;
 }
+/* The guide card is open with the slide (above the model's pins); the presenter can fold it away. */
+.annotation-native.is-minimal .annotation-learning-panel {
+  z-index: 12;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.annotation-native.is-minimal .annotation-learning-panel.is-hidden {
+  display: none;
+}
+.annotation-guide-hide {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgb(20 20 40 / 0.1);
+  border-radius: 9px;
+  background: #fff;
+  color: #454858;
+  cursor: pointer;
+}
+.annotation-guide-hide:hover {
+  color: #161b2e;
+  border-color: rgb(20 20 40 / 0.22);
+}
+.annotation-guide-show {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 1px solid rgb(20 20 40 / 0.1);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.94);
+  color: #3730a3;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: 0 8px 22px -14px rgb(20 20 60 / 0.5);
+  cursor: pointer;
+}
+.annotation-guide-show:hover {
+  background: #fff;
+}
 /* Touch screens have no hover: keep the tools visible but light. */
 @media (hover: none) {
   .annotation-native.is-minimal .annotation-learning-toolbar {
@@ -13945,6 +13996,12 @@ body:has(.agent-shell-v2) {
 }
 .deck[data-scene='stage'][data-model='yes'] .deck-slide > * {
   pointer-events: auto;
+}
+/* The model sits in the space beside the card, so the card never covers it. */
+@media (min-width: 901px) {
+  .deck[data-scene='stage'][data-model='yes'] .deck-model {
+    padding-left: calc(min(600px, 52%) + clamp(14px, 2.4vw, 36px));
+  }
 }
 .deck[data-scene='stage'] .deck-question {
   font-size: clamp(26px, min(3.2vw, 5.8vh), 60px);
@@ -17018,3 +17075,153 @@ label.terms-agreement a:hover {
   background: #fdecec;
   color: #b42318;
 }
+
+/* AI cover picture over the drawn lesson art; the art shows while it loads or when there is none. */
+.lesson-cover-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.file-image-preview.file-lesson-cover {
+  width: 64px;
+  height: 36px;
+}
+
+/* Cover picture: the owner's preview and "New cover" button. */
+.cover-picture {
+  display: grid;
+  grid-template-columns: 176px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid #e6e8f0;
+  border-radius: 14px;
+  background: #fafbfd;
+}
+.cover-picture-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #eef0f6;
+}
+.cover-picture-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cover-picture-empty,
+.cover-picture-busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  padding: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: #5b5e6b;
+}
+.cover-picture-busy {
+  background: rgb(255 255 255 / 0.85);
+  color: #3b2fb0;
+  font-weight: 600;
+}
+.cover-picture-side {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.cover-picture-side p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #5b5e6b;
+}
+.cover-picture-side small {
+  font-size: 11.5px;
+  color: #6b6e7b;
+}
+.cover-picture-side .cover-picture-error {
+  color: #b42318;
+}
+.cover-picture-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border: 1px solid #d9d9ea;
+  border-radius: 999px;
+  background: #fff;
+  color: #3b2fb0;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cover-picture-button:hover:not(:disabled) {
+  border-color: #5b4bdb;
+}
+.cover-picture-button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.cover-picture-spin {
+  animation: cover-spin 1s linear infinite;
+}
+@keyframes cover-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.cover-picture-compact {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  z-index: 2;
+}
+.cover-picture-compact .cover-picture-button {
+  margin: 0;
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 2px 8px rgb(15 23 42 / 0.12);
+}
+.cover-picture-compact small {
+  max-width: 200px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #fff;
+  color: #b42318;
+  font-size: 11px;
+}
+@media (max-width: 520px) {
+  .cover-picture {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Edit 3D model: Close, shown in place of Save when nothing has changed. */
+.slide-model-dialog .model-editor-close { border: 1px solid var(--vs-line, #e5e5e9); background: #fff; color: var(--vs-fg, #161b2e); }
+.slide-model-dialog .model-editor-close:hover { border-color: var(--vs-line-strong, #c6c6cf); background: #f6f6f9; }
+
+/* Add to slide, folded into a slim bar opened with its arrow. */
+.presentation-slide-stage-row:has(.pbi-folded) { grid-template-columns:minmax(0,1fr) 44px; }
+.pbi-folded { padding:0; align-self:stretch; }
+.pbi-folded > button { display:flex; height:100%; min-height:220px; width:100%; flex-direction:column; align-items:center; gap:10px; padding:12px 0; border:0; border-radius:12px; background:none; color:#3730a3; font:inherit; font-size:12px; font-weight:650; cursor:pointer; }
+.pbi-folded > button:hover { background:#f5f5ff; }
+.pbi-folded span { writing-mode:vertical-rl; transform:rotate(180deg); }
+.pbi-folded small { color:#626472; font-size:11px; font-weight:600; }
+.pbi-head > div { align-items:center; }
+.pbi-count { color:#626472; font-size:12px; }
+@media (max-width:1180px) {
+  .presentation-slide-stage-row:has(.pbi-folded) { grid-template-columns:1fr; }
+  .pbi-folded > button { min-height:0; flex-direction:row; justify-content:center; padding:10px; }
+  .pbi-folded span { writing-mode:horizontal-tb; transform:none; }
+}
+/* Leave room for the guide's hide button beside its step count. */
+.annotation-native.is-minimal .annotation-learning-progress { padding-right: 36px; }

@@ -231,7 +231,13 @@ export async function learningFolderRoutes(app: ApiApp) {
             AND (${q.publication === 'all'} OR EXISTS(SELECT 1 FROM lesson_plan_releases r WHERE r.plan_id = l.id AND r.reviewed = 1) = ${q.publication === 'published'})
             AND ${folderFilter(Prisma.sql`fi.plan_id = l.id`)}
           UNION ALL
-          SELECT s.id, s.title, 'source', s.mime, s.status, s.created_at,
+          SELECT s.id, s.title, 'source',
+            -- Saved scenes are stored as library models; list them as what they are.
+            IF(s.storage_path = 'scene:json',
+              IF(JSON_EXTRACT(s.metadata, '$.simulation') = true,
+                'application/x-lessoncloud-simulation', 'application/x-lessoncloud-scene'),
+              s.mime),
+            s.status, s.created_at,
             (SELECT JSON_ARRAYAGG(fi.folder_id) FROM learning_folder_items fi WHERE fi.source_id = s.id),
             NULL, NULL, 0, s.created_at
           FROM learning_sources s

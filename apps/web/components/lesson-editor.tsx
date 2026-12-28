@@ -69,6 +69,7 @@ import { PresentationSlideEditor } from './presentation-slide-editor';
 import { SketchfabWorkbench } from './sketchfab-workbench';
 import { LessonActivity } from './lesson-activity';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
+import { CoverPicture } from './cover-picture';
 const LessonAnnotationStudio = dynamic(
   () => import('./lesson-annotation-studio').then((m) => m.LessonAnnotationStudio),
   {
@@ -176,6 +177,8 @@ export function LessonEditor({ id }: { id?: string }) {
     );
   }, [storageKey]);
   const [modelEditorOpen, setModelEditorOpen] = useState(false);
+  /** The section as it was when Edit 3D model opened, so an unchanged model can simply close. */
+  const modelEditorStart = useRef('');
   const [slidePosition, setSlidePosition] = useState<{ section: string; index: number }>();
   const publishRef = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
@@ -896,6 +899,7 @@ export function LessonEditor({ id }: { id?: string }) {
               {published && status.state === 'link' && shareCode && <LessonShareLink code={shareCode} large />}
               {release && <PublicLink release={release} />}
               {published && impact.data && <LessonImpact counts={impact.data} />}
+              {id && <CoverPicture type="lesson" id={id} />}
               <LessonRefillNotice
                 refill={refill.data}
                 isPublic={status.state === 'public'}
@@ -1469,7 +1473,12 @@ export function LessonEditor({ id }: { id?: string }) {
                   <>
                       {selected && modelEditorOpen && createPortal(
                         <dialog
-                          ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+                          ref={(dialog) => {
+                            if (dialog && !dialog.open) {
+                              modelEditorStart.current = JSON.stringify(selected);
+                              dialog.showModal();
+                            }
+                          }}
                           aria-label="Edit 3D model"
                           className="slide-model-dialog"
                           onClose={() => setModelEditorOpen(false)}
@@ -1478,20 +1487,28 @@ export function LessonEditor({ id }: { id?: string }) {
                             <header className="model-editor-head">
                               <span className="model-editor-title">Edit 3D model · <strong>{selected.title}</strong></span>
                               {error && <span className="model-editor-status is-error" role="alert">{error}</span>}
-                              <button type="button" className="annotation-primary-button model-editor-done"
-                                disabled={busy}
-                                onClick={(event) => {
-                                  const dialog = event.currentTarget.closest('dialog');
-                                  const sectionId = selected.id;
-                                  void work(async () => {
-                                    if (dirty || !id) await save(draftNow.current);
-                                    await syncModelStudio(sectionId);
-                                    dialog?.close();
-                                  });
-                                }}>
-                                <Save size={15} aria-hidden />
-                                {busy ? 'Saving…' : 'Save'}
-                              </button>
+{JSON.stringify(selected) === modelEditorStart.current && !busy ? (
+                                <button type="button" className="annotation-primary-button model-editor-done model-editor-close"
+                                  onClick={(event) => event.currentTarget.closest('dialog')?.close()}>
+                                  <X size={15} aria-hidden />
+                                  Close
+                                </button>
+                              ) : (
+                                                            <button type="button" className="annotation-primary-button model-editor-done"
+                                  disabled={busy}
+                                  onClick={(event) => {
+                                    const dialog = event.currentTarget.closest('dialog');
+                                    const sectionId = selected.id;
+                                    void work(async () => {
+                                      if (dirty || !id) await save(draftNow.current);
+                                      await syncModelStudio(sectionId);
+                                      dialog?.close();
+                                    });
+                                  }}>
+                                  <Save size={15} aria-hidden />
+                                  {busy ? 'Saving…' : 'Save'}
+                                </button>
+                              )}
                             </header>
                             <div className="model-editor-body">
                               <LessonAnnotationStudio

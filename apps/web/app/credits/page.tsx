@@ -61,7 +61,7 @@ const sections: LegalSection[] = [
             the <strong>licence</strong> the creator chose (usually a Creative Commons licence) and a{' '}
             <strong>link to the original model</strong>.
           </li>
-          <li>That credit travels with the model into lessons, scenes and Discover, wherever the model is shown.</li>
+          <li>That credit travels with the model into lessons, simulations and Discover, wherever the model is shown.</li>
           <li>
             Teachers follow each model’s licence. Models marked NonCommercial (NC) or NoDerivatives (ND) carry extra
             limits, explained in our <Link href="/terms#third-party">Terms of Service</Link>.

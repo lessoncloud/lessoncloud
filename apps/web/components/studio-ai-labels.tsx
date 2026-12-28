@@ -184,7 +184,10 @@ export function StudioAiLabels({
   const parts = useMemo(() => modelPartNames(scene), [scene]);
   const [topic, setTopic] = useState(presetTopic);
   const [audience, setAudience] = useState(presetAudience);
-  const [count, setCount] = useState(6);
+  // A scan or a single-piece model has no parts to point at, so a few well-placed labels beat many
+  // guessed ones. Models with named parts get one label per part, up to 6.
+  const maxCount = parts.length >= 4 ? 12 : 5;
+  const [count, setCount] = useState(() => (parts.length >= 4 ? Math.min(parts.length, 6) : 3));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [labels, setLabels] = useState<AiLabel[] | null>(null);
@@ -305,7 +308,7 @@ export function StudioAiLabels({
                   type="range"
                   className="studio-range"
                   min={1}
-                  max={12}
+                  max={maxCount}
                   value={count}
                   onChange={(event) => setCount(Number(event.target.value))}
                 />

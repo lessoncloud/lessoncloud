@@ -87,6 +87,24 @@
   animation-duration: 14s;
   animation-delay: -6s;
 }
+/* A turntable under the cube: a model you can turn, not a body something orbits. */
+.stand {
+  position: absolute;
+  left: -14%;
+  right: -14%;
+  top: 96%;
+  height: 30%;
+  border-radius: 50%;
+  border: 2px solid #6471e452;
+  background: radial-gradient(closest-side, #6471e426, #6471e40d 70%, transparent);
+}
+.stand::after {
+  content: '';
+  position: absolute;
+  inset: 22% 18%;
+  border-radius: 50%;
+  border: 1.5px dashed #6471e440;
+}
 @keyframes float { 50% { translate: 0 calc(-50% - 10px); } }
 @keyframes spin { to { transform: rotateX(-26deg) rotateY(392deg); } }
 @keyframes turn { to { transform: rotateY(360deg); } }

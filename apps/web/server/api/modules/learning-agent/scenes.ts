@@ -6,6 +6,7 @@ import type { ApiEnv } from '../../env';
 import { NotFoundError, ValidationError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { redirectModel } from './model-storage';
+import { sceneThumbnailPrompt, thumbnailInBackground } from '../../lib/thumbnails';
 
 /**
  * A scene from the Scene Builder is stored as a description, not as a packed model file: the
@@ -155,6 +156,23 @@ export async function sendScene(env: ApiEnv, request: ApiRequest, reply: ApiRepl
     );
 }
 
+/** A simulation gets its AI cover picture the first time it is saved as one (a no-op after). */
+function coverSimulation(
+  p: { tenantId: string; userId: string },
+  id: string,
+  input: z.infer<typeof body>,
+) {
+  if (!input.project.sim?.entities.length) return;
+  thumbnailInBackground({
+    who: p,
+    type: 'scene',
+    targetId: id,
+    ownerId: p.userId,
+    prompt: sceneThumbnailPrompt(input.title, input.project),
+    charge: true,
+  });
+}
+
 export function sceneRoutes(app: ApiApp) {
   const auth = { preHandler: app.authenticate };
   const params = z.object({ id: z.string().uuid() });
@@ -188,6 +206,7 @@ export function sceneRoutes(app: ApiApp) {
         select: { id: true, title: true },
       }),
     );
+    coverSimulation(p, row.id, input);
     return reply.code(201).send({ scene: row });
   });
   app.put('/learning/library/scenes/:id', auth, async (request) => {
@@ -221,6 +240,7 @@ export function sceneRoutes(app: ApiApp) {
         },
       });
     });
+    coverSimulation(p, id, input);
     return { scene: { id, title: input.title } };
   });
   app.get('/learning/library/scenes/:id', auth, async (request, reply) => {
