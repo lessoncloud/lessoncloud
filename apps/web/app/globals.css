@@ -16965,3 +16965,56 @@ label.terms-agreement a:hover {
 .deck[data-mode=edit] .deck-text[data-empty]:not(:focus-within) { position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; }
 /* The big number's label stays readable on the dark Mystery layout. */
 .deck[data-scene=mystery] .deck-bignum span { color:rgb(255 255 255 / .8); }
+
+/* History: what state each piece of AI work is in */
+.agent-work-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px 10px;
+}
+.agent-work-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #e5e5e9;
+  border-radius: 999px;
+  background: #fff;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #3f414a;
+}
+.agent-work-filter button[aria-pressed='true'] {
+  border-color: #5b4bdb;
+  background: #eef0ff;
+  color: #3b2fb0;
+}
+.agent-work-filter button span {
+  font-size: 11px;
+  color: #62646d;
+}
+.agent-work-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-work-state {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #f1f1f4;
+  color: #4a4c55;
+}
+.agent-work-state[data-state='running'] {
+  background: #e8f0ff;
+  color: #1d4ed8;
+}
+.agent-work-state[data-state='done'] {
+  background: #e7f6ec;
+  color: #15803d;
+}
+.agent-work-state[data-state='failed'] {
+  background: #fdecec;
+  color: #b42318;
+}

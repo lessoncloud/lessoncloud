@@ -292,8 +292,8 @@ export function ExperiencePlayer({
           </XRExportRoot>
         </XRStage>
       </Canvas>
-      {sim && <SimPanel sim={sim.layer} store={sim.store} dockCaption />}
-      <XROverlay kit={kit}>{sim && <SimPanel sim={sim.layer} store={sim.store} dockCaption />}</XROverlay>
+      {sim && <SimPanel sim={sim.layer} store={sim.store} />}
+      <XROverlay kit={kit}>{sim && <SimPanel sim={sim.layer} store={sim.store} />}</XROverlay>
       <div className={css.top}>
         <strong>{tour.title}</strong>
         <button onClick={() => setReset((n) => n + 1)}>Reset view</button>

@@ -40,6 +40,8 @@ when it stops being true. Never put secrets here.
   `DB_GATEWAY_DIRECT_URL` (packages/db `db-gateway.ts`, dev only, private addresses only) is tried
   first after a 1.5 s connection check and falls back to `DB_GATEWAY_URL`. The AI service is
   `llm-server.lessoncloud.app` → PC `localhost:8080` (`LEO_DIRECT_URL` over ZeroTier, tools only).
+  Since 2026-12-28 the Leo, MSS and Mig machines have fixed IPs and are meant to stay online; if one
+  looks down, check that machine first.
 - **Database migrations (since 2026-12-26)** Explain proposed database changes and their impact.
   The user executes all migrations, including schema changes, data backfills and corrections.
   Provide the SQL and a read-only verification query. Wait for the user's result before relying on

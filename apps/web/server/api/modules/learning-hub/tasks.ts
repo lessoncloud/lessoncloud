@@ -66,8 +66,8 @@ export async function refundFailedTasks(p: Pick<AuthPrincipal, 'userId' | 'tenan
       console.warn('[credits] refund failed', id, e.message),
     );
 }
-/** A run is allowed ten minutes of work; one untouched for two hours lost its worker. */
-export const ABANDONED_TASK_MS = 2 * 60 * 60 * 1000;
+/** A run is allowed ten minutes of work; one untouched for an hour lost its worker. */
+export const ABANDONED_TASK_MS = 60 * 60 * 1000;
 
 const ABANDONED_MESSAGE = 'This work stopped without finishing. Your credits were refunded. Start it again.';
 
@@ -108,6 +108,27 @@ export async function sweepAbandonedTasks() {
       .catch((e: Error) => console.warn('[credits] task refund sweep failed', userId, e.message));
   }
   return { expired: Number(expired?.affectedRows ?? 0), refundedOwners };
+}
+
+const SWEEP_EVERY_MS = 10 * 60 * 1000;
+let lastSweep = 0;
+
+/**
+ * Runs the sweep at most every ten minutes per server instance, after the response is sent, so
+ * stuck work is closed and refunded within about an hour without waiting for the daily cron.
+ */
+export function sweepAbandonedTasksSoon() {
+  const now = Date.now();
+  if (now - lastSweep < SWEEP_EVERY_MS) return;
+  lastSweep = now;
+  const run = () =>
+    sweepAbandonedTasks().catch((e: Error) => {
+      lastSweep = 0;
+      console.warn('[tasks] sweep failed', e.message);
+    });
+  void import('next/server')
+    .then(({ after }) => after(run))
+    .catch(() => void run());
 }
 
 /**

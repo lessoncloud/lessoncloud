@@ -1,27 +1,26 @@
 'use client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Pause, Play, RotateCcw, X } from 'lucide-react';
+import { ChevronLeft, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { asNumber, fillTemplate, type SimLayer } from '@lessoncloud/types/scene';
 import type { SimStore } from '../../lib/sim/runtime';
 import css from './sim.module.css';
 
 /**
- * The learner's side of a simulation: its controls, live readings, the caption that explains what
- * is happening, and the open hotspot note. Drawn over the 3D view.
+ * The learner's side of a simulation: one control panel on the left, the same in Scene Builder,
+ * the preview and the student view, holding its controls, live readings and the caption that
+ * explains what is happening. It folds away to a small button. The open hotspot note sits on the
+ * right. Drawn over the 3D view.
  */
 export function SimPanel({
   sim,
   store,
   className,
-  dockCaption = false,
 }: {
   sim: SimLayer;
   store: SimStore;
   className?: string;
-  /** Show the caption inside the controls card instead of floating near the bottom, where the
-   * player's tour card sits. Without a controls card it floats at the top instead. */
-  dockCaption?: boolean;
 }) {
+  const [folded, setFolded] = useState(false);
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
   // Readings and captions can depend on time, so refresh a few times a second.
   const [, tick] = useState(0);
@@ -34,21 +33,56 @@ export function SimPanel({
   const note = sim.hotspots.find((h) => h.id === store.openHotspot);
   const noteNumber = note ? sim.hotspots.indexOf(note) + 1 : 0;
   const animated = sim.behaviours.length > 0;
-  const hasPanel = sim.controls.length > 0 || sim.readouts.length > 0 || animated;
+  const hasPanel =
+    sim.controls.length > 0 || sim.readouts.length > 0 || animated || sim.captions.length > 0;
   return (
     <>
-      {hasPanel && (
+      {hasPanel && folded && (
+        <button
+          type="button"
+          className={`${css.unfold} ${className ?? ''}`}
+          onClick={() => setFolded(false)}
+          aria-label="Show simulation controls"
+        >
+          <SlidersHorizontal size={16} aria-hidden /> Controls
+        </button>
+      )}
+      {hasPanel && !folded && (
         <div className={`${css.panel} ${className ?? ''}`} role="group" aria-label="Simulation controls">
+          <div className={css.panelHead}>
+            <span>
+              <SlidersHorizontal size={15} aria-hidden /> Simulation
+            </span>
+            <button
+              type="button"
+              className={css.fold}
+              onClick={() => setFolded(true)}
+              aria-label="Hide simulation controls"
+              title="Hide controls"
+            >
+              <ChevronLeft size={16} aria-hidden />
+            </button>
+          </div>
           {sim.controls.map((c) => {
             const raw = c.state !== undefined ? store.state[c.state] : undefined;
             const value = typeof raw === 'number' ? raw : raw ? 1 : 0;
             switch (c.type) {
               case 'toggle':
                 return (
-                  <label key={c.id} className={css.toggle}>
-                    <input type="checkbox" checked={!!raw} onChange={(e) => c.state && store.set(c.state, e.target.checked)} />
-                    <span>{c.label}</span>
-                  </label>
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="switch"
+                    aria-checked={!!raw}
+                    className={css.toggle}
+                    onClick={() => c.state && store.set(c.state, !raw)}
+                  >
+                    <span className={css.toggleLabel}>{c.label}</span>
+                    <span className={css.toggleState}>{raw ? 'On' : 'Off'}</span>
+                    <span className={css.switch} aria-hidden>
+                      <span />
+                    </span>
+                  </button>
                 );
               case 'slider':
                 return (
@@ -133,17 +167,12 @@ export function SimPanel({
               </button>
             </div>
           )}
-          {caption && dockCaption && (
+          {caption && (
             <p className={css.dockedCaption} aria-live="polite">
               {fillTemplate(caption.text, scope)}
             </p>
           )}
         </div>
-      )}
-      {caption && !(dockCaption && hasPanel) && (
-        <p className={dockCaption ? `${css.caption} ${css.captionTop}` : css.caption} aria-live="polite">
-          {fillTemplate(caption.text, scope)}
-        </p>
       )}
       {note && (
         <div className={css.note} role="dialog" aria-label={note.title}>
