@@ -136,7 +136,7 @@ const FEATURE_LABEL: Record<string, string> = {
   lesson_picture: 'Lesson picture',
   chat: 'AI answer',
 };
-const TASK_LABEL: Record<string, string> = {
+export const TASK_LABEL: Record<string, string> = {
   plan_generate: 'Lesson generation',
   image_generate: 'Illustration',
 };

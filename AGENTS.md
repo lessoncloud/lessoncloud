@@ -164,3 +164,10 @@ when it stops being true. Never put secrets here.
   `GET /api/v1/thumbnails/:type/:id` (lesson or release id; public once on Discover). Charged
   `THUMBNAIL_CREDITS` (100) after saving; owners redraw from the publish dialog or the My scenes card.
   Existing items are filled free by `apps/web/scripts/backfill-thumbnails.mts`.
+- **Emails (since 2026-12-28):** every email the platform sends is a template in
+  `packages/db/src/email-templates.ts` (wording, values, button, branded HTML renderer). Admins view,
+  edit or switch them off at admin `/emails` (permission `emails.manage`); edits live in
+  `email_templates` (migration 11) and reach senders within a minute. Web sends through
+  `sendTemplateEmail` in `apps/web/server/api/lib/emails.ts`, admin through `apps/admin-app/server/mail.ts`
+  (needs the `Microsoft_Graph_API_*` settings in the admin Vercel project). A new email = a new
+  template there plus its trigger; codes are `required` and can't be switched off.

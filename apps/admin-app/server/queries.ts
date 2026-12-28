@@ -867,3 +867,44 @@ export async function pioneerExport() {
     ]),
   };
 }
+
+// ------------------------------------------------- email templates
+
+export interface EmailEdit {
+  key: string;
+  subject: string | null;
+  heading: string | null;
+  body: string | null;
+  buttonLabel: string | null;
+  note: string | null;
+  enabled: boolean | null;
+  updatedAt: string | null;
+  by: string | null;
+}
+
+/** Admin edits by template key. `ready` is false until migration 11 adds the table. */
+export async function emailTemplateEdits(): Promise<{ ready: boolean; edits: Record<string, EmailEdit> }> {
+  try {
+    const [rows] = await read(
+      sql(`SELECT e.template_key, e.subject, e.heading, e.body, e.button_label, e.note, e.enabled, e.updated_at, u.full_name
+           FROM email_templates e LEFT JOIN users u ON u.id = e.updated_by`),
+    );
+    const edits: Record<string, EmailEdit> = {};
+    for (const r of rows ?? [])
+      edits[str(r.template_key)] = {
+        key: str(r.template_key),
+        subject: maybe(r.subject),
+        heading: maybe(r.heading),
+        body: maybe(r.body),
+        buttonLabel: maybe(r.button_label),
+        note: r.note === null || r.note === undefined ? null : str(r.note),
+        enabled: r.enabled === null || r.enabled === undefined ? null : num(r.enabled) === 1,
+        updatedAt: iso(r.updated_at),
+        by: maybe(r.full_name),
+      };
+    return { ready: true, edits };
+  } catch (error) {
+    if (/email_templates/.test((error as Error).message)) return { ready: false, edits: {} };
+    throw error;
+  }
+}

@@ -10,6 +10,7 @@
  * `state` is verified against a SameSite=Lax, httpOnly cookie before the code is
  * exchanged, so a cross-site login-CSRF cannot complete the flow.
  */
+import { sendTemplateEmail } from '../../lib/emails';
 import { type AuthResponse, type SessionUser } from '@lessoncloud/types';
 import { z } from 'zod';
 import { workspaceSchema } from './workspace-profile';
@@ -218,6 +219,7 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
     requireTerms(input.termsVersion);
 
     const result = await google.completeOnboarding(identity, input, requestContext(request));
+    await sendTemplateEmail(env, 'welcome', { email: result.session.email, name: result.session.fullName });
     return reply.status(201).send(completeAuth(reply, result));
   });
 

@@ -11,6 +11,7 @@
  * Every write locks the user row (as all ledger writes do) and is safe to run twice: status
  * conditions and unique ledger keys (`refill:<id>`, `takeback:<id>`) make a retry a no-op.
  */
+import { appOrigin, processEmailEnv, sendTemplateEmail } from './emails';
 import { randomUUID } from 'node:crypto';
 import { recordAudit, withTenant } from '@lessoncloud/db';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
@@ -181,6 +182,12 @@ async function startRefill(p: AuthPrincipal, planId: string, title: string) {
       db,
     );
   });
+  await sendTemplateEmail(processEmailEnv(), 'lesson_published', { userId: p.userId }, {
+    lessonTitle: title,
+    lessonUrl: `${appOrigin(processEmailEnv())}/workspace/drafts/${planId}`,
+    credits: n(credits),
+    holdDays: REFILL_HOLD_DAYS,
+  });
   return { credits, releaseAt };
 }
 
@@ -237,6 +244,12 @@ export async function withdrawLessonRefills(p: AuthPrincipal, planId: string, ti
     if (await takeBack(p, id!)) takenBack += Number(amount);
   if (!cancelled?.affectedRows && !takenBack) return null;
   const n = await numberFormatFor(p);
+  if (takenBack)
+    await sendTemplateEmail(processEmailEnv(), 'refill_taken_back', { userId: p.userId }, {
+      lessonTitle: title ?? 'Your lesson',
+      lessonUrl: `${appOrigin(processEmailEnv())}/workspace/drafts/${planId}`,
+      credits: n(takenBack),
+    });
   await withTenant(p.tenantId, async (db) => {
     if (takenBack)
       await db.notification.create({
@@ -326,7 +339,9 @@ export async function releaseDueRefills(who?: Who, limit = 200) {
     {
       sql: `SELECT r.id, r.user_id, u.tenant_id, EXISTS (SELECT 1 FROM lesson_plan_releases l
             WHERE l.plan_id = r.plan_id AND l.owner_id = r.user_id AND l.reviewed = 1
-              AND l.visibility = 'public')
+              AND l.visibility = 'public'),
+          CAST(r.amount AS CHAR),
+          (SELECT p.title FROM lesson_plans p WHERE p.id = r.plan_id)
         FROM credit_refills r JOIN users u ON u.id = r.user_id AND u.status = 'active'
         WHERE r.status = 'pending' AND r.release_at <= UTC_TIMESTAMP(3)
           ${who ? 'AND r.user_id = ? AND u.tenant_id = ?' : ''}
@@ -335,7 +350,7 @@ export async function releaseDueRefills(who?: Who, limit = 200) {
     },
   ]);
   let released = 0;
-  for (const [id, userId, tenantId, stillPublic] of (due?.rows ?? []) as string[][]) {
+  for (const [id, userId, tenantId, stillPublic, amount, title] of (due?.rows ?? []) as string[][]) {
     try {
       if (Number(stillPublic) !== 1) {
         await gatewayQuery([
@@ -347,7 +362,13 @@ export async function releaseDueRefills(who?: Who, limit = 200) {
         ]);
         continue;
       }
-      if (await release(userId!, tenantId!, id!)) released++;
+      if (await release(userId!, tenantId!, id!)) {
+        released++;
+        await sendTemplateEmail(processEmailEnv(), 'refill_released', { userId: userId! }, {
+          lessonTitle: title ?? 'Your lesson',
+          credits: Number(amount).toLocaleString('en-US'),
+        });
+      }
     } catch (e) {
       console.warn('[credits] refill release failed', id, (e as Error).message);
     }

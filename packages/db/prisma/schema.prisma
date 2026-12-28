@@ -1004,10 +1004,25 @@ model TeachingTeam {
   @@map("teaching_teams")
 }
 
+enum AcademyWorkshopFormat {
+  in_person
+  online
+  mixed
+}
+
 model AcademyWorkshop {
   id String @id @db.Char(36)
   hostId String @map("host_id") @db.Char(36)
   title String @db.VarChar(100)
+  institution String? @db.VarChar(160)
+  venue String? @db.VarChar(200)
+  city String? @db.VarChar(100)
+  country String? @db.VarChar(80)
+  startsOn DateTime? @map("starts_on") @db.Date
+  endsOn DateTime? @map("ends_on") @db.Date
+  format AcademyWorkshopFormat?
+  expectedAttendees Int? @map("expected_attendees") @db.UnsignedSmallInt
+  meetingLink String? @map("meeting_link") @db.VarChar(300)
   pathway String @db.VarChar(48)
   code String @unique(map: "code") @db.Char(6)
   dayNo Int @default(1) @map("day_no") @db.TinyInt
@@ -1051,4 +1066,19 @@ model ContentThumbnail {
   @@id([targetType,targetId])
   @@index([tenantId,ownerId],map:"content_thumbnails_owner")
   @@map("content_thumbnails")
+}
+
+/// Admin edits to email templates (migration 11); defaults live in packages/db/src/email-templates.ts.
+model EmailTemplate {
+  templateKey String @id @map("template_key") @db.VarChar(60)
+  subject String? @db.VarChar(200)
+  heading String? @db.VarChar(200)
+  body String? @db.Text
+  buttonLabel String? @map("button_label") @db.VarChar(80)
+  note String? @db.VarChar(400)
+  enabled Boolean?
+  updatedBy String? @map("updated_by") @db.Char(36)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@map("email_templates")
 }

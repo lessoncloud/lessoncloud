@@ -39,7 +39,7 @@ test('Pioneer certification checks ownership, locks credits and uses one reward 
     post(_path: string, _auth: unknown, handler: ApiHandler) {
       post = handler;
     },
-  } as unknown as ApiApp);
+  } as unknown as ApiApp, { env: {} as never });
   const send = async (body: unknown) =>
     post(
       { principal: { ...account, authMethod: 'jwt', readOnly: false }, body } as ApiRequest,

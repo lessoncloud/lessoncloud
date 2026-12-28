@@ -10,6 +10,8 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { withPlatform } from '@lessoncloud/db';
 import { ConflictError, RateLimitError, ValidationError } from '../../lib/errors';
 import type { Mailer } from '../../lib/mail';
+import { sendTemplateEmail } from '../../lib/emails';
+import type { ApiEnv } from '../../env';
 
 export type EmailCodePurpose = 'signup' | 'password_reset' | 'password_change';
 
@@ -18,25 +20,13 @@ const MAX_ATTEMPTS = 5;
 const RESEND_AFTER_MS = 60_000;
 const MAX_PER_HOUR = 5;
 
-const COPY: Record<EmailCodePurpose, { subject: string; lead: string }> = {
-  signup: {
-    subject: 'Your LessonCloud verification code',
-    lead: 'Use this code to finish creating your LessonCloud account.',
-  },
-  password_reset: {
-    subject: 'Your LessonCloud password reset code',
-    lead: 'Use this code to reset your LessonCloud password.',
-  },
-  password_change: {
-    subject: 'Your LessonCloud password change code',
-    lead: 'Use this code to change your LessonCloud password.',
-  },
+const TEMPLATE: Record<EmailCodePurpose, string> = {
+  signup: 'signup_code',
+  password_reset: 'password_reset_code',
+  password_change: 'password_change_code',
 };
 
-const escape = (value: string) =>
-  value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-export function createEmailCodes(options: { secret: string; mailer: Mailer }) {
+export function createEmailCodes(options: { secret: string; mailer: Mailer; env: ApiEnv }) {
   const key = createHmac('sha256', options.secret).update('lessoncloud:email-code:v1').digest();
   const hash = (email: string, purpose: EmailCodePurpose, code: string) =>
     createHmac('sha256', key).update(`${purpose}\n${email}\n${code}`).digest('hex');
@@ -77,18 +67,7 @@ export function createEmailCodes(options: { secret: string; mailer: Mailer }) {
       await db.emailCode.deleteMany({ where: { createdAt: { lt: new Date(now - 86_400_000) } } });
     });
 
-    const copy = COPY[purpose];
-    await options.mailer.send({
-      to: email,
-      subject: copy.subject,
-      text: `${copy.lead}\n\n${code}\n\nThe code expires in 10 minutes. If you did not ask for it, you can ignore this email.`,
-      html: `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1a1a2e">
-<p style="font-size:18px;font-weight:600;margin:0 0 16px">LessonCloud</p>
-<p style="margin:0 0 16px">${escape(copy.lead)}</p>
-<p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:0 0 16px">${code}</p>
-<p style="color:#555;margin:0">The code expires in 10 minutes. If you did not ask for it, you can ignore this email.</p>
-</div>`,
-    });
+    await sendTemplateEmail(options.env, TEMPLATE[purpose], { email }, { code }, { strict: true, mailer: options.mailer });
   }
 
   /** Checks and consumes a code. Throws on a wrong, expired or used code. */

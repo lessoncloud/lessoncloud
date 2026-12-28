@@ -2,6 +2,7 @@
  * What happens around publishing a lesson: links students can open (credits: lib/lesson-refill.ts),
  * and what the author sees afterwards (who opened, studied and finished it).
  */
+import { appOrigin, processEmailEnv, sendTemplateEmail } from '../../lib/emails';
 import { createHmac, randomUUID } from 'node:crypto';
 import { recordAudit, withTenant, type TenantClient } from '@lessoncloud/db';
 import type { AuthPrincipal } from '@lessoncloud/types';
@@ -112,5 +113,9 @@ export async function noteFirstCompletion(
         href: `/workspace/drafts/${release.planId}`,
       },
     },
+  });
+  await sendTemplateEmail(processEmailEnv(), 'lesson_first_completion', { userId: release.ownerId }, {
+    lessonTitle: title,
+    lessonUrl: `${appOrigin(processEmailEnv())}/workspace/drafts/${release.planId}`,
   });
 }

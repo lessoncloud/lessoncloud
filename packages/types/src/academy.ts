@@ -321,9 +321,32 @@ export type Enrolment = {
   completed: string | null;
 };
 export const WORKSHOP_REWARD = 5000;
+/** Where and when a hosted workshop runs, as the host entered it. */
+export type WorkshopDetails = {
+  institution: string;
+  venue: string;
+  city: string;
+  country: string;
+  /** YYYY-MM-DD */
+  from: string;
+  to: string;
+  format: WorkshopFormat;
+  expected: number | null;
+  /** Video meeting link for online or mixed workshops. */
+  meeting: string | null;
+};
+export const WORKSHOP_FORMATS = ['in_person', 'online', 'mixed'] as const;
+export type WorkshopFormat = (typeof WORKSHOP_FORMATS)[number];
+export const WORKSHOP_FORMAT_NAMES: Record<WorkshopFormat, string> = {
+  in_person: 'In person',
+  online: 'Online',
+  mixed: 'In person and online',
+};
 export type Roster = {
   id: string;
   name: string;
+  /** Null for workshops created before these details were asked. */
+  details: WorkshopDetails | null;
   code: string;
   day: number;
   open: boolean;

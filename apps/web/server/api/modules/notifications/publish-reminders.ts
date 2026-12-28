@@ -10,6 +10,7 @@
  * author gets at most one reminder a week, and none when they have turned reminders off.
  */
 // The same daily job also releases Publish & Refill credits whose holding period ended.
+import { appOrigin, sendTemplateEmail } from '../../lib/emails';
 import { timingSafeEqual } from 'node:crypto';
 import { withTenant } from '@lessoncloud/db';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
@@ -24,8 +25,6 @@ import { pioneerUpkeep } from '../pioneers/routes';
 import { sweepAbandonedTasks } from '../learning-hub/tasks';
 
 const BATCH = 40;
-const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
   const auth = { preHandler: app.authenticate };
@@ -116,7 +115,7 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
       .slice(0, BATCH);
 
     const mailer = createMailer(env);
-    const origin = env.PUBLIC_WEB_ORIGIN.replace(/\/$/, '');
+    const origin = appOrigin(env);
     let emailed = 0;
     for (const lesson of due) {
       const href = `/workspace/drafts/${lesson.planId}?publish=1`;
@@ -137,23 +136,16 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
         }),
       );
       if (!mailer.configured || !lesson.email) continue;
-      const link = `${origin}${href}`;
-      const settings = `${origin}/workspace/notifications`;
-      const hello = lesson.name ? `Hi ${lesson.name.split(' ')[0]},` : 'Hi,';
-      try {
-        await mailer.send({
-          to: lesson.email,
-          subject: `Your lesson “${lesson.title}” is ready to publish`,
-          text: `${hello}\n\nYour lesson “${lesson.title}” is saved as a draft. Publish it to Discover so students and other teachers can open it, and get back the credits it used to build.\n\nPublish now: ${link}\n\nDon't want these reminders? Turn them off in Notifications: ${settings}\n`,
-          html: `<p>${escapeHtml(hello)}</p>
-<p>Your lesson <strong>${escapeHtml(lesson.title)}</strong> is saved as a draft. Publish it to Discover so students and other teachers can open it, and get back the credits it used to build.</p>
-<p><a href="${escapeHtml(link)}">Publish your lesson</a></p>
-<p style="color:#667085;font-size:13px">Don't want these reminders? <a href="${escapeHtml(settings)}">Turn them off in Notifications</a>.</p>`,
-        });
+      if (
+        await sendTemplateEmail(
+          env,
+          'publish_reminder',
+          { email: lesson.email, name: lesson.name },
+          { lessonTitle: lesson.title, lessonUrl: `${origin}${href}` },
+          { mailer },
+        )
+      )
         emailed++;
-      } catch (e) {
-        console.warn('[publish-reminders] email failed', lesson.planId, (e as Error).message);
-      }
     }
     return { reminded: due.length, emailed, refillsReleased, pioneers, tasks };
   });

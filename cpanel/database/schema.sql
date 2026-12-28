@@ -937,6 +937,15 @@ CREATE TABLE IF NOT EXISTS academy_workshops (
   id CHAR(36) PRIMARY KEY,
   host_id CHAR(36) NOT NULL,
   title VARCHAR(100) NOT NULL,
+  institution VARCHAR(160) NULL,
+  venue VARCHAR(200) NULL,
+  city VARCHAR(100) NULL,
+  country VARCHAR(80) NULL,
+  starts_on DATE NULL,
+  ends_on DATE NULL,
+  format ENUM('in_person','online','mixed') NULL,
+  expected_attendees SMALLINT UNSIGNED NULL,
+  meeting_link VARCHAR(300) NULL,
   pathway VARCHAR(48) NOT NULL,
   code CHAR(6) NOT NULL UNIQUE,
   day_no TINYINT NOT NULL DEFAULT 1,
@@ -976,4 +985,18 @@ CREATE TABLE IF NOT EXISTS content_thumbnails (
   PRIMARY KEY (target_type, target_id),
   INDEX content_thumbnails_owner (tenant_id, owner_id),
   CONSTRAINT content_thumbnails_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Admin edits to email templates (migration 11). A missing row means the default wording.
+CREATE TABLE IF NOT EXISTS email_templates (
+  template_key VARCHAR(60) NOT NULL,
+  subject VARCHAR(200) NULL,
+  heading VARCHAR(200) NULL,
+  body TEXT NULL,
+  button_label VARCHAR(80) NULL,
+  note VARCHAR(400) NULL,
+  enabled TINYINT(1) NULL,
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (template_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

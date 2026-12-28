@@ -1,3 +1,4 @@
+import { processEmailEnv, sendTemplateEmail } from '../../lib/emails';
 import { randomUUID } from 'node:crypto';
 import { withTenant, type Prisma, type TenantClient } from '@lessoncloud/db';
 import type { AuthPrincipal } from '@lessoncloud/types';
@@ -6,7 +7,7 @@ import type { JobProducer } from '../../lib/jobs';
 import { ConflictError } from '../../lib/errors';
 import { ASSIST_KINDS, assertDailyAllowance } from './usage';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
-import { chargeCredits, postCredits, requireCredits } from '../../lib/credit-ledger';
+import { chargeCredits, postCredits, requireCredits, TASK_LABEL } from '../../lib/credit-ledger';
 import { TASK_CREDITS, TASK_ESTIMATE } from '../../../../lib/credit-rates';
 
 /** The fixed price of a background task; a revision of an existing lesson costs less than a build. */
@@ -51,8 +52,8 @@ const UNREFUNDED_SQL = `t.status IN ('failed', 'expired')
 export async function refundFailedTasks(p: Pick<AuthPrincipal, 'userId' | 'tenantId'>) {
   const [found] = await gatewayQuery([
     {
-      sql: `SELECT id, CAST(cost AS CHAR), lesson FROM (
-          SELECT t.id, (${TASK_COST_SQL}) AS cost,
+      sql: `SELECT id, CAST(cost AS CHAR), lesson, kind FROM (
+          SELECT t.id, t.kind, (${TASK_COST_SQL}) AS cost,
             COALESCE(JSON_UNQUOTE(JSON_EXTRACT(t.input, '$.planId')),
               JSON_UNQUOTE(JSON_EXTRACT(t.input, '$.context.plan.id')), t.id) AS lesson
           FROM learning_tasks t
@@ -61,10 +62,19 @@ export async function refundFailedTasks(p: Pick<AuthPrincipal, 'userId' | 'tenan
       params: [p.userId, p.tenantId],
     },
   ]);
-  for (const [id, amount, lessonPlanId] of (found?.rows ?? []) as [string, string, string | null][])
-    await postCredits(p, `refund:${id}`, 'adjustment', Number(amount), { lessonPlanId }).catch((e: Error) =>
-      console.warn('[credits] refund failed', id, e.message),
+  for (const [id, amount, lessonPlanId, kind] of (found?.rows ?? []) as [string, string, string | null, string][]) {
+    const refunded = await postCredits(p, `refund:${id}`, 'adjustment', Number(amount), { lessonPlanId }).catch(
+      (e: Error) => {
+        console.warn('[credits] refund failed', id, e.message);
+        return false;
+      },
     );
+    if (refunded)
+      await sendTemplateEmail(processEmailEnv(), 'ai_task_refunded', { userId: p.userId }, {
+        taskTitle: TASK_LABEL[kind] ?? 'Your AI work',
+        credits: Number(amount).toLocaleString('en-US'),
+      });
+  }
 }
 /** Lessons are written inside the web app, where nothing runs longer than five minutes. */
 export const ABANDONED_TURN_MS = 6 * 60 * 1000;

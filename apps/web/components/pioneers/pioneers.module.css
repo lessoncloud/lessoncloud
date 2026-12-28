@@ -127,6 +127,11 @@ textarea.input { resize: vertical; }
 .passportLabel { color: var(--pi-gold); font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .passportNo { font-size: 34px; line-height: 1; letter-spacing: -.02em; color: var(--pi-violet-deep); }
 .passportActions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+/* Only the Pioneer card tucks under the hero; the workshop card sits below it as normal. */
+.passport.hostCard { margin-top: 0; border-color: #e6e6ef; box-shadow: none; }
+.hostCard h2 { margin: 0; font-size: 17px; font-weight: 700; color: #171b2e; }
+.hostCard p { margin: 0; font-size: 14px; line-height: 1.5; color: #4a4d5e; }
+.hostCard > svg { color: var(--pi-violet-deep); }
 
 .statGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .stat { display: grid; gap: 2px; padding: 16px; border-radius: 16px; background: var(--pi-tint); }

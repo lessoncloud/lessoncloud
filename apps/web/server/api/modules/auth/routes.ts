@@ -1,3 +1,4 @@
+import { sendTemplateEmail } from '../../lib/emails';
 import { regionalRoutes } from './regional-settings';
 import { accountCredits } from './credits';
 import { creditHistory } from '../../lib/credit-ledger';
@@ -108,7 +109,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     publicOrigin: env.PUBLIC_WEB_ORIGIN,
     production: env.NODE_ENV === 'production',
   });
-  const codes = createEmailCodes({ secret: env.JWT_REFRESH_SECRET, mailer: createMailer(env) });
+  const codes = createEmailCodes({ secret: env.JWT_REFRESH_SECRET, mailer: createMailer(env), env });
   const emailUnavailable = () =>
     new ServiceUnavailableError('Email codes are not available right now', 'MAIL_NOT_CONFIGURED');
 
@@ -158,6 +159,10 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     return 'requiresTenantSelection' in value;
   }
 
+  /** Best effort: a slow or failed email never holds up sign-up. */
+  const welcome = (result: AuthenticatedResult) =>
+    sendTemplateEmail(env, 'welcome', { email: result.session.email, name: result.session.fullName });
+
   // ------------------------------------------------------------------- register
   app.post('/register', { config: { rateLimit: limits.register } }, async (request, reply) => {
     const { emailCode, ...input } = parseBody(
@@ -166,6 +171,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     );
     await verifySignupEmail(input.email, emailCode);
     const result = await auth.register(input, requestContext(request));
+    await welcome(result);
     return completeAuth(reply, result, 201);
   });
 
@@ -195,6 +201,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
         requestContext(request),
         input.persona,
       );
+      await welcome(result);
       return completeAuth(reply, result, 201);
     });
 
@@ -250,6 +257,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
         input.newPassword,
         'password_reset',
       );
+      await sendTemplateEmail(env, 'password_changed', { email: input.email });
       clearSessionCookies(reply);
       return reply.status(200).send({
         sessionsRevoked: revoked,
@@ -446,6 +454,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
       const input = parseBody(changePasswordSchema, request.body);
       revoked = await auth.changePassword(principal, input);
     }
+    await sendTemplateEmail(env, 'password_changed', { email: principal.email, name: principal.fullName });
     // FR-2.7 — the caller's own session is revoked too, so drop the cookies.
     clearSessionCookies(reply);
     return reply.status(200).send({

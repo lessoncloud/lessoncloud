@@ -1,3 +1,4 @@
+import { academyOrigin, canEmail, sendTemplateEmail } from '../../lib/emails';
 import { randomInt, randomUUID } from 'node:crypto';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import type { AuthPrincipal } from '@lessoncloud/types';
@@ -10,17 +11,71 @@ import {
   pathway,
   type Profile,
   type Roster,
+  WORKSHOP_FORMATS,
+  type WorkshopFormat,
 } from '../../../../../../packages/types/src/academy';
 import type { ApiApp } from '../../lib/router';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
 import { HEAD } from '../../lib/credit-ledger';
 import type { GatewayStatement } from '@lessoncloud/db/db-gateway';
 import { parseBody } from '../../lib/http';
+import type { ApiEnv } from '../../env';
+
+const dateText = (value: string | null | undefined) =>
+  value ? new Date(value + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+const datesText = (from: string | null | undefined, to: string | null | undefined) =>
+  !from ? '' : !to || to === from ? dateText(from) : `${dateText(from)} – ${dateText(to)}`;
+
+/** What a workshop email says about the workshop. */
+async function workshopFacts(workshopId: string) {
+  const [found] = await gatewayQuery([
+    {
+      sql: `SELECT w.title, w.code, w.host_id, u.full_name, w.institution, w.city, w.country,
+          DATE_FORMAT(w.starts_on,'%Y-%m-%d'), DATE_FORMAT(w.ends_on,'%Y-%m-%d'), w.meeting_link
+        FROM academy_workshops w JOIN users u ON u.id = w.host_id WHERE w.id = ?`,
+      params: [workshopId],
+    },
+  ]);
+  const row = found?.rows?.[0] as (string | null)[] | undefined;
+  if (!row) return null;
+  const [name, code, hostId, hostName, institution, city, country, from, to, meeting] = row;
+  const academy = academyOrigin();
+  return {
+    hostId: hostId!,
+    values: {
+      workshopName: name ?? 'your workshop',
+      workshopCode: code ?? '',
+      hostName: hostName ?? 'your host',
+      place: [institution, [city, country].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+      dates: datesText(from, to),
+      meetingUrl: meeting ?? '',
+      joinUrl: `${academy}/workshops?code=${code}&join=1`,
+      workshopUrl: `${academy}/workshops`,
+    },
+  };
+}
 
 const id = z.string().uuid();
 const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('complete'), id, attendee: id }),
-  z.object({ action: z.literal('create'), name: z.string().trim().min(3).max(100) }),
+  z.object({
+      action: z.literal('create'),
+      name: z.string().trim().min(3).max(100),
+      institution: z.string().trim().min(2).max(160),
+      venue: z.string().trim().max(200).default(''),
+      city: z.string().trim().min(2).max(100),
+      country: z.string().trim().min(2).max(80),
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      format: z.enum(WORKSHOP_FORMATS),
+      expected: z.number().int().min(1).max(5000).nullable().default(null),
+      meeting: z
+        .string()
+        .trim()
+        .max(300)
+        .refine((v) => v === '' || /^https:\/\/\S+$/i.test(v), 'Meeting link must start with https://')
+        .default(''),
+    }),
   z.object({
     action: z.literal('join'),
     code: z
@@ -85,7 +140,7 @@ async function hostAccess(p: AuthPrincipal) {
 // certificate can qualify. The ledger's unique (user_id,event_key) covers the whole run.
 async function finish(id: string, certificate: string, write: GatewayStatement) {
   const key = 'workshop-reward:' + id;
-  const [, saved] = await gatewayQuery(
+  const [, saved, reward] = await gatewayQuery(
     [
       {
         sql: `SELECT u.id FROM academy_workshops w JOIN users u ON u.id=w.host_id
@@ -117,6 +172,23 @@ async function finish(id: string, certificate: string, write: GatewayStatement) 
     throw new ConflictError(
       'Check the attendee, workshop and Day 2 access. Refresh to see current progress.',
     );
+  return Boolean(reward?.affectedRows);
+}
+
+/** The certificate email to the attendee, and the reward email to the host when it was paid. */
+async function emailCompletion(env: ApiEnv, workshopId: string, attendeeId: string, certificate: string, rewarded: boolean) {
+  if (!canEmail(env)) return;
+  const facts = await workshopFacts(workshopId);
+  if (!facts) return;
+  await sendTemplateEmail(env, 'workshop_certificate', { userId: attendeeId }, {
+    ...facts.values,
+    certificateUrl: `${academyOrigin()}/credentials/${certificate}`,
+  });
+  if (rewarded)
+    await sendTemplateEmail(env, 'workshop_reward', { userId: facts.hostId }, {
+      ...facts.values,
+      credits: WORKSHOP_REWARD.toLocaleString('en-US'),
+    });
 }
 
 async function profile(p: AuthPrincipal): Promise<Profile> {
@@ -137,7 +209,9 @@ async function profile(p: AuthPrincipal): Promise<Profile> {
             sql: `SELECT w.id,w.title,w.code,w.day_no,w.accepting,u.full_name,
       DATE_FORMAT(a.joined_at,'%Y-%m-%d %H:%i'),DATE_FORMAT(a.updated_at,'%Y-%m-%d %H:%i'),
       JSON_LENGTH(a.records),DATE_FORMAT(a.completed_at,'%Y-%m-%d %H:%i'),a.user_id,
-      EXISTS(SELECT 1 FROM credit_transactions c WHERE c.user_id=w.host_id AND c.event_key=CONCAT('workshop-reward:',w.id))
+      EXISTS(SELECT 1 FROM credit_transactions c WHERE c.user_id=w.host_id AND c.event_key=CONCAT('workshop-reward:',w.id)),
+      w.institution,w.venue,w.city,w.country,DATE_FORMAT(w.starts_on,'%Y-%m-%d'),DATE_FORMAT(w.ends_on,'%Y-%m-%d'),
+      w.format,w.expected_attendees,w.meeting_link
       FROM academy_workshops w LEFT JOIN academy_progress a ON a.workshop_id=w.id
       LEFT JOIN users u ON u.id=a.user_id WHERE w.host_id=? AND w.pathway=?
       ORDER BY w.created_at DESC,a.joined_at`,
@@ -160,12 +234,37 @@ async function profile(p: AuthPrincipal): Promise<Profile> {
     completed,
     attendee,
     rewarded,
+    institution,
+    venue,
+    city,
+    country,
+    from,
+    to,
+    format,
+    expected,
+    meeting,
   ] of roster?.rows ?? []) {
     const id = String(key);
     if (!runs.has(id))
       runs.set(id, {
         id,
         name: String(title),
+        details:
+          city && from
+            ? {
+                institution: String(institution ?? ''),
+                venue: String(venue ?? ''),
+                city: String(city),
+                country: String(country ?? ''),
+                from: String(from),
+                to: String(to ?? from),
+                format: (WORKSHOP_FORMATS as readonly string[]).includes(String(format))
+                  ? (String(format) as WorkshopFormat)
+                  : 'in_person',
+                expected: expected == null ? null : Number(expected),
+                meeting: meeting ? String(meeting) : null,
+              }
+            : null,
         code: String(code),
         day: Number(day),
         open: !!Number(open),
@@ -200,7 +299,7 @@ async function profile(p: AuthPrincipal): Promise<Profile> {
   };
 }
 
-export async function academyRoutes(app: ApiApp) {
+export async function academyRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
   const auth = { preHandler: app.authenticate };
   app.get('/academy/profile', auth, async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store');
@@ -219,7 +318,7 @@ export async function academyRoutes(app: ApiApp) {
         if (!(await hostAccess(p)).trainer) throw new ForbiddenError();
         if (input.action === 'complete') {
           const certificate = randomUUID();
-          await finish(input.id, certificate, {
+          const rewarded = await finish(input.id, certificate, {
             sql: `UPDATE academy_progress a JOIN academy_workshops w ON w.id=a.workshop_id
               JOIN users u ON u.id=a.user_id AND u.status='active'
               SET a.certificate_id=?,a.recipient=u.full_name,a.completed_at=UTC_TIMESTAMP(3),a.updated_at=UTC_TIMESTAMP(3)
@@ -227,9 +326,11 @@ export async function academyRoutes(app: ApiApp) {
               AND a.user_id=? AND a.user_id<>w.host_id AND a.certificate_id IS NULL`,
             params: [certificate, input.id, p.userId, pathway, input.attendee],
           });
+          await emailCompletion(env, input.id, input.attendee, certificate, rewarded);
           return { id: input.id };
         }
         if (input.action === 'create') {
+          if (input.to < input.from) throw new ValidationError('The end date must be on or after the start date');
           const key = randomUUID();
           for (let attempt = 0; attempt < 5; attempt++) {
             const code = Array.from({ length: 6 }, () => randomInt(36).toString(36))
@@ -237,11 +338,34 @@ export async function academyRoutes(app: ApiApp) {
               .toUpperCase();
             const [insert] = await gatewayQuery([
               {
-                sql: 'INSERT IGNORE INTO academy_workshops (id,host_id,title,pathway,code) VALUES (?,?,?,?,?)',
-                params: [key, p.userId, input.name, pathway, code],
+                sql: `INSERT IGNORE INTO academy_workshops
+                  (id,host_id,title,pathway,code,institution,venue,city,country,starts_on,ends_on,format,expected_attendees,meeting_link)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+                params: [
+                  key,
+                  p.userId,
+                  input.name,
+                  pathway,
+                  code,
+                  input.institution,
+                  input.venue || null,
+                  input.city,
+                  input.country,
+                  input.from,
+                  input.to,
+                  input.format,
+                  input.expected,
+                  input.format === 'in_person' ? null : input.meeting || null,
+                ],
               },
             ]);
-            if (insert?.affectedRows === 1) return { id: key };
+            if (insert?.affectedRows === 1) {
+              const facts = canEmail(env) ? await workshopFacts(key) : null;
+              const emailed = facts
+                ? await sendTemplateEmail(env, 'workshop_created', { userId: p.userId }, facts.values)
+                : false;
+              return { id: key, code, emailed };
+            }
           }
           throw new ConflictError('Could not reserve a workshop code. Please try again.');
         }
@@ -253,10 +377,23 @@ export async function academyRoutes(app: ApiApp) {
           },
         ]);
         if (!r?.affectedRows) throw new ConflictError('Refresh the workshop to check its current state.');
+        if (input.command === 'day2' && canEmail(env)) {
+          const [people] = await gatewayQuery([
+            {
+              sql: `SELECT a.user_id FROM academy_progress a JOIN academy_workshops w ON w.id = a.workshop_id
+                WHERE a.workshop_id = ? AND a.user_id <> w.host_id AND a.certificate_id IS NULL`,
+              params: [input.id],
+            },
+          ]);
+          const facts = await workshopFacts(input.id);
+          if (facts)
+            for (const [userId] of (people?.rows ?? []) as string[][])
+              await sendTemplateEmail(env, 'workshop_day2', { userId: userId! }, facts.values);
+        }
         return { id: input.id };
       }
       if (input.action === 'join') {
-        const [, found] = await gatewayQuery(
+        const [joined, found] = await gatewayQuery(
           [
             {
               sql: `INSERT IGNORE INTO academy_progress (workshop_id,user_id,records)
@@ -276,6 +413,10 @@ export async function academyRoutes(app: ApiApp) {
           throw new ValidationError(
             'Check the code with your trainer. Registration may be closed. Hosts can use Preview.',
           );
+        if (joined?.affectedRows && canEmail(env)) {
+          const facts = await workshopFacts(String(key));
+          if (facts) await sendTemplateEmail(env, 'workshop_joined', { userId: p.userId }, facts.values);
+        }
         return { id: String(key) };
       }
       const error = answerError(frames[input.index]!, input.answer);
@@ -301,7 +442,7 @@ export async function academyRoutes(app: ApiApp) {
           input.index,
         ],
       };
-      if (certificate) await finish(input.id, certificate, write);
+      if (certificate) await emailCompletion(env, input.id, p.userId, certificate, await finish(input.id, certificate, write));
       else {
         const [saved] = await gatewayQuery([write]);
         if (!saved?.affectedRows)

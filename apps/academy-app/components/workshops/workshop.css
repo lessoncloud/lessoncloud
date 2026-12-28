@@ -146,3 +146,73 @@
   color: inherit;
   margin: 0;
 }
+
+/* Host form: name, institution and venue across, the rest two to a row. */
+.workshop .host-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; margin-top: 14px; }
+.workshop .host-form label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; color: #3d3f52; }
+.workshop .host-form label small { font-weight: 500; color: #8a8c99; }
+.workshop .host-form .wide { grid-column: 1 / -1; }
+@media (max-width: 640px) { .workshop .host-form { grid-template-columns: 1fr; } }
+.workshop .created { display: grid; gap: 10px; margin-top: 14px; padding: 18px 20px; border: 1px solid #c9c3ff; border-radius: 16px; background: #f5f3ff; }
+.workshop .created p { margin: 0; }
+.workshop .created-code { font: 700 40px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .2em; color: #3730a3; }
+.workshop .created-link { font-size: 13px; color: #5b5e70; word-break: break-all; }
+.workshop .workshop-meta { margin: 2px 0 6px; font-size: 13px; color: #5b5e70; }
+.workshop .host-form label > span small { margin-left: 4px; }
+.workshop .host-form { align-items: end; }
+.workshop .workshop-meta a { color: #3730a3; word-break: break-all; }
+
+/* Hosted workshop card: header with status, facts with icons, a compact code box and small buttons. */
+.workshop .hosted { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid #e4e4f0; background: #fbfbff; }
+.workshop .hosted-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.workshop .hosted-title { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; }
+.workshop .pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #eeeef3; color: #5b5e70; }
+.workshop .pill.open { background: #e3f6ea; color: #1f7a45; }
+.workshop .hosted-facts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; color: #555869; line-height: 1.45; }
+.workshop .hosted-facts li { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.workshop .lab.hosted .hosted-facts svg { margin: 0; color: #6b6ad0; flex: none; }
+.workshop .hosted-code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1px dashed #c9c6f2; }
+.workshop .hosted-code-label { font-size: 12px; font-weight: 600; color: #8a8c99; text-transform: uppercase; letter-spacing: 0.06em; }
+.workshop .hosted-code strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.35rem; letter-spacing: 0.18em; margin-right: auto; }
+.workshop .hosted-copied { font-size: 12.5px; color: #1f7a45; }
+.workshop .hosted-copied:empty { display: none; }
+.workshop .hosted-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.workshop .mini { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid #d9dae6; background: #fff; font-size: 13px; font-weight: 600; color: #2c2e3d; cursor: pointer; }
+.workshop .mini:hover { background: #f3f3fa; }
+.workshop .mini:disabled { opacity: 0.55; cursor: default; }
+.workshop .mini.primary { background: #4338ca; border-color: #4338ca; color: #fff; }
+.workshop .mini.primary:hover { background: #3a30b3; }
+.workshop .lab.hosted .mini svg { margin: 0; color: inherit; }
+
+/* One workshop runs over both days: Day 1 opens at once, the host releases Day 2. */
+.workshop .hosted-days { display: flex; flex-wrap: wrap; gap: 8px; margin: -2px 0 0; padding: 0; list-style: none; }
+.workshop .hosted-days li { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 4px; border-radius: 999px; border: 1px solid #e1e1ec; background: #fff; font-size: 12.5px; font-weight: 600; color: #8a8c99; }
+.workshop .hosted-days li span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #eeeef3; color: #8a8c99; font-size: 11px; }
+.workshop .hosted-days li.done { color: #3730a3; border-color: #d6d3f6; background: #f5f4ff; }
+.workshop .hosted-days li.done span { background: #4338ca; color: #fff; }
+
+/* Pioneer workshops: actions, upcoming list, folded past list and the two modals. */
+.workshop .host-actions { margin: 1rem 0 1.4rem; gap: 10px; }
+.workshop .host-actions .action { display: inline-flex; align-items: center; gap: 7px; }
+.workshop .hosted-heading { font-size: 1.05rem; font-weight: 700; margin: 0.4rem 0 0.2rem; }
+.workshop .hosted-empty { color: #6b6d7c; font-size: 14px; padding: 14px 16px; border: 1px dashed #d9dae6; border-radius: 12px; }
+.workshop .hosted-past { margin-top: 1.2rem; border-top: 1px solid #ececf3; padding-top: 0.8rem; }
+.workshop .hosted-past > summary { cursor: pointer; font-weight: 600; color: #5b5e70; list-style: revert; }
+.workshop .hosted-past[open] > summary { margin-bottom: 0.6rem; }
+.workshop .hosted-past .hosted { opacity: 0.85; }
+.workshop .hosted-link { flex: 1; min-width: 0; font-size: 13.5px; color: #4030b8; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workshop .hosted-link:hover { text-decoration: underline; }
+.workshop .lab.hosted a.hosted-link { text-decoration: none; }
+.workshop .hosted-code.quiet { border-style: solid; border-color: #ececf3; background: #fafafd; padding: 6px 12px; }
+.workshop .hosted-code.quiet strong { font-size: 1.05rem; margin-right: 0; min-width: 6.5em; }
+.workshop .hosted-code.quiet .hosted-copied { margin-left: auto; }
+.workshop .mini.icon { width: 34px; padding: 0; justify-content: center; }
+
+.workshop dialog.sheet { width: min(44rem, calc(100vw - 2rem)); max-height: calc(100dvh - 3rem); margin: auto; padding: 0; border: none; border-radius: 20px; box-shadow: 0 24px 70px rgb(20 20 50 / 25%); }
+.workshop dialog.sheet.wide { width: min(58rem, calc(100vw - 2rem)); }
+.workshop dialog.sheet::backdrop { background: rgb(18 18 40 / 45%); }
+.workshop .sheet-body { padding: 22px 24px 24px; }
+.workshop .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.workshop .sheet-head h2 { margin: 0; font-size: 1.35rem; }
+.workshop .sheet .host-form { margin-top: 10px; }
+.workshop .sheet .hosted { margin: 12px 0 0; }

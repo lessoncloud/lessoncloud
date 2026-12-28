@@ -21,6 +21,7 @@ import { aiConfig, type AiConfig } from '../../lib/ai';
 import { attachedSources } from '../../lib/source-text';
 import { tagLessonCharges } from '../../lib/credit-ledger';
 import type { ApiEnv } from '../../env';
+import { appOrigin, sendTemplateEmail } from '../../lib/emails';
 import { lessonAsset, validatePlan } from '../lesson-plans/service';
 import { draftLessonOutline } from './lesson-wizard';
 import { writeLesson, type LessonModel } from './lesson-writer';
@@ -181,12 +182,12 @@ export function startAgentTurn(env: ApiEnv, p: AuthPrincipal, taskId: string) {
   // The balance was checked when the turn was queued; a running lesson build is never cut off.
   const ai = aiConfig(env, p, { checkBalance: false });
   if (!ai) return; // AI turned off: the task waits in the jobs table.
-  inBackground(() => runAgentTurn(ai, p, taskId));
+  inBackground(() => runAgentTurn(ai, p, taskId, env));
 }
 
 const RUN_BUDGET_MS = 245_000;
 
-export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: string) {
+export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: string, env?: ApiEnv) {
   // Charges are tagged with the task until the lesson exists, then moved onto it.
   // The host ends a request after 300 seconds, and a build cut off there never finishes. So AI steps
   // stop early enough to save the lesson with what is written.
@@ -415,6 +416,11 @@ export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: st
         charge: true,
         lessonPlanId: planId,
       }).catch((e: Error) => console.warn('[thumbnails] lesson', planId, e.message));
+    if (env && !context.plan && !context.proposalOnly)
+      await sendTemplateEmail(env, 'lesson_created', { userId: p.userId }, {
+        lessonTitle: definition.title,
+        lessonUrl: `${appOrigin(env)}/workspace/drafts/${planId}`,
+      });
   } catch (error) {
     const reason = ((error as Error).message || 'The lesson could not be written.').slice(0, 180);
     await progress('error', reason, 'failed').catch(() => undefined);

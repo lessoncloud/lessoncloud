@@ -17,6 +17,7 @@ export type Permission =
   | 'pioneers.read'
   | 'pioneers.manage'
   | 'announcements.manage'
+  | 'emails.manage'
   | 'audit.read'
   | 'team.manage'
   | 'system.read';

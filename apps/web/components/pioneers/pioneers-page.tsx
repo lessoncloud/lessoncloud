@@ -287,7 +287,7 @@ function PioneerCircle({ me }: { me: PioneerMe }) {
         </div>
       </section>
 
-      <section className={styles.passport}>
+      <section className={`${styles.passport} ${styles.hostCard}`}>
         <BookOpen size={34} aria-hidden/>
         <div className={styles.passportText}>
           <h2>Host an Academy workshop</h2>

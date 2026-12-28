@@ -105,6 +105,6 @@ The shared pathway lives in packages/types/src/academy.ts. Preserve saved indice
 
 ### Pioneer hosting
 
-Approved Pioneers can open Manage workshops in Pioneer Circle. Copy ID shares the six-character code. Copy invite link pre-fills it. The attendee still signs in and confirms registration. Only the host sees that workshop’s roster.
+Approved Pioneers can open Manage workshops in Pioneer Circle. Creating a workshop asks for its name, institution, venue (optional), city, country, from and to dates, how it runs (in person, online or both) and expected attendees (optional), plus an optional meeting link for online or mixed workshops; these need migrations 09 and 10. The new code shows on screen and is emailed to the host with its joining link. Copy ID shares the six-character code. Copy joining link (`/workshops?code=XXXXXX&join=1`) signs the attendee in if needed and joins them in one step. Only the host sees that workshop’s roster.
 
 Once Day 2 is released, the host can confirm in-person completion. This issues the certificate and closes editing without filling in missing responses. The first qualifying completion (online or confirmed) grants an approved Pioneer host 5,000 credits. The certificate and grant share a transaction. The unique ledger key is `workshop-reward:<workshopId>`.

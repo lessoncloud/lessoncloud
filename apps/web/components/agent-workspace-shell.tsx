@@ -1,5 +1,6 @@
 'use client';
 import { modelLabPath } from '../lib/studio-paths';
+import { LessonDialog } from './lesson-dialog';
 import { CreditBalance } from './credit-balance';
 import Link from 'next/link';
 import { studioTools } from './studio-tools';
@@ -23,6 +24,11 @@ import {
   LogOut,
   X,
   Settings,
+  Award,
+  GraduationCap,
+  ExternalLink,
+  CreditCard,
+  MessageSquarePlus,
   ShieldCheck,
   Sparkles,
   Building2,
@@ -125,6 +131,8 @@ export function AgentWorkspaceShell({
       left: box.right + 10,
     });
   };
+  const [creator, setCreator] = useState<'open' | 'closed' | null>(null);
+  useEffect(() => setCreator(null), [livePath]);
   const [searching, setSearching] = useState(false);
   const [inviteHidden, setInviteHidden] = useState(true);
   useEffect(() => {
@@ -547,17 +555,6 @@ export function AgentWorkspaceShell({
               <span>Admin</span>
             </Link>
           )}
-          {(!assetPage || (!platformMode && can(settings.permission))) && (
-            <Link
-              href={settings.href}
-              aria-label={settings.label}
-              aria-current={pathname === settings.href ? 'page' : undefined}
-              onClick={closeNav}
-            >
-              <Settings size={18} strokeWidth={1.5} />
-              <span>{settings.label}</span>
-            </Link>
-          )}
         </nav>
         {/* The account menu sits at the foot of the sidebar. Its menu opens above it, or beside
             the narrow rail, fixed to the window so the sidebar's edges never cut it off. */}
@@ -592,7 +589,15 @@ export function AgentWorkspaceShell({
               <small>{profile?.workspace.name ?? roleLabel}</small>
             </span>
           </summary>
-          <div className="agent-account-pop acct-pop" role="menu">
+          <div
+            className="agent-account-pop acct-pop"
+            role="menu"
+            onClick={(e) => {
+              const target = e.target as HTMLElement;
+              if (target.closest('a, button[role="menuitem"]'))
+                target.closest('details')?.removeAttribute('open');
+            }}
+          >
             <div className="agent-person">
               <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} />
               <div>
@@ -600,7 +605,9 @@ export function AgentWorkspaceShell({
                 <span>{session?.user.email ?? roleLabel}</span>
               </div>
             </div>
-            <CreditBalance />
+            <Link href="/workspace/settings?section=billing" className="acct-link-card" aria-label="Plan and billing">
+              <CreditBalance />
+            </Link>
             <div className="acct-card acct-ws">
               <div>
                 <span className="acct-kicker">Current workspace</span>
@@ -632,6 +639,13 @@ export function AgentWorkspaceShell({
             <Link href={settings.href} role="menuitem">
               <Settings size={15} /> Settings
             </Link>
+            <Link href="/workspace/settings?section=billing" role="menuitem">
+              <CreditCard size={15} /> Plan and billing
+            </Link>
+            <Link href="/workspace/notifications" role="menuitem">
+              <Bell size={15} /> Notifications
+              {!!unread.data?.unreadCount && <span className="acct-count">{unread.data.unreadCount}</span>}
+            </Link>
             {can('tenant:manage-users') && (
               <Link href="/workspace/admin" role="menuitem">
                 <Users size={15} /> Manage workspace
@@ -642,9 +656,14 @@ export function AgentWorkspaceShell({
                 <Gauge size={15} /> Usage analytics
               </Link>
             )}
-            <Link href="/workspace/notifications" role="menuitem">
-              <Bell size={15} /> Notifications
+            <hr />
+            <Link href="/workspace/pioneers" role="menuitem">
+              <Award size={15} /> {pioneer.data?.status === 'approved' ? 'Pioneer Circle' : 'Become a Pioneer'}
             </Link>
+            <a href="https://academy.lessoncloud.app" target="_blank" rel="noopener noreferrer" role="menuitem">
+              <GraduationCap size={15} /> Academy
+              <ExternalLink size={12} className="acct-ext" aria-hidden />
+            </a>
             <hr />
             <Link href="/workspace/help" role="menuitem">
               <CircleHelp size={15} /> Help and support
@@ -652,6 +671,13 @@ export function AgentWorkspaceShell({
             <Link href="/workspace/docs" role="menuitem">
               <BookText size={15} /> Docs and resources
             </Link>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => window.dispatchEvent(new Event('lc:open-feedback'))}
+            >
+              <MessageSquarePlus size={15} /> Send feedback
+            </button>
             <hr />
             <button
               type="button"
@@ -661,6 +687,10 @@ export function AgentWorkspaceShell({
               <LogOut size={15} /> Sign out
             </button>
             {error && <p role="alert">{error}</p>}
+            <p className="acct-legal">
+              <Link href="/terms">Terms</Link> · <Link href="/privacy">Privacy</Link> ·{' '}
+              <Link href="/brand">Brand</Link>
+            </p>
           </div>
         </details>
       </aside>
@@ -722,7 +752,7 @@ export function AgentWorkspaceShell({
                     role="menuitem"
                     onClick={(e) => {
                       (e.currentTarget.closest('details') as HTMLDetailsElement).open = false;
-                      router.push(createLessonPath);
+                      setCreator('open');
                     }}
                   >
                     <BookOpen size={18} />
@@ -779,6 +809,7 @@ export function AgentWorkspaceShell({
           {children}
         </main>
       </div>
+      {creator && <LessonDialog open={creator === 'open'} onDismiss={() => setCreator('closed')} />}
       <WorkspaceSearch open={searching} pages={searchPages} onClose={() => setSearching(false)} />
     </div>
   );

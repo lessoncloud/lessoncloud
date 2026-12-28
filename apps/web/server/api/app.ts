@@ -283,7 +283,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(feedbackRoutes, { prefix: '/api/v1' });
   await app.register(pioneerRoutes, { prefix: '/api/v1' });
   await app.register(thumbnailRoutes, { prefix: '/api/v1' });
-  await app.register(academyRoutes, { prefix: '/api/v1' });
+  await app.register(academyRoutes, { prefix: '/api/v1', env });
   // FR-6.5 — polling for any long-running operation, and FR-12.3 — API key management.
   await app.register(jobRoutes, { prefix: '/api/v1' });
   await app.register(learningAssetPickerRoutes, { prefix: '/api/v1', env, producer });

@@ -8,6 +8,7 @@
  *
  * Approval happens in the admin app. The daily job calls `pioneerUpkeep` (below).
  */
+import { processEmailEnv, sendTemplateEmail } from '../../lib/emails';
 import { recordAudit, withTenant } from '@lessoncloud/db';
 import { gatewayQuery, type GatewayParam } from '@lessoncloud/db/db-gateway';
 import type { AuthPrincipal } from '@lessoncloud/types';
@@ -197,6 +198,9 @@ async function saveProfile(p: AuthPrincipal, input: TeachingProfile) {
           },
         }),
       );
+      await sendTemplateEmail(processEmailEnv(), 'passport_reward', { userId: p.userId }, {
+        credits: PASSPORT_REWARD.toLocaleString('en-US'),
+      });
     }
   return { ...(await pioneerMe(p)), rewarded };
 }
@@ -249,6 +253,7 @@ export async function pioneerRoutes(app: ApiApp): Promise<void> {
       await withTenant(p.tenantId, (db) =>
         recordAudit({ action: 'pioneer.applied', entityType: 'user', entityId: p.userId, actorId: p.userId }, db),
       );
+      await sendTemplateEmail(processEmailEnv(), 'pioneer_applied', { userId: p.userId });
       return pioneerMe(p);
     },
   );
@@ -304,6 +309,19 @@ export async function pioneerRoutes(app: ApiApp): Promise<void> {
  * reminder), and remove those still inactive PIONEER_REMOVE_DAYS after being flagged.
  */
 export async function pioneerUpkeep() {
+  // Who is about to be flagged or removed, so they can be emailed once the changes are made.
+  const [toFlag, toRemove] = await gatewayQuery([
+    {
+      sql: `SELECT pi.user_id FROM pioneers pi JOIN users u ON u.id = pi.user_id AND u.status = 'active'
+        WHERE pi.status = 'approved' AND pi.flagged_at IS NULL
+          AND COALESCE(pi.last_active_at, pi.decided_at) < UTC_TIMESTAMP(3) - INTERVAL ${PIONEER_FLAG_DAYS} DAY`,
+    },
+    {
+      sql: `SELECT user_id FROM pioneers
+        WHERE status = 'approved' AND flagged_at < UTC_TIMESTAMP(3) - INTERVAL ${PIONEER_REMOVE_DAYS} DAY
+          AND COALESCE(last_active_at, decided_at) <= flagged_at`,
+    },
+  ]);
   const [plusEnded, , flagged, removed] = await gatewayQuery([
     {
       sql: `UPDATE subscriptions s JOIN pioneers pi ON pi.user_id = s.user_id
@@ -332,6 +350,11 @@ export async function pioneerUpkeep() {
           AND COALESCE(last_active_at, decided_at) <= flagged_at`,
     },
   ]);
+  const mail = processEmailEnv();
+  for (const [userId] of (toFlag?.rows ?? []) as string[][])
+    await sendTemplateEmail(mail, 'pioneer_inactive', { userId: userId! });
+  for (const [userId] of (toRemove?.rows ?? []) as string[][])
+    await sendTemplateEmail(mail, 'pioneer_removed', { userId: userId! });
   return {
     plusEnded: plusEnded?.affectedRows ?? 0,
     flagged: flagged?.affectedRows ?? 0,

@@ -9,6 +9,8 @@ import { env } from './env';
 import { deletePasskey } from './passkeys';
 import { AUDIENCES, searchEverything, type Audience } from './queries';
 import { Refused, run, type Result } from './run';
+import { emailTemplate, sampleValues } from '@lessoncloud/db/email-templates';
+import { forgetEmailOverrides, mailConfigured, sendTemplateEmail } from './mail';
 
 const id = z.string().uuid('That item no longer exists.');
 const reason = z.string().trim().min(5, 'Give a reason of at least 5 characters.').max(500);
@@ -687,6 +689,12 @@ export async function approvePioneer(input: unknown): Promise<Result> {
       ],
     );
     if (!done) throw new Refused('This application was already decided, or the account is suspended.');
+    const [rows] = await read(sql(`SELECT number FROM pioneers WHERE user_id = ?`, [data.id]));
+    const number = Number(rows?.[0]?.number ?? 0);
+    await sendTemplateEmail('pioneer_approved', { userId: data.id }, {
+      pioneerNumber: number ? `#${String(number).padStart(3, '0')}` : '',
+      credits: PIONEER_WELCOME.toLocaleString('en-US'),
+    });
     return { message: 'Approved. They’re a Pioneer now.' };
   });
 }
@@ -711,7 +719,8 @@ export async function declinePioneer(input: unknown): Promise<Result> {
       ],
     );
     if (!done) throw new Refused('This application was already decided.');
-    return { message: 'Declined. They were told in their notifications.' };
+    const emailed = await sendTemplateEmail('pioneer_declined', { userId: data.id }, { reason: data.note || '' });
+    return { message: `Declined. They were told in their notifications${emailed ? ' and by email' : ''}.` };
   });
 }
 
@@ -730,6 +739,74 @@ export async function removePioneer(input: unknown): Promise<Result> {
       ],
     );
     if (!done) throw new Refused('They aren’t an approved Pioneer.');
+    await sendTemplateEmail('pioneer_removed', { userId: data.id });
     return { message: 'Pioneer status removed.' };
+  });
+}
+
+// ------------------------------------------------- email templates
+
+const templateKey = z.string().refine((key) => Boolean(emailTemplate(key)), 'That email template doesn’t exist.');
+const optionalText = (max: number) => z.string().trim().max(max).optional().default('');
+
+/** Saves an admin's wording for one email. Empty fields fall back to the default text. */
+export async function saveEmailTemplate(input: unknown): Promise<Result> {
+  const schema = z
+    .object({
+      key: templateKey,
+      subject: optionalText(200),
+      heading: optionalText(200),
+      body: optionalText(6000),
+      buttonLabel: optionalText(80),
+      note: optionalText(400),
+      enabled: z.boolean(),
+    })
+    .strict();
+  return run({ permission: 'emails.manage', sensitive: true, schema }, input, async (me, data) => {
+    const def = emailTemplate(data.key)!;
+    const same = (value: string, fallback: string | undefined) => (!value || value === (fallback ?? '') ? null : value);
+    const enabled = def.required ? null : data.enabled === !def.offByDefault ? null : data.enabled ? 1 : 0;
+    const row = [
+      same(data.subject, def.subject),
+      same(data.heading, def.heading),
+      same(data.body.replace(/\r\n/g, '\n'), def.body),
+      def.button ? same(data.buttonLabel, def.button.label) : null,
+      data.note === (def.note ?? '') ? null : data.note,
+    ];
+    await transaction([
+      sql(
+        `INSERT INTO email_templates (template_key, subject, heading, body, button_label, note, enabled, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE subject = VALUES(subject), heading = VALUES(heading), body = VALUES(body),
+           button_label = VALUES(button_label), note = VALUES(note), enabled = VALUES(enabled), updated_by = VALUES(updated_by)`,
+        [data.key, ...row, enabled, me.userId],
+      ),
+      eventStatement({ actorId: me.userId, action: 'platform.email_template.saved', targetId: null, details: { key: data.key, enabled: data.enabled } }),
+    ]);
+    forgetEmailOverrides();
+    return { message: 'Saved. New emails use this wording within a minute.' };
+  });
+}
+
+export async function resetEmailTemplate(input: unknown): Promise<Result> {
+  return run({ permission: 'emails.manage', sensitive: true, schema: z.object({ key: templateKey }).strict() }, input, async (me, data) => {
+    await transaction([
+      sql(`DELETE FROM email_templates WHERE template_key = ?`, [data.key]),
+      eventStatement({ actorId: me.userId, action: 'platform.email_template.reset', targetId: null, details: { key: data.key } }),
+    ]);
+    forgetEmailOverrides();
+    return { message: 'Back to the default wording.' };
+  });
+}
+
+/** Sends the saved version, with sample values, to the admin's own address. */
+export async function sendTestEmail(input: unknown): Promise<Result> {
+  return run({ permission: 'emails.manage', schema: z.object({ key: templateKey }).strict(), refresh: false }, input, async (me, data) => {
+    if (!mailConfigured()) throw new Refused('Email isn’t set up for the admin app (Microsoft_Graph_API_* settings).');
+    forgetEmailOverrides();
+    const def = emailTemplate(data.key)!;
+    const sent = await sendTemplateEmail(data.key, { userId: me.userId }, sampleValues(def), { ignoreSwitch: true });
+    if (!sent) throw new Refused('The test email couldn’t be sent. Check the server log.');
+    return { message: 'Test email sent to your address.' };
   });
 }

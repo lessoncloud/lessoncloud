@@ -28,7 +28,7 @@ export function middleware(request: NextRequest) {
     "default-src 'none'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    "img-src 'self' data: https://lessoncloud.app", // the logo in email previews
     "font-src 'self'",
     `connect-src 'self'${web}${dev ? ' ws: wss:' : ''}`,
     "manifest-src 'self'",

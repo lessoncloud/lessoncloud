@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, Route, Presentation } from 'lucide-react';
+import { ArrowUpRight, BookOpen, KeyRound, Route, Presentation } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -28,6 +28,12 @@ export function AcademyShell({ children }: { children: ReactNode }) {
             <a href={LESSONCLOUD_ORIGIN} className="hidden items-center gap-2 hover:text-brand lg:flex">
               LessonCloud <ArrowUpRight size={16}/>
             </a>
+            <Link
+              href="/workshops#join"
+              className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-white hover:opacity-90"
+            >
+              <KeyRound size={15} aria-hidden /> Join workshop
+            </Link>
             <AccountMenu />
           </div>
         </nav>

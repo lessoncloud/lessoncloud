@@ -17296,3 +17296,16 @@ label.terms-agreement a:hover {
 }
 /* Leave room for the guide's hide button beside its step count. */
 .annotation-native.is-minimal .annotation-learning-progress { padding-right: 36px; }
+
+/* Account menu: the balance card opens Plan and billing; extra items and legal links. */
+.acct-pop .acct-link-card { display: block; padding: 0; color: inherit; text-decoration: none; border-radius: 14px; }
+.acct-pop .acct-link-card:hover .acct-card { border-color: #c7c9f5; background: #fafaff; }
+.acct-pop .acct-count {
+  margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px;
+  background: #4338ca; color: #fff; font-size: 11px; font-weight: 700; text-align: center;
+}
+.acct-pop .acct-ext { margin-left: auto; color: #9a9caa; }
+.acct-pop .acct-legal { margin: 4px 0 2px; padding: 0 12px; font-size: 11.5px; color: #9a9caa; }
+.acct-pop .acct-legal a { display: inline; padding: 0; color: inherit; font-size: inherit; }
+.acct-pop .acct-legal a:hover { color: #4338ca; background: none; }
+.acct-pop .acct-link-card:hover { background: none; }

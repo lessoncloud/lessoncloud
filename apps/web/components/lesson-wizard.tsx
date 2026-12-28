@@ -549,7 +549,7 @@ const briefLine = (brief: LessonBrief) =>
     .filter(Boolean)
     .join(' · ');
 
-export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {}) {
+export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?: string; guided?: boolean } = {}) {
   const router = useRouter();
   const [session, setSession] = useState<Session>(EMPTY);
   const [restored, setRestored] = useState(false);
@@ -624,6 +624,11 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       void intake(first);
       return;
     }
+    // The dialog belongs to the page behind it. Never consume that page's query or draft.
+    if (guided) {
+      setRestored(true);
+      return;
+    }
     const q = new URLSearchParams(location.search);
     const lesson = q.get('lesson');
     const saved = q.get('session');
@@ -638,7 +643,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       return;
     } else if (saved && SESSION_RE.test(saved)) void open(saved).finally(() => setRestored(true));
     else setRestored(true);
-  }, [open]);
+  }, [open, guided]);
 
   // Every change is saved to the conversation's thread, so history always shows the latest state.
   // A failed save is retried (2 s, 5 s, 15 s, 30 s); a newer change replaces it. Until the latest
@@ -650,8 +655,8 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   const wanted = useRef('');
   // The address follows the conversation, so a reload or a copied link comes back to it.
   useEffect(() => {
-    if (threadId) window.history.replaceState(null, '', `${createLessonPath}?session=${threadId}`);
-  }, [threadId]);
+    if (!guided && threadId) window.history.replaceState(null, '', `${createLessonPath}?session=${threadId}`);
+  }, [threadId, guided]);
   useEffect(() => {
     if (!restored || !threadId || !session.entries.length) return;
     const body = savedPart(session);
@@ -1424,7 +1429,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     sending.current = false;
     setSide('chat');
     clearTrace();
-    window.history.replaceState(null, '', createLessonPath);
+    if (!guided) window.history.replaceState(null, '', createLessonPath);
     confirmKey.current = '';
     setSession(EMPTY);
     live.current = EMPTY;
@@ -1529,7 +1534,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       document.querySelector<HTMLTextAreaElement>('#lesson-reply')?.focus({ preventScroll: true });
   }, [restored, busy]);
 
-  const viewEntry = (entry: Entry) => (
+  const viewEntry = (entry: Entry, back = changeModels) => (
     <EntryView
       key={entry.id}
       entry={entry}
@@ -1576,7 +1581,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       }
       onStartOver={startOver}
       onOpenLesson={(planId) => router.push(`/workspace/drafts/${planId}?ready=1`)}
-      onBack={changeModels}
+      onBack={back}
     />
   );
   const writing = running && !session.planId;
@@ -1621,6 +1626,43 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
         <OrbitMark size={40} intro={false} />
       </div>
     );
+
+  if (guided) {
+    return (
+      <GuidedSteps
+        key={threadId}
+        session={session}
+        busy={busy}
+        draft={draft}
+        setDraft={setDraft}
+        loadError={loadError}
+        attachments={attachments}
+        attachButton={attachButton}
+        overlays={overlays}
+        onHistory={() => setHistory(true)}
+        onDetails={editDetails}
+        onModels={changeModels}
+        onSend={() => void send(draft)}
+        viewEntry={viewEntry}
+        onBegin={async (next) => {
+          setBusy(true);
+          setLoadError('');
+          try {
+            await ensureThread(next);
+            setSession(next);
+            setDraft('');
+            confirmKey.current = '';
+            return true;
+          } catch (error) {
+            setLoadError((error as Error).message);
+            return false;
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <div className={st.studio}>
@@ -1763,7 +1805,364 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   );
 }
 
-/* ——— Before the first message —————————————————————————————————————————————————————— */
+const STEPS = ['Prompt', 'Format', 'Audience', '3D models', 'Timed outline', 'Interactive lesson'];
+const HEADINGS = [
+  'What do you want to teach today?',
+  'How will you teach it?',
+  'Who is this lesson for?',
+  'Choose your 3D models',
+  'Review your timed outline',
+  'Creating your lesson',
+];
+
+// The Create menu uses a sequential view of the same saved lesson session.
+function GuidedSteps({
+  session, busy, draft, setDraft, loadError, attachments, attachButton, overlays,
+  onHistory, onDetails, onModels, onSend, viewEntry, onBegin,
+}: {
+  session: Session;
+  busy: boolean;
+  draft: string;
+  setDraft: (value: string) => void;
+  loadError: string;
+  attachments: ReactNode;
+  attachButton: ReactNode;
+  overlays: ReactNode;
+  onHistory: () => void;
+  onDetails: () => void;
+  onModels: () => void;
+  onSend: () => void;
+  viewEntry: (entry: Entry, back: () => void) => ReactNode;
+  onBegin: (next: Session) => Promise<boolean>;
+}) {
+  const flowOrder = Object.keys(flows) as FlowSettings['kind'][];
+  // The Format step's choices, before Continue saves them into the brief.
+  const [goalDraft, setGoalDraft] = useState<Partial<LessonGoal> | undefined>();
+  const [kindDraft, setKindDraft] = useState<FlowKind | undefined>();
+  const goal: Partial<LessonGoal> = goalDraft ?? goalOf(session.brief?.goal);
+  const kind: FlowKind | undefined =
+    kindDraft ?? session.brief?.flow?.kind ?? (session.brief?.goal ? 'freeform' : undefined);
+  const resetPlanDraft = () => {
+    setGoalDraft(undefined);
+    setKindDraft(undefined);
+  };
+  const [format, setFormat] = useState<Format | null>(null);
+  const [intro, setIntro] = useState<1 | 2 | null>(null);
+  const [prompt, setPrompt] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const original = session.entries.find((e) => e.kind === 'user')?.text ?? '';
+  const text = intro ? prompt : original || draft;
+  const parsed = mergeBrief(undefined, text.trim());
+  const selected =
+    format ?? (text === original ? session.brief?.format : null) ?? parsed.format ?? 'presentation';
+  const stage = stageOf(session);
+  const chosenObjectives = (goal.objectives ?? []).map((o) => o.trim()).filter(Boolean);
+  const goalReady = chosenObjectives.length > 0 && !!goal.subject?.trim();
+  const building = session.entries.some((e) => e.kind === 'build');
+  // While Leo plans the outline, the teacher is already on the outline step.
+  const planningOutline = session.entries.some(
+    (e) => e.kind === 'activity' && !!e.plan && !e.done && !e.failed,
+  );
+  const step =
+    intro ??
+    (!session.entries.length
+      ? 1
+      : building
+        ? 6
+        : stage === 'outline' || planningOutline
+          ? 5
+          : stage === 'models'
+            ? 4
+            : session.brief
+              ? 3
+              : 1);
+  useEffect(() => {
+    const title = heading.current;
+    const body = title?.closest('[data-lesson-body]');
+    if (body) body.scrollTop = 0;
+    if (step === 1 && window.matchMedia('(pointer: fine)').matches) {
+      body?.querySelector<HTMLTextAreaElement>('#lesson-prompt')?.focus({ preventScroll: true });
+      return;
+    }
+    title?.focus({ preventScroll: true });
+  }, [step]);
+
+  async function begin() {
+    if (busy || !validTopic || !goalReady) return;
+    const same = text.trim() === original;
+    const base = same && session.brief ? session.brief : parsed;
+    const brief = {
+      ...base,
+      ...(goalReady
+        ? {
+            goal: {
+              ...goal, topic: goal.topic?.trim() || undefined,
+              objectives: chosenObjectives.slice(0, 8), subject: goal.subject!.trim(),
+              bloomLevels: chosenObjectives.slice(0, 8).map((o, i) => goal.bloomLevels?.[i] ?? inferBloom(o)),
+            },
+            // A guided flow shapes the slides; its grade band follows the class.
+            flow:
+              selected === 'presentation' && kind && kind !== 'freeform'
+                ? {
+                    kind,
+                    objective: chosenObjectives.join('; ').slice(0, 200),
+                    subject: goal.subject!.trim(),
+                    band: flowBandFor(base.audience),
+                  }
+                : undefined,
+          }
+        : { goal: undefined, flow: undefined }),
+      format: selected,
+      minutes: base.minutes ?? 40,
+      language: base.language ?? 'en',
+    };
+    const next: Session = {
+      ...EMPTY,
+      brief,
+      chosen: same || !original ? session.chosen : session.chosen.filter((m) => !m.suggested),
+      sources: session.sources,
+      entries: [
+        { id: uid(), kind: 'user', text: text.trim() },
+        brief.audience
+          ? { id: uid(), kind: 'models', terms: modelSearchTerms(goalOf(brief.goal).topic || brief.topic), open: true }
+          : { id: uid(), kind: 'details', fields: ['audience', 'minutes', 'language'], open: true },
+      ],
+    };
+
+    if (await onBegin(next)) {
+      setFormat(null);
+      resetPlanDraft();
+      setIntro(null);
+    }
+  }
+
+  function revisit(n: number) {
+    if (busy || building) return;
+    if (n === 1 || n === 2) {
+      setPrompt(text);
+      setIntro(n);
+    } else if (n === 3) onDetails();
+    else if (n === 4) onModels();
+  }
+
+
+  const details = text === original && session.brief ? session.brief : parsed;
+  const validTopic = parsed.topic.trim().length >= 3;
+  const summaries = [
+    text || 'Describe your topic',
+    FORMAT_LABEL[selected],
+    [details.audience, (details.minutes ?? 40) + ' min'].filter(Boolean).join(' · '),
+    session.chosen.length + ' selected',
+    session.outline
+      ? (details.minutes ?? 40) + ' min, ' + session.outline.sections.length + ' sections'
+      : 'Adjust section times',
+    'Slides or document with 3D',
+  ];
+  const latest = session.entries.at(-1);
+  const card = [...session.entries]
+    .reverse()
+    .find((e) => e.kind === 'build' || ('open' in e && e.open));
+  const visible = session.entries.filter(
+    (e) =>
+      e === card ||
+      (e === latest && (e.kind === 'error' || e.kind === 'activity' || e.kind === 'agent')),
+  );
+  const outlineOpen = card?.kind === 'outline' && !!session.outline;
+  const changePrompt = (value: string) => {
+    setPrompt(value);
+    setIntro(1);
+    setFormat(null);
+    resetPlanDraft();
+  };
+  return (
+    <div className="lesson-dialog-grid">
+      <aside className="min-w-0">
+        <div className="mb-3 flex items-center justify-between px-2">
+          <span className="text-[12px] font-bold uppercase tracking-wider text-ink-dim">
+            Lesson steps
+          </span>
+          <button
+            disabled={busy}
+            className="flex items-center gap-1 text-[13px] font-semibold text-ink-dim hover:text-brand"
+            onClick={onHistory}
+          >
+            <History size={15} /> History
+          </button>
+        </div>
+        <ol aria-label="Lesson steps" className="grid grid-cols-6 gap-1 md:grid-cols-1 md:gap-2">
+          {STEPS.map((label, i) => {
+            const n = i + 1;
+            const current = step === n;
+            return (
+              <li key={label} aria-current={current ? 'step' : undefined}>
+                <button
+                  type="button"
+                  disabled={busy || building || n >= step}
+                  onClick={() => revisit(n)}
+                  className={cn(
+                    'flex w-full items-start justify-center gap-3 rounded-card px-1 py-2 text-left disabled:!opacity-100 enabled:hover:bg-white md:justify-start md:px-3 md:py-3',
+                    current && 'bg-white',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[13px] font-bold',
+                      current
+                        ? 'border-brand text-brand'
+                        : n < step
+                          ? 'border-brand bg-brand text-white'
+                          : 'border-hairline-strong bg-[#eef1f6] text-ink-dim',
+                    )}
+                  >
+                    {n < step ? <Check size={15} /> : n}
+                  </span>
+                  <span className="sr-only md:not-sr-only md:block md:min-w-0">
+                    <strong className="block text-[14px] text-ink">{label}</strong>
+                    <span className="block truncate text-[13px] text-ink-dim">{summaries[i]}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-5 hidden px-3 text-[13px] leading-relaxed text-ink-dim md:block">
+          The audience step only appears when your prompt doesn’t name a class or year.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3 px-2 text-[13px] font-semibold text-ink-dim">
+          {step === 1 && (
+            <Link href="/workspace/drafts/new">Start from a blank lesson</Link>
+          )}
+        </div>
+      </aside>
+      <section className="min-w-0">
+        <p className="text-[13px] font-bold text-brand">
+          Step {step} of {STEPS.length} <span className="md:hidden">· {STEPS[step - 1]}</span>
+        </p>
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="mt-1 text-[26px] font-bold leading-tight tracking-tight text-ink focus:!outline-none focus:!shadow-none sm:text-[32px]"
+        >
+          {session.planId ? 'Your interactive lesson' : HEADINGS[step - 1]}
+        </h1>
+        {loadError && <ErrorNote className="mt-4" message={loadError} />}
+        {step === 1 ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (validTopic) {
+                setPrompt(text.trim());
+                setIntro(2);
+              }
+            }}
+          >
+            <p className="mt-2 max-w-[68ch] text-[15px] text-ink-dim">
+              Include the class or year to skip the audience step.
+            </p>
+            <label className="mb-2 mt-6 block font-bold text-ink" htmlFor="lesson-prompt">
+              Lesson prompt
+            </label>
+            <div className="rounded-surface border border-hairline-strong focus-within:border-brand focus-within:ring-[3px] focus-within:ring-heat-12">
+              <textarea
+                id="lesson-prompt"
+                rows={3}
+                maxLength={2000}
+                required
+                minLength={3}
+                value={text}
+                onChange={(e) => changePrompt(e.target.value)}
+                placeholder="e.g. Teach the human heart and how blood flows through it"
+                className="block min-h-[112px] w-full resize-y rounded-surface bg-transparent p-4 text-[16px] text-ink"
+              />
+            </div>
+            <div className="mt-5 flex flex-wrap items-center gap-2 text-[13px] text-ink-dim">
+              {EXAMPLES.map((example, index) => (
+                <button
+                  key={example}
+                  type="button"
+                  onClick={() => changePrompt(example)}
+                  className="rounded-full border border-hairline bg-deeper px-3 py-2 text-left font-semibold text-ink hover:border-brand"
+                >
+                  {['Photosynthesis', 'Human heart', 'Gear trains'][index]}
+                </button>
+              ))}
+            </div>
+            {attachments}
+            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-hairline pt-5">
+              {attachButton}
+              <p aria-live="polite" className="mr-auto flex-1 text-[13px] text-ink-dim">
+                {text && !validTopic
+                  ? 'Enter a topic with at least three characters.'
+                  : parsed.audience
+                    ? parsed.audience +
+                      ' · ' +
+                      (parsed.minutes ?? 40) +
+                      ' min · ' +
+                      LANGUAGE_LABEL[parsed.language ?? 'en']
+                    : 'No class or year yet. I’ll ask who it’s for.'}
+              </p>
+              <Button type="submit" variant="primary" disabled={!validTopic}>
+                Continue
+              </Button>
+            </div>
+          </form>
+        ) : step === 2 ? (
+          <TeachingPlan
+            prompt={text}
+            audience={parsed.audience ?? session.brief?.audience ?? undefined}
+            goal={goal}
+            onGoal={(next) => setGoalDraft(next)}
+            kind={kind}
+            onKind={setKindDraft}
+            order={flowOrder}
+            format={selected}
+            onFormat={setFormat}
+            restored={!!session.brief?.goal}
+            busy={busy}
+            ready={goalReady}
+            onBack={() => revisit(1)}
+            onContinue={() => void begin()}
+          />
+        ) : (
+          <div className="mt-5 space-y-4">
+            {step < 6 && (
+              <div className="flex items-center gap-2 text-ink-dim">
+                <span className="mr-auto min-w-0 break-words">
+                  {details.topic} · {briefLine(details)}
+                </span>
+                {step < 5 && <div className="[&_ul]:!left-auto [&_ul]:right-0">{attachButton}</div>}
+              </div>
+            )}
+            {step < 5 && attachments}
+            {visible.map((entry) => viewEntry(entry, () => revisit(step - 1)))}
+            {!building && !outlineOpen && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => revisit(step === 4 && parsed.audience ? 2 : step - 1)}
+              >
+                <ChevronLeft size={15} />
+                Back
+              </Button>
+            )}
+            {(step === 5 || session.planId) && (
+              <div className="wizard-composer-dock">
+                <Composer
+                  value={draft}
+                  onChange={setDraft}
+                  onSubmit={onSend}
+                  placeholder="Ask for a change…"
+                  disabled={busy}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+      {overlays}
+    </div>
+  );
+}
 
 /* ——— Attaching your own models and reference material —————————————————————————————— */
 

@@ -1,0 +1,555 @@
+/**
+ * LessonCloud's email templates: the default wording of every email the platform sends, and the
+ * renderer that turns a template and its values into a branded HTML email plus a plain-text copy.
+ *
+ * Admins can change the wording (subject, heading, body, button label, note) and switch an email off
+ * in the admin app; those changes live in the `email_templates` table and override the defaults
+ * here. The structure — which values exist, where the button goes, whether a code is shown — stays
+ * in code, so an edit can never break a link or drop a code.
+ *
+ * Pure: no database or network access, so the admin app can render a live preview in the browser.
+ *
+ * Body syntax: a blank line starts a new paragraph, `**text**` is bold, lines starting with "- "
+ * form a list, `{{name}}` inserts a value, and a line `[code]` places the code box (otherwise it
+ * follows the message). Values are escaped; the template text is too.
+ */
+
+export type EmailGroup = 'Account' | 'Lessons' | 'Pioneers' | 'Academy';
+
+export interface EmailVariable {
+  readonly key: string;
+  readonly label: string;
+  readonly sample: string;
+}
+
+export interface EmailTemplateDef {
+  readonly key: string;
+  readonly group: EmailGroup;
+  readonly name: string;
+  /** When it is sent, in plain words, for the admin list. */
+  readonly trigger: string;
+  readonly variables: readonly EmailVariable[];
+  readonly subject: string;
+  readonly heading: string;
+  readonly body: string;
+  /** A value shown large and spaced out, like a code. Not editable. */
+  readonly highlight?: string;
+  readonly button?: { readonly label: string; readonly url: string };
+  readonly note?: string;
+  /** Off unless an admin switches it on. */
+  readonly offByDefault?: boolean;
+  /** Can't be switched off: sign-up and password changes depend on it. */
+  readonly required?: boolean;
+}
+
+/** What an admin may change. Absent fields keep the default. */
+export interface EmailTemplateOverride {
+  readonly subject?: string | null;
+  readonly heading?: string | null;
+  readonly body?: string | null;
+  readonly buttonLabel?: string | null;
+  readonly note?: string | null;
+  readonly enabled?: boolean | null;
+}
+
+export interface RenderedEmail {
+  readonly subject: string;
+  readonly html: string;
+  readonly text: string;
+}
+
+const NAME: EmailVariable = { key: 'firstName', label: 'First name', sample: 'Priya' };
+const APP: EmailVariable = { key: 'appUrl', label: 'LessonCloud link', sample: 'https://lessoncloud.app' };
+const ACADEMY: EmailVariable = { key: 'academyUrl', label: 'Academy link', sample: 'https://academy.lessoncloud.app' };
+const CODE: EmailVariable = { key: 'code', label: 'Six-digit code', sample: '482913' };
+const LESSON: EmailVariable = { key: 'lessonTitle', label: 'Lesson title', sample: 'How seeds sprout' };
+const LESSON_URL: EmailVariable = { key: 'lessonUrl', label: 'Lesson link', sample: 'https://lessoncloud.app/workspace/lessons/1' };
+const CREDITS: EmailVariable = { key: 'credits', label: 'Credits', sample: '2,400' };
+const WORKSHOP: EmailVariable = { key: 'workshopName', label: 'Workshop name', sample: 'LessonCloud x ESRC' };
+const WORKSHOP_CODE: EmailVariable = { key: 'workshopCode', label: 'Workshop code', sample: 'C7XT89' };
+const WHERE: EmailVariable = { key: 'place', label: 'Institution and city', sample: 'Centurion University, Bhubaneswar' };
+const WHEN: EmailVariable = { key: 'dates', label: 'Dates (both days)', sample: '29 Dec 2026' };
+const HOST: EmailVariable = { key: 'hostName', label: 'Host name', sample: 'Abhi Mitra' };
+const WORKSHOP_URL: EmailVariable = { key: 'workshopUrl', label: 'Workshop link', sample: 'https://academy.lessoncloud.app/workshops' };
+
+export const EMAIL_TEMPLATES: readonly EmailTemplateDef[] = [
+  // ------------------------------------------------------------------ account
+  {
+    key: 'welcome',
+    group: 'Account',
+    name: 'Welcome',
+    trigger: 'Someone creates an account, by email or with Google.',
+    variables: [NAME, APP],
+    subject: 'Welcome to LessonCloud, {{firstName}}',
+    heading: 'Welcome to LessonCloud',
+    body: `Hi {{firstName}},
+
+Thanks for joining. LessonCloud turns a topic into a full lesson — slides, 3D models, simulations and quizzes — that you can teach in class or share with students.
+
+A good first step:
+- Tell Leo what you're teaching next, like "Photosynthesis for Grade 7".
+- Review the outline, then let Leo build the lesson.
+- Present it in class, or publish it on Discover to earn back the credits it used.`,
+    button: { label: 'Create your first lesson', url: '{{appUrl}}/workspace' },
+    note: 'Questions? Just reply to this email.',
+  },
+  {
+    key: 'signup_code',
+    required: true,
+    group: 'Account',
+    name: 'Verification code',
+    trigger: 'Someone signs up with email and needs to confirm the address.',
+    variables: [CODE],
+    subject: 'Your LessonCloud verification code',
+    heading: 'Confirm your email',
+    body: 'Use this code to finish creating your LessonCloud account.',
+    highlight: '{{code}}',
+    note: 'The code expires in 10 minutes. If you didn’t ask for it, you can ignore this email.',
+  },
+  {
+    key: 'password_reset_code',
+    required: true,
+    group: 'Account',
+    name: 'Password reset code',
+    trigger: 'Someone uses “Forgot password”.',
+    variables: [CODE],
+    subject: 'Your LessonCloud password reset code',
+    heading: 'Reset your password',
+    body: 'Use this code to reset your LessonCloud password.',
+    highlight: '{{code}}',
+    note: 'The code expires in 10 minutes. If you didn’t ask for it, your password stays as it is.',
+  },
+  {
+    key: 'password_change_code',
+    required: true,
+    group: 'Account',
+    name: 'Password change code',
+    trigger: 'A signed-in person asks to change their password.',
+    variables: [CODE],
+    subject: 'Your LessonCloud password change code',
+    heading: 'Change your password',
+    body: 'Use this code to change your LessonCloud password.',
+    highlight: '{{code}}',
+    note: 'The code expires in 10 minutes. If you didn’t ask for it, someone may know your password — reset it now.',
+  },
+  {
+    key: 'password_changed',
+    group: 'Account',
+    name: 'Password changed',
+    trigger: 'A password was changed or reset.',
+    variables: [NAME, APP],
+    subject: 'Your LessonCloud password was changed',
+    heading: 'Your password was changed',
+    body: `Hi {{firstName}},
+
+The password for your LessonCloud account was just changed, and you were signed out on your other devices.
+
+If this was you, there's nothing else to do.`,
+    button: { label: 'Not you? Reset your password', url: '{{appUrl}}/login?forgot=1' },
+    note: 'If you didn’t change it, reset your password and reply to this email so we can help.',
+  },
+  // ------------------------------------------------------------------ lessons
+  {
+    key: 'lesson_created',
+    group: 'Lessons',
+    name: 'Lesson ready',
+    trigger: 'Leo finishes building a lesson.',
+    variables: [NAME, LESSON, LESSON_URL],
+    subject: 'Your lesson “{{lessonTitle}}” is ready',
+    heading: 'Your lesson is ready',
+    body: `Hi {{firstName}},
+
+Leo has finished **{{lessonTitle}}**. Open it to review the slides, adjust anything you like, and present it in class.
+
+Publish it on Discover and the credits it used come back to you.`,
+    button: { label: 'Open the lesson', url: '{{lessonUrl}}' },
+  },
+  {
+    key: 'publish_reminder',
+    group: 'Lessons',
+    name: 'Publish reminder',
+    trigger: 'A finished lesson has stayed private for a while (daily job).',
+    variables: [NAME, LESSON, LESSON_URL, APP],
+    subject: 'Your lesson “{{lessonTitle}}” is ready to publish',
+    heading: 'Share it on Discover?',
+    body: `Hi {{firstName}},
+
+**{{lessonTitle}}** is finished but still private. Publish it on Discover and other teachers can use it — and the credits it used come back to you.`,
+    button: { label: 'Publish the lesson', url: '{{lessonUrl}}' },
+    note: 'Don’t want these reminders? Turn them off in Notifications: {{appUrl}}/workspace/notifications',
+  },
+  {
+    key: 'lesson_published',
+    group: 'Lessons',
+    name: 'Lesson published',
+    trigger: 'A lesson goes public on Discover and its refill is booked.',
+    variables: [NAME, LESSON, LESSON_URL, CREDITS, { key: 'holdDays', label: 'Days until the refill', sample: '14' }],
+    subject: '“{{lessonTitle}}” is on Discover',
+    heading: 'Thanks for sharing',
+    body: `Hi {{firstName}},
+
+**{{lessonTitle}}** is now public on Discover. The {{credits}} credits it used come back to you in {{holdDays}} days, as long as it stays public.`,
+    button: { label: 'See it on Discover', url: '{{lessonUrl}}' },
+  },
+  {
+    key: 'refill_released',
+    group: 'Lessons',
+    name: 'Credits refilled',
+    trigger: 'A published lesson’s refill is released (daily job).',
+    variables: [NAME, LESSON, CREDITS, APP],
+    subject: '{{credits}} credits are back in your account',
+    heading: 'Your credits are back',
+    body: `Hi {{firstName}},
+
+**{{lessonTitle}}** has stayed public on Discover, so the {{credits}} credits it used are back in your account.`,
+    button: { label: 'Make another lesson', url: '{{appUrl}}/workspace' },
+  },
+  {
+    key: 'refill_taken_back',
+    group: 'Lessons',
+    name: 'Credits taken back',
+    trigger: 'A published lesson is made private or removed from Discover.',
+    variables: [NAME, LESSON, CREDITS, LESSON_URL],
+    subject: 'Refilled credits for “{{lessonTitle}}” were taken back',
+    heading: 'Your lesson left Discover',
+    body: `Hi {{firstName}},
+
+**{{lessonTitle}}** is no longer public on Discover, so its {{credits}} refilled credits were taken back.
+
+Publish it again and you'll earn them back.`,
+    button: { label: 'Open the lesson', url: '{{lessonUrl}}' },
+  },
+  {
+    key: 'lesson_first_completion',
+    group: 'Lessons',
+    name: 'First student finished',
+    trigger: 'The first student completes one of your lessons.',
+    variables: [NAME, LESSON, LESSON_URL],
+    subject: 'A student just finished “{{lessonTitle}}”',
+    heading: 'Your first completion',
+    body: `Hi {{firstName}},
+
+A student has just completed **{{lessonTitle}}** — the first one to do so. Open the lesson to see how they did.`,
+    button: { label: 'See results', url: '{{lessonUrl}}' },
+  },
+  {
+    key: 'ai_task_refunded',
+    group: 'Lessons',
+    name: 'AI work refunded',
+    trigger: 'AI work stopped without finishing and its credits were refunded.',
+    variables: [NAME, { key: 'taskTitle', label: 'What was being made', sample: 'Build a lesson with Leo' }, CREDITS, APP],
+    subject: 'We refunded {{credits}} credits',
+    heading: 'Something didn’t finish',
+    body: `Hi {{firstName}},
+
+**{{taskTitle}}** stopped before it finished, so we refunded the {{credits}} credits it used. Please start it again.`,
+    button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace' },
+    offByDefault: true,
+  },
+  // ------------------------------------------------------------------ pioneers
+  {
+    key: 'pioneer_applied',
+    group: 'Pioneers',
+    name: 'Application received',
+    trigger: 'Someone applies to the Pioneers programme.',
+    variables: [NAME, APP],
+    subject: 'We got your Pioneer application',
+    heading: 'Application received',
+    body: `Hi {{firstName}},
+
+Thanks for applying to LessonCloud Pioneers. Our team reviews every application by hand, and we'll email you as soon as there's a decision.`,
+    button: { label: 'View your application', url: '{{appUrl}}/workspace/pioneers' },
+  },
+  {
+    key: 'pioneer_approved',
+    group: 'Pioneers',
+    name: 'Welcome, Pioneer',
+    trigger: 'An admin approves a Pioneer application.',
+    variables: [NAME, { key: 'pioneerNumber', label: 'Pioneer number', sample: '#001' }, CREDITS, APP],
+    subject: 'Welcome to the Pioneer Circle, Pioneer {{pioneerNumber}}',
+    heading: 'You’re a LessonCloud Pioneer',
+    body: `Hi {{firstName}},
+
+You're officially **Pioneer {{pioneerNumber}}** — one of the teachers leading the change in how classrooms learn.
+
+What's waiting for you:
+- {{credits}} welcome credits, already in your account
+- 60 days of Plus on us
+- The Pioneer Circle, and the chance to host Academy workshops`,
+    button: { label: 'Enter the Pioneer Circle', url: '{{appUrl}}/workspace/pioneers' },
+  },
+  {
+    key: 'pioneer_declined',
+    group: 'Pioneers',
+    name: 'Application not approved',
+    trigger: 'An admin declines a Pioneer application.',
+    variables: [NAME, { key: 'reason', label: 'Note from the team', sample: 'Please publish one more lesson first.' }, APP],
+    subject: 'About your Pioneer application',
+    heading: 'Not this time',
+    body: `Hi {{firstName}},
+
+Thank you for applying to LessonCloud Pioneers. We can't approve your application right now.
+
+{{reason}}
+
+You're welcome to apply again later.`,
+    button: { label: 'Keep building lessons', url: '{{appUrl}}/workspace' },
+  },
+  {
+    key: 'pioneer_inactive',
+    group: 'Pioneers',
+    name: 'We miss you',
+    trigger: 'A Pioneer has been inactive for 30 days (daily job).',
+    variables: [NAME, APP],
+    subject: 'We miss you in the Pioneer Circle',
+    heading: 'We miss you',
+    body: `Hi {{firstName}},
+
+It's been a month since we saw you. Pioneers who stay away for three more weeks leave the Circle — make a lesson or join a workshop to stay in.`,
+    button: { label: 'Make a lesson', url: '{{appUrl}}/workspace' },
+  },
+  {
+    key: 'pioneer_removed',
+    group: 'Pioneers',
+    name: 'Pioneer membership ended',
+    trigger: 'A Pioneer is removed, by an admin or after inactivity.',
+    variables: [NAME, APP],
+    subject: 'Your Pioneer membership has ended',
+    heading: 'Your membership has ended',
+    body: `Hi {{firstName}},
+
+Your place in the Pioneer Circle has ended. Your lessons and credits stay as they are, and you can apply again whenever you're ready.`,
+    button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace' },
+  },
+  {
+    key: 'passport_reward',
+    group: 'Pioneers',
+    name: 'Passport complete',
+    trigger: 'A Pioneer completes their Pioneer Passport.',
+    variables: [NAME, CREDITS, APP],
+    subject: 'Your Pioneer Passport is complete',
+    heading: 'Passport complete',
+    body: `Hi {{firstName}},
+
+You've completed your Pioneer Passport. As a thank-you, {{credits}} credits are now in your account.`,
+    button: { label: 'Open the Pioneer Circle', url: '{{appUrl}}/workspace/pioneers' },
+  },
+  // ------------------------------------------------------------------ academy
+  {
+    key: 'workshop_created',
+    group: 'Academy',
+    name: 'Workshop created',
+    trigger: 'A Pioneer creates an Academy workshop.',
+    variables: [NAME, WORKSHOP, WORKSHOP_CODE, WHERE, WHEN, { key: 'joinUrl', label: 'Joining link', sample: 'https://academy.lessoncloud.app/workshops?code=C7XT89&join=1' }, { key: 'meetingUrl', label: 'Meeting link', sample: 'https://meet.google.com/abc-defg-hij' }, WORKSHOP_URL],
+    subject: 'Your workshop code: {{workshopCode}}',
+    heading: 'Your workshop is ready',
+    body: `Hi {{firstName}},
+
+**{{workshopName}}** ({{place}}, {{dates}}) is ready. Your workshop code:
+
+[code]
+
+Share the code, or this joining link — it signs attendees in and joins them in one step:
+
+{{joinUrl}}
+
+Meeting link: {{meetingUrl}}`,
+    highlight: '{{workshopCode}}',
+    button: { label: 'Manage the workshop', url: '{{workshopUrl}}' },
+  },
+  {
+    key: 'workshop_joined',
+    group: 'Academy',
+    name: 'Joined a workshop',
+    trigger: 'Someone joins a workshop with its code or link.',
+    variables: [NAME, WORKSHOP, HOST, WHERE, WHEN, { key: 'meetingUrl', label: 'Meeting link', sample: 'https://meet.google.com/abc-defg-hij' }, WORKSHOP_URL],
+    subject: 'You’re in: {{workshopName}}',
+    heading: 'You’ve joined the workshop',
+    body: `Hi {{firstName}},
+
+You're registered for **{{workshopName}}** with {{hostName}} — {{place}}, {{dates}}.
+
+Meeting link: {{meetingUrl}}
+
+Day 1 is open now. Your host releases Day 2 when the group is ready.`,
+    button: { label: 'Start Day 1', url: '{{workshopUrl}}' },
+  },
+  {
+    key: 'workshop_day2',
+    group: 'Academy',
+    name: 'Day 2 released',
+    trigger: 'A host releases Day 2 of their workshop.',
+    variables: [NAME, WORKSHOP, HOST, WORKSHOP_URL],
+    subject: 'Day 2 of {{workshopName}} is open',
+    heading: 'Day 2 is open',
+    body: `Hi {{firstName}},
+
+{{hostName}} has opened Day 2 of **{{workshopName}}**. Finish it to earn your certificate.`,
+    button: { label: 'Start Day 2', url: '{{workshopUrl}}' },
+  },
+  {
+    key: 'workshop_certificate',
+    group: 'Academy',
+    name: 'Certificate of completion',
+    trigger: 'Someone completes a workshop and receives a certificate.',
+    variables: [NAME, WORKSHOP, { key: 'certificateUrl', label: 'Certificate link', sample: 'https://academy.lessoncloud.app/certificate/1' }],
+    subject: 'Your certificate for {{workshopName}}',
+    heading: 'Congratulations, {{firstName}}!',
+    body: `You've completed **{{workshopName}}**. Your certificate of completion is ready to view, download and share.`,
+    button: { label: 'View your certificate', url: '{{certificateUrl}}' },
+    note: 'The certificate shows completion of this LessonCloud Academy workshop. It isn’t a formal accreditation.',
+  },
+  {
+    key: 'workshop_reward',
+    group: 'Academy',
+    name: 'Host reward',
+    trigger: 'The first attendee completes a Pioneer’s workshop.',
+    variables: [NAME, WORKSHOP, CREDITS, ACADEMY],
+    subject: 'You earned {{credits}} credits for hosting',
+    heading: 'Thanks for hosting',
+    body: `Hi {{firstName}},
+
+An attendee has completed **{{workshopName}}**, so {{credits}} hosting credits are now in your account.`,
+    button: { label: 'See your workshops', url: '{{academyUrl}}/workshops#host' },
+  },
+];
+
+export const EMAIL_GROUPS: readonly EmailGroup[] = ['Account', 'Lessons', 'Pioneers', 'Academy'];
+
+/** Whether the email is sent, after an admin's switch. */
+export function emailEnabled(def: EmailTemplateDef, override?: EmailTemplateOverride | null): boolean {
+  if (def.required) return true;
+  if (override?.enabled === true || override?.enabled === false) return override.enabled;
+  return !def.offByDefault;
+}
+
+export function emailTemplate(key: string): EmailTemplateDef | undefined {
+  return EMAIL_TEMPLATES.find((t) => t.key === key);
+}
+
+/** The sample values, for previews. */
+export function sampleValues(def: EmailTemplateDef): Record<string, string> {
+  return Object.fromEntries(def.variables.map((v) => [v.key, v.sample]));
+}
+
+// ------------------------------------------------------------------ rendering
+
+const BRAND = '#4338ca';
+const INK = '#161b2e';
+const DIM = '#62646d';
+const LINE = '#e5e5e9';
+/** Images load from the live site, so they show even in emails sent from a development server. */
+const ASSETS = 'https://lessoncloud.app';
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+function fill(text: string, values: Record<string, string>): string {
+  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key: string) => values[key] ?? '');
+}
+
+/** Lines left empty by a missing value ("Meeting link: ") are dropped. */
+function dropEmptyLabels(text: string, raw: string, values: Record<string, string>): string {
+  const lines = raw.split('\n');
+  const keep = lines.filter((line) => {
+    const keys = [...line.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]!);
+    return !keys.length || keys.some((k) => (values[k] ?? '').trim());
+  });
+  return keep.length === lines.length ? text : fill(keep.join('\n'), values);
+}
+
+function inline(text: string): string {
+  return escapeHtml(text)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(https?:\/\/[^\s<]+)/g, `<a href="$1" style="color:${BRAND};word-break:break-all">$1</a>`);
+}
+
+function bodyHtml(text: string): string {
+  return text
+    .trim()
+    .split(/\n\s*\n/)
+    .map((block) => {
+      const lines = block.split('\n');
+      const items = lines.filter((l) => /^\s*-\s+/.test(l));
+      if (items.length && items.length === lines.length - (lines[0] && !/^\s*-\s+/.test(lines[0]) ? 1 : 0)) {
+        const lead = /^\s*-\s+/.test(lines[0]!) ? '' : `<p style="margin:0 0 8px">${inline(lines[0]!)}</p>`;
+        return `${lead}<ul style="margin:0 0 16px;padding-left:20px">${items
+          .map((l) => `<li style="margin:0 0 6px">${inline(l.replace(/^\s*-\s+/, ''))}</li>`)
+          .join('')}</ul>`;
+      }
+      return `<p style="margin:0 0 16px">${lines.map(inline).join('<br>')}</p>`;
+    })
+    .join('');
+}
+
+const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, '$1').trim();
+
+export function renderEmail(
+  def: EmailTemplateDef,
+  values: Record<string, string>,
+  options: { override?: EmailTemplateOverride | null; origin?: string } = {},
+): RenderedEmail {
+  const o = options.override ?? {};
+  const origin = (options.origin || 'https://lessoncloud.app').replace(/\/$/, '');
+  const pick = (edited: string | null | undefined, fallback: string) => (edited && edited.trim() ? edited : fallback);
+  const subjectT = pick(o.subject, def.subject);
+  const headingT = pick(o.heading, def.heading);
+  const bodyT = pick(o.body, def.body);
+  const noteT = o.note === undefined || o.note === null ? (def.note ?? '') : o.note;
+  const buttonLabel = def.button ? pick(o.buttonLabel, def.button.label) : '';
+
+  const subject = fill(subjectT, values).replace(/\s+/g, ' ').trim();
+  const heading = fill(headingT, values);
+  const body = dropEmptyLabels(fill(bodyT, values), bodyT, values);
+  const note = fill(noteT, values);
+  const highlight = def.highlight ? fill(def.highlight, values) : '';
+  const codeBox = highlight
+    ? `<div style="margin:8px 0 20px;padding:16px;border:1px dashed #c9c6f2;border-radius:12px;background:#f7f6ff;text-align:center;font:700 30px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:8px;color:#3730a3">${escapeHtml(highlight)}</div>`
+    : '';
+  const [beforeCode, afterCode] = body.split(/\n\s*\[code\]\s*(?:\n|$)/);
+  const placed = afterCode !== undefined;
+  const buttonUrl = def.button ? fill(def.button.url, values) : '';
+  const label = buttonLabel ? fill(buttonLabel, values) : '';
+
+  const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background:#f4f4f7;font-family:${FONT};color:${INK}">
+<span style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(plain(body.replace(/\[code\]/, '')).split('\n').find((l) => l.trim() && !/^hi\b/i.test(l.trim())) ?? '')}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f7"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+<tr><td style="padding:0 4px 18px"><a href="${origin}" style="text-decoration:none;color:${INK}"><img src="${ASSETS}/logo/icon-192.png" width="32" height="32" alt="" style="vertical-align:middle;border-radius:8px;border:0"> <span style="vertical-align:middle;font-size:18px;font-weight:700;letter-spacing:-0.02em;color:${INK}">LessonCloud</span></a></td></tr>
+<tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:16px;overflow:hidden">
+<div style="height:4px;background:linear-gradient(90deg,${BRAND},#6366f1,#f97316)"></div>
+<div style="padding:32px 32px 28px;font-size:15px;line-height:1.6">
+<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:-0.02em;color:${INK}">${escapeHtml(heading)}</h1>
+${bodyHtml(beforeCode ?? '')}
+${codeBox}
+${placed ? bodyHtml(afterCode!) : ''}
+${label && buttonUrl ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="border-radius:10px;background:${BRAND}"><a href="${escapeHtml(buttonUrl)}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px">${escapeHtml(label)}</a></td></tr></table>` : ''}
+${note.trim() ? `<p style="margin:4px 0 0;font-size:13px;line-height:1.5;color:${DIM}">${inline(note)}</p>` : ''}
+</div></td></tr>
+<tr><td style="padding:20px 8px 0;font-size:12px;line-height:1.6;color:${DIM};text-align:center">
+LessonCloud · Developed by MotionWave Studios<br>
+<a href="mailto:support@lessoncloud.app" style="color:${DIM}">support@lessoncloud.app</a> · <a href="${origin}/terms" style="color:${DIM}">Terms</a> · <a href="${origin}/privacy" style="color:${DIM}">Privacy</a>
+</td></tr>
+</table></td></tr></table></body></html>`;
+
+  const text = [
+    plain(heading),
+    '',
+    placed ? plain(body.replace(/\[code\]/, highlight)) : plain(body),
+    !placed && highlight ? `\n${highlight}\n` : '',
+    label && buttonUrl ? `${label}: ${buttonUrl}` : '',
+    note.trim() ? `\n${plain(note)}` : '',
+    '\n—\nLessonCloud · support@lessoncloud.app',
+  ]
+    .filter((line, i, all) => line !== '' || all[i - 1] !== '')
+    .join('\n');
+
+  return { subject, html, text };
+}
+
+/** First name from a full name, or a friendly fallback. */
+export const firstNameOf = (fullName: string | null | undefined) =>
+  (fullName ?? '').trim().split(/\s+/)[0] || 'there';

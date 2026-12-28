@@ -13,10 +13,6 @@ const starts = [
 export default function AcademyHomePage() {
   return (
     <div className="space-y-12">
-      <Link href="/workshops" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-indigo-950 px-6 py-4 text-white">
-        <span className="flex items-center gap-3"><Presentation size={22}/> Creating on LessonCloud · Two-day workshop</span>
-        <span className="flex items-center gap-2 text-sm font-bold">Enter workshop code <ArrowRight size={17}/></span>
-      </Link>
       <section className="mission">
         <div>
           <p className="eyebrow"><Target size={17}/> Our mission</p>
