@@ -44,6 +44,33 @@ interface SessionContextValue {
   switchTenant(tenantId: string): Promise<void>;
 }
 
+/**
+ * A copy of the last `/auth/me` answer, kept in the browser so a page load can draw the workspace at
+ * once instead of waiting on the database. It only decides what the menu shows: the API checks the
+ * real roles and permissions on every request, and the copy is replaced by a fresh answer within a
+ * moment of loading. Signing in, signing out and an ended session all clear it.
+ */
+const SESSION_CACHE_KEY = 'lc-session-cache';
+/** Other per-person copies that must go with the session (the Pioneer status). */
+const PERSONAL_CACHE_KEYS = [SESSION_CACHE_KEY, 'lc-pioneer-cache'];
+
+export function forgetCachedSession(): void {
+  try {
+    for (const key of PERSONAL_CACHE_KEYS) localStorage.removeItem(key);
+  } catch {
+    // Storage can be blocked (private mode); there is then nothing to forget.
+  }
+}
+
+function readCachedSession(): SessionView | null {
+  try {
+    const raw = localStorage.getItem(SESSION_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as SessionView) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Rotate well inside the 15-minute access-token lifetime. */
 const KEEP_ALIVE_MS = 10 * 60_000;
 
@@ -97,6 +124,26 @@ export function SessionProvider({
       ? { initialData: initialSession, initialDataUpdatedAt: initialTimestamp }
       : {}),
   });
+
+  // Draw the workspace from the saved copy straight away; the query above confirms it meanwhile.
+  useEffect(() => {
+    if (!requireAuth || !enabled || initialSession) return;
+    if (queryClient.getQueryData(['session'])) return;
+    const cached = readCachedSession();
+    if (cached) queryClient.setQueryData(['session'], cached, { updatedAt: 0 });
+  }, [requireAuth, enabled, initialSession, queryClient]);
+
+  // Keep the copy current, and drop it as soon as the session is known to be over.
+  useEffect(() => {
+    if (!requireAuth) return;
+    if (query.data) {
+      try {
+        localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(query.data));
+      } catch {
+        // Full or blocked storage only costs the instant start next time.
+      }
+    } else if ((query.error as { status?: number } | null)?.status === 401) forgetCachedSession();
+  }, [requireAuth, query.data, query.error]);
 
   useEffect(() => {
     // When the console receives a fresh SSR session after a public page cached null,
@@ -171,6 +218,7 @@ export function SessionProvider({
     hasRole: (role) => query.data?.user.roles.includes(role) ?? false,
     async signOut() {
       await apiFetch('/auth/logout', { method: 'POST', skipRefresh: true });
+      forgetCachedSession();
       optimisticMemberships = null;
       queryClient.clear();
       router.replace('/login');
@@ -194,6 +242,8 @@ export function SessionProvider({
 
 /** Remembers the workspace list a login returned, so the switcher can render immediately. */
 export function rememberMemberships(memberships: readonly Membership[]): void {
+  // A new sign-in: never draw the previous person's saved workspace.
+  forgetCachedSession();
   optimisticMemberships = memberships;
 }
 

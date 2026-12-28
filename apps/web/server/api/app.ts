@@ -30,6 +30,7 @@ import { notificationRoutes } from './modules/notifications/routes';
 import { publishReminderRoutes } from './modules/notifications/publish-reminders';
 import { feedbackRoutes } from './modules/feedback/routes';
 import { pioneerRoutes } from './modules/pioneers/routes';
+import { academyRoutes } from './modules/academy/routes';
 import { sketchfabRoutes } from './modules/tools/sketchfab';
 import { authRoutes } from './modules/auth/routes';
 import { googleRoutes } from './modules/auth/google-routes';
@@ -80,7 +81,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   configureCookieDomain(env.COOKIE_DOMAIN);
 
   app.configureCors({
-    origins: env.CORS_ORIGINS,
+    origins: [...env.CORS_ORIGINS, env.NODE_ENV === 'development' ? 'http://localhost:3100' : 'https://academy.lessoncloud.app'],
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   });
@@ -280,6 +281,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(publishReminderRoutes, { prefix: '/api/v1', env });
   await app.register(feedbackRoutes, { prefix: '/api/v1' });
   await app.register(pioneerRoutes, { prefix: '/api/v1' });
+  await app.register(academyRoutes, { prefix: '/api/v1' });
   // FR-6.5 — polling for any long-running operation, and FR-12.3 — API key management.
   await app.register(jobRoutes, { prefix: '/api/v1' });
   await app.register(learningAssetPickerRoutes, { prefix: '/api/v1', env, producer });

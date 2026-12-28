@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Box, Play } from 'lucide-react';
 import { sketchfabEmbedUrl, sketchfabModelId, type SketchfabModel } from '@lessoncloud/types';
@@ -48,6 +49,7 @@ export function SketchfabWorkbench({
 }) {
   const { can } = useSession();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const canImportPrivate = can('learning:generate-private') || can('learning:manage');
   const [input, setInput] = useState(initialLink);
   const [model, setModel] = useState<SketchfabModel | null>(null);
@@ -368,6 +370,7 @@ export function SketchfabWorkbench({
                             `/tools/sketchfab/models/${model.uid}/import`,
                             { method: 'POST' },
                           );
+                          await queryClient.invalidateQueries({ queryKey: ['learning-library'] });
                           router.push(`/workspace/library?model=${result.model.id}`);
                         } catch (error) {
                           setError((error as Error).message);

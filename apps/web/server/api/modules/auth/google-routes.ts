@@ -11,7 +11,9 @@
  * exchanged, so a cross-site login-CSRF cannot complete the flow.
  */
 import { type AuthResponse, type SessionUser } from '@lessoncloud/types';
+import { z } from 'zod';
 import { workspaceSchema } from './workspace-profile';
+import { requireTerms } from './terms';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
 import type { ApiEnv } from '../../env';
@@ -213,6 +215,7 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
 
     // The same shape as self-service signup minus the password (FR-1.1 via SSO).
     const input = parseBody(googleOnboardingSchema, request.body);
+    requireTerms(input.termsVersion);
 
     const result = await google.completeOnboarding(identity, input, requestContext(request));
     return reply.status(201).send(completeAuth(reply, result));
@@ -234,6 +237,9 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
   });
 }
 
-export const googleOnboardingSchema = workspaceSchema;
+export const googleOnboardingSchema = workspaceSchema.extend({
+  /** The Terms of Service version the person ticked; written to the audit log. */
+  termsVersion: z.string().max(20).optional(),
+});
 
 export type { OnboardingIdentity };

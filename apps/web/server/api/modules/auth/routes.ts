@@ -55,6 +55,7 @@ import {
 import { parseDurationSeconds } from '../../lib/duration';
 import { parseBody, requestContext } from '../../lib/http';
 import { ServiceUnavailableError, ConflictError, ForbiddenError } from '../../lib/errors';
+import { requireTerms } from './terms';
 import { createMailer } from '../../lib/mail';
 import { createTurnstile } from '../../lib/turnstile';
 import { createEmailCodes } from './email-codes';
@@ -178,6 +179,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
         }),
         request.body,
       );
+      requireTerms(input.termsVersion);
       if ((await loadMemberships(input.email)).length)
         throw new ConflictError(
           'This email already has an account. Sign in to continue.',

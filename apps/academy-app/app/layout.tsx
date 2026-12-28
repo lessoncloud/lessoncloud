@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: '%s — LessonCloud Academy',
   },
   description:
-    'LessonCloud Teacher Academy: Level 1 Explorer courses, learning paths, and handbook.',
+    'Learn to teach with 3D in schools, colleges and universities. Explore courses, learning paths and the LessonCloud handbook.',
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: '48x48' },

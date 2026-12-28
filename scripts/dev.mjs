@@ -2,6 +2,8 @@
  * `npm run dev`: runs the web app and the admin portal together, joined to each other.
  *
  * WEB_PORT and ADMIN_PORT change the ports (3000 and 3001). Ctrl+C stops both.
+ * The web app compiles with Turbopack (pages open in about a second instead of up to 40 on first
+ * visit); WEB_WEBPACK=1 goes back to webpack if Turbopack ever misbehaves.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -14,7 +16,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const windows = process.platform === 'win32';
 const apps = [
-  { name: 'web', dir: 'apps/web', port: Number(process.env.WEB_PORT || 3000), colour: 36 },
+  {
+    name: 'web',
+    dir: 'apps/web',
+    port: Number(process.env.WEB_PORT || 3000),
+    colour: 36,
+    turbopack: process.env.WEB_WEBPACK !== '1',
+  },
   { name: 'admin', dir: 'apps/admin-app', port: Number(process.env.ADMIN_PORT || 3001), colour: 35 },
 ];
 
@@ -42,8 +50,9 @@ const env = {
 
 const next = require.resolve('next/dist/bin/next');
 let stopping = false;
-const children = apps.map(({ name, dir, port, colour }) => {
-  const child = spawn(process.execPath, [next, 'dev', '-p', String(port)], {
+const children = apps.map(({ name, dir, port, colour, turbopack }) => {
+  const args = [next, 'dev', ...(turbopack ? ['--turbopack'] : []), '-p', String(port)];
+  const child = spawn(process.execPath, args, {
     cwd: resolve(root, dir),
     env,
     stdio: ['ignore', 'pipe', 'pipe'],

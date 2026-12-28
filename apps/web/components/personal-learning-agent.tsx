@@ -128,9 +128,19 @@ type ActivityPage = {
     modelId?: string;
     sourceId?: string;
     format?: string;
+    refunded?: boolean;
     createdAt: string;
   })[];
 };
+type WorkFilter = 'all' | 'running' | 'done' | 'failed';
+/** How a task's status reads in the history list. */
+function workState(status: string): Exclude<WorkFilter, 'all'> | 'other' {
+  if (['queued', 'active', 'awaiting_approval', 'delayed'].includes(status)) return 'running';
+  if (status === 'completed') return 'done';
+  if (status === 'failed' || status === 'expired') return 'failed';
+  return 'other';
+}
+const WORK_LABEL = { running: 'In progress', done: 'Done', failed: 'Failed', other: 'Cancelled' };
 type ComposerPanel = 'attach' | 'settings' | null;
 /**
  * Create lesson: the one place to talk, plan and build. Requests are queued as jobs for Leo,
@@ -161,6 +171,7 @@ export function PersonalLearningAgent() {
     [history, setHistory] = useState(false),
     [search, setSearch] = useState(''),
     [historyTab, setHistoryTab] = useState<'conversations' | 'activity'>('conversations'),
+    [workFilter, setWorkFilter] = useState<WorkFilter>('all'),
     [folderForm, setFolderForm] = useState(false),
     [folderTitle, setFolderTitle] = useState(''),
     [panel, setPanel] = useState<ComposerPanel>(null);
@@ -764,14 +775,40 @@ export function PersonalLearningAgent() {
                 No saved conversations match. Start a new chat to create one.
               </p>
             )}
+          {historyTab === 'activity' && (
+            <div className="agent-work-filter" role="group" aria-label="Show AI work">
+              {(['all', 'running', 'done', 'failed'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={workFilter === f}
+                  onClick={() => setWorkFilter(f)}
+                >
+                  {f === 'all' ? 'All' : WORK_LABEL[f]}
+                  <span>
+                    {f === 'all'
+                      ? activities.length
+                      : activities.filter((t) => workState(t.status) === f).length}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
           {historyTab === 'activity' &&
             activities
+              .filter((t) => workFilter === 'all' || workState(t.status) === workFilter)
               .filter((t) => (t.title + ' ' + t.kind).toLowerCase().includes(search.toLowerCase()))
               .map((t) => (
                 <article className="agent-history-task" key={t.id}>
                   <div>
                     <strong>{t.title || t.kind.replaceAll('_', ' ')}</strong>
-                    <time>{new Date(t.createdAt).toLocaleString()}</time>
+                    <span className="agent-work-meta">
+                      <span className="agent-work-state" data-state={workState(t.status)}>
+                        {WORK_LABEL[workState(t.status)]}
+                        {workState(t.status) === 'failed' && t.refunded && ' · credits refunded'}
+                      </span>
+                      <time>{new Date(t.createdAt).toLocaleString()}</time>
+                    </span>
                   </div>
                   <AgentActivity steps={t.progress ?? []} status={t.status} compact />
                   {t.threadId ? (
@@ -819,7 +856,7 @@ export function PersonalLearningAgent() {
                       Retry image
                     </button>
                   )}
-                  {t.status === 'failed' && (
+                  {(t.status === 'failed' || t.status === 'expired') && (
                     <p role="status">
                       {t.error ??
                         'This request could not finish. Your saved material is unchanged.'}

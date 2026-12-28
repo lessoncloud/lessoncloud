@@ -21,6 +21,7 @@ import {
   COUNTRIES,
   PIONEER_PLUS_DAYS,
   PIONEER_WELCOME,
+  WORKSHOP_REWARD,
   labelOf,
   type PioneerMe,
 } from '../../lib/pioneers';
@@ -64,6 +65,7 @@ function useFormat() {
 }
 
 const PERKS = (n: (v: number) => string) => [
+  { icon: BookOpen, title: 'Host Academy workshops', text: `Earn ${n(WORKSHOP_REWARD)} credits per workshop when the first attendee completes Day 2.` },
   { icon: Gift, title: `${n(PIONEER_WELCOME)} welcome credits`, text: 'Once you’re approved, to build more lessons.' },
   { icon: Rocket, title: `${PIONEER_PLUS_DAYS} days of Plus`, text: 'Ten times the monthly credits, on us, if you’re on Free.' },
   { icon: Star, title: 'Your Pioneer number', text: 'A numbered badge that shows you were here first.' },
@@ -285,6 +287,14 @@ function PioneerCircle({ me }: { me: PioneerMe }) {
         </div>
       </section>
 
+      <section className={styles.passport}>
+        <BookOpen size={34} aria-hidden/>
+        <div className={styles.passportText}>
+          <h2>Host an Academy workshop</h2>
+          <p>Share a workshop ID, track attendance and confirm completion. Earn {n(WORKSHOP_REWARD)} credits once the first attendee finishes Day 2.</p>
+        </div>
+        <a className={styles.primary} target="_blank" rel="noopener noreferrer" href={(process.env.NEXT_PUBLIC_ACADEMY_ORIGIN || (process.env.NODE_ENV==='production'?'https://academy.lessoncloud.app':'http://localhost:3100'))+'/workshops#host'}>Manage workshops ↗</a>
+      </section>
       {me.flagged && (
         <div className={styles.status} data-tone="warn">
           <div>

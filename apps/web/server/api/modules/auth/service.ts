@@ -99,6 +99,8 @@ export interface RegisterInput {
   readonly fullName: string;
   readonly email: string;
   readonly password: string;
+  /** The Terms of Service version the person accepted, for the audit log. */
+  readonly termsVersion?: string | undefined;
 }
 
 export interface LoginInput {
@@ -505,6 +507,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           afterState: {
             email: input.email,
             role: mode === 'teacher' ? 'Creator' : mode === 'learner' ? 'Learner' : 'TenantAdmin',
+            termsVersion: input.termsVersion ?? null,
           },
         },
         db,

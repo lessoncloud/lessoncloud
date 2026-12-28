@@ -46,6 +46,20 @@ export function MarketFooter() {
         <Link href="/workspace">Workspace</Link>
       </nav>
       <span>Learn through exploration.</span>
+      <div className="public-site-legal">
+        <nav aria-label="Legal">
+          <Link href="/terms">Terms of Service</Link>
+          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/credits">Credits</Link>
+          <a href="mailto:support@lessoncloud.app">support@lessoncloud.app</a>
+        </nav>
+        <span>
+          © {new Date().getFullYear()} LessonCloud · Developed by MotionWave Studios · 3D models provided by{' '}
+          <a href="https://sketchfab.com" target="_blank" rel="noreferrer">
+            Sketchfab
+          </a>
+        </span>
+      </div>
     </footer>
   );
 }

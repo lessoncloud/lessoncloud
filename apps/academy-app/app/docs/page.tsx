@@ -20,7 +20,7 @@ export default function DocsIndexPage() {
         <h2 className="text-xl font-semibold text-ink">Start with the path that fits you</h2>
         <ul className="mt-4 space-y-2 text-ink-dim">
           <li>
-            Teachers new to 3D: read{' '}
+            Educators new to 3D: read{' '}
             <Link href="/docs/getting-started" className="font-semibold text-brand">
               Getting started
             </Link>
@@ -31,11 +31,14 @@ export default function DocsIndexPage() {
             .
           </li>
           <li>
-            Teachers who already make lessons: open the{' '}
+            Educators who already make lessons: open the{' '}
             <Link href="/paths" className="font-semibold text-brand">
               learning path
             </Link>{' '}
             and pick Level 2 or Level 3.
+          </li>
+          <li>
+            College and university faculty can <Link href="/docs/higher-education" className="font-semibold text-brand">plan a lecture, lab or seminar</Link>.
           </li>
           <li>
             Learners: read{' '}

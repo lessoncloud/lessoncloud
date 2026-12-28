@@ -75,7 +75,8 @@ class Boundary extends Component<{
   retry: () => void;
   fail: () => void;
 }> {
-  override componentDidCatch() {
+  override componentDidCatch(error: unknown) {
+    console.error('[viewer] could not display the model:', error);
     this.props.fail();
   }
   override state = { failed: false };

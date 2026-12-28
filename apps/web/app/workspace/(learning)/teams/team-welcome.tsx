@@ -25,6 +25,24 @@ const examples = [
     ],
   },
   {
+    title: 'How does a gear train change speed?',
+    topic: 'College · Mechanical engineering lab',
+    steps: [
+      'Predict the output speed when a 12-tooth gear drives a 36-tooth gear.',
+      'Rotate the input three times and count the output rotations. Repeat with an idler gear.',
+      'Explain which change affects direction and which changes the speed ratio.',
+    ],
+  },
+  {
+    title: 'What can a protein model tell us?',
+    topic: 'University · Postgraduate biochemistry seminar',
+    steps: [
+      'Choose a published protein structure and identify a claim from the paper.',
+      'Rotate the model, locate the region relevant to the claim and compare it with the paper’s figure.',
+      'Separate direct observations from interpretations and identify one limitation of a static model.',
+    ],
+  },
+  {
     title: 'How does blood travel through the heart?',
     topic: 'Biology',
     steps: [

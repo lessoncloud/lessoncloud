@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, Route } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Route, Presentation } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -17,14 +17,15 @@ export function AcademyShell({ children }: { children: ReactNode }) {
             <img src="/logo/lessoncloud-icon.svg" alt="" width={28} height={28} />
             <span>LessonCloud <span className="text-brand">Academy</span></span>
           </Link>
-          <div className="flex w-full items-center justify-between gap-2 text-sm font-semibold sm:w-auto sm:gap-6 text-ink-dim">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 text-sm font-semibold sm:w-auto sm:gap-6 text-ink-dim">
+            <Link href="/workshops" className="flex items-center gap-2 hover:text-brand"><Presentation size={16} className="hidden sm:block"/> Workshops</Link>
             <Link href="/paths" className="flex items-center gap-2 hover:text-brand">
               <Route size={16} className="hidden sm:block"/> Learning path
             </Link>
             <Link href="/docs" className="flex items-center gap-2 hover:text-brand">
               <BookOpen size={16} className="hidden sm:block"/> Handbook
             </Link>
-            <a href={LESSONCLOUD_ORIGIN} className="flex items-center gap-2 hover:text-brand">
+            <a href={LESSONCLOUD_ORIGIN} className="hidden items-center gap-2 hover:text-brand lg:flex">
               LessonCloud <ArrowUpRight size={16}/>
             </a>
             <AccountMenu />
@@ -36,7 +37,7 @@ export function AcademyShell({ children }: { children: ReactNode }) {
       </main>
       <footer className="border-t border-hairline">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-ink-dim">
-          <span>LessonCloud Academy</span>
+          <Link href="/profile">My Academy profile</Link>
           <span>3D in Every Classroom</span>
         </div>
       </footer>

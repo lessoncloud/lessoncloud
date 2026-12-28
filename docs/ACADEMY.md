@@ -7,7 +7,7 @@ Local workspace: `npm run dev` → [http://localhost:3000/workspace](http://loca
 
 The documented production host is `academy.lessoncloud.app`.
 
-Level 1 is named **Explorer** in the Teacher Academy course drafts dated 26 December 2026. Level 2 and Level 3 names are still pending. Academy does not mark quizzes or issue certificates yet.
+Level 1 is named **Explorer** in the Teacher Academy course drafts dated 26 December 2026. Level 2 and Level 3 names are still pending. Self-study articles are ungraded. Facilitated workshops have their own credentials.
 
 ## Where the content lives
 
@@ -91,3 +91,20 @@ Refresh a screenshot when the matching workspace screen changes, then update the
 ## Hosting
 
 Academy is a separate Next.js app (`apps/academy-app`) with its own `vercel.json`. It has no sign-in of its own and does not store lesson files. The header asks lessoncloud.app who is signed in (`components/account-menu.tsx`, `GET /api/v1/auth/me?optional=true` with the browser's cookies) and shows their name, a link to their workspace and Sign out; otherwise a Sign in link. In production `https://academy.lessoncloud.app` must be in the web app's `CORS_ORIGINS`.
+
+## Creating on LessonCloud v1.0.0
+
+Apply migration 07 to enable registration. The Academy app serves /workshops, /profile and /credentials/[id]. The web app handles authentication and all writes. Set ACADEMY_TRAINER_IDS on web to a comma-separated list of approved user UUIDs. PlatformAdmin accounts can also host.
+
+1. Create a run in Trainer desk and show the six-character code. Attendees sign in, join and save each step. Preview records nothing.
+2. Use the 44-slide trainer deck alongside the attendee steps. Tool buttons launch the workspace in a new tab. Refresh attendance and export the roster as needed. Closing registration preserves existing access.
+3. Release Day 2 from Trainer desk before slide 28. Attendees refresh and resume. At slide 38 explain that classroom follow-up is optional. The final save on slide 44 issues the credential immediately.
+4. Anyone with the certificate URL can verify the recipient, workshop version and date. Keep participant exports private.
+
+The shared pathway lives in packages/types/src/academy.ts. Preserve saved indices when revising content. The four bundled GLBs are CC BY 4.0 with source and artist links in components/workshops/model.tsx.
+
+### Pioneer hosting
+
+Approved Pioneers can open Manage workshops in Pioneer Circle. Copy ID shares the six-character code. Copy invite link pre-fills it. The attendee still signs in and confirms registration. Only the host sees that workshop’s roster.
+
+Once Day 2 is released, the host can confirm in-person completion. This issues the certificate and closes editing without filling in missing responses. The first qualifying completion (online or confirmed) grants an approved Pioneer host 5,000 credits. The certificate and grant share a transaction. The unique ledger key is `workshop-reward:<workshopId>`.

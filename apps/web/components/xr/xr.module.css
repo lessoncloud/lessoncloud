@@ -116,59 +116,220 @@
   font: 700 14px/1 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
-.dialog {
-  width: min(440px, calc(100vw - 32px));
+.dialog.dialog[open] {
+  display: block;
+  inset: 0;
+  margin: auto;
+  width: min(720px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
   border: 0;
-  border-radius: 18px;
-  padding: 20px 22px;
+  border-radius: 20px;
+  padding: 0;
   color: #161b2e;
-  box-shadow: 0 24px 60px rgba(20, 20, 50, 0.3);
+  background: #fff;
+  box-shadow: 0 30px 80px rgba(20, 20, 50, 0.35);
 }
 
 .dialog::backdrop {
-  background: rgba(15, 18, 35, 0.45);
+  background: rgba(15, 18, 35, 0.5);
+  backdrop-filter: blur(6px);
 }
 
-.dialog header {
+.dialogHead {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #eceef4;
 }
 
-.dialog h2 {
+.dialogHead > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.dialogHead h2 {
   margin: 0;
   font-size: 18px;
+  line-height: 1.25;
 }
 
-.dialog header button {
+.dialogHead p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #62646d;
+}
+
+.dialogIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #6d5ef0, #4f46e5);
+  color: #fff;
+}
+
+.dialogHead button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
   border: 0;
-  background: none;
+  border-radius: 10px;
+  background: #f3f4f8;
+  color: #3f414a;
   cursor: pointer;
-  padding: 6px;
+}
+
+.dialogHead button:hover {
+  background: #e7e8f0;
+}
+
+.dialogBody {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 20px;
+  padding: 20px;
+  align-items: stretch;
+}
+
+.qrCard {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  border-radius: 16px;
+  background: #f5f5fb;
+  border: 1px solid #e7e7f2;
 }
 
 .qr {
-  width: 200px;
-  height: 200px;
-  margin: 14px auto;
+  width: 268px;
+  height: 268px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #fff;
 }
 
+.qr {
+  position: relative;
+  border: 0;
+  cursor: zoom-in;
+}
+
+.qr > span:first-child,
 .qr svg {
+  display: block;
   width: 100%;
   height: 100%;
 }
 
-.dialog ul {
-  margin: 0 0 10px;
-  padding-left: 18px;
+.qrActions {
+  display: flex;
+  width: 100%;
+}
+
+.dialog[data-big] .dialogBody {
+  grid-template-columns: 1fr;
+}
+
+.dialog[data-big] .qr {
+  width: min(calc(100dvh - 300px), calc(100vw - 112px), 560px);
+  height: min(calc(100dvh - 300px), calc(100vw - 112px), 560px);
+  cursor: zoom-out;
+}
+
+.qrCard figcaption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #4a4c55;
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  border: 1px solid #d9d9ea;
+  border-radius: 10px;
+  background: #fff;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #3b2fb0;
+  cursor: pointer;
+}
+
+.copy:hover {
+  border-color: #5b4bdb;
+}
+
+.steps {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #eceef4;
+  border-radius: 14px;
+}
+
+.stepIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #eef0ff;
+  color: #4f46e5;
+}
+
+.steps strong {
+  display: block;
   font-size: 14px;
-  line-height: 1.5;
 }
 
-.dialog li + li {
-  margin-top: 6px;
-}
-
-.dialog small {
+.steps strong small {
+  font-weight: 400;
   color: #62646d;
+}
+
+.steps p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #3f414a;
+}
+
+.dialogFoot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid #eceef4;
+  font-size: 12px;
+  color: #62646d;
+}
+
+@media (max-width: 600px) {
+  .dialogBody {
+    grid-template-columns: 1fr;
+  }
 }
