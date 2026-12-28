@@ -186,7 +186,14 @@ export function SessionProvider({
       if (document.visibilityState !== 'visible') return;
       if (Date.now() - lastRefresh < KEEP_ALIVE_MS) return;
       lastRefresh = Date.now();
-      const ok = await refreshSession();
+      let ok = false;
+      try {
+        ok = await refreshSession();
+      } catch {
+        // Couldn't be checked (an outage): try again in a minute instead of a full interval.
+        lastRefresh = Date.now() - KEEP_ALIVE_MS + 60_000;
+        return;
+      }
       if (!ok && requireAuth) void query.refetch();
     };
     const timer = window.setInterval(() => void keepAlive(), 60_000);

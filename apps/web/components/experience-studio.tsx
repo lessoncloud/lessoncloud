@@ -226,6 +226,8 @@ function Editor({ storageKey }: { storageKey: string }) {
   const [localCopy, setLocalCopy] = useState<Draft>();
   /** Opened from "Build Simulation": start empty with the AI bar ready. */
   const [simulationMode, setSimulationMode] = useState(false);
+  /** What to build at once, when a prompt on Home opened the builder. */
+  const [firstRequest, setFirstRequest] = useState('');
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -273,6 +275,14 @@ function Editor({ storageKey }: { storageKey: string }) {
     else if (resume) void load(localDraft(storageKey));
     else if (new URLSearchParams(window.location.search).get('mode') === 'simulation') {
       setSimulationMode(true);
+      const url = new URL(window.location.href);
+      const prompt = url.searchParams.get('prompt')?.trim();
+      if (prompt) {
+        setFirstRequest(prompt.slice(0, 2000));
+        // A reload must not build, and charge for, the same thing again.
+        url.searchParams.delete('prompt');
+        window.history.replaceState(null, '', url.pathname + url.search);
+      }
       setBusy('');
     } else {
       setBusy('');
@@ -329,6 +339,12 @@ function Editor({ storageKey }: { storageKey: string }) {
       provenance && result.project.sim ? { ...result.project, sim: { ...result.project.sim, provenance } } : result.project;
     if (result.changes.length) {
       edit(project);
+      // A scene built from nothing opens on the view the AI framed for it.
+      const opening = !doc.parts.length && !doc.sim ? project.shots[0] : undefined;
+      if (opening) {
+        go(opening);
+        setShot(0);
+      }
       await loadLibraryModels(project);
     }
     return result;
@@ -895,6 +911,7 @@ function Editor({ storageKey }: { storageKey: string }) {
               assets={assets}
               apply={(answer) => applyOps(answer.ops, answer.provenance)}
               autoFocus={simulationMode}
+              request={firstRequest}
               hero={!doc.parts.length && !doc.sim && !heroClosed ? emptyHero : undefined}
               undo={() => history(true)}
               onAccept={() => setHeroClosed(true)}

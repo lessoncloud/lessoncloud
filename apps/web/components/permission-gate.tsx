@@ -13,9 +13,7 @@
  * enforces and the navigation uses to decide whether to show the door at all, which keeps one
  * matrix in charge of all three.
  *
- * The refusal is deliberately informative rather than blank: it names the permission, the roles the
- * caller actually holds, and states plainly that nothing was requested — because "why can't I open
- * this?" is the only question the screen needs to answer.
+ * The refusal says what the page needs, in which workspace, and who can change it.
  */
 import Link from 'next/link';
 
@@ -50,36 +48,27 @@ export function RequirePermission({
 
   // Before the session resolves there is nothing to refuse yet. Showing the panel here would make
   // every first paint claim a permission problem, so the gate stays neutral instead.
-  if (isLoading || !session) return <LoadingBlock label="Resolving permissions" />;
+  if (isLoading || !session) return <LoadingBlock label="Checking your access" />;
 
   return (
     <div className="mx-auto max-w-2xl">
       <Panel
-        title="Access refused"
-        right={<span className="font-mono text-[12px] text-ink-dim">§3.6 · permission matrix</span>}
+        title="No access"
       >
         <div className="px-5 py-6">
           <h2 className="font-medium leading-[1.1] tracking-[-0.021em] text-ink text-2xl">
-            This screen is not open to {session.user.roles.join(' / ') || 'this role'}.
+            You don’t have access to this page
           </h2>
 
           <p
             className="mt-4 max-w-[62ch] text-[13.5px] leading-relaxed"
             style={{ color: 'var(--vs-fg-dim)' }}
           >
-            Opening it needs{' '}
+            It needs permission to{' '}
             <strong style={{ color: 'var(--fc-fg)' }}>
-              {PERMISSION_LABEL[permission] ?? permission}
-            </strong>{' '}
-            (<code className="font-mono text-[12px] text-ink-dim">{permission}</code>), which the
-            §3.6 permission matrix does not grant to{' '}
-            {session.user.roles.length > 1 ? 'any of your roles' : 'your role'} in{' '}
-            {session.tenant.name}.
-          </p>
-
-          <p className="mt-3 text-[13px] leading-relaxed" style={{ color: 'var(--vs-fg-faint)' }}>
-            Nothing was requested — the check ran before this page loaded, so the API was never
-            asked for data you cannot read.
+              {(PERMISSION_LABEL[permission] ?? 'use this page').replace(/^./, (c) => c.toLowerCase())}
+            </strong>
+            , which your account doesn’t have in {session.tenant.name}.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-2">
@@ -101,9 +90,7 @@ export function RequirePermission({
             className="text-[12px] tracking-[0.01em] text-ink-faint mt-6 border-t pt-4 leading-relaxed"
             style={{ borderColor: 'var(--vs-line)' }}
           >
-            Ask a workspace administrator if you need this access. The request has to come from
-            them, in this workspace, because roles are per-workspace and a change takes effect on
-            your next request.
+            If you need it, ask an administrator of this workspace to change your role.
           </div>
         </div>
       </Panel>

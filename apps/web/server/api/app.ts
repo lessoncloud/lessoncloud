@@ -223,6 +223,22 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
 
     // Framework-level errors (body size/parse limits, rate limiting).
     const failure = error instanceof Error ? error : new Error('Unknown request failure');
+    // The database went away in the middle of a request. Prisma wraps the gateway's error in its own.
+    if (failure.message.includes('gateway_unreachable')) {
+      request.log.error({ err: error }, 'database unreachable');
+      reply
+        .status(503)
+        .send(
+          errorBody(
+            request,
+            503,
+            'DATABASE_UNAVAILABLE',
+            'LessonCloud can’t reach its database right now. Your saved work is safe. Try again in a few minutes.',
+            debug(request, error),
+          ),
+        );
+      return;
+    }
     const statusCode =
       'statusCode' in failure && typeof failure.statusCode === 'number' ? failure.statusCode : 500;
     const code =

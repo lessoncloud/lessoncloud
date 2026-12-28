@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { withTenant } from '@lessoncloud/db';
 import { detectLessonLanguage, LESSON_LANGUAGES } from '@lessoncloud/types';
-import { NOTHING_VISIBLE, reviewSceneAnswer, simLayer, vec3, type ProjectLike, type SceneAnswerReview } from '@lessoncloud/types/scene';
+import { mergeSceneOps, NOTHING_VISIBLE, readSceneAnswer, reviewSceneAnswer, simLayer, vec3, type ProjectLike, type SceneAnswerReview } from '@lessoncloud/types/scene';
 import type { ApiApp } from '../../lib/router';
 import type { ApiEnv } from '../../env';
-import { AiError, aiConfig, chat, parseJsonAnswer, requireAi, type ChatMessage } from '../../lib/ai';
+import { AiError, aiConfig, chat, requireAi, type ChatMessage } from '../../lib/ai';
 import { ConflictError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { SCENE_AUTHOR_VERSION, sceneAuthorSystemPrompt } from './scene-author-prompt';
@@ -15,7 +15,7 @@ import { SCENE_AUTHOR_VERSION, sceneAuthorSystemPrompt } from './scene-author-pr
  * The browser sends the teacher's request, the scene, and an outline of its objects and model
  * pieces. The AI answers with a list of changes (packages/types/src/scene/ops.ts). The server
  * applies them to a copy of the scene and checks the result (broken references, bad formulas,
- * unknown components, too many particles); if anything is wrong it asks the AI once to fix it.
+ * unknown components, too many particles); if anything is wrong it asks the AI once for corrections.
  * The browser then applies the same changes itself, as one undo step.
  */
 
@@ -82,17 +82,26 @@ function compact(value: unknown) {
   );
 }
 
-type Attempt = SceneAnswerReview & { text: string };
+type Attempt = SceneAnswerReview & { text: string; title?: string };
+
+/** The host ends a request at 300 s: finish before that, and only start a repair it leaves time for. */
+const BUDGET_MS = 280_000;
+const REPAIR_NEEDS_MS = 60_000;
 
 /** Reads one answer: which changes are usable, and everything wrong with the result. */
-function judge(text: string, project: ProjectLike, pieces: Record<string, string[]>, library: Set<string>, request: string): Attempt {
-  let answer: unknown;
-  try {
-    answer = parseJsonAnswer(text);
-  } catch {
-    return { text, summary: '', ops: [], problems: ['The answer was not valid JSON.'] };
-  }
-  return { text, ...reviewSceneAnswer(answer, project, pieces, library, request) };
+function judge(text: string, project: ProjectLike, pieces: Record<string, string[]>, library: Set<string>, request: string, first?: Attempt): Attempt {
+  const answer = readSceneAnswer(text);
+  const title = answer.title ?? first?.title;
+  const review = reviewSceneAnswer(
+    {
+      title,
+      summary: first?.summary || answer.summary,
+      ops: (first ? mergeSceneOps(first.ops, answer.ops) : answer.ops).slice(0, 400),
+    },
+    project, pieces, library, request,
+  );
+  const unread = answer.unread.slice(0, 8).map((line) => `This line is not valid JSON: ${line}`);
+  return { text, title, ...review, problems: [...review.problems, ...unread] };
 }
 
 export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
@@ -102,7 +111,8 @@ export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
     async (request) => {
       const p = request.principal!;
       requirePrivateAuthor(p);
-      const ai = requireAi(aiConfig(env, p));
+      const deadline = Date.now() + BUDGET_MS;
+      const ai = { ...requireAi(aiConfig(env, p)), deadline };
       const input = requestBody.parse(request.body);
       const project = input.project as unknown as ProjectLike;
 
@@ -155,7 +165,7 @@ export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
       ];
       const ask = async (list: ChatMessage[], temperature: number) => {
         try {
-          return await chat(ai, list, { json: true, maxTokens: 8000, temperature, timeoutMs: 150_000, feature: 'scene_author' });
+          return await chat(ai, list, { maxTokens: 8000, temperature, timeoutMs: 230_000, feature: 'scene_author' });
         } catch (error) {
           if (error instanceof AiError)
             throw new ConflictError(
@@ -171,25 +181,23 @@ export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
       };
 
       let best = judge(await ask(messages, 0.4), project, input.pieces, library, input.request);
-      if (best.problems.length) {
-        // One repair pass with the exact problems.
-        const repaired = judge(
-          await ask(
+      const usable = best.ops.length > 0 && !best.problems.includes(NOTHING_VISIBLE);
+      if (best.problems.length && (!usable || deadline - Date.now() > REPAIR_NEEDS_MS)) {
+        // One repair pass: only the corrections, put on top of what was already right.
+        const again = ask(
             [
               ...messages,
               { role: 'assistant', content: best.text.slice(0, 60_000) },
               {
                 role: 'user',
-                content: `The app found these problems:\n- ${best.problems.join('\n- ')}\n\nReply with the complete corrected JSON: {"title": "...", "summary": "...", "ops": [the full list of changes]}.`,
+                content: `The app found these problems:\n- ${best.problems.join('\n- ')}\n\nReply with only the corrected and missing changes, one JSON object per line. To correct something you added, add it again with the same id. Don't repeat changes that were fine.`,
               },
             ],
             0.2,
-          ),
-          project,
-          input.pieces,
-          library,
-          input.request,
         );
+        // If the repair fails, a first answer that already shows something is kept.
+        const text = await (usable ? again.catch(() => null) : again);
+        const repaired = text === null ? best : judge(text, project, input.pieces, library, input.request, best);
         if (repaired.ops.length && (repaired.problems.length < best.problems.length || !best.ops.length)) best = repaired;
       }
       if (!best.ops.length || best.problems.includes(NOTHING_VISIBLE))

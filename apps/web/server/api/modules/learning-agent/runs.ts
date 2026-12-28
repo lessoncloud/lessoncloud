@@ -1,3 +1,4 @@
+import { gatewayQuery, rowsToObjects } from '@lessoncloud/db/db-gateway';
 import { safeLearningEvent } from '../learning-hub/telemetry';
 import { withTenant, type Prisma } from '@lessoncloud/db';
 import type { ApiApp } from '../../lib/router';
@@ -139,6 +140,64 @@ export async function learningRunRoutes(app: ApiApp) {
         'x-accel-buffering': 'no',
       },
     });
+  });
+  /**
+   * The caller's own AI calls and lesson builds from the last day, for the harness map: when each
+   * ran, for which step, and how many tokens it used. Never what was asked or answered.
+   */
+  app.get('/learning/harness/requests', auth, async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const p = request.principal!;
+    const iso = (column: string) => `DATE_FORMAT(${column}, '%Y-%m-%dT%H:%i:%s.%fZ')`;
+    const [jobs, tasks] = await gatewayQuery([
+      {
+        sql: `SELECT id, SUBSTRING(entity_id, 38) AS feature, status, error,
+            ${iso('created_at')} AS createdAt, ${iso('started_at')} AS startedAt, ${iso('finished_at')} AS finishedAt,
+            JSON_UNQUOTE(JSON_EXTRACT(payload, '$.trace.step')) AS step,
+            JSON_UNQUOTE(JSON_EXTRACT(payload, '$.trace.label')) AS label,
+            JSON_UNQUOTE(JSON_EXTRACT(payload, '$.trace.run')) AS run,
+            CAST(JSON_EXTRACT(payload, '$.maxTokens') AS CHAR) AS maxTokens,
+            CAST(JSON_EXTRACT(result, '$.usage.input') AS CHAR) AS tokensIn,
+            CAST(JSON_EXTRACT(result, '$.usage.output') AS CHAR) AS tokensOut,
+            CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(result, '$.text'))) AS charsOut,
+            CHAR_LENGTH(JSON_EXTRACT(payload, '$.messages')) AS charsIn
+          FROM jobs
+          -- Only ids are sorted: an answer can be over a megabyte, too much for MySQL's sort buffer.
+          JOIN (SELECT id AS latest FROM jobs
+            WHERE tenant_id = ? AND entity_type = 'ai_call' AND entity_id LIKE CONCAT(?, ':%')
+              AND created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY
+            ORDER BY created_at DESC LIMIT 200) recent ON recent.latest = jobs.id`,
+        params: [p.tenantId, p.userId],
+      },
+      {
+        sql: `SELECT id, status, error, progress, ${iso('created_at')} AS createdAt, ${iso('updated_at')} AS updatedAt,
+            LEFT(JSON_UNQUOTE(JSON_EXTRACT(input, '$.context.outline.title')), 200) AS title
+          FROM learning_tasks
+          WHERE tenant_id = ? AND owner_id = ? AND kind = 'agent_turn'
+            AND created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY
+          ORDER BY created_at DESC LIMIT 20`,
+        params: [p.tenantId, p.userId],
+      },
+    ]);
+    const count = (value: unknown) => (value === null || value === undefined || value === 'null' ? null : Number(value));
+    return {
+      now: new Date().toISOString(),
+      calls: rowsToObjects<Record<string, string | number | null>>(jobs!)
+        .map((job) => ({
+          ...job,
+          maxTokens: count(job.maxTokens),
+          tokensIn: count(job.tokensIn),
+          tokensOut: count(job.tokensOut),
+          charsIn: count(job.charsIn),
+          charsOut: count(job.charsOut),
+          createdAt: String(job.createdAt),
+        }))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      builds: rowsToObjects<Record<string, unknown>>(tasks!).map((task) => ({
+        ...task,
+        progress: typeof task.progress === 'string' ? JSON.parse(task.progress) : (task.progress ?? []),
+      })),
+    };
   });
   app.get('/learning/source-collections', auth, async (request) => ({
     collections: await withTenant(request.principal!.tenantId, (db) =>

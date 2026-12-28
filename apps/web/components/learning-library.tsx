@@ -153,7 +153,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
           <p className="library-upload-hint">
             {usage.data && (
               <span>
-                {usage.data.count} models · {(usage.data.logicalBytes / 1048576).toFixed(1)} of 200
+                {usage.data.count} {usage.data.count === 1 ? 'model' : 'models'} · {(usage.data.logicalBytes / 1048576).toFixed(1)} of 200
                 MiB used.{' '}
               </span>
             )}

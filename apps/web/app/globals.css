@@ -2096,6 +2096,7 @@ input[type='checkbox'] {
 }
 .agent-pill {
   display: inline-flex;
+  justify-self: start;
   align-items: center;
   justify-content: center;
   gap: 7px;
@@ -7157,6 +7158,11 @@ input[type='checkbox'] {
 @media (max-width: 760px) {
   .file-browser {
     grid-template-columns: minmax(0, 1fr);
+    /* Spare height goes to the files, not to the folder button. */
+    grid-template-rows: auto;
+    grid-auto-rows: auto;
+    align-content: start;
+    min-height: 0;
   }
   .file-navigation-toggle {
     display: flex;
@@ -9028,7 +9034,7 @@ input[type='checkbox'] {
 .presentation-tool-button:hover,.presentation-layout-control:hover { border-color:#dedee6; background:#fff; }
 .presentation-tool-button:disabled { opacity:.45; cursor:not-allowed; }
 .presentation-layout-control { border-color:#dedee6; background:#fff; }
-.presentation-layout-control select { max-width:125px; border:0; background:transparent; color:inherit; font:inherit; outline:0; }
+.presentation-layout-control select { max-width:175px; border:0; background:transparent; color:inherit; font:inherit; outline:0; }
 .presentation-editor-workspace { display:grid; grid-template-columns:176px minmax(0,1fr); min-height:480px; }
 .presentation-slide-rail { display:flex; min-width:0; flex-direction:column; gap:10px; padding:13px 11px; overflow:auto; border-right:1px solid #e6e6eb; background:#fafafd; }
 .presentation-slide-rail-heading { display:flex; align-items:center; justify-content:space-between; padding:1px 3px 4px; color:#606271; font-size:12px; }
@@ -11506,6 +11512,7 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
  * ------------------------------------------------------------------------- */
 .home {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 56px;
   width: min(1120px, 100%);
   margin: 0 auto;
@@ -11513,6 +11520,7 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
 }
 .home-hero {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 22px;
 }
@@ -11629,6 +11637,24 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
 .home-composer textarea::placeholder {
   color: #8d8f98;
 }
+/* On a phone the words get the whole width, with the buttons in a row under them. */
+@media (max-width: 640px) {
+  .home-composer {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 24px;
+  }
+  .home-composer textarea {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  .home-composer .home-orb {
+    display: none;
+  }
+  .home-composer .home-plus {
+    margin-right: auto;
+  }
+}
 .home-badge {
   align-self: center;
   padding: 3px 9px;
@@ -11675,6 +11701,7 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
 .home-actions > a,
 .home-actions > button {
   display: grid;
+  align-content: start;
   justify-items: center;
   gap: 4px;
   width: 190px;
@@ -11712,6 +11739,70 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
   color: #7a7c85;
 }
 
+.home-recent {
+  display: grid;
+  gap: 14px;
+}
+.home-recent header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.home-recent h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #15161c;
+}
+.home-recent header button {
+  min-height: 36px;
+  padding: 0 12px;
+  margin-right: -12px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4338ca;
+}
+.home-recent header button:hover { background: #f1f1fc; }
+.home-recent ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-recent li a {
+  display: grid;
+  gap: 2px;
+  height: 100%;
+  padding: 14px 16px;
+  border: 1px solid #ececf0;
+  border-radius: 14px;
+  background: #fff;
+}
+.home-recent li a:hover { border-color: #c9c8f3; background: #fbfbff; }
+.home-recent li :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-recent li strong { font-size: 15px; font-weight: 600; color: #15161c; }
+.home-recent li span { font-size: 13px; color: #6b6d76; }
+.home-recent li small {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: #6b6d76;
+}
+.home-recent li b { font-weight: 600; color: #4338ca; }
+.home-recent li time { margin-left: auto; }
+.home-recent [data-status='ready'] b { color: #1d7a45; }
+.home-recent [data-status='stopped'] b { color: #b3261e; }
+
 .home-banner {
   display: grid;
   gap: 16px;
@@ -11746,12 +11837,17 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
   font-size: 14px;
   color: #6b6d76;
 }
+.home-banner-card li {
+  position: relative;
+  padding-left: 16px;
+}
 .home-banner-card li::before {
   content: '';
-  display: inline-block;
+  position: absolute;
+  top: 0.55em;
+  left: 0;
   width: 6px;
   height: 6px;
-  margin: 0 10px 2px 0;
   border-radius: 50%;
   background: #a5a8f3;
 }
@@ -12605,7 +12701,8 @@ body:has(.agent-shell-v2) {
   gap: 2px;
   padding: 10px 12px;
   border: 1px solid #e4e2f0;
-  border-left: 6px solid var(--t);
+  /* Mixed with grey so a white or very pale template still has a visible edge. */
+  border-left: 6px solid color-mix(in srgb, var(--t) 85%, #6b6888);
   border-radius: 12px;
   background: #fff;
   font-weight: 600;
@@ -12625,7 +12722,6 @@ body:has(.agent-shell-v2) {
 .tpl-tabs button[aria-pressed='true'] {
   background: color-mix(in srgb, var(--t) 35%, #fff);
   border-color: #4f46e5;
-  border-left-color: var(--t);
 }
 .tpl-tabs button:focus-visible {
   outline: 2px solid #4f46e5;
@@ -15561,31 +15657,6 @@ body:has(.agent-shell-v2) {
   width: 100vw;
   height: 100vh;
   pointer-events: none;
-}
-.build-done {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  padding: 36px 20px 28px;
-  text-align: center;
-  animation: build-done-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
-}
-.build-done-title {
-  margin: 8px 0 0;
-  color: #161b2e;
-  font-size: 22px;
-  font-weight: 700;
-}
-.build-done-sub {
-  margin: 0;
-  color: #6b6d78;
-  font-size: 14px;
-}
-@keyframes build-done-pop {
-  from { opacity: 0; transform: scale(0.85); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .build-done { animation: none; }
 }
 
 /* Lesson playground: logo, Draft/Published badge, Review & share modal */

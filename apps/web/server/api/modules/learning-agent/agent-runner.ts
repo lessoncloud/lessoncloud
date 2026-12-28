@@ -18,6 +18,7 @@ import {
   type LessonPlan,
 } from '@lessoncloud/types';
 import { aiConfig, type AiConfig } from '../../lib/ai';
+import { attachedSources } from '../../lib/source-text';
 import { tagLessonCharges } from '../../lib/credit-ledger';
 import type { ApiEnv } from '../../env';
 import { lessonAsset, validatePlan } from '../lesson-plans/service';
@@ -182,9 +183,18 @@ export function startAgentTurn(env: ApiEnv, p: AuthPrincipal, taskId: string) {
   inBackground(() => runAgentTurn(ai, p, taskId));
 }
 
+const RUN_BUDGET_MS = 245_000;
+
 export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: string) {
   // Charges are tagged with the task until the lesson exists, then moved onto it.
-  let ai: AiConfig = { ...aiFor, lessonPlanId: aiFor.lessonPlanId ?? taskId };
+  // The host ends a request after 300 seconds, and a build cut off there never finishes. So AI steps
+  // stop early enough to save the lesson with what is written.
+  let ai: AiConfig = {
+    ...aiFor,
+    lessonPlanId: aiFor.lessonPlanId ?? taskId,
+    runId: taskId,
+    deadline: Date.now() + RUN_BUDGET_MS,
+  };
   // Claim it: only one run may move it from queued to active.
   const claimed = await withTenant(p.tenantId, (tx) =>
     tx.learningTask.updateMany({
@@ -239,6 +249,18 @@ export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: st
       ? await modelsFromPlan(p, previous.data)
       : []);
 
+    const attached = await attachedSources(p, context.sourceIds ?? []);
+    const files = attached.texts.length + attached.unread.length + attached.waiting.length + attached.failed.length;
+    if (files) {
+      for (const { title } of attached.texts) await progress('sources', 'Reading your material', 'working', { item: title });
+      await progress(
+        'sources',
+        attached.texts.length ? 'Read your material' : 'Your files had no words I could read',
+        'complete',
+        { detail: `${attached.texts.length} of ${files} ${files === 1 ? 'file' : 'files'}` },
+      );
+    }
+
     // The outline: the teacher's confirmed one; for a change to a lesson, the lesson's own sections;
     // otherwise drafted from the request.
     let outline: ConfirmedOutline;
@@ -274,6 +296,7 @@ export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: st
           models: picked.map((m) => ({ reference: m.reference, title: m.title.slice(0, 200) })),
         },
         ai,
+        attached.texts,
       );
       outline = {
         ...drafted,
@@ -292,6 +315,7 @@ export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: st
         outline,
         models,
         sourceIds: context.sourceIds ?? [],
+        sources: attached.texts,
         ...(previous?.success ? { previous: previous.data, feedback: context.message } : {}),
       },
       progress,

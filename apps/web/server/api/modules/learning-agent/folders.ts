@@ -8,6 +8,7 @@ import {
 } from '@lessoncloud/db';
 import { z } from 'zod';
 import { NotFoundError, ConflictError } from '../../lib/errors';
+import { PICTURE_MIME } from './pictures';
 import { requirePrivateAuthor } from '../learning-hub/access';
 const uuid = z.string().uuid();
 const item = z.object({ kind: z.enum(['lesson', 'source']), itemId: uuid }).strict();
@@ -26,7 +27,7 @@ export async function learningFolderRoutes(app: ApiApp) {
           : kind === 'source'
             ? {
                 source: {
-                  mime: { notIn: ['model/gltf-binary', 'application/x-void-model-views'] },
+                  mime: { notIn: ['model/gltf-binary', 'application/x-void-model-views', PICTURE_MIME] },
                 },
               }
             : {};
@@ -236,7 +237,7 @@ export async function learningFolderRoutes(app: ApiApp) {
             NULL, NULL, 0, s.created_at
           FROM learning_sources s
           WHERE s.tenant_id = ${p.tenantId} AND s.owner_id = ${p.userId}
-            AND ${q.publication === 'all'} AND s.mime <> 'application/x-void-model-views'
+            AND ${q.publication === 'all'} AND s.mime NOT IN ('application/x-void-model-views', ${PICTURE_MIME})
             AND (s.mime <> 'model/gltf-binary' OR s.status = 'ready')
             AND ${q.kind === 'all' || q.kind === 'source' || q.kind === 'model'}
             AND (${q.kind !== 'model'} OR s.mime = 'model/gltf-binary')

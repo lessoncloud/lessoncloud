@@ -72,6 +72,28 @@ export const CIRCUIT_EXAMPLE: SceneOp[] = [
   { op: 'addShot', title: 'The whole circuit', note: 'Follow the glowing dots from the + end of the battery, through the bulb and switch, back to the − end.', position: [0.5, 6, 8.3], target: [0.3, -0.6, 0.25] },
 ];
 
+/**
+ * Something that swings: everything hangs from a group at the pivot, and only the group turns.
+ * It uses formulas for a size and positions, so `lowerFormulas` must run before it is applied.
+ */
+export const PENDULUM_EXAMPLE: SceneOp[] = [
+  { op: 'setScene', set: { title: 'Simple pendulum', goal: 'Find out what sets the time of one swing.', sky: '#edf1fb', ground: true } },
+  { op: 'setState', values: { L: 1.5, A: 20 } },
+  { op: 'setDerived', values: { T: '2 * pi * sqrt(L / 9.8)', angle: 'A * cos(2 * pi * t / T)' } },
+  { op: 'add', kind: 'entity', item: { id: 'stand', kind: 'box', name: 'Stand', size: [0.2, 4, 0.2], position: [-1.6, 1, -0.4], material: { preset: 'matte', color: '#e5e7eb' } } },
+  { op: 'add', kind: 'entity', item: { id: 'beam', kind: 'box', name: 'Beam', size: [2, 0.15, 0.2], position: [-0.7, 3, -0.4], material: { preset: 'matte', color: '#e5e7eb' } } },
+  { op: 'add', kind: 'entity', item: { id: 'swing', kind: 'group', name: 'Pivot', position: [0, 3, 0] } },
+  { op: 'add', kind: 'entity', item: { id: 'string', kind: 'cylinder', name: 'String', parent: 'swing', radius: 0.03, height: 'L', position: [0, '-L / 2', 0], material: { color: '#212121' } } },
+  { op: 'add', kind: 'entity', item: { id: 'bob', kind: 'sphere', name: 'Bob', parent: 'swing', radius: 0.25, position: [0, '-L', 0], material: { preset: 'metal', color: '#1e88e5' } } },
+  { op: 'add', kind: 'behaviour', item: { id: 'swinging', type: 'bind', target: 'swing', property: 'rotation', axis: 'z', value: 'angle', smooth: 0 } },
+  { op: 'add', kind: 'control', item: { id: 'cL', type: 'slider', label: 'String length', state: 'L', min: 0.5, max: 3, step: 0.1, unit: 'm' } },
+  { op: 'add', kind: 'control', item: { id: 'cA', type: 'slider', label: 'Starting angle', state: 'A', min: 5, max: 30, step: 1, unit: '°' } },
+  { op: 'setReadouts', readouts: [{ label: 'Time of one swing', value: 'T', unit: 's', digits: 2 }] },
+  { op: 'setCaptions', captions: [{ text: 'A {L:1} m string takes {T:2} s for one full swing. Make it longer and the swing slows down.' }] },
+  { op: 'add', kind: 'hotspot', item: { id: 'hBob', target: 'bob', title: 'Weight at the end', note: 'Gravity pulls the bob back towards the middle. A heavier bob is pulled harder but is also harder to move, so its mass does not change the time of a swing.', ask: 'What would happen on the Moon, where gravity is weaker?' } },
+  { op: 'addShot', title: 'The pendulum', note: 'Count ten swings, then change the length and count again.', position: [2.5, 2.4, 7.5], target: [-0.4, 1.3, 0] },
+];
+
 /** A short second example: water from a tap filling a tank, with a valve slider. */
 export const WATER_EXAMPLE: SceneOp[] = [
   { op: 'setState', values: { open: 0.6 } },

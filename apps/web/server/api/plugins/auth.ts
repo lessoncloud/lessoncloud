@@ -12,7 +12,8 @@
  *    matrix lives in `@/lib/types` (`ROLE_PERMISSIONS`), so a stale token can
  *    never widen access.
  */
-import { withTenant } from '@lessoncloud/db';
+import { isUuid } from '@lessoncloud/db';
+import { gatewayQuery, rowsToObjects } from '@lessoncloud/db/db-gateway';
 import {
   READ_ONLY_API_ROLES,
   ROLE_PERMISSIONS,
@@ -69,60 +70,58 @@ function extractToken(request: ApiRequest): string | null {
 /**
  * Reads the caller's current tenant, account state and membership.
  *
- * All three live in one tenant-scoped transaction, so RLS applies exactly as it
- * does for business queries.
+ * Every request passes through here and each database round trip is an HTTPS call, so the three
+ * reads go together in one. Each is limited to the token's own tenant, as `withTenant` would.
  */
 export async function hydratePrincipal(payload: AccessTokenPayload): Promise<AuthPrincipal> {
-  return withTenant(payload.tid, async (db) => {
-    const [tenant, user, memberships] = await Promise.all([
-      db.tenant.findUnique({
-        where: { id: payload.tid },
-        select: { id: true, name: true, slug: true, kind: true, status: true },
-      }),
-      db.user.findUnique({
-        where: { id: payload.sub },
-        select: { id: true, email: true, fullName: true, status: true },
-      }),
-      db.userRole.findMany({
-        where: { userId: payload.sub },
-        select: { role: { select: { name: true } } },
-      }),
-    ]);
+  if (!isUuid(payload.tid)) throw new UnauthenticatedError('Invalid or expired token', 'TOKEN_INVALID');
+  const [tenants, users, memberships] = await gatewayQuery([
+    { sql: 'SELECT id, name, slug, kind, status FROM tenants WHERE id = ?', params: [payload.tid] },
+    {
+      sql: 'SELECT id, email, full_name AS fullName, status FROM users WHERE id = ? AND tenant_id = ?',
+      params: [payload.sub, payload.tid],
+    },
+    {
+      sql: `SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = ? AND ur.tenant_id = ?`,
+      params: [payload.sub, payload.tid],
+    },
+  ]);
+  const tenant = rowsToObjects<{ id: string; name: string; slug: string; kind: string; status: string }>(tenants!)[0];
+  const user = rowsToObjects<{ id: string; email: string; fullName: string; status: string }>(users!)[0];
+  if (!tenant) {
+    throw new UnauthenticatedError('Workspace no longer exists', 'TENANT_NOT_FOUND');
+  }
+  if (tenant.status === 'suspended') {
+    // FR-1.5: suspension must block API access immediately.
+    throw new ForbiddenError('This workspace has been suspended', 'TENANT_SUSPENDED');
+  }
+  if (!user) {
+    throw new UnauthenticatedError('Account no longer exists', 'ACCOUNT_NOT_FOUND');
+  }
+  if (user.status !== 'active') {
+    throw new UnauthenticatedError('Account is not active', 'ACCOUNT_INACTIVE');
+  }
 
-    if (!tenant) {
-      throw new UnauthenticatedError('Workspace no longer exists', 'TENANT_NOT_FOUND');
-    }
-    if (tenant.status === 'suspended') {
-      // FR-1.5: suspension must block API access immediately.
-      throw new ForbiddenError('This workspace has been suspended', 'TENANT_SUSPENDED');
-    }
-    if (!user) {
-      throw new UnauthenticatedError('Account no longer exists', 'ACCOUNT_NOT_FOUND');
-    }
-    if (user.status !== 'active') {
-      throw new UnauthenticatedError('Account is not active', 'ACCOUNT_INACTIVE');
-    }
+  const roles = rowsToObjects<{ name: Role }>(memberships!).map((row) => row.name);
+  if (roles.length === 0) {
+    throw new ForbiddenError('No role in this workspace', 'NO_MEMBERSHIP');
+  }
 
-    const roles = memberships.map((membership) => membership.role.name as Role);
-    if (roles.length === 0) {
-      throw new ForbiddenError('No role in this workspace', 'NO_MEMBERSHIP');
-    }
-
-    return {
-      userId: user.id,
-      tenantId: tenant.id,
-      tenantName: tenant.name,
-      tenantKind: tenant.kind,
-      tenantSlug: tenant.slug,
-      email: user.email,
-      fullName: user.fullName,
-      roles,
-      permissions: permissionsForRoles(roles),
-      authMethod: 'jwt',
-      isSuperAdmin: roles.includes('SuperAdmin'),
-      readOnly: isReadOnly(roles),
-    } satisfies AuthPrincipal;
-  });
+  return {
+    userId: user.id,
+    tenantId: tenant.id,
+    tenantName: tenant.name,
+    tenantKind: tenant.kind,
+    tenantSlug: tenant.slug,
+    email: user.email,
+    fullName: user.fullName,
+    roles,
+    permissions: permissionsForRoles(roles),
+    authMethod: 'jwt',
+    isSuperAdmin: roles.includes('SuperAdmin'),
+    readOnly: isReadOnly(roles),
+  } satisfies AuthPrincipal;
 }
 
 /** Throws unless the principal holds the permission (FR-2.4). */

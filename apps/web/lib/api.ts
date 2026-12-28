@@ -121,12 +121,19 @@ async function performSingleRefresh(): Promise<boolean> {
       getRefreshChannel()?.postMessage({ type: 'refreshed', at: Date.now() });
       return true;
     }
-    return false;
+    if (response.status < 500) return false;
   } catch {
-    return false;
+    // No answer at all: the same as a server that can't answer.
   }
+  // Not being able to ask is not the same as being signed out: say so, and keep the person here.
+  throw new ApiRequestError(
+    503,
+    { code: 'SESSION_CHECK_UNAVAILABLE' },
+    'LessonCloud can’t be reached right now. Your saved work is safe. Try again in a few minutes.',
+  );
 }
 
+/** True when renewed, false when the session is over. Rejects with a 503 when that can't be checked. */
 export function refreshSession(): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
   getRefreshChannel();

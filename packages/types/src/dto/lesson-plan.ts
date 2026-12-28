@@ -119,6 +119,15 @@ export const lessonPlanSchema = z
                     title: z.string().trim().min(1).max(200),
                   })
                   .strict(),
+                /** A picture the AI drew for a section without a 3D model. */
+                z
+                  .object({
+                    kind: z.literal('picture'),
+                    sourceId: z.string().uuid(),
+                    /** What the picture shows, also read out by screen readers. */
+                    title: z.string().trim().min(1).max(200),
+                  })
+                  .strict(),
               ])
               .optional(),
           })

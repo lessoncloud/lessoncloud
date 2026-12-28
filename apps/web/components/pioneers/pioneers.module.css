@@ -32,7 +32,7 @@
 
 .perks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .perk {
-  display: grid; gap: 4px; padding: 16px; border: 1px solid var(--vs-line); border-radius: 16px; background: #fff;
+  display: grid; align-content: start; gap: 4px; padding: 16px; border: 1px solid var(--vs-line); border-radius: 16px; background: #fff;
 }
 .perk > svg { color: var(--pi-violet); margin-bottom: 4px; }
 .perk > span { color: var(--vs-fg-dim); font-size: 13.5px; line-height: 1.45; }
