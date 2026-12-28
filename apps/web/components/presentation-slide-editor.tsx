@@ -32,6 +32,7 @@ import {
   type PresentationDeck as Deck,
   type Slide,
 } from '@lessoncloud/types';
+import { Image as ImageIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { LessonModelView } from './lesson-model-view';
@@ -130,6 +131,7 @@ export function PresentationSlideEditor({
   const [selectedBlock, setSelectedBlock] = useState<number | null>(null);
   useEffect(() => setSelectedBlock(null), [slideIndex]);
   const hasModel = !!section.visual && section.visual.kind !== 'none';
+  const isPicture = section.visual?.kind === 'picture';
   // The model's labelled parts, as Present mode shows them in "Model parts" cards.
   const parts: DeckPart[] = (() => {
     const doc = section.annotationStudio;
@@ -321,7 +323,7 @@ export function PresentationSlideEditor({
                   thumb={index}
                   title={section.title}
                   parts={parts}
-                  model={hasModel ? <span className="deck-thumb-model" aria-hidden><Box size={96} /></span> : undefined}
+                  model={hasModel ? <span className="deck-thumb-model" aria-hidden>{isPicture ? <ImageIcon size={96} /> : <Box size={96} />}</span> : undefined}
                 />
               </ScaledSlide>
               <span className="presentation-slide-thumb-caption"><b>{index + 1}</b>{item.step || `Slide ${index + 1}`}</span>
@@ -353,9 +355,11 @@ export function PresentationSlideEditor({
                   hasModel ? (
                     <div className="presentation-deck-model">
                       <LessonModelView section={section} minimal />
-                      <button type="button" aria-label="Edit 3D model" className="presentation-deck-model-edit" onClick={onEditModel}>
-                        <Pencil size={18} aria-hidden /> Edit
-                      </button>
+                      {!isPicture && (
+                        <button type="button" aria-label="Edit 3D model" className="presentation-deck-model-edit" onClick={onEditModel}>
+                          <Pencil size={18} aria-hidden /> Edit
+                        </button>
+                      )}
                     </div>
                   ) : undefined
                 }

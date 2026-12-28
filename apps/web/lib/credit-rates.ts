@@ -71,7 +71,7 @@ export const CREDIT_PRICE_LIST: readonly {
   { work: 'Build a lesson with Leo', credits: TASK_ESTIMATE.agent_turn!, about: true, note: 'Charged per AI answer while the lesson is written' },
   { work: 'Generate a lesson (background)', credits: TASK_CREDITS.plan_generate! },
   { work: 'Revise a lesson or one section', credits: TASK_CREDITS.plan_revise! },
-  { work: 'Create an illustration', credits: TASK_CREDITS.image_generate! },
+  { work: 'Create an illustration', credits: TASK_CREDITS.image_generate!, note: 'Leo adds up to two to a lesson, where a section has no 3D model' },
   { work: 'Cover picture for a lesson or simulation', credits: THUMBNAIL_CREDITS, note: 'Made once, when it is first saved' },
   { work: 'Suggest 3D markers for a model', credits: [60, 120], about: true },
   { work: 'Lesson outline draft', credits: [60, 90], about: true },

@@ -1,4 +1,4 @@
 /** Keep application chrome out of authenticated lesson authoring and playback. */
 export function isLessonPlaygroundRoute(pathname: string) {
-  return /^\/workspace\/(?:drafts|lessons)\/[^/]+\/?$/.test(pathname);
+  return /^\/workspace\/(?:create|(?:drafts|lessons)\/[^/]+)\/?$/.test(pathname);
 }

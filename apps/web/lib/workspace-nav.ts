@@ -1,6 +1,6 @@
 import { modelLabPath } from './studio-paths';
 
-export const createLessonPath = '/workspace/lessons?create=1';
+export const createLessonPath = '/workspace/create';
 
 export function isWorkspaceNavItemCurrent(pathname: string, search: string, href: string) {
   if (pathname === '/workspace/lessons') {

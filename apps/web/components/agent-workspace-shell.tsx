@@ -3,10 +3,9 @@ import { modelLabPath } from '../lib/studio-paths';
 import { CreditBalance } from './credit-balance';
 import Link from 'next/link';
 import { studioTools } from './studio-tools';
-import { LessonDialog } from './lesson-dialog';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
@@ -42,7 +41,7 @@ import {
 import { WorkspaceSearch, type SearchPage } from './workspace-search';
 import { FeedbackButton } from './feedback-button';
 import { isLessonPlaygroundRoute } from '../lib/lesson-playground-route';
-import { isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
+import { createLessonPath, isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
 import { useMenuLightDismiss } from '../lib/use-light-dismiss';
 import { useSession } from '../lib/session';
 import { useClientReady } from '../lib/use-client-ready';
@@ -57,6 +56,7 @@ const groups = [
     title: 'Workspace',
     items: [
       { href: '/workspace', label: 'Home', icon: House },
+      { href: '/workspace?history=1', label: 'Chat history', icon: History },
       { href: '/workspace/lessons', label: 'My lessons', icon: BookOpen },
       { href: '/workspace/lessons?filter=drafts', label: 'Drafts', icon: FilePenLine },
       { href: '/workspace/lessons?filter=shared', label: 'Shared with me', icon: Inbox },
@@ -102,7 +102,7 @@ export function AgentWorkspaceShell({
     { session, memberships, switchTenant, signOut, can } = useSession(),
     [open, setOpen] = useState(false),
     [error, setError] = useState('');
-  const [creator, setCreator] = useState<'open' | 'closed' | null>(null);
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [tip, setTip] = useState<{
     label: string;
@@ -151,22 +151,22 @@ export function AgentWorkspaceShell({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
-  useEffect(() => setCreator(null), [livePath]);
   // Remember where each page was opened from, for the lesson player's back button.
   useEffect(() => {
     const query = liveSearch.toString();
     recordRoute(query ? `${livePath}?${query}` : livePath);
   }, [livePath, liveSearch]);
   useEffect(() => {
-    if (livePath === '/workspace/lessons' && liveSearch.get('create') === '1') setCreator('open');
-  }, [livePath, liveSearch]);
-  function dismissCreator() {
-    setCreator('closed');
-    const url = new URL(window.location.href);
-    if (url.searchParams.get('create') !== '1') return;
-    for (const key of ['create', 'session', 'lesson']) url.searchParams.delete(key);
-    window.history.replaceState(null, '', url);
-  }
+    // Older links open lesson creation as `/workspace/lessons?create=1`; it is its own page now.
+    if (livePath !== '/workspace/lessons' || liveSearch.get('create') !== '1') return;
+    const session = liveSearch.get('session');
+    const lesson = liveSearch.get('lesson');
+    router.replace(
+      lesson
+        ? `/workspace/drafts/${encodeURIComponent(lesson)}`
+        : createLessonPath + (session ? `?session=${encodeURIComponent(session)}` : ''),
+    );
+  }, [livePath, liveSearch, router]);
   const profile = useLearningProfile();
   useMenuLightDismiss();
   const pioneer = usePioneer();
@@ -318,6 +318,14 @@ export function AgentWorkspaceShell({
               ? 'Docs'
               : pathname.includes('/help')
               ? 'Help'
+              : pathname.startsWith('/workspace/lesson-builder')
+                ? 'Create lesson'
+              : pathname.startsWith('/workspace/institution')
+                ? 'Institution'
+              : pathname.startsWith('/workspace/progress')
+                ? 'Progress'
+              : pathname.startsWith('/workspace/join')
+                ? 'Join'
               : pathname.includes('/assets/')
                 ? 'Model details'
                 : pathname.includes('/drafts/')
@@ -325,6 +333,10 @@ export function AgentWorkspaceShell({
                   : pathname.includes('/lessons/')
                     ? 'Learning session'
                     : 'Workspace');
+  // On a short screen the current page's link can be below the fold of the menu.
+  useEffect(() => {
+    aside.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [pathname]);
   useEffect(() => {
     const changed = previousPath.current !== null && previousPath.current !== pathname;
     previousPath.current = pathname;
@@ -432,10 +444,9 @@ export function AgentWorkspaceShell({
                     closeNav();
                     if ('cta' in item && item.cta) {
                       event.preventDefault();
-                      setCreator('open');
+                      router.push(createLessonPath);
                     }
                   }}
-                  aria-haspopup={'cta' in item && item.cta ? 'dialog' : undefined}
                   href={item.href}
                   aria-label={item.label}
                   title={collapsed ? undefined : 'detail' in item ? String(item.detail) : undefined}
@@ -711,7 +722,7 @@ export function AgentWorkspaceShell({
                     role="menuitem"
                     onClick={(e) => {
                       (e.currentTarget.closest('details') as HTMLDetailsElement).open = false;
-                      setCreator('open');
+                      router.push(createLessonPath);
                     }}
                   >
                     <BookOpen size={18} />
@@ -769,7 +780,6 @@ export function AgentWorkspaceShell({
         </main>
       </div>
       <WorkspaceSearch open={searching} pages={searchPages} onClose={() => setSearching(false)} />
-      {creator && <LessonDialog open={creator === 'open'} onDismiss={dismissCreator} />}
     </div>
   );
 }

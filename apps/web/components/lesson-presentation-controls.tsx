@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import type { LessonPlan, LearningTarget } from '@lessoncloud/types';
+import { lessonLanguageName, type LessonPlan, type LearningTarget } from '@lessoncloud/types';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { action } from './learning-ui';
 
@@ -12,7 +12,10 @@ export function LessonPresentationControls({
   onNavigate,
   onTarget,
   paused = false,
+  language = 'en',
 }: {
+  /** The lesson's language, so the browser reads it with the right voice. */
+  language?: string;
   paused?: boolean;
   section: LessonPlan['sections'][number];
   index: number;
@@ -88,7 +91,12 @@ export function LessonPresentationControls({
     synth.cancel();
     if (!readAloud || finished) return;
     const utterance = new SpeechSynthesisUtterance(narration);
-    utterance.lang = 'en';
+    utterance.lang = language;
+    const voices = synth.getVoices();
+    const voice = voices.find((v) => v.lang.toLowerCase().split(/[-_]/)[0] === language);
+    if (voice) utterance.voice = voice;
+    else if (voices.length && language !== 'en')
+      setMessage(`This device has no ${lessonLanguageName(language)} voice, so the reading may sound wrong. You can add one in the device’s speech settings.`);
     utterance.onerror = (event) => {
       if (event.error !== 'canceled' && event.error !== 'interrupted') {
         setMessage('Read aloud could not start. Try again or continue with the text.');
@@ -100,7 +108,7 @@ export function LessonPresentationControls({
       utterance.onerror = null;
       synth.cancel();
     };
-  }, [narration, readAloud, speechAvailable, finished]);
+  }, [narration, readAloud, speechAvailable, finished, language]);
   useEffect(() => {
     if (!speechAvailable || !readAloud) return;
     if (automatic && !running) window.speechSynthesis.pause?.();

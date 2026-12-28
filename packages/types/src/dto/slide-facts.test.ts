@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { factFromNote, withNoteFacts, withoutVisualStage, guidedSlides } from './slide-layouts';
+import { besidePicture, factFromNote, withNoteFacts, withoutVisualStage, guidedSlides } from './slide-layouts';
 
 test('a teacher note becomes an on-screen fact, and instructions stay off screen', () => {
   assert.equal(
@@ -20,4 +20,9 @@ test('placeholder slides show the fact from their note; slides without a visual 
   const filled = withNoteFacts([{ ...reasoning!, text: '', say: 'Explain that particles slow down as water cools.' }]);
   assert.equal(filled[0]!.text, 'Particles slow down as water cools.');
   assert.equal(withoutVisualStage([hero!])[0]!.scene, 'spotlight');
+});
+
+test('slides with a picture put the words beside it, never over it', () => {
+  const slide = { step: 'Look', question: 'What do you see?', text: '', say: '', blocks: [] };
+  assert.deepEqual(besidePicture([slide, { ...slide, scene: 'stage' }, { ...slide, scene: 'spotlight' }]).map((s) => s.scene), ['split', 'split', 'spotlight']);
 });

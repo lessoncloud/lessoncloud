@@ -16,11 +16,13 @@ const ModelStage = dynamic(() => import('./model-stage').then((m) => m.ModelStag
 import { ModelPicker } from './model-picker';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { action, control } from './learning-ui';
+import { LessonPicture } from './lesson-picture';
 
 type Section = LessonPlan['sections'][number];
 type Visual = NonNullable<Section['visual']>;
 export function LessonSectionVisual({ visual, sourceUrl }: { visual: Visual; sourceUrl?: string }) {
   if (visual.kind === 'none') return null;
+  if (visual.kind === 'picture') return <LessonPicture picture={visual} src={sourceUrl} />;
   if (visual.kind === 'sketchfab') return <LibraryCopy uid={visual.uid} title={visual.title} />;
   return (
     <figure className="section-model-view">
@@ -175,7 +177,7 @@ export function LessonSectionVisualPicker({
               disabled={!section.visual || busy}
               onClick={() => setVisual()}
             >
-              Use lesson model
+              {section.visual?.kind === 'picture' ? 'Remove picture' : 'Use lesson model'}
             </button>
             <button
               type="button"

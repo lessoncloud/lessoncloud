@@ -34,6 +34,7 @@ export function SceneAiBar({
   apply,
   undo,
   autoFocus,
+  request: first,
   hero,
   onAccept,
 }: {
@@ -41,6 +42,8 @@ export function SceneAiBar({
   hero?: Hero;
   /** Put the cursor in the box when the editor opens. */
   autoFocus?: boolean;
+  /** Sent once, by itself, when the bar opens. */
+  request?: string;
   doc: Project;
   scene: React.RefObject<T.Group | null>;
   assets: React.RefObject<Record<string, T.Group>>;
@@ -101,6 +104,17 @@ export function SceneAiBar({
     }
   }
 
+  const started = useRef(false);
+  const sendNow = useRef(send);
+  sendNow.current = send;
+  useEffect(() => {
+    if (!first || started.current) return;
+    started.current = true;
+    // Kept in the box while it works, and to try again if it fails.
+    setText(first);
+    void sendNow.current(first);
+  }, [first]);
+
   return (
     <div className={hero ? css.hero : css.bar}>
       {hero && (
@@ -108,8 +122,8 @@ export function SceneAiBar({
           <span className={css.badge} aria-hidden>
             <Sparkles size={20} />
           </span>
-          <h2>{hero.title}</h2>
-          <p>{hero.text}</p>
+          <h2>{busy ? 'Building your simulation' : hero.title}</h2>
+          <p>{busy ? 'This usually takes one to three minutes. The scene opens here when it is ready.' : hero.text}</p>
         </div>
       )}
       <form
@@ -146,7 +160,7 @@ export function SceneAiBar({
       {busy && (
         <div className={css.status} role="status">
           <span>
-            Building your simulation · {seconds}s{seconds > 20 ? '. Bigger simulations can take a minute.' : ''}
+            Building your simulation · {seconds}s{seconds > 20 ? '. Bigger simulations can take a few minutes.' : ''}
           </span>
           <i className={css.progress} aria-hidden />
         </div>

@@ -1568,6 +1568,11 @@ export function LessonEditor({ id }: { id?: string }) {
                             </button>
                           </Notice>
                         )}
+                        {selected.visual?.kind === 'picture' && (
+                          <div className="presentation-slide-model-preview">
+                            <LessonModelView section={selected} minimal />
+                          </div>
+                        )}
                         {hasLessonModel(selected) && (
                           <div className="presentation-slide-model-preview relative isolate" aria-label="Selected 3D model preview">
                             <LessonModelView section={selected} minimal />

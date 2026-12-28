@@ -11,6 +11,7 @@ import { API_PUBLIC_BASE } from '../lib/api';
 import type { LessonModelCache } from '../lib/lesson-model-cache';
 import { LazyAnnotationFrame } from './lazy-annotation-frame';
 import { LibraryCopy } from './lesson-section-visual';
+import { LessonPicture } from './lesson-picture';
 
 type Section = LessonPlan['sections'][number];
 
@@ -57,6 +58,7 @@ export function LessonModelView({
   // after "Done" in the editor window), not on every render.
   const markers = useMemo(() => contentKey(section.annotationStudio), [section.annotationStudio]);
   // A library model not yet copied into the workspace has no file to open; offer the copy.
+  if (section.visual?.kind === 'picture') return <LessonPicture picture={section.visual} />;
   if (section.visual?.kind === 'sketchfab')
     return <LibraryCopy uid={section.visual.uid} title={section.visual.title} />;
   if (!url) return null;

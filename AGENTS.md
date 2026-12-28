@@ -106,6 +106,48 @@ when it stops being true. Never put secrets here.
   keeps its own `__Host-lc_admin` session. Academy has no session: its header calls
   `/api/v1/auth/me?optional=true` on lessoncloud.app with credentials. Both admin and academy
   origins must be in the web app's `CORS_ORIGINS`. Details: `docs/admin-app.md`.
+- **Lesson workspace (since 2026-12-28):** every prompt opens `/workspace/create` (full screen, no
+  sidebar), `LessonWizard` in `apps/web/components/lesson-wizard.tsx`. It is one conversation: a
+  question just gets an answer, a lesson request starts work at once, and a panel opens beside the
+  chat only when there is something to pick or review. Only a missing class is asked for; goals,
+  length, language and format get defaults the teacher can edit. The user does not want steppers,
+  preference forms, or small cramped forms here. Clear prompts are recognised without AI by
+  `promptIntent` in `packages/types/src/dto/lesson-wizard.ts`; without a topic (`lacksTopic`) Leo asks.
+  A finished lesson shows there only as a compact preview (`lesson-preview.tsx`: cover, summary, parts)
+  with Open lesson and Present; the user does not want the whole lesson shown in the chat.
+  Chat history (`chat-history.tsx`) is on Home as Recent chats and opens from `/workspace?history=1`.
+- **Simulations and pictures (since 2026-12-28):** a prompt on Home that asks for a simulation
+  (`simulationRequest` in `lesson-wizard.ts` types) opens the Scene Builder, which builds it at once
+  (`buildSimulationPath`). Lesson sections without a 3D model get up to two AI pictures
+  (`learning-agent/pictures.ts`, visual kind `picture`, 400 credits each), stored as small WebPs in
+  `learning_sources`. AI speech was slower than playback when tested, so lessons use the browser's voice.
+- **Harness map (since 2026-12-28):** `/harness` is a separate page; the user wants it kept out of the
+  product, so nothing links to it. It lists the person's real requests of the last day, each with its
+  path on the graph and a timeline (`lib/harness-requests.ts`, from `GET /learning/harness/requests`).
+  Messages come from a lesson open in another tab (`lib/harness-trace.ts` over a BroadcastChannel);
+  wrap new wizard requests in `traced()`, and set `trace` on `AiConfig` for steps of a longer job.
+  Boxes and examples are in `lib/harness-map.ts`; update it in the same change whenever an AI step,
+  its order or its fallback changes.
+- **Lesson builds (since 2026-12-28):** they run inside a web request that the host ends after 300 s, so
+  `RUN_BUDGET_MS` stops AI work in time to save. An active `agent_turn` untouched for 6 minutes is
+  expired. Three AI workers run on the database PC, and the AI service's speed varies tenfold; read
+  AI answers leniently (`lesson-answers.ts`) rather than asking again.
+- **Speed (since 2026-12-28):** each gateway call is an HTTPS round trip of about 0.5 s from a laptop.
+  Put reads that go together in one `gatewayQuery([...])` and never add sequential queries to the
+  sign-in check (`hydratePrincipal`) or `runAiJob`.
+- **Conversation versus building (since 2026-12-28):** in the lesson planner a question is answered and
+  changes nothing; only an explicit request changes an outline or a finished lesson, and the AI can
+  never start a build (`settleIntent`, `nextLessonStep`, `converse`). Keep it that way.
+- **Lessons without a 3D model (since 2026-12-28):** when nothing fits, the teacher can choose Continue without
+  a model; explore sections then have `modelReference: null` and AI pictures fill in. Use `roleLabel()`
+  so such a section isn't labelled "3D explore". Slide-design instructions go only to the calls that write
+  slides: in the quiz call they made the AI write a whole lesson. Pictures start as soon as the section
+  texts arrive, so a slow build still has time for them.
+- **Simulation answers (since 2026-12-28):** Leo answers with one change per line, not JSON mode, which cut
+  answers short. `readSceneAnswer`, `mergeSceneOps` and `lowerFormulas` (`packages/types/src/scene`) read them.
+- **An outage is not a sign-out (since 2026-12-28):** when the server or database can't be reached,
+  `refreshSession` throws a 503 (`SESSION_CHECK_UNAVAILABLE`) and the person stays signed in. Only a real
+  refusal signs them out.
 - **Terms, Privacy and Credits (since 2026-12-27):** public pages `/terms`, `/privacy` (India's DPDP Act
   2023; minimum age 13, under-18s need parent/guardian or school consent) and `/credits` (Sketchfab thanks,
   "3D models provided by Sketchfab", no implied partnership), built on `apps/web/components/legal/`. The

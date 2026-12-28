@@ -11,6 +11,7 @@ import type { ApiApp } from '@/server/api/lib/router';
 import { confirmedOutlineSchema, outlineProblems } from '@lessoncloud/types';
 import { lessonWizardRoutes } from './lesson-wizard';
 import { homeIntentRoutes } from './home-intent';
+import { pictureRoutes } from './pictures';
 import { modelPlanRoutes } from './model-plan';
 import { lessonFocusRoutes } from './lesson-focus';
 import type { ApiEnv } from '../../env';
@@ -65,6 +66,7 @@ export async function learningAgentRoutes(
   await learningFolderRoutes(app);
   lessonWizardRoutes(app, env);
   homeIntentRoutes(app, env);
+  pictureRoutes(app);
   modelPlanRoutes(app, env);
   lessonFocusRoutes(app, env);
   app.get('/learning/progress', auth, async (request) => {
@@ -537,11 +539,14 @@ export async function learningAgentRoutes(
     if (thread.revision !== input.revision)
       throw new ConflictError('This conversation changed. Reload before sending.');
     if (messages.length >= 100) throw new ConflictError('Start a new conversation to continue.');
-    const sources = await withTenant(p.tenantId, (db) =>
-      db.learningSource.count({
-        where: { id: { in: input.sourceIds }, ownerId: p.userId, status: 'ready' },
-      }),
-    );
+    // Nothing attached, nothing to look up.
+    const sources = input.sourceIds.length
+      ? await withTenant(p.tenantId, (db) =>
+          db.learningSource.count({
+            where: { id: { in: input.sourceIds }, ownerId: p.userId, status: 'ready' },
+          }),
+        )
+      : 0;
     if (sources !== new Set(input.sourceIds).size)
       throw new ValidationError('Choose your own ready sources.');
     let asset = input.assetId ? await lessonAsset(p, input.assetId) : null;
@@ -621,6 +626,7 @@ export async function learningAgentRoutes(
         ? [thread.folderId]
         : [];
     if (
+      folderIds.length &&
       (await withTenant(p.tenantId, (db) =>
         db.learningFolder.count({ where: { id: { in: folderIds }, ownerId: p.userId } }),
       )) !== new Set(folderIds).size

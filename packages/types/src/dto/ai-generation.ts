@@ -8,9 +8,9 @@ import { z } from 'zod';
  */
 export const LESSON_CONTENT_GENERATION_VERSION = {
   serviceId: 'lesson.content',
-  serviceVersion: '1.5.0',
-  promptSetVersion: '1.5.0',
-  outputSchemaVersion: 3,
+  serviceVersion: '1.9.0',
+  promptSetVersion: '1.9.0',
+  outputSchemaVersion: 4,
 } as const;
 
 const version = z.string().regex(/^\d+\.\d+\.\d+$/);
@@ -33,6 +33,14 @@ export type AiGenerationProvenance = z.infer<typeof aiGenerationProvenanceSchema
 export const LESSON_FOCUS_VERSION = {
   serviceId: 'lesson.focus', serviceVersion: '1.1.0', promptSetVersion: '1.1.0', outputSchemaVersion: 2,
 } as const;
+/** Answers and message reading in the lesson conversation. Nothing it writes is saved in a lesson. */
+export const LESSON_CHAT_VERSION = {
+  serviceId: 'lesson.chat', serviceVersion: '1.0.0', promptSetVersion: '1.0.0', outputSchemaVersion: 1,
+} as const;
+/** What a message typed on Home asks for, with a short reply when it is only conversation. */
+export const HOME_INTENT_VERSION = {
+  serviceId: 'home.intent', serviceVersion: '1.3.0', promptSetVersion: '1.3.0', outputSchemaVersion: 3,
+} as const;
 export const LESSON_OUTLINE_VERSION = {
-  serviceId: 'lesson.outline', serviceVersion: '1.1.0', promptSetVersion: '1.2.0', outputSchemaVersion: 2,
+  serviceId: 'lesson.outline', serviceVersion: '1.3.0', promptSetVersion: '1.4.0', outputSchemaVersion: 2,
 } as const;

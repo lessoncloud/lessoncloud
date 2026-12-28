@@ -2,7 +2,7 @@
 import type { LessonPlan } from '@lessoncloud/types';
 import { Check, ChevronRight } from 'lucide-react';
 import { LessonSectionMark } from './lesson-section-mark';
-import { ROLE_LABELS } from '@lessoncloud/types';
+import { roleLabel } from '@lessoncloud/types';
 
 export function LessonJourney({
   sections,
@@ -61,7 +61,7 @@ export function LessonJourney({
                 <strong>{section.title}</strong>
                 <span>
                   <LessonSectionMark kind={section.kind} role={section.role} />
-                  {section.role ? ROLE_LABELS[section.role] : section.kind} · {section.minutes} min
+                  {section.role ? roleLabel(section.role, ['private', 'asset'].includes(section.visual?.kind ?? '')) : section.kind} · {section.minutes} min
                 </span>
               </span>
               {currentId === section.id && <ChevronRight size={15} aria-hidden="true" />}

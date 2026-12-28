@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { withTenant, type Prisma, type TenantClient } from '@lessoncloud/db';
 import { lessonPlanSchema, type AuthPrincipal, type LessonPlan } from '@lessoncloud/types';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
+import { PICTURE_MIME } from '../learning-agent/pictures';
 export const json = (value: unknown) => value as Prisma.InputJsonValue;
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export async function ownedPlan(db: TenantClient, p: AuthPrincipal, id: string) {
@@ -81,6 +82,15 @@ export async function validatePlan(p: AuthPrincipal, plan: LessonPlan, publicati
         }),
       );
       if (!source) throw new ValidationError('Choose your own ready model for this section.');
+    }
+    if (visual?.kind === 'picture') {
+      const picture = await withTenant(p.tenantId, (db) =>
+        db.learningSource.findFirst({
+          where: { id: visual.sourceId, ownerId: p.userId, status: 'ready', mime: PICTURE_MIME },
+          select: { id: true },
+        }),
+      );
+      if (!picture) throw new ValidationError('This section’s picture is no longer available. Remove it and save again.');
     }
     if (visual?.kind === 'asset') {
       const model = await lessonAsset(p, visual.assetId);
