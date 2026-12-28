@@ -3,7 +3,8 @@ import test from 'node:test';
 import { evaluate, fillTemplate, FormulaError, formulaNames, sceneScope } from './expr';
 import { applySceneOps, type ProjectLike } from './ops';
 import { checkSim } from './validate';
-import { CIRCUIT_EXAMPLE, WATER_EXAMPLE } from './examples';
+import { lowerFormulas } from './formula-fields';
+import { CIRCUIT_EXAMPLE, PENDULUM_EXAMPLE, WATER_EXAMPLE } from './examples';
 
 const scope = (vars: Record<string, number | boolean>) => (n: string) => vars[n];
 const blank = (): ProjectLike => ({
@@ -53,8 +54,8 @@ test('templates fill values', () => {
 });
 
 test('the worked examples apply and check cleanly', () => {
-  for (const example of [CIRCUIT_EXAMPLE, WATER_EXAMPLE]) {
-    const { project, errors } = applySceneOps(blank(), example);
+  for (const example of [CIRCUIT_EXAMPLE, WATER_EXAMPLE, PENDULUM_EXAMPLE]) {
+    const { project, errors } = applySceneOps(blank(), lowerFormulas(example, blank()) as typeof example);
     assert.deepEqual(errors, []);
     assert.deepEqual(checkSim(project), []);
   }
@@ -194,3 +195,54 @@ test('AI answers that build nothing visible are caught; nested changes are lifte
   assert.equal(nested.ops.length, CIRCUIT_EXAMPLE.length + 1);
 });
 
+
+test('changes are read from lines or a list, even when some are broken', async () => {
+  const { readSceneAnswer } = await import('./read');
+  const lines = [{ title: 'Circuit', summary: 'Built it.' }, ...CIRCUIT_EXAMPLE].map((x) => JSON.stringify(x));
+  const clean = readSceneAnswer('```json\n' + lines.join('\n') + '\n```');
+  assert.deepEqual([clean.title, clean.summary, clean.unread], ['Circuit', 'Built it.', []]);
+  assert.deepEqual(clean.ops, CIRCUIT_EXAMPLE);
+  assert.deepEqual(readSceneAnswer(JSON.stringify({ title: 'Circuit', summary: '', ops: CIRCUIT_EXAMPLE })).ops, CIRCUIT_EXAMPLE);
+  // Real slips: a bracket too many after each change, and a missing quote.
+  const slips = readSceneAnswer(
+    '{"title":"Pendulum","summary":"x","ops":[{"op":"setState","values":{"L":1,"T":2,"t":0,"p":null}}},{"op":"setDerived","values":{"T":"2 * L"}}},' +
+      '{"op":"add","kind":"group","item":{"id":"g"}},\n{"op":"setCaptions","captions":[{"when":"t < 2,"text":"Hi"}]}\n' +
+      '{"op":"behaviour","item":{"id":"s","type":"spin","target":"g"}}]}',
+  );
+  assert.equal(slips.title, 'Pendulum');
+  assert.deepEqual(slips.ops, [
+    { op: 'setState', values: { L: 1 } },
+    { op: 'setDerived', values: { T: '2 * L' } },
+    { op: 'add', kind: 'entity', item: { kind: 'group', id: 'g' } },
+    { op: 'add', kind: 'behaviour', item: { id: 's', type: 'spin', target: 'g' } },
+  ]);
+  assert.equal(slips.unread.length, 1);
+  assert.deepEqual(readSceneAnswer('Sorry, I cannot do that.').ops, []);
+});
+
+test('a repair replaces what it fixes and adds what was missing', async () => {
+  const { mergeSceneOps } = await import('./read');
+  const ball = (radius: unknown) => ({ op: 'add' as const, kind: 'entity' as const, item: { id: 'ball', kind: 'sphere', radius } });
+  const ring = { op: 'add', kind: 'entity', item: { id: 'ring', kind: 'torus', radius: 1 } };
+  assert.deepEqual(mergeSceneOps([ball('big')], [ball(1), ring]), [ball(1), ring]);
+  // The object was refused the first time, so an update or a remove has to reach the change itself.
+  assert.deepEqual(mergeSceneOps([ball('big')], [{ op: 'update', kind: 'entity', id: 'ball', set: { radius: 2 } }]), [ball(2)]);
+  assert.deepEqual(mergeSceneOps([ball('big')], [{ op: 'remove', kind: 'entity', id: 'ball' }, ball(3)]), [ball(3)]);
+});
+
+test('a formula written as a size or position keeps working when its value changes', () => {
+  const ops = lowerFormulas(
+    [
+      { op: 'setState', values: { L: 2 } },
+      { op: 'add', kind: 'entity', item: { id: 'rod', kind: 'cylinder', radius: '0.1 * 2', height: 'L', position: [0, '-L / 2', 0] } },
+    ],
+    blank(),
+  ) as { item?: { id: string; value?: string; property?: string } & Record<string, unknown> }[];
+  assert.deepEqual(ops[1]!.item, { id: 'rod', kind: 'cylinder', radius: 0.2, height: 2, position: [0, -1, 0] });
+  // At L = 4 the rod is twice as long and hangs one unit lower; a plain sum needs no behaviour.
+  const longer = sceneScope({ L: 4 }, {}, 0);
+  assert.deepEqual(ops.slice(2).map((op) => [op.item!.property, evaluate(op.item!.value!, longer)]), [['scale', 2], ['position', -1]]);
+  // A formula that can't work is left alone, for the checker to report.
+  const bad = lowerFormulas([{ op: 'add', kind: 'entity', item: { id: 'x', kind: 'sphere', radius: 'nope' } }], blank());
+  assert.equal(bad.length, 1);
+});

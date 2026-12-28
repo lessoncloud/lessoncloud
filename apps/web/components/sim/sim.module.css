@@ -20,8 +20,9 @@
   font-size: 13px;
   color: #15161c;
 }
-.toggle {
+.toggle.toggle {
   display: flex;
+  justify-content: flex-start;
   align-items: center;
   gap: 8px;
   min-height: 32px;
@@ -32,9 +33,11 @@
   height: 18px;
   accent-color: #6d5ce8;
 }
-.slider {
+/* Doubled so they outrank the editor's own `.studio label` and `.studio p`. */
+.slider.slider {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 4px;
 }
 .slider > span {
@@ -42,7 +45,7 @@
   justify-content: space-between;
   gap: 8px;
 }
-.slider input[type='range'] {
+.slider.slider input[type='range'] {
   width: 100%;
   accent-color: #6d5ce8;
 }
@@ -113,7 +116,7 @@
   justify-content: center;
   gap: 6px;
 }
-.caption {
+.caption.caption {
   position: absolute;
   left: 50%;
   bottom: 52px;
@@ -129,9 +132,18 @@
   line-height: 1.45;
   pointer-events: none;
 }
-.captionTop {
+.caption.captionTop {
   top: 58px;
   bottom: auto;
+}
+.editor.panel {
+  top: 136px;
+  max-height: calc(100% - 230px);
+}
+/* In the editor the AI bar with its result is above the panel, and the toolbar is under the caption. */
+.editor.caption.caption {
+  bottom: 82px;
+  width: min(560px, calc(100% - 24px));
 }
 .dockedCaption {
   margin: 0;

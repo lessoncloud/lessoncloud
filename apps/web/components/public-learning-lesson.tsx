@@ -25,6 +25,7 @@ import { BrandLogo } from './brand-logo';
 import { PresentationDeck } from './presentation-deck';
 
 const Visual = dynamic(() => import('./learning-visual'), { ssr: false });
+const LessonSectionVisual = dynamic(() => import('./lesson-section-visual').then((m) => m.LessonSectionVisual), { ssr: false });
 
 type Section = LessonPlan['sections'][number];
 
@@ -89,6 +90,8 @@ export function PublicLearningLesson({ id }: { id: string }) {
         isolated={null}
         visualUrl={visualUrl(x)}
       />
+    ) : x.visual && x.visual.kind !== 'none' && x.visual.kind !== 'sketchfab' ? (
+      <LessonSectionVisual visual={x.visual} sourceUrl={visualUrl(x)} />
     ) : null;
 
   const language = LESSON_LANGUAGES.find((l) => l.code === d?.language)?.label;
@@ -185,7 +188,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
                   <span>
                     <strong>{x.title}</strong>
                     <small>
-                      {x.role ? `${ROLE_LABEL[x.role] ?? x.role} · ` : ''}
+                      {x.role ? `${x.role === 'explore' && !['private', 'asset'].includes(x.visual?.kind ?? '') ? 'Explore' : (ROLE_LABEL[x.role] ?? x.role)} · ` : ''}
                       {x.minutes} min
                     </small>
                   </span>

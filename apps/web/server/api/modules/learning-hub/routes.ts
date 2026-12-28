@@ -1,6 +1,7 @@
 import { storageUsage } from './storage-usage';
 import { redirectModel } from '../learning-agent/model-storage';
 import { isScene, sendScene } from '../learning-agent/scenes';
+import { PICTURE_MIME } from '../learning-agent/pictures';
 import {
   deleteLearningFile,
   isLearningStoragePath,
@@ -50,7 +51,7 @@ export async function learningHubRoutes(
       db.learningSource.findMany({
         where: {
           ownerId: request.principal!.userId,
-          NOT: { mime: { in: ['model/gltf-binary', 'application/x-void-model-views'] } },
+          NOT: { mime: { in: ['model/gltf-binary', 'application/x-void-model-views', PICTURE_MIME] } },
         },
         select: {
           id: true,

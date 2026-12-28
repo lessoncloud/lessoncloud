@@ -24,8 +24,15 @@ function Shell({ children, initialPath }: ShellProps) {
       <main id="main" className="workspace-session">
         <ErrorNote
           message="Your workspace could not be opened."
-          hint="Check the connection and try signing in again."
+          hint={
+            status && status >= 500
+              ? 'LessonCloud can’t reach its database right now. Your saved work is safe, and you are still signed in. Try again in a few minutes.'
+              : 'Check your connection and try again.'
+          }
         />
+        <button type="button" className="agent-pill" onClick={() => window.location.reload()}>
+          Try again
+        </button>
         <a href="/login" className="agent-pill">
           Go to sign in
         </a>

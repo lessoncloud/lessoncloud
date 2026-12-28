@@ -46,10 +46,11 @@ import {
   CLASS_CHOICES,
   LENGTH_CHOICES,
   LESSON_LANGUAGES,
-  ROLE_LABELS,
+  roleLabel,
   mergeBrief,
   lacksTopic,
   promptIntent,
+  simulationRequest,
   ruleIntent,
   outlineProblems,
   outlineTimes,
@@ -77,7 +78,7 @@ import {
 } from '../lib/annotation-studio';
 import { cn } from '../lib/cn';
 import { clearTrace, traceAt, traced, traceNote, traceTurn } from '../lib/harness-trace';
-import { modelLabPath } from '../lib/studio-paths';
+import { buildSimulationPath, modelLabPath, simulationBuilderPath } from '../lib/studio-paths';
 import { createLessonPath } from '../lib/workspace-nav';
 import st from './lesson-studio.module.css';
 import type { AgentActivityStep } from './agent-activity';
@@ -406,6 +407,8 @@ type Entry =
       kind: 'error';
       text: string;
       retry?: 'turn' | 'outline' | 'build';
+      /** The chosen Sketchfab models need an account: offer to connect it, or to pick others. */
+      connect?: true;
     };
 
 interface SourceRef {
@@ -762,6 +765,13 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     traceTurn(message);
     if (quick.sure) traceNote('router');
     if (quick.sure && quick.intent === 'lesson') return startLesson(message);
+    const buildSimulation = () =>
+      say('I can build that as an interactive 3D simulation. It opens in the Scene Builder, where you can change it by asking.', [
+        {
+          label: 'Build the simulation',
+          href: simulationRequest(message)?.topic === false ? simulationBuilderPath : buildSimulationPath(message),
+        },
+      ]);
     const history = talk
       .filter((e): e is Extract<Entry, { kind: 'user' | 'agent' }> => e.kind === 'user' || e.kind === 'agent')
       .slice(-6)
@@ -770,6 +780,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     if (wanted.current && quick.intent === 'lesson' && !lacksTopic(message)) return startLesson(message);
     const id = uid();
     setTalk((t) => [...t, { id, kind: 'user', text: message }]);
+    if (quick.sure && quick.intent === 'simulation') return buildSimulation();
     const askTopic = () => {
       wanted.current = message;
       say('Sure. What should it be about?');
@@ -810,7 +821,8 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     }
     if (epoch.current !== at) return;
     const lessonOn = routed.topic ? [{ label: `Make a lesson on ${routed.topic}`, lesson: routed.topic }] : [];
-    if (routed.intent === 'model')
+    if (routed.intent === 'simulation') buildSimulation();
+    else if (routed.intent === 'model')
       say('That’s a job for the model lab, where you can label and prepare 3D models.', [{ label: 'Open the model lab', href: modelLabPath }, ...lessonOn]);
     else if (routed.intent === 'find')
       say('Here’s where your lessons are.', [
@@ -976,13 +988,14 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     }
   }
 
-  async function planOutline(asked: LessonBrief, feedback?: string) {
+  /** `withoutModel`: the teacher chose to go on without a 3D model. An outline made that way can still be changed. */
+  async function planOutline(asked: LessonBrief, feedback?: string, withoutModel = false) {
     const s = live.current;
-    if (!s.chosen.length) {
+    if (!s.chosen.length && !withoutModel && !(s.outline && !s.outline.sections.some((x) => x.modelReference))) {
       push({
         id: uid(),
         kind: 'agent',
-        text: 'Pick at least one 3D model first.',
+        text: 'Pick a 3D model first, or choose Continue without a model.',
       });
       offerModels(asked, '');
       return;
@@ -1131,7 +1144,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
                 0,
                 4000,
               ),
-            visualPreference: 'model',
+            visualPreference: chosen.length ? 'model' : 'none',
             illustrations: 'off',
             durationMinutes: minutes,
             audience: brief.audience,
@@ -1300,7 +1313,8 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       push({
         id: uid(),
         kind: 'error',
-        text: 'Connect your Sketchfab account in Settings, then press Plan the class again.',
+        text: 'Models from Sketchfab need your Sketchfab account. Connect it once, or choose a model from the MSS library.',
+        connect: true,
       });
       return false;
     }
@@ -1329,16 +1343,16 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
 
   async function submitModels() {
     const s = live.current;
-    if (!s.brief || !s.chosen.length || busy) return;
+    if (!s.brief || busy) return;
     update((x) => ({ ...x, entries: x.entries.filter((e) => e.kind !== 'error') }));
     setSaving(null);
     setBusy(true);
     // The choice reads first in the chat, then the work it started.
     const choice = uid();
-    push({ id: choice, kind: 'user', text: `Use ${listOf(s.chosen.map((m) => m.title))}` });
+    push({ id: choice, kind: 'user', text: s.chosen.length ? `Use ${listOf(s.chosen.map((m) => m.title))}` : 'Go on without a 3D model' });
     let saved = false;
     try {
-      saved = await saveSketchfabModels();
+      saved = !s.chosen.length || (await saveSketchfabModels());
     } finally {
       setBusy(false);
     }
@@ -1349,7 +1363,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     }
     closeCards();
     // Goals may have arrived while the models were being saved.
-    void planOutline(live.current.brief ?? s.brief, s.outline ? 'Use the newly chosen 3D models.' : undefined);
+    void planOutline(live.current.brief ?? s.brief, s.outline && s.chosen.length ? 'Use the newly chosen 3D models.' : undefined, !s.chosen.length);
   }
 
   function editDetails() {
@@ -1524,7 +1538,12 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       onDetails={submitDetails}
       onChosen={(chosen) => {
         setSaving(null);
-        update((s) => ({ ...s, chosen }));
+        const settled = !chosen.some((m) => m.source === 'sketchfab');
+        update((s) => ({
+          ...s,
+          chosen,
+          entries: settled ? s.entries.filter((e) => e.kind !== 'error' || !e.connect) : s.entries,
+        }));
       }}
       onModels={submitModels}
       saving={saving}
@@ -1549,8 +1568,8 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
                   id: uid(),
                   kind: 'agent',
                   text: s.planId
-                    ? 'I’ve updated your lesson. Check the preview, or tell me what else to change.'
-                    : 'Your lesson is ready. Look through it here, open it, or tell me what to change.',
+                    ? 'I’ve updated your lesson. Open it to see the change, or tell me what else to change.'
+                    : 'Your lesson is ready. Open it to teach or edit, or tell me what to change.',
                 },
               ],
         }))
@@ -1635,7 +1654,12 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
           {empty ? (
             <div className={st.welcome}>
               <h1>What do you want to teach?</h1>
-              {loadError && <ErrorNote className="mb-4" message={loadError} />}
+              {loadError && (
+                <ErrorNote
+                  className="mx-6 mb-4 max-md:mx-4"
+                  message={/not found/i.test(loadError) ? 'This chat was deleted or isn’t yours. Start a new one below.' : loadError}
+                />
+              )}
               {composer}
               <div className={st.ideas}>
                 {EXAMPLES.map((example) => (
@@ -2387,6 +2411,25 @@ function EntryView({
               Try again
             </Button>
           ) : null}
+          {entry.connect ? (
+            <span className="flex w-full flex-wrap gap-2 pl-7">
+              <Link
+                href="/workspace/settings?section=apps"
+                target="_blank"
+                className="inline-flex h-9 items-center rounded-control bg-brand px-3.5 text-[13.5px] font-semibold text-white hover:brightness-110"
+              >
+                Connect Sketchfab
+              </Link>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-ink"
+                onClick={() => onChosen(session.chosen.filter((m) => m.source !== 'sketchfab'))}
+              >
+                Choose another model
+              </Button>
+            </span>
+          ) : null}
         </div>
       );
     case 'details':
@@ -2811,21 +2854,40 @@ function ModelPicker({
   const needResults = (() => {
     const library = (needLibrary.data ?? []).slice(0, 4);
     const seenRef = new Set(library.map((m) => m.reference));
-    return [...library, ...(needSketchfab.data ?? []).filter((m) => !seenRef.has(m.reference))].slice(0, 12);
+    const found = [...library, ...(needSketchfab.data ?? []).filter((m) => !seenRef.has(m.reference))];
+    // The one Leo picks comes first, where the teacher looks first.
+    // One already chosen stays first, even when a new search no longer lists it.
+    const picked = need && !query.trim() ? pickFor(need) : undefined;
+    const top = picked
+      ? (found.find((m) => m.reference === picked.reference || m.reference === picked.pickedAs) ?? picked)
+      : need && !query.trim()
+        ? bestMatch(need.name, found)
+        : undefined;
+    return (top ? [top, ...found.filter((m) => m !== top)] : found).slice(0, 12);
   })();
   // Library matches show at once; the slower Sketchfab results join after them.
   const needLoading =
     !!need && (needLibrary.isLoading || (!needLibrary.data?.length && needSketchfab.isLoading));
 
+  const account = useQuery({
+    queryKey: ['sketchfab-status'],
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    queryFn: () => apiFetch<{ configured: boolean; connected: boolean }>('/tools/sketchfab/status'),
+  });
+  // Unknown counts as connected: saving a model says so if it isn't.
+  const needsAccount = account.data?.connected === false;
+
   // Pre-select the best match for the step on screen, once, unless the teacher chose or skipped.
   useEffect(() => {
-    if (!need || needLoading || query.trim()) return;
+    if (!need || needLoading || account.isLoading || query.trim()) return;
     if (pickFor(need) || skipped.includes(need.name) || autoPicked.current.has(need.name)) return;
     autoPicked.current.add(need.name);
     const top = bestMatch(need.name, needResults);
-    if (!top || chosen.length >= max || chosen.some((c) => c.reference === top.reference)) return;
+    // Never picked for the teacher when it can't be downloaded: that ends in an error they didn't cause.
+    if (!top || (top.source === 'sketchfab' && needsAccount) || chosen.length >= max || chosen.some((c) => c.reference === top.reference)) return;
     onChange([...chosen, { ...top, suggested: true, pickedFor: need.name }]);
-  }, [need?.name, needLoading, needResults[0]?.reference]);
+  }, [need?.name, needLoading, needResults[0]?.reference, account.isLoading, needsAccount]);
 
   const nextOpen = (from: number) => {
     for (let i = from + 1; i < needs.length; i++) if (!pickFor(needs[i]!) && !skipped.includes(needs[i]!.name)) return i;
@@ -2983,6 +3045,15 @@ function ModelPicker({
           }}
         />
       )}
+      {needsAccount && (lessonView ? !needLoading && needResults.some((m) => m.source === 'sketchfab') : tab === 'Sketchfab') ? (
+        <p className="px-5 pt-3 text-[13px] text-ink-dim">
+          Models marked Sketchfab need your Sketchfab account.{' '}
+          <Link href="/workspace/settings?section=apps" target="_blank" className="font-semibold text-brand hover:underline">
+            Connect it
+          </Link>
+          , or choose one marked MSS.
+        </p>
+      ) : null}
       {!lessonView && tab === 'MSS' && !query.trim() && results.isSuccess && (
         <div className="flex flex-wrap items-center gap-3 px-5 pt-3 text-sm text-ink-dim">
           {suggesting && !visible.length && (
@@ -3093,7 +3164,7 @@ function ModelPicker({
       </ul>
       {lessonView && need && !needLoading && !needResults.length ? (
         <p className="px-5 pb-4 text-sm text-ink-dim" role="status">
-          No models found for “{needTerm}”. Try another word in the search box, or skip this one.
+          No models found for “{needTerm}”. Try another word in the search box, skip this one, or continue without a model.
         </p>
       ) : null}
       {!lessonView && (results.isError || (!suggesting && results.data?.length === 0)) ? (
@@ -3105,14 +3176,14 @@ function ModelPicker({
           {chosen.length === 0
             ? plan.isLoading || needLoading
               ? 'Finding the best match…'
-              : 'Pick at least one.'
+              : 'Pick a model, or go on without one. Leo can add pictures.'
             : chosen.length > max
               ? `${chosen.length} picked, but a ${minutes}-minute class fits ${max}. Remove ${chosen.length - max}.`
               : `${listOf(chosen.map((m) => m.title))} · room for ${max}`}
         </p>
         <Button
           variant="primary"
-          disabled={chosen.length === 0 || chosen.length > max || busy}
+          disabled={chosen.length > max || busy || (!chosen.length && (plan.isLoading || needLoading))}
           onClick={onSubmit}
         >
           {busy && savingNow && saving ? (
@@ -3120,8 +3191,10 @@ function ModelPicker({
               <LoaderCircle size={16} className="mr-1.5 animate-spin" aria-hidden />
               Wiring in · {savedCount} of {saving.length} done
             </>
-          ) : (
+          ) : chosen.length ? (
             'Plan the class'
+          ) : (
+            'Continue without a model'
           )}
         </Button>
       </CardFooter>
@@ -3437,7 +3510,7 @@ function OutlineCard({
               >
                 <div className="min-w-0 flex-1 basis-[260px]">
                   <div className="flex flex-wrap gap-1.5">
-                    <RoleTag role={section.role}>{ROLE_LABELS[section.role]}</RoleTag>
+                    <RoleTag role={section.role}>{roleLabel(section.role, !!section.modelReference)}</RoleTag>
                     {section.bloomLevel && (
                       <select aria-label={`Bloom’s level for section ${i+1}`} value={section.bloomLevel}
                         onChange={e => onChange({ ...outline, sections: outline.sections.map((s, j) =>
@@ -3572,9 +3645,9 @@ function PlanningCard({
         { at: 15, text: 'Checking it against the lesson rules' },
       ]
     : [
-        { at: 0, text: `Looking at your ${n === 1 ? 'model' : `${n} models`}` },
+        { at: 0, text: n ? `Looking at your ${n === 1 ? 'model' : `${n} models`}` : 'Looking at your topic' },
         { at: 3, text: 'Writing a hook to open the class' },
-        { at: 8, text: `Giving ${n === 1 ? 'the model' : 'each model'} time to explore` },
+        { at: 8, text: n ? `Giving ${n === 1 ? 'the model' : 'each model'} time to explore` : 'Choosing what to look at closely' },
         { at: 14, text: `Fitting it into ${minutes} minutes` },
         { at: 20, text: 'Checking it against the lesson rules' },
       ];
@@ -3582,7 +3655,7 @@ function PlanningCard({
   // The shape every outline follows: a hook, one explore part per model, a teach-back, a check.
   const shape = [
     { role: 'hook' as const, label: 'Hook', weight: 1 },
-    ...models.map((title) => ({ role: 'explore' as const, label: title, weight: 2 })),
+    ...(n ? models : ['Look closely']).map((title) => ({ role: 'explore' as const, label: title, weight: 2 })),
     { role: 'flipped' as const, label: 'Teach-back', weight: 1.4 },
     { role: 'check' as const, label: 'Check', weight: 1 },
   ];
@@ -4172,31 +4245,30 @@ function BuildCard({
     return (
       <TurnCard>
         {celebrating ? <Confetti /> : null}
-        <div role="status" className="flex flex-wrap items-center gap-4 px-5 py-4">
-          <OrbitMark size={44} settled className="shrink-0" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-semibold text-ink">
-              {title}
-            </p>
-            <p className="text-[13px] text-ink-dim">
-              {revision
-                ? `Updated · saved to My lessons · ${meta}`
-                : `Ready to teach · saved to My lessons · ${meta}`}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            {latest ? (
-              <Button variant="ghost" className="text-ink-dim" onClick={onStartOver}>
-                New lesson
-              </Button>
-            ) : null}
-            <Button variant="primary" onClick={() => onOpen(planId)}>
+        {latest ? (
+          // A change keeps the lesson's id, so each build loads its own copy.
+          <LessonPreview
+            key={taskId}
+            planId={planId}
+            version={taskId}
+            title={title}
+            meta={meta}
+            updated={revision}
+            onOpen={() => onOpen(planId)}
+            onStartOver={onStartOver}
+          />
+        ) : (
+          <div role="status" className="flex flex-wrap items-center gap-4 px-5 py-4">
+            <OrbitMark size={44} settled className="shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-semibold text-ink">{title}</p>
+              <p className="text-[13px] text-ink-dim">An earlier version · {meta}</p>
+            </div>
+            <Button variant="outline" className="text-ink" onClick={() => onOpen(planId)}>
               Open lesson
             </Button>
           </div>
-        </div>
-        {/* A change keeps the lesson's id, so each build loads its own copy. */}
-        {latest ? <LessonPreview key={taskId} planId={planId} version={taskId} /> : null}
+        )}
       </TurnCard>
     );
 
@@ -4239,11 +4311,12 @@ function BuildCard({
 const PHASE_LINES: Record<string, { working: string; done: string }> = {
   write: { working: 'Writing your sections, teacher notes and questions…', done: 'Wrote every section' },
   check: { working: 'Double-checking facts, timings and the quiz answers…', done: 'Checked facts and timings' },
+  pictures: { working: 'Drawing a picture for sections without a 3D model…', done: 'Drew the pictures' },
   slides: { working: 'Laying it out as slides and picking a design for each one…', done: 'Designed the slides' },
 };
 const WAIT_TIPS = [
   'Every slide stays editable afterwards: wording, timing and models.',
-  'Labels on each 3D model can be read aloud in 13 languages.',
+  'Labels on 3D models can be read aloud in 13 languages.',
   'Present mode keeps the controls out of the way until you hover.',
   'Nothing is shared until you choose to publish it.',
 ];

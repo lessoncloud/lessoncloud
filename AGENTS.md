@@ -104,8 +104,14 @@ when it stops being true. Never put secrets here.
   length, language and format get defaults the teacher can edit. The user does not want steppers,
   preference forms, or small cramped forms here. Clear prompts are recognised without AI by
   `promptIntent` in `packages/types/src/dto/lesson-wizard.ts`; without a topic (`lacksTopic`) Leo asks.
-  A finished lesson is shown there (`lesson-preview.tsx`, the real slide deck) with Open lesson.
+  A finished lesson shows there only as a compact preview (`lesson-preview.tsx`: cover, summary, parts)
+  with Open lesson and Present; the user does not want the whole lesson shown in the chat.
   Chat history (`chat-history.tsx`) is on Home as Recent chats and opens from `/workspace?history=1`.
+- **Simulations and pictures (since 2026-12-28):** a prompt on Home that asks for a simulation
+  (`simulationRequest` in `lesson-wizard.ts` types) opens the Scene Builder, which builds it at once
+  (`buildSimulationPath`). Lesson sections without a 3D model get up to two AI pictures
+  (`learning-agent/pictures.ts`, visual kind `picture`, 400 credits each), stored as small WebPs in
+  `learning_sources`. AI speech was slower than playback when tested, so lessons use the browser's voice.
 - **Harness map (since 2026-12-28):** `/harness` is a separate page; the user wants it kept out of the
   product, so nothing links to it. It lists the person's real requests of the last day, each with its
   path on the graph and a timeline (`lib/harness-requests.ts`, from `GET /learning/harness/requests`).
@@ -123,3 +129,13 @@ when it stops being true. Never put secrets here.
 - **Conversation versus building (since 2026-12-28):** in the lesson planner a question is answered and
   changes nothing; only an explicit request changes an outline or a finished lesson, and the AI can
   never start a build (`settleIntent`, `nextLessonStep`, `converse`). Keep it that way.
+- **Lessons without a 3D model (since 2026-12-28):** when nothing fits, the teacher can choose Continue without
+  a model; explore sections then have `modelReference: null` and AI pictures fill in. Use `roleLabel()`
+  so such a section isn't labelled "3D explore". Slide-design instructions go only to the calls that write
+  slides: in the quiz call they made the AI write a whole lesson. Pictures start as soon as the section
+  texts arrive, so a slow build still has time for them.
+- **Simulation answers (since 2026-12-28):** Leo answers with one change per line, not JSON mode, which cut
+  answers short. `readSceneAnswer`, `mergeSceneOps` and `lowerFormulas` (`packages/types/src/scene`) read them.
+- **An outage is not a sign-out (since 2026-12-28):** when the server or database can't be reached,
+  `refreshSession` throws a 503 (`SESSION_CHECK_UNAVAILABLE`) and the person stays signed in. Only a real
+  refusal signs them out.

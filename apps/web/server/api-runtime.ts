@@ -63,7 +63,13 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         });
       }
       return Response.json(
-        { error: { code: 'DATABASE_UNAVAILABLE', message: 'The database gateway did not answer.', reason } },
+        {
+          // The shape every other API error has, so the page can show the message.
+          statusCode: 503,
+          code: 'DATABASE_UNAVAILABLE',
+          message: 'LessonCloud can’t reach its database right now. Your saved work is safe. Try again in a few minutes.',
+          error: { code: 'DATABASE_UNAVAILABLE', message: 'The database gateway did not answer.', reason },
+        },
         { status: 503, headers: { 'Cache-Control': 'no-store' } },
       );
     }

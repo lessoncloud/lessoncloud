@@ -8,7 +8,7 @@ import { aiConfig, chat, parseJsonAnswer } from '../../lib/ai';
  * What a prompt typed on the workspace home asks for. The AI decides when it is set up;
  * otherwise, or if it fails, plain keyword rules decide. Either way the teacher is never stuck.
  */
-const intents = ['lesson', 'model', 'find', 'help', 'chat'] as const;
+const intents = ['lesson', 'simulation', 'model', 'find', 'help', 'chat'] as const;
 const request = z
   .object({
     prompt: z.string().trim().min(2).max(2000),
@@ -51,8 +51,9 @@ export function homeIntentRoutes(app: ApiApp, env: ApiEnv) {
               role: 'system',
               content: [
                 'You are Leo, the assistant in LessonCloud, an app where teachers build interactive lessons with 3D models. Decide what the last message asks for, and answer it when it is a question.',
-                'Reply with JSON only: {"intent":"lesson|model|find|help|chat","topic":"…","format":"presentation|document|null","reply":"…"}.',
+                'Reply with JSON only: {"intent":"lesson|simulation|model|find|help|chat","topic":"…","format":"presentation|document|null","reply":"…"}.',
                 '- lesson: they ask for a lesson, class, lecture, presentation, slides, worksheet or quiz to be made, or only name a topic to teach ("Photosynthesis", "Volcanoes for class 8").',
+                '- simulation: they ask you to build or show an interactive simulation, animation or virtual experiment of something ("simulate a pendulum"), without asking for a lesson.',
                 '- model: they want to work on a 3D model itself: label, annotate or prepare a model, without asking for a lesson.',
                 '- find: they want to find or open lessons they already made.',
                 '- help: they ask how to use the app.',

@@ -63,9 +63,11 @@ const FEATURE: Record<string, { node: string; label: string }> = {
   lesson_outline: { node: 'outline', label: 'Write the outline' },
   lesson_chat: { node: 'turn', label: 'Read the message' },
   lesson_writer: { node: 'write', label: 'Write the lesson' },
+  scene_author: { node: 'elsewhere', label: 'Build a simulation' },
+  lesson_picture: { node: 'slides', label: 'Draw a picture' },
 };
 const NODE_LABEL: Record<string, string> = {
-  router: 'Read the first message', focus: 'Suggest goals', modelplan: 'Plan 3D models',
+  elsewhere: 'Build a simulation', router: 'Read the first message', focus: 'Suggest goals', modelplan: 'Plan 3D models',
   outline: 'Write the outline', turn: 'Read the message', gate: 'Check and queue the build', models: 'Save the chosen model',
 };
 const OVER = ['completed', 'failed', 'cancelled', 'expired'];
@@ -159,7 +161,7 @@ export function harnessRequests(
     const mine = take(
       calls.filter(
         (c) =>
-          c.feature === 'lesson_writer' &&
+          (c.feature === 'lesson_writer' || c.feature === 'lesson_picture') &&
           // Older calls don't name their build; the time tells.
           (c.run ? c.run === build.id : Date.parse(c.createdAt) >= from && Date.parse(c.createdAt) <= to),
       ),

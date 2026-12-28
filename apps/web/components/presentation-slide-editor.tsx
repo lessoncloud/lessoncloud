@@ -32,6 +32,7 @@ import {
   type PresentationDeck,
   type Slide,
 } from '@lessoncloud/types';
+import { Image as ImageIcon } from 'lucide-react';
 import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { LessonModelView } from './lesson-model-view';
 
@@ -226,7 +227,7 @@ export function PresentationSlideEditor({
             >
               <span className="presentation-slide-thumb-preview" data-layout={sceneFor(item, index)}>
                 <b>{item.question || item.step}</b>
-                {section.visual?.kind !== 'none' && section.visual ? <span className="presentation-slide-thumb-model"><Box size={18} /></span> : null}
+                {section.visual?.kind !== 'none' && section.visual ? <span className="presentation-slide-thumb-model">{section.visual.kind === 'picture' ? <ImageIcon size={18} /> : <Box size={18} />}</span> : null}
               </span>
               <span className="presentation-slide-thumb-caption"><b>{index + 1}</b>{item.step || `Slide ${index + 1}`}</span>
             </button>
@@ -313,16 +314,16 @@ export function PresentationSlideEditor({
               })}
             </div>
             {section.visual && section.visual.kind !== 'none' ? (
-              <div className="presentation-slide-model-preview relative isolate" aria-label="Selected 3D model preview">
+              <div className="presentation-slide-model-preview relative isolate" aria-label={section.visual.kind === 'picture' ? 'Section picture' : 'Selected 3D model preview'}>
                 <LessonModelView section={section} minimal />
-                <button
+                {section.visual.kind === 'picture' ? null : <button
                   type="button"
                   aria-label="Edit 3D model"
                   className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white shadow-md hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white"
                   onClick={onEditModel}
                 >
                   <Pencil size={15} aria-hidden /> Edit
-                </button>
+                </button>}
               </div>
             ) : (
               <div className="presentation-slide-model-empty">

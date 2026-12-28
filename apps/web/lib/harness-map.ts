@@ -40,8 +40,8 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
     fails: 'Leo says it can’t answer right now.', file: 'apps/web/components/lesson-wizard.tsx',
   },
   {
-    id: 'elsewhere', at: [2, 0], kind: 'code', label: 'Other pages', hint: 'Models, lessons, help',
-    what: 'Leo offers a link: the model lab for work on a 3D model, My lessons for “find my lesson”, and Help for “how do I…”. The teacher can plan a lesson instead.',
+    id: 'elsewhere', at: [2, 0], kind: 'code', label: 'Other pages', hint: 'Simulations, models, help',
+    what: 'A clear request for a simulation on Home goes straight to the Scene Builder, which starts building it. In a chat, Leo offers a link: the Scene Builder for a simulation, the model lab for work on a 3D model, My lessons for “find my lesson”, and Help for “how do I…”. The teacher can plan a lesson instead.',
     takes: 'The router’s intent', gives: 'A link in the chat', fails: 'Nothing to fail.',
     file: 'apps/web/components/lesson-wizard.tsx',
   },
@@ -89,7 +89,7 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   },
   {
     id: 'models', at: [5, 1], kind: 'teacher', label: 'Pick 3D models', hint: 'About one per 10 min',
-    what: 'The teacher picks from their library, MSS and Sketchfab. Sketchfab picks are saved to MSS first, so a lesson never depends on Sketchfab.',
+    what: 'The teacher picks from their library, MSS and Sketchfab. Sketchfab picks are saved to MSS first, so a lesson never depends on Sketchfab. When nothing fits, the teacher can continue without a model, and AI pictures fill in.',
     takes: 'Search results', gives: 'Stored models',
     fails: 'Each model reports its own error. Only the failed ones are retried.',
     file: 'apps/web/components/lesson-wizard.tsx',
@@ -137,9 +137,9 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   },
   {
     id: 'slides', at: [4, 2], kind: 'ai', label: 'Design slides', hint: 'All sections at once',
-    what: 'Code picks a template and builds the deck. Leo rewrites the words for the topic, may add a fact, myth or key term, and a separate strict pass removes any claim it cannot confirm. Documents skip this step.',
-    takes: 'Each section and its 3D labels', gives: 'A slide deck per section',
-    fails: 'The template deck is kept, with facts from the teacher notes. The same happens when time runs out.',
+    what: 'Code picks a template and builds the deck. Leo rewrites the words for the topic, may add a fact, myth or key term, and a separate strict pass removes any claim it cannot confirm. As soon as the section texts are written, Leo plans up to two pictures for sections without a 3D model, and the image model draws them (about 20 seconds each). Documents get pictures but no slides.',
+    takes: 'Each section and its 3D labels', gives: 'A slide deck per section, with a model or a picture',
+    fails: 'The template deck is kept, with facts from the teacher notes. The same happens when time runs out. A picture that fails is left out and not charged.',
     file: `${AGENT}/lesson-writer.ts`,
   },
   {
@@ -174,7 +174,7 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
     id: 'jobs', at: [1, 3], kind: 'store', label: 'Jobs table', hint: 'ai_enrichment queue',
     what: 'One row per AI call. The app checks it about once a second.',
     takes: 'The queued job', gives: 'Its status and result',
-    fails: 'If no worker claims it in 25 seconds (75 inside a build), the caller uses its fallback.',
+    fails: 'If no worker claims it in 25 seconds (75 inside a build), the caller uses its fallback. Up to four failed status checks in a row are ignored.',
     file: 'apps/web/server/api/lib/ai.ts',
   },
   {
@@ -262,6 +262,14 @@ export const HARNESS_STORIES: readonly HarnessStory[] = [
     ],
   },
   {
+    id: 'simulation', name: 'Build a simulation', message: 'Build a simulation of a pendulum with a length slider',
+    steps: [
+      { node: 'prompt', says: 'The teacher asks for a simulation, not a lesson.' },
+      { node: 'router', says: 'Rules recognise it. No AI is asked.' },
+      { node: 'elsewhere', says: 'The Scene Builder opens and Leo starts building the 3D scene there.', ai: true },
+    ],
+  },
+  {
     id: 'hello', name: 'Just talk', message: 'What’s a good way to introduce fractions?',
     steps: [
       { node: 'prompt', says: 'The teacher asks a question, not for a lesson.' },
@@ -322,5 +330,5 @@ export const HARNESS_STORIES: readonly HarnessStory[] = [
 
 /** The board's node for each step the agent runner reports on a real task. */
 export const PROGRESS_NODES: Readonly<Record<string, string>> = {
-  sources: 'claim', outline: 'claim', write: 'write', check: 'check', slides: 'slides', save: 'save', proposal: 'save',
+  sources: 'claim', outline: 'claim', write: 'write', check: 'check', slides: 'slides', pictures: 'slides', save: 'save', proposal: 'save',
 };

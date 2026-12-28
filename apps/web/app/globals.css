@@ -2096,6 +2096,7 @@ input[type='checkbox'] {
 }
 .agent-pill {
   display: inline-flex;
+  justify-self: start;
   align-items: center;
   justify-content: center;
   gap: 7px;
@@ -7157,6 +7158,11 @@ input[type='checkbox'] {
 @media (max-width: 760px) {
   .file-browser {
     grid-template-columns: minmax(0, 1fr);
+    /* Spare height goes to the files, not to the folder button. */
+    grid-template-rows: auto;
+    grid-auto-rows: auto;
+    align-content: start;
+    min-height: 0;
   }
   .file-navigation-toggle {
     display: flex;
@@ -9028,7 +9034,7 @@ input[type='checkbox'] {
 .presentation-tool-button:hover,.presentation-layout-control:hover { border-color:#dedee6; background:#fff; }
 .presentation-tool-button:disabled { opacity:.45; cursor:not-allowed; }
 .presentation-layout-control { border-color:#dedee6; background:#fff; }
-.presentation-layout-control select { max-width:125px; border:0; background:transparent; color:inherit; font:inherit; outline:0; }
+.presentation-layout-control select { max-width:175px; border:0; background:transparent; color:inherit; font:inherit; outline:0; }
 .presentation-editor-workspace { display:grid; grid-template-columns:176px minmax(0,1fr); min-height:480px; }
 .presentation-slide-rail { display:flex; min-width:0; flex-direction:column; gap:10px; padding:13px 11px; overflow:auto; border-right:1px solid #e6e6eb; background:#fafafd; }
 .presentation-slide-rail-heading { display:flex; align-items:center; justify-content:space-between; padding:1px 3px 4px; color:#606271; font-size:12px; }
@@ -11625,6 +11631,24 @@ html:has(.lesson-dialog[open]), body:has(.lesson-dialog[open]) {
 .home-composer textarea::placeholder {
   color: #8d8f98;
 }
+/* On a phone the words get the whole width, with the buttons in a row under them. */
+@media (max-width: 640px) {
+  .home-composer {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 24px;
+  }
+  .home-composer textarea {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  .home-composer .home-orb {
+    display: none;
+  }
+  .home-composer .home-plus {
+    margin-right: auto;
+  }
+}
 .home-badge {
   align-self: center;
   padding: 3px 9px;
@@ -12671,7 +12695,8 @@ body:has(.agent-shell-v2) {
   gap: 2px;
   padding: 10px 12px;
   border: 1px solid #e4e2f0;
-  border-left: 6px solid var(--t);
+  /* Mixed with grey so a white or very pale template still has a visible edge. */
+  border-left: 6px solid color-mix(in srgb, var(--t) 85%, #6b6888);
   border-radius: 12px;
   background: #fff;
   font-weight: 600;
@@ -12691,7 +12716,6 @@ body:has(.agent-shell-v2) {
 .tpl-tabs button[aria-pressed='true'] {
   background: color-mix(in srgb, var(--t) 35%, #fff);
   border-color: #4f46e5;
-  border-left-color: var(--t);
 }
 .tpl-tabs button:focus-visible {
   outline: 2px solid #4f46e5;

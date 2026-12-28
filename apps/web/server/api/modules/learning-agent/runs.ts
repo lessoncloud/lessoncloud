@@ -162,9 +162,11 @@ export async function learningRunRoutes(app: ApiApp) {
             CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(result, '$.text'))) AS charsOut,
             CHAR_LENGTH(JSON_EXTRACT(payload, '$.messages')) AS charsIn
           FROM jobs
-          WHERE tenant_id = ? AND entity_type = 'ai_call' AND entity_id LIKE CONCAT(?, ':%')
-            AND created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY
-          ORDER BY created_at DESC LIMIT 200`,
+          -- Only ids are sorted: an answer can be over a megabyte, too much for MySQL's sort buffer.
+          JOIN (SELECT id AS latest FROM jobs
+            WHERE tenant_id = ? AND entity_type = 'ai_call' AND entity_id LIKE CONCAT(?, ':%')
+              AND created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY
+            ORDER BY created_at DESC LIMIT 200) recent ON recent.latest = jobs.id`,
         params: [p.tenantId, p.userId],
       },
       {
@@ -180,14 +182,17 @@ export async function learningRunRoutes(app: ApiApp) {
     const count = (value: unknown) => (value === null || value === undefined || value === 'null' ? null : Number(value));
     return {
       now: new Date().toISOString(),
-      calls: rowsToObjects<Record<string, string | number | null>>(jobs!).map((job) => ({
-        ...job,
-        maxTokens: count(job.maxTokens),
-        tokensIn: count(job.tokensIn),
-        tokensOut: count(job.tokensOut),
-        charsIn: count(job.charsIn),
-        charsOut: count(job.charsOut),
-      })),
+      calls: rowsToObjects<Record<string, string | number | null>>(jobs!)
+        .map((job) => ({
+          ...job,
+          maxTokens: count(job.maxTokens),
+          tokensIn: count(job.tokensIn),
+          tokensOut: count(job.tokensOut),
+          charsIn: count(job.charsIn),
+          charsOut: count(job.charsOut),
+          createdAt: String(job.createdAt),
+        }))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       builds: rowsToObjects<Record<string, unknown>>(tasks!).map((task) => ({
         ...task,
         progress: typeof task.progress === 'string' ? JSON.parse(task.progress) : (task.progress ?? []),

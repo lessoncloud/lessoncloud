@@ -90,6 +90,9 @@ const UNCLAIMED_IN_RUN_MS = 75_000;
 /** Quick answers take about a second, so look often at first. Each look is itself a round trip. */
 const POLL_MS = [500, 150, 150, 150, 150, 300, 300, 300, 600, 600, 1000];
 
+/** Status checks in a row that may fail before a call gives up. */
+const MISSED_CHECKS = 4;
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Finish `work` without making the person wait for it; Next keeps the function alive until then. */
@@ -140,11 +143,21 @@ export async function runAiJob<T = Record<string, unknown>>(
   }
   if (queued.status === 'rejected') throw queued.reason;
   const started = Date.now();
+  let missed = 0;
   for (let i = 0; ; i++) {
     await sleep(POLL_MS[Math.min(i, POLL_MS.length - 1)] ?? 1000);
-    const job = await withTenant(ai.tenantId, (db) =>
-      db.job.findUnique({ where: { id }, select: { status: true, result: true, error: true } }),
-    );
+    let job;
+    try {
+      job = await withTenant(ai.tenantId, (db) =>
+        db.job.findUnique({ where: { id }, select: { status: true, result: true, error: true } }),
+      );
+      missed = 0;
+    } catch (error) {
+      // The job goes on without us. A short break in the connection should not throw its answer away.
+      if (++missed > MISSED_CHECKS || (ai.deadline && Date.now() > ai.deadline)) throw error;
+      await sleep(1500);
+      continue;
+    }
     if (!job) throw new AiError(502, 'The AI request disappeared.');
     if (job.status === 'completed') {
       const result = (job.result ?? {}) as T;

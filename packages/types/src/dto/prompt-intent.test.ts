@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lacksTopic, promptIntent } from './lesson-wizard';
+import { lacksTopic, promptIntent, simulationRequest } from './lesson-wizard';
 
 const check = (prompt: string, intent: string, sure: boolean) =>
   assert.deepEqual(promptIntent(prompt), { intent, sure }, prompt);
@@ -24,6 +24,23 @@ test('a lesson request without a topic is noticed, so Leo asks instead of guessi
   check('create a lesson', 'lesson', false);
 });
 
+test('a request for a simulation goes to the Scene Builder', () => {
+  for (const prompt of [
+    'Build a simulation of a pendulum',
+    'can you make a 3D animation of the water cycle?',
+    'simulate projectile motion for class 11',
+    'I want to build a simulation for the solar system',
+    'Electric circuit simulation with a switch',
+  ]) {
+    check(prompt, 'simulation', true);
+    assert.equal(simulationRequest(prompt)?.topic, true, prompt);
+  }
+  assert.equal(simulationRequest('build a simulation')?.topic, false);
+  check('make a simulation of that', 'simulation', false);
+  for (const prompt of ['What is a simulation?', 'How do simulations work?', 'Make a lesson with a simulation of gears', 'Volcanoes for class 8'])
+    assert.equal(simulationRequest(prompt), null, prompt);
+});
+
 test('greetings are answered at once', () => {
   for (const prompt of ['hi', 'Hello Leo!', 'thank you', 'good morning']) check(prompt, 'chat', true);
 });
@@ -41,4 +58,16 @@ test('questions are never taken for a lesson request', () => {
 
 test('a request that points back is left to the AI, which sees the conversation', () => {
   check('make a lesson on that for class 7', 'lesson', false);
+});
+
+test('a class can be planned without a 3D model', async () => {
+  const { fallbackOutline, outlineProblems, outlineRequestSchema } = await import('./lesson-wizard');
+  const input = outlineRequestSchema.parse({
+    prompt: 'Types of soil', format: 'presentation', audience: 'Class 7', minutes: 30, language: 'en', models: [],
+  });
+  const outline = fallbackOutline(input);
+  assert.deepEqual(outline.sections.map((s) => s.role), ['hook', 'explore', 'flipped', 'check']);
+  assert.deepEqual(outlineProblems(outline, 30, []), []);
+  // With a model chosen, an explore section still has to name it.
+  assert.ok(outlineProblems(outline, 30, ['private:x']).some((p) => /needs a 3D model/.test(p)));
 });

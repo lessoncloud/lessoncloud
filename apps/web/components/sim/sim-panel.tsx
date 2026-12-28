@@ -38,7 +38,7 @@ export function SimPanel({
   return (
     <>
       {hasPanel && (
-        <div className={`${css.panel} ${className ?? ''}`} role="group" aria-label="Simulation controls">
+        <div className={`${css.panel} ${dockCaption ? '' : css.editor} ${className ?? ''}`} role="group" aria-label="Simulation controls">
           {sim.controls.map((c) => {
             const raw = c.state !== undefined ? store.state[c.state] : undefined;
             const value = typeof raw === 'number' ? raw : raw ? 1 : 0;
@@ -141,7 +141,7 @@ export function SimPanel({
         </div>
       )}
       {caption && !(dockCaption && hasPanel) && (
-        <p className={dockCaption ? `${css.caption} ${css.captionTop}` : css.caption} aria-live="polite">
+        <p className={dockCaption ? `${css.caption} ${css.captionTop}` : `${css.caption} ${css.editor}`} aria-live="polite">
           {fillTemplate(caption.text, scope)}
         </p>
       )}

@@ -30,7 +30,7 @@ export default function Page() {
         title="Teaching workspace"
         description="Your teacher account provides lesson creation, review and sharing tools. Learner accounts track personal study progress."
       >
-        <Link className="agent-pill primary" href="/workspace/lessons">
+        <Link className="agent-pill primary self-start" href="/workspace/lessons">
           Open teaching materials
         </Link>
       </LearningLayout>

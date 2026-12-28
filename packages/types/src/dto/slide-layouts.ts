@@ -1,4 +1,4 @@
-import { slideSchema, type Slide, type SlideBlock } from './presentation-templates';
+import { sceneFor, slideSchema, type Slide, type SlideBlock } from './presentation-templates';
 
 /** Recipes use the existing portable slide blocks. Authors can edit them after insertion. */
 export const teachingLayouts = {
@@ -138,6 +138,11 @@ export function withNoteFacts(slides: Slide[]): Slide[] {
     const fact = factFromNote(slide.say);
     return fact ? { ...slide, text: fact } : slide;
   });
+}
+
+/** A flat picture can't be turned from behind a caption, so its slides put the words beside it. */
+export function besidePicture(slides: Slide[]): Slide[] {
+  return slides.map((slide, i) => (sceneFor(slide, i) === 'stage' ? { ...slide, scene: 'split' } : slide));
 }
 
 /** A section without a model or picture: its slides use the text layout instead of an empty stage. */

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { applySceneOps, sceneOp, type ProjectLike, type SceneOp } from './ops';
+import { lowerFormulas } from './formula-fields';
 import { checkSim } from './validate';
 
 const answerShape = z.object({
@@ -75,7 +76,7 @@ export function reviewSceneAnswer(
   if (!parsed.success) return { summary: '', ops: [], problems: ['The answer must be {"summary": "...", "ops": [...]}.'] };
   const problems: string[] = [];
   let ops: SceneOp[] = [];
-  flatten(parsed.data.ops).slice(0, 400).forEach((op, i) => {
+  lowerFormulas(flatten(parsed.data.ops), project).slice(0, 400).forEach((op, i) => {
     const one = sceneOp.safeParse(op);
     if (one.success) ops.push(one.data);
     else

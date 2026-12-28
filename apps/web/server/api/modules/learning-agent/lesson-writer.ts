@@ -8,7 +8,7 @@
  * and replaced by plain template text when it is missing or malformed, so one weak answer never
  * loses the lesson.
  */
-import { deckAnswer, freeformAnswer, quizAnswer } from './lesson-answers';
+import { deckAnswer, freeformAnswer, quizAnswer, readAnswer } from './lesson-answers';
 import {
   annotationStudioDocumentSchema,
   chooseTemplate,
@@ -18,6 +18,7 @@ import {
   factFromNote,
   withNoteFacts,
   withoutVisualStage,
+  besidePicture,
   enrichDeck,
   lessonLanguageName,
   LESSON_CONTENT_GENERATION_VERSION,
@@ -35,6 +36,7 @@ import {
 } from '@lessoncloud/types';
 import { z } from 'zod';
 import { chat, parseJsonAnswer, type AiConfig } from '../../lib/ai';
+import { drawPicture } from './pictures';
 import { sourcePrompt, type SourceText } from '../../lib/source-excerpt';
 
 
@@ -115,7 +117,8 @@ async function askOnce<T>(
   temperature: number,
 ) {
   try {
-    const parsed = schema.safeParse(
+    return readAnswer(
+      schema,
       parseJsonAnswer(
         await chat(
           ai,
@@ -127,7 +130,6 @@ async function askOnce<T>(
         ),
       ),
     );
-    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
@@ -155,15 +157,19 @@ export async function writeLesson(
     const level = goal.bloomLevels?.[i] ?? inferBloom(objective);
     return { objectiveIndex: i, objective, level, evidence: bloomEvidence[level] };
   }) ?? [];
-  const system =
+  // How to design slides goes only to the calls that write them. In the quiz call it made the AI
+  // write a whole slide lesson around its questions, which took over a minute.
+  const writer =
     'You write lessons for school teachers and for college and university lecturers, mostly in India and South-East Asia. ' +
     `Be accurate, concrete and pitched at the depth and vocabulary right for ${briefing.audience}` +
     (flowBandFor(briefing.audience) === 'higher'
       ? ' (higher education: use discipline terms, real cases or data, and expect students to reason, apply and critique)'
       : '') +
-    `. Write in ${language}. Answer with one JSON object only, no prose.` +
+    `. Write in ${language}. Answer with one JSON object only, no prose.`;
+  const system =
+    writer +
     (slides
-      ? ' For presentations, design each slide to support the teacher-led explanation and the 3D model: keep on-slide reading short, make the model or a clear diagram do meaningful explanatory work, name what learners should notice, and include a practical spoken, written, partner or whole-class response. Use only visuals and model details supported by the supplied lesson materials. Do not add games, animation or trivia by default.'
+      ? ` For presentations, design each slide to support the teacher-led explanation${outline.sections.some((s) => s.modelReference) ? ' and the 3D model' : ''}: keep on-slide reading short, make ${outline.sections.some((s) => s.modelReference) ? 'the model or a clear diagram' : 'the words and any picture'} do meaningful explanatory work, name what learners should notice, and include a practical spoken, written, partner or whole-class response. Use only visuals and model details supported by the supplied lesson materials. Do not add games, animation or trivia by default.`
       : ' Keep student reading in short, well-grouped chunks and distinguish learner-facing content from private teacher notes.');
   const at = (step: string, label: string): AiConfig => ({ ...ai, trace: { step, label: label.slice(0, 80) } });
   const material = (about: string, limit: number) => sourcePrompt(briefing.sources ?? [], about, limit);
@@ -190,9 +196,14 @@ export async function writeLesson(
     model: modelOf(briefing, s.modelReference)?.title ?? null,
   }));
   const roles =
-    'Roles: hook = a short opener with a surprising fact and a question for everyone; explore = the ' +
-    'class studies the named 3D model on screen, so point out its parts and what they do; flipped = ' +
-    'pairs teach the idea back to each other using the model; check = a short exit quiz.';
+    'Roles: hook = a short opener with a surprising fact and a question for everyone; ' +
+    (plan.some((s) => s.model)
+      ? 'explore = the class studies the named 3D model on screen, so point out its parts and what they do; ' +
+        'flipped = pairs teach the idea back to each other using the model; '
+      : 'explore = the class studies pictures and real examples of the idea, so describe what to look for; ' +
+        'flipped = pairs teach the idea back to each other in words and sketches; ') +
+    'check = a short exit quiz.' +
+    (plan.some((s) => s.model) ? '' : ' There is no 3D model in this lesson: never mention one.');
 
   await progress('write', 'Writing the lesson', 'working');
   // Each part reports as it arrives, so the teacher sees the lesson come together.
@@ -227,11 +238,17 @@ export async function writeLesson(
     );
     return drafted.filter((q, i) => verdicts[i]?.answer === q.answer);
   };
+  // Whether a section gets a picture is only known later, and a slide can't point at one that isn't there.
+  const noPointing =
+    'Never point at a photo, picture, diagram or video ("look at this photo") in a section without a 3D model: none may be on screen. Describe the case in words instead. ';
+  // Pictures need only the section texts. Drawing starts as soon as those arrive, beside the quiz
+  // and the slides, so a slow build doesn't run out of time for them.
+  let drawing: ReturnType<typeof drawPictures> | undefined;
   const [overview, sections, questions, teachBack] = await Promise.all([
     ask(
       at('write', 'Summary and objectives'),
       overviewAnswer,
-      system,
+      writer,
       `${context}Write a two or three sentence summary of the lesson and three to five learning ` +
         'objectives, each starting with a verb. Answer {"summary": "...", "objectives": ["..."]}.',
     ).then(wrote('Summary and learning objectives')),
@@ -245,12 +262,30 @@ export async function writeLesson(
             ? 'slide text the class sees: a short heading line, then three to six short bullet points starting with "- "'
             : 'text students read: two or three short paragraphs'
         }, and "notes": what the teacher says and asks, in two to four sentences. ` +
+        noPointing +
         `Answer {"sections": [{"body": "...", "notes": "..."}]} with exactly ${plan.length} items.`,
-    ).then(wrote(`Text and teacher notes for ${plan.length} sections`)),
+    )
+      .then(wrote(`Text and teacher notes for ${plan.length} sections`))
+      .then((written) => {
+        const bodies = written?.sections.length === plan.length ? written.sections : null;
+        drawing = drawPictures(
+          ai, briefing,
+          outline.sections.map((s, i) => ({
+            id: `section_${i + 1}`,
+            title: s.title.slice(0, 160),
+            body: bodies?.[i]?.body ?? s.summary,
+            open: s.role !== 'check' && !modelOf(briefing, s.modelReference),
+          })),
+          topicName, at, progress,
+        );
+        // Awaited after the slides. A failure before then must not end the build.
+        drawing.catch(() => undefined);
+        return written;
+      }),
     ask(
       at('write', 'Quiz questions'),
       quizAnswer,
-      system,
+      writer,
       `${context}Write four multiple-choice questions to check key ideas, using a new case where appropriate. Include the matching zero-based objectiveIndex. Test prerequisite knowledge for creative tasks. Each has ` +
         'four choices, exactly one correct; "answer" is the index (0 to 3) of the correct choice; ' +
         '"explanation" says why in one sentence. Answer {"questions": [{"objectiveIndex": 0, "question": "...", "choices": ["...", "...", ' +
@@ -260,9 +295,9 @@ export async function writeLesson(
       ? ask(
           at('write', 'Teach-back task'),
           teachBackAnswer,
-          system,
+          writer,
           `${context}Write the teach-back task for pairs: "task" tells the pair what to explain to ` +
-            'each other using the 3D model; "guidance" lists what a good explanation includes. ' +
+            `each other${plan.some((s) => s.model) ? ' using the 3D model' : ' in words and a quick sketch'}; "guidance" lists what a good explanation includes. ` +
             'Answer {"task": "...", "guidance": "..."}.',
         ).then(wrote('The teach-back task for pairs'))
       : Promise.resolve(null),
@@ -495,14 +530,10 @@ export async function writeLesson(
           'Separate observation from inference. Ask for a reason before revealing an answer. ' +
           'When asking for transfer, give a specific new case for an independent response. ' +
           'Use only supplied visual features. Without a visual, use the source evidence or a paper sketch. ' +
+          (section.visual ? '' : noPointing) +
           JSON.stringify({ stage: stage.summary, bloomLevel: section.bloomLevel, minutes: stage.minutes, body: src.body.slice(0, 1600),
             visual: section.visual?.kind ?? 'none', labels: src.parts.slice(0, 6) }) + '\n';
-        // Slides without a model or picture use the text layout, not an empty stage.
-        const hasVisual = !!section.visual || !!section.activity?.scene;
-        const finish = (deck: PresentationDeck) => ({
-          ...section,
-          slides: hasVisual ? deck : { ...deck, slides: withoutVisualStage(deck.slides) },
-        });
+        const finish = (deck: PresentationDeck) => ({ ...section, slides: deck });
         if (stage.teachingStage && !useChoice) {
           const guided = { template, slides: guidedSlides(stage.teachingStage, src, stage.summary) };
           const wording = await rewordDeck(at('slides', section.title), system, sectionContext, section.title, guided);
@@ -539,6 +570,20 @@ export async function writeLesson(
         : {}),
     });
   }
+  const pictures = (await drawing?.catch(() => null)) ?? new Map<string, never>();
+  definition.sections = definition.sections.map((section) => {
+    const picture = pictures.get(section.id);
+    if (picture)
+      return {
+        ...section,
+        visual: picture,
+        ...(section.slides ? { slides: { ...section.slides, slides: besidePicture(section.slides.slides) } } : {}),
+      };
+    // Slides without a model or picture use the text layout, not an empty stage.
+    return section.slides && !section.visual && !section.activity?.scene
+      ? { ...section, slides: { ...section.slides, slides: withoutVisualStage(section.slides.slides) } }
+      : section;
+  });
   const parsed = lessonPlanSchema.safeParse(definition);
   if (!parsed.success)
     throw new Error(
@@ -548,6 +593,80 @@ export async function writeLesson(
         .join('; ')}`,
     );
   return parsed.data;
+}
+
+const picturesAnswer = z.object({
+  pictures: z.array(
+    z.object({ n: z.number().int(), scene: z.string().trim().max(1500), alt: z.string().trim().max(400) }),
+  ),
+});
+/** More would mostly decorate, and each one costs credits. */
+const MAX_PICTURES = 2;
+/** A section as the pictures see it; `open` when it has no 3D model and isn't the quiz. */
+type PictureSection = { id: string; title: string; body: string; open: boolean };
+
+/**
+ * Pictures for the sections without a 3D model. Leo first says what each should show, and leaves
+ * out any that would not help. A changed lesson keeps the pictures it already had.
+ */
+async function drawPictures(
+  ai: AiConfig,
+  briefing: LessonBriefing,
+  sections: readonly PictureSection[],
+  topic: string,
+  at: (step: string, label: string) => AiConfig,
+  progress: Progress,
+) {
+  const drawn = new Map<string, NonNullable<LessonPlan['sections'][number]['visual']>>();
+  const open: { n: number; section: PictureSection }[] = [];
+  let kept = 0;
+  sections.forEach((section, i) => {
+    if (!section.open) return;
+    const before = briefing.previous?.sections.find((s) => s.title === section.title)?.visual;
+    if (before?.kind === 'picture') {
+      drawn.set(section.id, before);
+      kept++;
+    } else open.push({ n: i + 1, section });
+  });
+  // A teacher who took the pictures out of a finished lesson does not get new ones with each change,
+  // unless they ask.
+  const asked = /\b(pictures?|images?|illustrations?|photos?|draw)\b/i.test(briefing.feedback ?? '');
+  if (!open.length || kept >= MAX_PICTURES || (briefing.previous && !kept && !asked)) return drawn;
+  const answer = await askOnce(
+    at('slides', 'Plan the pictures'),
+    picturesAnswer,
+    'You plan pictures for lessons in schools, colleges and universities. Answer with one JSON object only.',
+    `Topic: ${topic}. Class: ${briefing.audience}.\nSections: ${JSON.stringify(
+      open.map(({ n, section }) => ({ n, title: section.title, text: section.body.slice(0, 500) })),
+    )}\n` +
+      `Choose at most ${MAX_PICTURES - kept} sections where one picture helps students see the idea: a real object, place, process or everyday situation. ` +
+      'Leave out a section when a picture would only decorate, or when it needs exact labels, formulas, maps or data to be right. ' +
+      '"scene" describes, in English and in 30 to 60 words, exactly what is visible and where, with nothing written in the picture. ' +
+      `"alt" says in one short ${lessonLanguageName(briefing.outline.language)} sentence what it shows. ` +
+      'Answer {"pictures": [{"n": 1, "scene": "...", "alt": "..."}]}, or {"pictures": []}.',
+    0.4,
+  );
+  const wanted = (answer?.pictures ?? [])
+    .flatMap((picture) => {
+      const target = open.find((o) => o.n === picture.n);
+      return target && picture.scene.length > 20 && picture.alt ? [{ ...picture, section: target.section }] : [];
+    })
+    .filter((x, i, all) => all.findIndex((y) => y.n === x.n) === i)
+    .slice(0, MAX_PICTURES - kept);
+  if (!wanted.length) return drawn;
+  await progress('pictures', 'Drawing pictures', 'working');
+  await Promise.all(
+    wanted.map(async ({ section, scene, alt }) => {
+      const picture = await drawPicture(at('slides', `Picture: ${section.title}`), scene, alt);
+      if (!picture) return;
+      drawn.set(section.id, picture);
+      await progress('pictures', 'Drawing pictures', 'working', { item: `${section.title}: ${alt}`.slice(0, 200) });
+    }),
+  );
+  await progress('pictures', 'Drawing pictures', 'complete', {
+    detail: drawn.size > kept ? `${drawn.size - kept} drawn` : 'skipped, the AI was busy',
+  });
+  return drawn;
 }
 
 /** The model's labelled parts, in the order the author set. */

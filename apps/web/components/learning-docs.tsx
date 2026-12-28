@@ -12,9 +12,9 @@ const guides = [
     title: 'Create a lesson from Home',
     steps: [
       'Type what you want to teach on Home, for example “Photosynthesis for Class 7, 40 minutes”.',
-      'LessonCloud recognises a lesson request and opens the planner, with its steps on the left.',
-      'Choose slides or a document, confirm the class, pick 3D models and adjust the timed outline.',
-      'The lesson is written for you and saved to My lessons as a draft for you to review.',
+      'Leo opens a chat and starts at once. Ask a question at any time: only a request changes your lesson.',
+      'Check the 3D models Leo suggests, adjust the timed outline, then choose Build the lesson.',
+      'Leo writes the lesson, may add AI pictures, and saves it to My lessons as a draft. Review it before you teach.',
     ],
     href: '/workspace',
     link: 'Go to Home',
@@ -48,7 +48,8 @@ const guides = [
     icon: SceneBuilderIcon,
     title: 'Build a 3D scene',
     steps: [
-      'Open Build Simulation to arrange models into a guided experience, or describe one and AI builds it.',
+      'On Home, type what you want to see, for example “Simulate a pendulum with a length slider”. AI builds it in the Scene Builder.',
+      'Or open Build Simulation to arrange models into a guided experience yourself.',
       'Select Save to Library, then Use in lesson. Visit Experience Gallery to explore ready-made examples.',
     ],
     href: sceneBuilderPath,

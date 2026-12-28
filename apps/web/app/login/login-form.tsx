@@ -103,8 +103,10 @@ export function LoginForm({
           if (active) window.location.replace(next);
           return;
         }
-      } catch {
-        // A revoked/expired refresh session falls through to ordinary sign-in.
+      } catch (cause) {
+        // A revoked/expired refresh session falls through to ordinary sign-in. An outage says so.
+        if (active && cause instanceof ApiRequestError && cause.status >= 500)
+          setError({ message: cause.message, code: cause.code });
       }
       if (active) setRestoring(false);
     })();

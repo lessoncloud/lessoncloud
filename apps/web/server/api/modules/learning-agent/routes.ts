@@ -10,6 +10,7 @@ import type { ApiApp } from '@/server/api/lib/router';
 import { confirmedOutlineSchema, outlineProblems } from '@lessoncloud/types';
 import { lessonWizardRoutes } from './lesson-wizard';
 import { homeIntentRoutes } from './home-intent';
+import { pictureRoutes } from './pictures';
 import { modelPlanRoutes } from './model-plan';
 import { lessonFocusRoutes } from './lesson-focus';
 import type { ApiEnv } from '../../env';
@@ -59,6 +60,7 @@ export async function learningAgentRoutes(
   await learningFolderRoutes(app);
   lessonWizardRoutes(app, env);
   homeIntentRoutes(app, env);
+  pictureRoutes(app);
   modelPlanRoutes(app, env);
   lessonFocusRoutes(app, env);
   app.get('/learning/progress', auth, async (request) => {

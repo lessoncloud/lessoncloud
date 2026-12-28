@@ -23,18 +23,18 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.7.0` | `1.7.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.9.0` | `1.9.0` | `LessonPlan` output `4` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
-| `lesson.outline` | `1.2.0` | `1.3.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
+| `lesson.outline` | `1.3.0` | `1.4.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
 | `lesson.chat` | `1.0.0` | `1.0.0` | Reading 1 (`{ kind, reply }`) | `LESSON_CHAT_VERSION`. `converse` in `apps/web/server/api/modules/learning-agent/lesson-wizard.ts` (route `POST /learning/lesson-wizard/turn`). Leo reads whether a message is a question, a change or a model search, and answers questions. Nothing it writes is saved in a lesson. |
-| `home.intent` | `1.2.0` | `1.2.0` | Intent 2 (`chat`, `reply`); request takes optional `history` | `HOME_INTENT_VERSION`. `apps/web/server/api/modules/learning-agent/home-intent.ts` (route `POST /learning/home/intent`). |
+| `home.intent` | `1.3.0` | `1.3.0` | Intent 3 (`simulation`, `chat`, `reply`); request takes optional `history` | `HOME_INTENT_VERSION`. `apps/web/server/api/modules/learning-agent/home-intent.ts` (route `POST /learning/home/intent`). |
 | Prompt interpretation (rules) | Unversioned | Unversioned | Intent | Deterministic parsing of class, length, language and format. |
 | Image generation and 3D processing | Worker-owned; not reliably recorded in this repo | Worker-owned | Asset/media schemas | Queued to Leo/Mig. Version worker prompts, model revisions, preprocessing and postprocessing in the worker registry, then return provenance with outputs. |
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
 | `worker.media` (image + speech job types) | `1.0.0` | None (caller supplies the prompt or text) | `{ mime, base64, bytes, size \| voice }` | `cpanel/gateway/worker/worker.php` job types `image` (`/v1/images/generations`, PNG, sizes 256–2048) and `speech` (`/v1/audio/speech`, WAV, optional voice). Files return inline, capped at 3 MB base64 to fit jobs.php's 4 MB limit. No app feature queues them yet; the model revision is the AI service's and is not yet returned. Existing `chat` jobs are unchanged. |
 | `worker.chat` usage (chat job result) | `1.1.0` | Unchanged | `{ text, usage?: { input, output } }` | `cpanel/gateway/worker/worker.php` `runChat` now also returns the AI service's token counts when it reports them. The app (`apps/web/server/api/lib/ai.ts`) charges credits from them, and estimates from the text when they are absent, so older workers keep working. Prompts, routing and answers are unchanged. |
-| `scene.author` | `1.2.0` | `1.3.0` | Scene changes over sim format `1` | `apps/web/server/api/modules/learning-agent/scene-author.ts` (route `POST /learning/scenes/author`) and `scene-author-prompt.ts` (`SCENE_AUTHOR_VERSION`). Builds or changes a Scene Builder scene: the AI answers with a list of changes (`packages/types/src/scene/ops.ts`), never code. The server applies them to a copy, checks the result (`reviewSceneAnswer`, `checkSim`) and asks once for a fix. Each AI edit stamps `project.sim.provenance`. The simulation format (`SIM_FORMAT_VERSION`, `packages/types/src/scene/schema.ts`) is an editor/content format, versioned separately. |
+| `scene.author` | `1.3.0` | `1.4.0` | Scene changes over sim format `1` | `apps/web/server/api/modules/learning-agent/scene-author.ts` (route `POST /learning/scenes/author`) and `scene-author-prompt.ts` (`SCENE_AUTHOR_VERSION`). Builds or changes a Scene Builder scene: the AI answers with a list of changes (`packages/types/src/scene/ops.ts`), never code. The server applies them to a copy, checks the result (`reviewSceneAnswer`, `checkSim`) and asks once for a fix. Each AI edit stamps `project.sim.provenance`. The simulation format (`SIM_FORMAT_VERSION`, `packages/types/src/scene/schema.ts`) is an editor/content format, versioned separately. |
 
 `presentationEditorVersion` is an editor-format marker. It is intentionally independent from `generationProvenance`; changing the slide editor does not claim that the model generated the content again.
 
@@ -86,6 +86,44 @@ For each new or revised durable AI job, the target envelope is:
 The worker must echo the resolved provider/model revision and the exact contract versions in its result. Retry the version pinned on the original job, not the latest registry entry. Keep the job payload compatible with deployed workers during rolling releases.
 
 ## Current change recorded
+
+### Pictures in lessons: `lesson.content` 1.8.0 (2026-12-28)
+
+Sections without a 3D model can now show a picture drawn by the image model.
+
+- **Planning:** while the slides are written, one extra text call picks at most two sections where a picture helps, and describes each in English with alternative text in the lesson's language. It may pick none.
+- **Drawing:** `drawPicture` (`apps/web/server/api/modules/learning-agent/pictures.ts`) queues a worker `image` job (1024x576, about 20 seconds). The prompt forbids any writing in the picture, because image models misspell labels. It is skipped with less than 30 seconds left, and a failure never fails the lesson.
+- **Output schema 4:** a section's `visual` may be `{ kind: 'picture', sourceId, title }`. The picture is a WebP of about 50 KB in its own `learning_sources` row (`application/x-lessoncloud-picture`), so there is no migration. Pages always label it "AI picture".
+- **Cost:** 400 credits for each saved picture (`TASK_CREDITS.image_generate`), and nothing for a failed one.
+- **Changes to a lesson:** pictures it already has are kept. A lesson without any gets them only when the teacher asks.
+- **Compatibility:** older lessons are unchanged. An app version from before this change can't read a lesson that has a picture, so deploy before building lessons for the live site.
+- **Speech:** not used. In a test the speech model took 36 seconds, including any wait in the queue, for 11 seconds of audio. Read aloud keeps the browser's voice, now in the lesson's language.
+
+### Lessons without a 3D model: `lesson.outline` 1.3.0 / 1.4.0 and `lesson.content` 1.9.0 (2026-12-28)
+
+- **Why:** when no 3D model fitted a topic, the planner stopped at "Pick at least one".
+- **Input:** `models` may be empty. The outline then has an explore section with `modelReference: null`, about pictures and real examples. With models, every rule is as before.
+- **Prompts:** both services are told there is no 3D model and not to mention one. Prompts for lessons with a model are unchanged. AI pictures fill sections as usual.
+- **Faster builds (`lesson.content` 1.9.0):** slide-design instructions no longer go to the summary, quiz and teach-back calls. `readAnswer` (`lesson-answers.ts`) accepts an answer wrapped in a larger object, and quiz questions under another key, instead of asking again. Pictures are planned as soon as the section texts arrive.
+- **No pointing at missing pictures:** section and slide prompts say never to refer to a photo or diagram as shown in a section without a 3D model.
+- **Compatibility:** output schemas are unchanged. An older app version refuses an outline without models, so nothing is half-built.
+
+### `scene.author` 1.3.0 / prompt set 1.4.0 (2026-12-28)
+
+- **Why:** asked for one big JSON object in JSON mode, the model closed its answer after one or two settings and built nothing (three of three real requests).
+- **Answer format:** one change per line, JSON mode off. `readSceneAnswer` (`packages/types/src/scene/read.ts`) also reads the old list form, keeps every change it can read and reports the lines it can't.
+- **Repair:** the second call sends only corrections, merged onto the first answer by id (`mergeSceneOps`).
+- **Formulas in sizes and positions:** the AI may write `"height": "L"`. `lowerFormulas` (`packages/types/src/scene/formula-fields.ts`) turns it into the value now plus a `bind` behaviour, so the stored format is unchanged.
+- **Prompt:** a second worked example (`PENDULUM_EXAMPLE`) and a rule for things that swing or turn about a point.
+- **Time:** the whole request stops at 280 s, one call at 230 s. A repair of a usable scene starts only with 60 s left.
+- **Compatibility:** the API answer and the simulation format are unchanged.
+
+### Simulations from Home: `home.intent` 1.3.0 and `scene.author` 1.2.1 (2026-12-28)
+
+- **Rules:** `simulationRequest` (`packages/types/src/dto/lesson-wizard.ts`) recognises "simulate…", "build a simulation of…" and similar. Home then opens the Scene Builder, which sends the request once. A lesson that contains a simulation is still a lesson.
+- **Prompt:** the router has a `simulation` intent for wording the rules don't recognise. In a chat it is offered as a link, because building costs credits.
+- **`scene.author` 1.2.1:** if the repair pass fails, a first answer that already shows something is kept. The prompt is unchanged.
+- **Waiting for answers (`lib/ai.ts`):** up to four failed status checks in a row are ignored.
 
 ### Attached material: `lesson.content` 1.6.0 and `lesson.outline` 1.2.0 / prompt set 1.3.0 (2026-12-28)
 

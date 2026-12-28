@@ -88,14 +88,17 @@ async function aiOutline(
 ): Promise<LessonOutline | null> {
   const skeleton = input.previous ?? fallbackOutline(input);
   const language = lessonLanguageName(input.language);
-  const models = input.models.map((m) => `${m.reference} = "${m.title}"`).join('; ');
+  const models = input.models.map((m) => `${m.reference} = "${m.title}"`).join('; ') || 'none';
   const system =
     'You plan lessons for school teachers and college and university lecturers. Answer with one JSON object only, no prose. ' +
     `Write every title and summary in ${language}. Keep summaries to one or two short sentences ` +
     'saying what the teacher and class do in that section. Section roles: hook = a short opener ' +
     'with a surprising fact and a question for everyone; explore = the class studies the named 3D ' +
     'model on screen; flipped = "teach it back": pairs explain the idea to each other using the ' +
-    'model, in class; check = a short exit quiz. Do not start titles with the role name.';
+    'model, in class; check = a short exit quiz. Do not start titles with the role name.' +
+    (input.models.length
+      ? ''
+      : ' This lesson has no 3D model: explore = the class studies pictures and real examples of the idea, and flipped uses words and sketches. Never mention a 3D model.');
   const restructure = Boolean(input.feedback && input.previous);
   const material = sourcePrompt(
     sources,
@@ -107,8 +110,11 @@ async function aiOutline(
       `Teacher's change: "${input.feedback}"\n` +
       `Class: ${input.audience}, ${input.minutes} minutes in total. 3D models: ${models}.\n` +
       'Apply the change. Rules: sections are objects {"role","title","summary","minutes","modelReference"}; ' +
-      'role is hook, explore, flipped or check; start with a hook and end with a check; every explore ' +
-      'section has the modelReference of one listed model, other sections have null; minutes are whole ' +
+      'role is hook, explore, flipped or check; start with a hook and end with a check; ' +
+      (input.models.length
+        ? 'every explore section has the modelReference of one listed model, other sections have null; '
+        : 'modelReference is always null; ') +
+      'minutes are whole ' +
       `numbers adding up to exactly ${input.minutes}; 3 to 10 sections. ` +
       'Answer {"title": "...", "sections": [...]}.'
     : `Lesson request: "${input.prompt}". Class: ${input.audience}, ${input.minutes} minutes.\n` +

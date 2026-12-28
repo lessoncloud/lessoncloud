@@ -318,6 +318,14 @@ export function AgentWorkspaceShell({
               ? 'Docs'
               : pathname.includes('/help')
               ? 'Help'
+              : pathname.startsWith('/workspace/lesson-builder')
+                ? 'Create lesson'
+              : pathname.startsWith('/workspace/institution')
+                ? 'Institution'
+              : pathname.startsWith('/workspace/progress')
+                ? 'Progress'
+              : pathname.startsWith('/workspace/join')
+                ? 'Join'
               : pathname.includes('/assets/')
                 ? 'Model details'
                 : pathname.includes('/drafts/')
@@ -325,6 +333,10 @@ export function AgentWorkspaceShell({
                   : pathname.includes('/lessons/')
                     ? 'Learning session'
                     : 'Workspace');
+  // On a short screen the current page's link can be below the fold of the menu.
+  useEffect(() => {
+    aside.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [pathname]);
   useEffect(() => {
     const changed = previousPath.current !== null && previousPath.current !== pathname;
     previousPath.current = pathname;

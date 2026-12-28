@@ -7,6 +7,36 @@ import { z } from 'zod';
 /** 1 or "1". Never a guess: a missing number must not become 0. */
 const index = z.union([z.number(), z.string().trim().regex(/^\d{1,2}$/).transform(Number)]);
 
+type Json = Record<string, unknown>;
+const isObject = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Reads an answer against its schema, also when the AI put it inside something larger
+ * (`{"lesson_plan": {...}}`): each object in it is tried, outermost first.
+ */
+export function readAnswer<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, answer: unknown): T | null {
+  let level = [answer];
+  for (let depth = 0; depth < 4 && level.length; depth++) {
+    for (const value of level) {
+      const parsed = schema.safeParse(value);
+      if (parsed.success) return parsed.data;
+    }
+    level = level.flatMap((value) => (isObject(value) ? Object.values(value).filter(isObject) : []));
+  }
+  return null;
+}
+
+/** Quiz questions under another name ("assessment_questions") are still the questions. */
+const namedQuestions = (value: unknown) => {
+  if (!isObject(value) || Array.isArray(value.questions)) return value;
+  const questions = Object.values(value).find(
+    (list): list is Json[] => Array.isArray(list) && list.length > 0 && list.every((q) => isObject(q) && 'question' in q && 'choices' in q),
+  );
+  return questions
+    ? { questions: questions.map((q) => ({ ...q, objectiveIndex: q.objectiveIndex ?? q.objective_index })) }
+    : value;
+};
+
 const quizQuestion = z.object({
   objectiveIndex: index.pipe(z.number().int().min(0).max(11)).optional().catch(undefined),
   question: z.string().trim().min(5).max(1500),
@@ -15,12 +45,12 @@ const quizQuestion = z.object({
   explanation: z.string().trim().min(3).max(2000),
 });
 /** Each question stands alone: a faulty one is dropped, not the whole answer with it. */
-export const quizAnswer = z.object({
+export const quizAnswer = z.preprocess(namedQuestions, z.object({
   questions: z
     .array(z.unknown())
     .transform((items) => items.flatMap((q) => quizQuestion.safeParse(q).data ?? []).slice(0, 8))
     .refine((questions) => questions.length > 0),
-});
+}));
 /** Text for a slide. Too long is cut at a word, since asking for the whole deck again takes a minute. */
 const slideText = (max: number, min = 0) =>
   z.string().trim().min(min).transform((text) =>

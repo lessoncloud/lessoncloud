@@ -1015,6 +1015,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 <EyeOff size={16} />
               </button>
               <LessonPresentationControls
+                language={def.language}
                 section={s}
                 index={index}
                 sections={def.sections}
