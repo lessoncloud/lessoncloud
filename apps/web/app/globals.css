@@ -17309,3 +17309,23 @@ label.terms-agreement a:hover {
 .acct-pop .acct-legal a { display: inline; padding: 0; color: inherit; font-size: inherit; }
 .acct-pop .acct-legal a:hover { color: #4338ca; background: none; }
 .acct-pop .acct-link-card:hover { background: none; }
+
+/* Top bar: on wide screens the search box sits in the middle of the page area. */
+@media (min-width: 1500px) {
+  .agent-shell-v2 .agent-topbar {
+    position: relative;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .agent-shell-v2 .agent-search-trigger {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(440px, calc(100% - 2 * 520px));
+    min-width: 260px;
+    transform: translate(-50%, -50%);
+  }
+  .agent-shell-v2 .agent-breadcrumb {
+    max-width: calc(50% - 280px);
+    overflow: hidden;
+  }
+}

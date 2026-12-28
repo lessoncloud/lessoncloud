@@ -180,7 +180,7 @@ export function WorkspaceHome() {
   const [paused, setPaused] = useState(false);
   const [filter, setFilter] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
-  // The sidebar's Chat history link opens the drawer here.
+  // The top bar's Chat history button opens the drawer here.
   const historyOpen = useSearchParams().get('history') === '1';
   const showHistory = (open: boolean) => router.replace(open ? '/workspace?history=1' : '/workspace', { scroll: false });
   const recent = useSessions().data?.sessions.slice(0, 4) ?? [];

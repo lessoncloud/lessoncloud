@@ -62,7 +62,6 @@ const groups = [
     title: 'Workspace',
     items: [
       { href: '/workspace', label: 'Home', icon: House },
-      { href: '/workspace?history=1', label: 'Chat history', icon: History },
       { href: '/workspace/lessons', label: 'My lessons', icon: BookOpen },
       { href: '/workspace/lessons?filter=drafts', label: 'Drafts', icon: FilePenLine },
       { href: '/workspace/lessons?filter=shared', label: 'Shared with me', icon: Inbox },
@@ -392,6 +391,7 @@ export function AgentWorkspaceShell({
     ...learningGroups.flatMap((group) =>
       group.items.map((item) => ({ href: item.href, label: item.label, icon: item.icon, group: group.title, keywords: 'detail' in item ? String(item.detail) : undefined })),
     ),
+    { href: '/workspace?history=1', label: 'Chat history', icon: History, group: 'Workspace' },
     { href: '/workspace/notifications', label: 'Notifications', icon: Bell, group: 'Account' },
     { href: '/workspace/help', label: 'Help and support', icon: CircleHelp, group: 'Account' },
     { href: '/workspace/docs', label: 'Docs', icon: BookText, group: 'Account' },
@@ -778,12 +778,13 @@ export function AgentWorkspaceShell({
                 </div>
               </details>
             )}
-            <Link href="/workspace/help" className="agent-icon-btn" aria-label="Help and support" title="Help">
-              <CircleHelp size={17} />
-            </Link>
-            <FeedbackButton />
-            <Link href="/workspace/docs" className="agent-icon-btn" aria-label="Docs" title="Docs">
-              <BookText size={17} />
+            <Link
+              href="/workspace?history=1"
+              className="agent-icon-btn"
+              aria-label="Chat history"
+              title="Chat history"
+            >
+              <History size={17} />
             </Link>
             <Link
               href="/workspace/notifications"
@@ -797,6 +798,13 @@ export function AgentWorkspaceShell({
             >
               <Bell size={17} />
               {!!unread.data?.unreadCount && <span className="agent-unread-dot" aria-hidden />}
+            </Link>
+            <FeedbackButton />
+            <Link href="/workspace/docs" className="agent-icon-btn" aria-label="Docs" title="Docs">
+              <BookText size={17} />
+            </Link>
+            <Link href="/workspace/help" className="agent-icon-btn" aria-label="Help and support" title="Help">
+              <CircleHelp size={17} />
             </Link>
           </div>
         </header>
