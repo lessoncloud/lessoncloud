@@ -21,7 +21,14 @@ import { parseBody } from '../../lib/http';
 import type { JobProducer } from '../../lib/jobs';
 import { sendPrivateFile } from '../../lib/private-files';
 import { requirePrivateAuthor } from './access';
-import { enqueueLearningTask, refundFailedTasks, taskCredits } from './tasks';
+import {
+  ABANDONED_TURN_MS,
+  enqueueLearningTask,
+  expireAbandonedTasks,
+  refundFailedTasks,
+  taskCredits,
+} from './tasks';
+import type { TenantClient } from '@lessoncloud/db';
 import { safeLearningProgress } from './telemetry';
 const uuid = z.string().uuid();
 const params = z.object({ id: uuid });
@@ -386,10 +393,15 @@ export async function learningHubRoutes(
   app.get('/learning/tasks/:id', auth, async (request) => {
     const { id } = params.parse(request.params),
       p = request.principal!;
-    const task = await withTenant(p.tenantId, (db) =>
-      db.learningTask.findFirst({ where: { id, ownerId: p.userId } }),
-    );
+    const own = (db: TenantClient) => db.learningTask.findFirst({ where: { id, ownerId: p.userId } });
+    let task = await withTenant(p.tenantId, own);
     if (!task) throw new NotFoundError('Own learning task');
+    // A build that died can't say so itself; without this the page would wait for it for ever.
+    if (['queued', 'active'].includes(task.status) && Date.now() - task.updatedAt.getTime() > ABANDONED_TURN_MS)
+      task = await withTenant(p.tenantId, async (db) => {
+        await expireAbandonedTasks(db, p.userId);
+        return (await own(db)) ?? task!;
+      });
     if (['failed', 'expired'].includes(task.status) && taskCredits(task.kind, task.input))
       await refundFailedTasks(p).catch(() => undefined);
     return { task: { ...task, progress: safeLearningProgress(task.progress) } };

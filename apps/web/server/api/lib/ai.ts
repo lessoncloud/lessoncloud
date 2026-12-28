@@ -9,7 +9,9 @@
  * fall back (the outline template, rule-based intent) instead of waiting for nothing.
  */
 import { randomUUID } from 'node:crypto';
-import { withTenant, type Prisma } from '@lessoncloud/db';
+import { after } from 'next/server';
+import { withTenant } from '@lessoncloud/db';
+import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { ConflictError } from './errors';
 import { chargeCredits, requireCredits } from './credit-ledger';
 import { CREDIT_RATES, chatCredits, estimateTokens } from '../../../lib/credit-rates';
@@ -25,6 +27,12 @@ export interface AiConfig {
   readonly checkBalance: boolean;
   /** The lesson this work is for (or the task building it), recorded with each charge. */
   readonly lessonPlanId?: string;
+  /** When the whole piece of work must be done (epoch ms). Calls that can't finish by then fail at once. */
+  readonly deadline?: number;
+  /** Which step of a longer job a call belongs to, for the harness map. */
+  readonly trace?: { readonly step: string; readonly label: string };
+  /** The task making the calls. A change to a lesson has its own task, but charges the lesson. */
+  readonly runId?: string;
 }
 
 /** AI for one person. `AI_JOBS=off` turns it off (calls then fall back or report it). */
@@ -77,9 +85,21 @@ export type ChatMessage = {
 
 /** How long a queued call may wait for a worker to claim it before we give up. */
 const UNCLAIMED_MS = 25_000;
-const POLL_MS = [400, 600, 800, 1000];
+/** Longer inside a build: its own calls can keep every worker busy, and then waiting is right. */
+const UNCLAIMED_IN_RUN_MS = 75_000;
+/** Quick answers take about a second, so look often at first. Each look is itself a round trip. */
+const POLL_MS = [500, 150, 150, 150, 150, 300, 300, 300, 600, 600, 1000];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Finish `work` without making the person wait for it; Next keeps the function alive until then. */
+function afterwards(work: () => Promise<unknown>) {
+  try {
+    after(work);
+  } catch {
+    void work().catch(() => undefined);
+  }
+}
 
 /**
  * Queue one AI request and wait for the worker's answer. `payload.type` tells the worker what to
@@ -90,21 +110,35 @@ export async function runAiJob<T = Record<string, unknown>>(
   payload: Record<string, unknown>,
   timeoutMs: number,
   onDone?: (result: T, jobId: string) => Promise<void>,
+  feature = 'chat',
+  /** Checked while the job is being queued; if it refuses, the job is closed and the call fails. */
+  allowed?: Promise<unknown>,
 ): Promise<T> {
   const id = randomUUID();
-  await withTenant(ai.tenantId, (db) =>
-    db.job.create({
-      data: {
-        id,
-        tenantId: ai.tenantId,
-        queue: 'ai_enrichment',
-        entityType: 'ai_call',
-        entityId: id,
-        payload: payload as Prisma.InputJsonValue,
-        maxAttempts: 2,
+  const close = (error: string) =>
+    withTenant(ai.tenantId, (db) =>
+      db.job.updateMany({
+        where: { id, status: { in: ['queued', 'active'] } },
+        data: { status: 'failed', error, finishedAt: new Date() },
+      }),
+    ).catch(() => undefined);
+  // One round trip; Prisma's create would read the row back in a second one.
+  const [queued, permission] = await Promise.allSettled([
+    gatewayQuery([
+      {
+        sql: `INSERT INTO jobs (id, tenant_id, queue, status, entity_type, entity_id, payload, max_attempts, created_at, updated_at)
+          VALUES (?, ?, 'ai_enrichment', 'queued', 'ai_call', ?, ?, 2, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+        // Who asked and for which step, so the harness map can show a person their own calls.
+        params: [id, ai.tenantId, `${ai.userId}:${feature}`.slice(0, 60), JSON.stringify(payload)],
       },
-    }),
-  );
+    ]),
+    allowed,
+  ]);
+  if (permission.status === 'rejected') {
+    if (queued.status === 'fulfilled') await close('Not enough credits.');
+    throw permission.reason;
+  }
+  if (queued.status === 'rejected') throw queued.reason;
   const started = Date.now();
   for (let i = 0; ; i++) {
     await sleep(POLL_MS[Math.min(i, POLL_MS.length - 1)] ?? 1000);
@@ -114,25 +148,18 @@ export async function runAiJob<T = Record<string, unknown>>(
     if (!job) throw new AiError(502, 'The AI request disappeared.');
     if (job.status === 'completed') {
       const result = (job.result ?? {}) as T;
-      await onDone?.(result, id);
+      if (onDone) afterwards(() => onDone(result, id));
       return result;
     }
     if (job.status === 'failed') throw new AiError(502, job.error || 'The AI request failed.');
     const waited = Date.now() - started;
+    const patience = ai.deadline ? UNCLAIMED_IN_RUN_MS : UNCLAIMED_MS;
+    const late = !!ai.deadline && Date.now() > ai.deadline;
     // A quick call (Home's prompt check) gives up on a missing worker sooner.
-    const unclaimed = job.status === 'queued' && waited > Math.min(UNCLAIMED_MS, timeoutMs);
-    if (unclaimed || waited > timeoutMs + UNCLAIMED_MS) {
+    const unclaimed = job.status === 'queued' && (late || waited > Math.min(patience, timeoutMs));
+    if (unclaimed || late || waited > timeoutMs + patience) {
       // Close it so a late worker does not do work nobody is waiting for.
-      await withTenant(ai.tenantId, (db) =>
-        db.job.updateMany({
-          where: { id, status: { in: ['queued', 'active'] } },
-          data: {
-            status: 'failed',
-            error: unclaimed ? 'No AI worker picked this up.' : 'Timed out waiting for the AI.',
-            finishedAt: new Date(),
-          },
-        }),
-      ).catch(() => undefined);
+      await close(unclaimed ? 'No AI worker picked this up.' : 'Timed out waiting for the AI.');
       throw new AiError(
         unclaimed ? 503 : 504,
         unclaimed
@@ -156,10 +183,15 @@ export async function chat(
     feature?: string;
   } = {},
 ) {
-  const timeoutMs = options.timeoutMs ?? 90_000;
+  const left = ai.deadline ? ai.deadline - Date.now() : Infinity;
+  if (left < 8_000) throw new AiError(504, 'There was no time left for this step.');
+  const timeoutMs = Math.min(options.timeoutMs ?? 90_000, left);
   const sent = inputTokens(messages);
-  if (ai.checkBalance)
-    await requireCredits(ai, chatCredits(sent, options.maxTokens ?? 1000));
+  const allowed = ai.checkBalance
+    ? requireCredits(ai, chatCredits(sent, options.maxTokens ?? 1000))
+    : undefined;
+  // Short answers are queued while the balance is checked. Anything longer waits for the check.
+  if ((options.maxTokens ?? Infinity) > 1000) await allowed;
   const result = await runAiJob<{ text?: string; usage?: { input?: unknown; output?: unknown } }>(
     ai,
     {
@@ -169,6 +201,8 @@ export async function chat(
       ...(options.maxTokens ? { maxTokens: options.maxTokens } : {}),
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
       timeoutSeconds: Math.ceil(timeoutMs / 1000),
+      // The worker ignores this; it says which build and step the call was for.
+      ...(ai.trace ? { trace: { ...ai.trace, run: ai.runId ?? ai.lessonPlanId } } : {}),
     },
     timeoutMs,
     // Charged on the tokens the AI service reports, or an estimate from the text when it doesn't.
@@ -183,6 +217,8 @@ export async function chat(
         lessonPlanId: ai.lessonPlanId,
       });
     },
+    options.feature,
+    allowed,
   );
   const text = typeof result.text === 'string' ? result.text : '';
   if (!text.trim()) throw new AiError(502, 'The AI service returned an empty answer.');

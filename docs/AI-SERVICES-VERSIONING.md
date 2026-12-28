@@ -23,11 +23,13 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.5.0` | `1.5.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.7.0` | `1.7.0` | `LessonPlan` output `3` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
-| `lesson.outline` | `1.1.0` | `1.2.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
-| Prompt interpretation | Unversioned | Unversioned | Intent | Existing intent parsing and rules are unchanged. |
+| `lesson.outline` | `1.2.0` | `1.3.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
+| `lesson.chat` | `1.0.0` | `1.0.0` | Reading 1 (`{ kind, reply }`) | `LESSON_CHAT_VERSION`. `converse` in `apps/web/server/api/modules/learning-agent/lesson-wizard.ts` (route `POST /learning/lesson-wizard/turn`). Leo reads whether a message is a question, a change or a model search, and answers questions. Nothing it writes is saved in a lesson. |
+| `home.intent` | `1.2.0` | `1.2.0` | Intent 2 (`chat`, `reply`); request takes optional `history` | `HOME_INTENT_VERSION`. `apps/web/server/api/modules/learning-agent/home-intent.ts` (route `POST /learning/home/intent`). |
+| Prompt interpretation (rules) | Unversioned | Unversioned | Intent | Deterministic parsing of class, length, language and format. |
 | Image generation and 3D processing | Worker-owned; not reliably recorded in this repo | Worker-owned | Asset/media schemas | Queued to Leo/Mig. Version worker prompts, model revisions, preprocessing and postprocessing in the worker registry, then return provenance with outputs. |
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
 | `worker.media` (image + speech job types) | `1.0.0` | None (caller supplies the prompt or text) | `{ mime, base64, bytes, size \| voice }` | `cpanel/gateway/worker/worker.php` job types `image` (`/v1/images/generations`, PNG, sizes 256–2048) and `speech` (`/v1/audio/speech`, WAV, optional voice). Files return inline, capped at 3 MB base64 to fit jobs.php's 4 MB limit. No app feature queues them yet; the model revision is the AI service's and is not yet returned. Existing `chat` jobs are unchanged. |
@@ -84,6 +86,52 @@ For each new or revised durable AI job, the target envelope is:
 The worker must echo the resolved provider/model revision and the exact contract versions in its result. Retry the version pinned on the original job, not the latest registry entry. Keep the job payload compatible with deployed workers during rolling releases.
 
 ## Current change recorded
+
+### Attached material: `lesson.content` 1.6.0 and `lesson.outline` 1.2.0 / prompt set 1.3.0 (2026-12-28)
+
+The words of attached files now reach the AI. Before, only the files' ids were saved on the lesson.
+
+- **Input:** `attachedSources` (`apps/web/server/api/lib/source-text.ts`) loads the teacher's own ready sources; `sourceExcerpt` (`source-excerpt.ts`) picks the passages that match the topic, objectives and sections. Limits in characters: outline 4,000; each writing call 6,000; each slide call 1,800, chosen for its section; each quiz check 1,500, chosen for its question.
+- **Prompts:** the material is quoted as reference text, not instructions. Facts come from it first; general knowledge fills gaps. The quiz check sees the material but still not the answer key.
+- **Contract:** the outline route refuses while a file is still being read, or could not be read, and returns `sources: { used, unread }`. A build reports a `sources` progress step.
+- **Cost:** the extra input tokens are charged as usual (about 15 credits for a full writing excerpt, 5 for a slide excerpt).
+- **Compatibility:** additive, with no migration or worker change. Lessons without attachments get the same prompts as before. Reading files (`extract` tasks on the `learning` queue) is still the Leo worker's job.
+
+### A lesson request without a topic (2026-12-28)
+
+"Create a lesson" used to start a lesson called "Lesson", and the goals step then invented a subject. `lacksTopic` (`packages/types/src/dto/lesson-wizard.ts`) now notices this and Leo asks "What should it be about?", keeping any class or length already given. An attached 3D model supplies the topic. Mid-conversation the request goes to `home.intent` with the history, which may find the topic there. No prompt or output format changed.
+
+### `lesson.content` 1.7.0 and the 3D model plan (2026-12-28)
+
+Builds took up to five minutes when the AI service was slow, and the host stops a request after 300 seconds, so some never finished.
+
+- **Time budget:** a build has 245 seconds (`RUN_BUDGET_MS`). AI steps that can't finish by then are skipped and the lesson is saved with its outline or template wording; the slides step says so.
+- **Fewer repeats:** the slide prompt gives each template heading as `purpose`, not `question`, so the model writes its own. A heading that still repeats the template is written from the slide's facts; the whole deck is no longer asked for again.
+- **Usable parts are kept:** answers are read by `lesson-answers.ts`. A faulty quiz question is dropped alone, overlong slide text is cut at a word, and an unusable field keeps the template's. Before, any of these discarded the whole answer. Quiz explanations are asked for in one sentence.
+- **Order:** quiz questions are checked as soon as they arrive, while the other parts are still being written.
+- **Waiting for a worker:** inside a build a queued call waits 75 seconds, not 25, because the build's own calls can keep every worker busy.
+- **Call records:** `chat` payloads may carry `trace: { step, label, run }` for the harness map. The worker ignores it.
+- **3D model plan (`model-plan.ts`, unversioned):** asks for things rather than processes, with the lesson's main subject first; temperature 0.2 to 0.
+- **Compatibility:** output schema, stored lessons and the worker are unchanged. `generationProvenance` records 1.7.0.
+
+### `home.intent` 1.2.0 (2026-12-28)
+
+- **Less routing by AI:** the workspace calls the route only when `promptIntent` (`packages/types/src/dto/lesson-wizard.ts`) isn't sure. A greeting or a plain lesson request makes no AI call.
+- **Prompt:** Leo answers the question itself, usually in one to four sentences, and asking about a topic no longer counts as asking for a lesson. `maxTokens` goes from 350 to 700 and temperature from 0 to 0.2.
+- **Input:** an optional `history` (up to 8 messages of 1,500 characters) lets "make a lesson on that" name its topic.
+- **Output:** an unusable `format` (such as the word "null") becomes null instead of discarding the answer. `reply` may be 2,000 characters.
+- **Calling the AI (`lib/ai.ts`):** jobs are queued in one database round trip, polled sooner, and charged after the answer is returned. Calls of up to 1,000 tokens are queued while the balance is checked; if the balance is too low the job is closed and the call fails. A call the worker claims in that moment may still run, uncharged. Payloads and the worker are unchanged.
+- **Compatibility:** additive, with no migration. Learning goals from `lesson.focus` now go into the brief without being picked; its prompt is unchanged.
+
+### `lesson.chat` 1.0.0 and `home.intent` 1.1.0 (2026-12-28)
+
+Talking to Leo and asking Leo to build are now separate.
+
+- **`lesson.chat` (new):** the planner's turn route was rules only. Leo now reads messages the rules can't settle, and answers questions from the outline, the models and the last six messages. The answer schema has no "build" value, so the AI cannot start one; a go-ahead is recognised by rules or a click. One `chat` call, `maxTokens` 350, 20 s timeout, `feature: 'lesson_chat'`, charged per token. On any failure the rules decide.
+- **Finished lessons:** a new `built` stage and `revise_lesson` action. Previously every message after a build queued a full rewrite; now only a request for a change does.
+- **`home.intent` (1.1.0):** adds the `chat` intent with a short `reply`, shown in the lesson workspace chat. `maxTokens` goes from 120 to 350. Topics still go to the lesson planner.
+- **Call records:** an `ai_call` job row now carries `<userId>:<feature>` in `entity_id` (it repeated the job id before), so `GET /learning/harness/requests` can list a person's own calls. It returns status and times, never prompts or answers. Payloads sent to the worker are unchanged.
+- **Compatibility:** additive. `context` on turn requests is optional, saved conversations are unchanged, and there is no migration or worker change. Lesson writing prompts are unchanged.
 
 The 3D-first editable presentation prompt and slide enrichment guidance are included in `lesson.content` prompt set `1.0.0`, the bootstrap baseline for this registry. The update path now executes the tracked writer in the app and returns a reviewable proposal, so the service contract is `1.1.0`; this does not change prompt set `1.0.0`. Future prompt edits must bump `promptSetVersion`. Presentation editor changes remain tracked separately by `presentationEditorVersion`.
 

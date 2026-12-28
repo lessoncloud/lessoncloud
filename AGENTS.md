@@ -97,3 +97,29 @@ when it stops being true. Never put secrets here.
   keeps its own `__Host-lc_admin` session. Academy has no session: its header calls
   `/api/v1/auth/me?optional=true` on lessoncloud.app with credentials. Both admin and academy
   origins must be in the web app's `CORS_ORIGINS`. Details: `docs/admin-app.md`.
+- **Lesson workspace (since 2026-12-28):** every prompt opens `/workspace/create` (full screen, no
+  sidebar), `LessonWizard` in `apps/web/components/lesson-wizard.tsx`. It is one conversation: a
+  question just gets an answer, a lesson request starts work at once, and a panel opens beside the
+  chat only when there is something to pick or review. Only a missing class is asked for; goals,
+  length, language and format get defaults the teacher can edit. The user does not want steppers,
+  preference forms, or small cramped forms here. Clear prompts are recognised without AI by
+  `promptIntent` in `packages/types/src/dto/lesson-wizard.ts`; without a topic (`lacksTopic`) Leo asks.
+  A finished lesson is shown there (`lesson-preview.tsx`, the real slide deck) with Open lesson.
+  Chat history (`chat-history.tsx`) is on Home as Recent chats and opens from `/workspace?history=1`.
+- **Harness map (since 2026-12-28):** `/harness` is a separate page; the user wants it kept out of the
+  product, so nothing links to it. It lists the person's real requests of the last day, each with its
+  path on the graph and a timeline (`lib/harness-requests.ts`, from `GET /learning/harness/requests`).
+  Messages come from a lesson open in another tab (`lib/harness-trace.ts` over a BroadcastChannel);
+  wrap new wizard requests in `traced()`, and set `trace` on `AiConfig` for steps of a longer job.
+  Boxes and examples are in `lib/harness-map.ts`; update it in the same change whenever an AI step,
+  its order or its fallback changes.
+- **Lesson builds (since 2026-12-28):** they run inside a web request that the host ends after 300 s, so
+  `RUN_BUDGET_MS` stops AI work in time to save. An active `agent_turn` untouched for 6 minutes is
+  expired. Three AI workers run on the database PC, and the AI service's speed varies tenfold; read
+  AI answers leniently (`lesson-answers.ts`) rather than asking again.
+- **Speed (since 2026-12-28):** each gateway call is an HTTPS round trip of about 0.5 s from a laptop.
+  Put reads that go together in one `gatewayQuery([...])` and never add sequential queries to the
+  sign-in check (`hydratePrincipal`) or `runAiJob`.
+- **Conversation versus building (since 2026-12-28):** in the lesson planner a question is answered and
+  changes nothing; only an explicit request changes an outline or a finished lesson, and the AI can
+  never start a build (`settleIntent`, `nextLessonStep`, `converse`). Keep it that way.

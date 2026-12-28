@@ -1,21 +1,16 @@
 'use client';
 import {
-  curriculumFromPrompt,
-  detectFormat,
   LESSON_CONTENT_GENERATION_VERSION,
-  parseLessonPrompt,
-  topicFromPrompt,
 } from '@lessoncloud/types';
 import { AiNote } from './ai-note';
+import { ChatHistory, chatPath, STATUS_LABEL, useSessions, when } from './chat-history';
 import { modelLabPath, experienceGalleryPath } from '../lib/studio-paths';
 import { studioTools, ModelLabIcon, ExperienceGalleryIcon } from './studio-tools';
 
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import {
-  ArrowLeft,
   ArrowUp,
   Atom,
   Dna,
@@ -32,18 +27,12 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { createLessonPath } from '../lib/workspace-nav';
 import { useSession } from '../lib/session';
 import { usePioneer } from '../lib/use-pioneer';
 import { PIONEER_PLUS_DAYS, PIONEER_WELCOME, type PioneerMe } from '../lib/pioneers';
-import { LoadingState } from './orbit-loader';
-
-const LessonWizard = dynamic(() => import('./lesson-wizard').then((m) => m.LessonWizard), {
-  loading: () => <LoadingState variant="block" label="Opening the lesson planner…" />,
-});
 
 type Icon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
-type Intent = { intent: 'lesson' | 'model' | 'find' | 'help'; topic: string | null };
 
 const PLACEHOLDERS = [
   'Teach photosynthesis to Class 7 in 40 minutes…',
@@ -233,7 +222,6 @@ export function WorkspaceHome() {
   const firstName = session?.user.fullName?.trim().split(/\s+/)[0] ?? '';
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [lesson, setLesson] = useState<string | null>(null);
   const [plusOpen, setPlusOpen] = useState(false);
   const [placeholder, setPlaceholder] = useState(0);
   const [slide, setSlide] = useState(0);
@@ -244,6 +232,10 @@ export function WorkspaceHome() {
   const [paused, setPaused] = useState(false);
   const [filter, setFilter] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
+  // The sidebar's Chat history link opens the drawer here.
+  const historyOpen = useSearchParams().get('history') === '1';
+  const showHistory = (open: boolean) => router.replace(open ? '/workspace?history=1' : '/workspace', { scroll: false });
+  const recent = useSessions().data?.sessions.slice(0, 4) ?? [];
   const dictation = useDictation((spoken) => setText((current) => (current ? `${current} ${spoken}` : spoken)));
 
   useEffect(() => {
@@ -251,10 +243,10 @@ export function WorkspaceHome() {
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (paused || lesson || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = setInterval(() => setSlide((i) => (i + 1) % banners.length), 7000);
     return () => clearInterval(timer);
-  }, [paused, lesson, banners.length]);
+  }, [paused, banners.length]);
   useEffect(() => {
     const area = box.current;
     if (!area) return;
@@ -276,27 +268,14 @@ export function WorkspaceHome() {
     };
   }, [text]);
 
+  /** Any prompt opens the full-screen lesson workspace, where Leo reads it and answers. */
   function startLesson(prompt: string) {
-    setLesson(prompt);
-    document.getElementById('main')?.scrollTo({ top: 0 });
-  }
-
-  async function submit(prompt = text) {
-    const value = prompt.trim();
-    if (value.length < 2 || busy) return;
     setBusy(true);
-    let routed: Intent = { intent: 'lesson', topic: null };
-    try {
-      routed = await apiFetch<Intent>('/learning/home/intent', { method: 'POST', body: { prompt: value } });
-    } catch {
-      // Planning a lesson is the safe default when the router can't be reached.
-    }
-    setBusy(false);
-    if (routed.intent === 'lesson') startLesson(value);
-    else if (routed.intent === 'model') router.push(modelLabPath);
-    else if (routed.intent === 'find')
-      router.push(`/workspace/lessons?q=${encodeURIComponent(routed.topic || value)}`);
-    else router.push('/workspace/help');
+    const value = prompt.trim();
+    router.push(createLessonPath + (value ? `?prompt=${encodeURIComponent(value)}` : ''));
+  }
+  function submit() {
+    if (text.trim().length >= 2 && !busy) startLesson(text);
   }
 
   const quickstarts = useMemo(() => {
@@ -305,21 +284,6 @@ export function WorkspaceHome() {
       words.every((word) => `${item.title} ${item.detail} ${item.subject}`.toLowerCase().includes(word)),
     );
   }, [filter]);
-
-  if (lesson !== null)
-    return (
-      <div className="home-lesson">
-        <header className="home-lesson-bar">
-          <button type="button" onClick={() => setLesson(null)}>
-            <ArrowLeft size={15} /> Home
-          </button>
-          {lesson && <LessonSummary prompt={lesson} />}
-        </header>
-        <div className="home-lesson-body" data-lesson-body="">
-          <LessonWizard initialPrompt={lesson} />
-        </div>
-      </div>
-    );
 
   const banner = banners[slide % banners.length]!;
   const quickActions: { label: string; detail: string; icon: Icon; onClick?: () => void; href?: string }[] = [
@@ -338,7 +302,7 @@ export function WorkspaceHome() {
           className={'home-composer' + (busy ? ' is-busy' : '')}
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            submit();
           }}
         >
           <span className="home-orb" aria-hidden />
@@ -376,7 +340,7 @@ export function WorkspaceHome() {
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                void submit();
+                submit();
               }
             }}
           />
@@ -402,7 +366,7 @@ export function WorkspaceHome() {
           </button>
         </form>
         <p className="home-hint" aria-live="polite">
-          {busy ? 'Reading your request…' : 'Name a topic and a class. Press Enter to start.'}
+          {busy ? 'Opening your workspace…' : 'Name a topic and a class. Press Enter to start.'}
         </p>
         <AiNote className="home-ai-note" />
       </section>
@@ -428,6 +392,39 @@ export function WorkspaceHome() {
           ),
         )}
       </nav>
+
+      {recent.length ? (
+        <section className="home-recent" aria-labelledby="recent-title">
+          <header>
+            <h2 id="recent-title">Recent chats</h2>
+            <button type="button" onClick={() => showHistory(true)}>
+              See all
+            </button>
+          </header>
+          <ul>
+            {recent.map((item) => (
+              <li key={item.id}>
+                <Link href={chatPath(item)}>
+                  <strong>{item.title}</strong>
+                  <span>{item.detail ?? (item.kind === 'chat' ? 'Agent chat' : 'Lesson')}</span>
+                  <small data-status={item.status}>
+                    {item.status ? <b>{STATUS_LABEL[item.status]}</b> : null}
+                    <time dateTime={item.updatedAt}>{when(item.updatedAt)}</time>
+                  </small>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {historyOpen ? (
+        <ChatHistory
+          current=""
+          onOpen={(item) => router.push(chatPath(item))}
+          onClose={() => showHistory(false)}
+          onDeleted={() => undefined}
+        />
+      ) : null}
 
       <section
         className="home-banner"
@@ -528,45 +525,6 @@ export function WorkspaceHome() {
           {!quickstarts.length && <p className="home-quick-empty">No quickstarts match “{filter}”.</p>}
         </div>
       </section>
-    </div>
-  );
-}
-
-
-const LANGUAGE_NAMES: Record<string, string> = {
-  hi: 'Hindi', or: 'Odia', bn: 'Bengali', ta: 'Tamil', te: 'Telugu', mr: 'Marathi', kn: 'Kannada',
-  gu: 'Gujarati', ml: 'Malayalam', pa: 'Punjabi', id: 'Indonesian', ms: 'Malay',
-};
-
-/** The request as a short topic plus its attributes (class, subject, board, chapter, length…). */
-function LessonSummary({ prompt }: { prompt: string }) {
-  const topic = topicFromPrompt(prompt);
-  const parsed = parseLessonPrompt(prompt);
-  const curriculum = curriculumFromPrompt(prompt);
-  const format = detectFormat(prompt);
-  const chips = [
-    parsed.audience,
-    curriculum?.subject,
-    curriculum?.board,
-    curriculum?.chapter ? `Chapter ${curriculum.chapter}` : undefined,
-    curriculum?.textbook,
-    parsed.minutes ? `${parsed.minutes} min` : undefined,
-    format ? (format === 'presentation' ? 'Presentation' : 'Document') : undefined,
-    parsed.language && parsed.language !== 'en' ? (LANGUAGE_NAMES[parsed.language] ?? parsed.language) : undefined,
-  ].filter((chip): chip is string => !!chip && chip.toLowerCase() !== topic.toLowerCase());
-  return (
-    <div className="home-lesson-summary" title={prompt}>
-      <Sparkles size={14} aria-hidden />
-      <span className="home-lesson-topic">
-        Planning <strong>{topic}</strong>
-      </span>
-      {chips.length > 0 && (
-        <ul className="home-lesson-chips" aria-label="Lesson details">
-          {chips.map((chip) => (
-            <li key={chip}>{chip}</li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

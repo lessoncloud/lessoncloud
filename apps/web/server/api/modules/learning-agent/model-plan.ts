@@ -63,7 +63,9 @@ export function modelPlanRoutes(app: ApiApp, env: ApiEnv) {
                 '- search: the words to search a 3D model library for it, plain English, two or three words, no "3D" or "model".',
                 '- why: one short sentence on what students learn from it.',
                 'Choose real, physical objects or structures that can be modelled in 3D and that students can explore part by part. ' +
+                  'Name a thing, never a process: "Cumulus cloud", not "Cloud formation". ' +
                   'Never list abstract ideas, activities, diagrams or people.',
+                'The first item is the main subject of the lesson itself. Add another only when the lesson cannot be taught without it.',
                 named.length
                   ? `The teacher named these models; keep all of them first, in this order: ${named.join(', ')}. Add others only if there is room and they clearly help.`
                   : 'Pick the fewest models that teach the topic well; prefer one strong model to several weak ones.',
@@ -71,7 +73,7 @@ export function modelPlanRoutes(app: ApiApp, env: ApiEnv) {
             },
             { role: 'user', content: `${audience ? `Class: ${audience}\n` : ''}${prompt}` },
           ],
-          { json: true, maxTokens: 500, temperature: 0.2, timeoutMs: 25_000, feature: 'model_plan' },
+          { json: true, maxTokens: 500, temperature: 0, timeoutMs: 25_000, feature: 'model_plan' },
         );
         const parsed = answer.safeParse(parseJsonAnswer(text));
         if (!parsed.success) return fallback;

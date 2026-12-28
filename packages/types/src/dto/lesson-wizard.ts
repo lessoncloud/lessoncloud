@@ -446,7 +446,7 @@ export const lessonBriefSchema = z
 export type LessonBrief = z.infer<typeof lessonBriefSchema>;
 export type BriefField = 'audience' | 'minutes' | 'language' | 'format';
 
-export const lessonTurnStages = ['start', 'details', 'models', 'outline'] as const;
+export const lessonTurnStages = ['start', 'details', 'models', 'outline', 'built'] as const;
 export type LessonTurnStage = (typeof lessonTurnStages)[number];
 
 export const lessonTurnRequestSchema = z
@@ -454,6 +454,22 @@ export const lessonTurnRequestSchema = z
     message: z.string().trim().min(1).max(2000),
     stage: z.enum(lessonTurnStages),
     brief: lessonBriefSchema.optional(),
+    /** What is on the teacher's screen, so a question can be answered about it. */
+    context: z
+      .object({
+        title: z.string().max(200).optional(),
+        sections: z
+          .array(z.object({ title: z.string().max(200), minutes: z.number() }).strict())
+          .max(12)
+          .optional(),
+        models: z.array(z.string().max(300)).max(MAX_LESSON_MODELS).optional(),
+        history: z
+          .array(z.object({ role: z.enum(['teacher', 'leo']), text: z.string().max(600) }).strict())
+          .max(8)
+          .optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type LessonTurnRequest = z.infer<typeof lessonTurnRequestSchema>;
@@ -468,10 +484,11 @@ export type LessonIntent = (typeof lessonIntents)[number];
  * - draft_outline: plan the class with the chosen models
  * - revise_outline: re-plan, applying the teacher's words as feedback
  * - build: create the lesson from the outline on screen
+ * - revise_lesson: change the finished lesson
  * - reply: just answer; nothing changes
  */
 export type LessonTurnAction =
-  'ask' | 'find_models' | 'draft_outline' | 'revise_outline' | 'build' | 'reply';
+  'ask' | 'find_models' | 'draft_outline' | 'revise_outline' | 'build' | 'revise_lesson' | 'reply';
 
 export interface LessonTurn {
   readonly reply: string;
@@ -551,6 +568,55 @@ export function topicFromPrompt(prompt: string): string {
   return clip(text.charAt(0).toUpperCase() + text.slice(1), 80);
 }
 
+const REQUEST_WORDS = new Set(
+  ('please can could you i we want need would like to help me us let lets hey hi leo a an the my our new next another some one just ' +
+    'teach create make build plan prepare design generate write start give do ' +
+    'lesson lessons class classes lecture presentation slide slides deck worksheet handout document session quiz topic something ' +
+    'interactive engaging fun simple short quick full 3d ai for on about with in of and students learners kids today tomorrow now ' +
+    'min mins minute minutes hour hours grade std standard').split(' '),
+);
+/** True when a request for a lesson never says what it is about: "create a lesson for class 8". */
+export function lacksTopic(prompt: string): boolean {
+  const { audience } = parseLessonPrompt(prompt);
+  let text = prompt.toLowerCase();
+  if (audience) text = text.replace(audience.toLowerCase(), ' ');
+  const words = text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  return words.every((word) => REQUEST_WORDS.has(word) || /^\d+(st|nd|rd|th|min|mins)?$/.test(word));
+}
+
+export type PromptIntent = 'lesson' | 'model' | 'find' | 'help' | 'chat';
+
+/**
+ * What a first message asks for, from its words alone. `sure` means no AI needs to be asked: a
+ * greeting, or a plain request for a lesson. Everything else is a best guess for when AI is away.
+ */
+export function promptIntent(prompt: string): { intent: PromptIntent; sure: boolean } {
+  const text = prompt.replace(/\s+/g, ' ').trim().toLowerCase();
+  if (/^(hi+|hello|hey|namaste|good (morning|afternoon|evening)|thanks?|thank you|ok(ay)?)\b[^a-z0-9]*(leo|there)?[^a-z0-9]*$/.test(text))
+    return { intent: 'chat', sure: true };
+  const { audience, minutes } = parseLessonPrompt(prompt);
+  // "Make a lesson on that" needs the conversation to say what "that" is.
+  const pointsBack = /\b(this|that|it|same|these|those)\b/.test(text);
+  const makes =
+    /\b(create|make|build|plan|prepare|design|generate|write)\b.*\b(lesson|class|lecture|presentation|slides?|deck|worksheet|handout|document|session)\b/.test(text) &&
+    !/^(how|why|what|when|should|is|are|do|does)\b/.test(text);
+  const asks =
+    /\?\s*$/.test(text) ||
+    /^(what|why|how|who|when|where|which|is|are|do|does|did|can|could|should|would|tell me|explain|give me|suggest)\b/.test(text);
+  if (makes) return { intent: 'lesson', sure: !pointsBack && !lacksTopic(prompt) };
+  if (/\b(how do i|how to use|help me use|where is|what is lessoncloud)\b/.test(text)) return { intent: 'help', sure: false };
+  if (/\b(find|search|show|open)\b.*\b(my|saved|old|existing)\b.*\b(lesson|lessons|material)s?\b/.test(text))
+    return { intent: 'find', sure: false };
+  if (
+    /\b(3d|three[- ]d|model|glb|annotat|label|hotspot|sketchfab)\w*/.test(text) &&
+    !/\b(lesson|teach|class|grade|lecture|presentation|slides|worksheet|quiz)\b/.test(text)
+  )
+    return { intent: 'model', sure: false };
+  if (!pointsBack && !lacksTopic(prompt) && (/^teach\b/.test(text) || ((audience || minutes) && !/\?\s*$/.test(text) && !/^(what|why|how|who|when|which|should|is|are|do|does)\b/.test(text))))
+    return { intent: 'lesson', sure: true };
+  return { intent: asks ? 'chat' : 'lesson', sure: false };
+}
+
 /** Reads an intent from plain words when no AI is available. */
 export function ruleIntent(message: string, stage: LessonTurnStage): LessonIntent {
   const text = message.trim().toLowerCase();
@@ -560,7 +626,10 @@ export function ruleIntent(message: string, stage: LessonTurnStage): LessonInten
     ) ||
     /\b(build|create) (it|the lesson)\b/.test(text)
   )
-    return stage === 'outline' ? 'build' : 'details';
+    // On a finished lesson "great" is only an acknowledgement: there is nothing left to confirm.
+    return stage === 'outline' ? 'build' : stage === 'built' ? 'question' : 'details';
+  if (stage === 'built' && /^(thanks|thank you|hi|hello|hey|nice|wow|cool)\b[^.?]{0,30}[.!]*$/.test(text))
+    return 'question';
   if (
     /\b(find|search|show|another|different|other|swap|replace)\b.*\bmodels?\b|\bmodels? (of|for|with)\b/.test(
       text,
@@ -569,7 +638,26 @@ export function ruleIntent(message: string, stage: LessonTurnStage): LessonInten
     return 'search';
   if (/\?\s*$/.test(text) && !/^(can|could) you (make|add|change|remove|swap)/.test(text))
     return 'question';
-  return stage === 'outline' ? 'revise' : 'details';
+  return stage === 'outline' || stage === 'built' ? 'revise' : 'details';
+}
+
+/** What the AI may say a message is. Never "build": only the teacher's own words or click start one. */
+export const lessonReadings = ['question', 'change', 'search'] as const;
+export type LessonReading = (typeof lessonReadings)[number];
+
+/**
+ * The final intent, from the rules' reading and the AI's. A clear go-ahead stays with the rules,
+ * and a missing or unusable AI reading leaves the rules' answer in place.
+ */
+export function settleIntent(
+  rules: LessonIntent,
+  reading: LessonReading | null,
+  stage: LessonTurnStage,
+): LessonIntent {
+  if (rules === 'build' || !reading) return rules;
+  if (reading === 'question') return 'question';
+  if (reading === 'search') return 'search';
+  return stage === 'outline' || stage === 'built' ? 'revise' : 'details';
 }
 
 const BRIEF_FIELDS: readonly BriefField[] = ['audience', 'minutes', 'language', 'format'];
@@ -585,6 +673,9 @@ export function nextLessonStep(
   after: LessonBrief,
   intent: LessonIntent,
 ): { action: LessonTurnAction; ask: BriefField[] } {
+  // A finished lesson is only rewritten when a change was asked for; a question is just answered.
+  if (stage === 'built')
+    return { action: intent === 'question' ? 'reply' : 'revise_lesson', ask: [] };
   const missing = !after.audience || !after.minutes;
   const ask = missing ? BRIEF_FIELDS.filter((field) => after[field] === null) : [];
   const changed = !!before && BRIEF_FIELDS.some((field) => before[field] !== after[field]);
@@ -685,7 +776,7 @@ export const lessonSessionSchema = z
   .strict();
 export type LessonSessionState = z.infer<typeof lessonSessionSchema>;
 
-export type LessonSessionStatus = 'started' | 'outline' | 'building' | 'ready';
+export type LessonSessionStatus = 'started' | 'outline' | 'building' | 'stopped' | 'ready';
 
 export interface LessonSessionSummary {
   readonly id: string;

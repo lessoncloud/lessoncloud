@@ -1,5 +1,9 @@
 'use client';
-/** Six guided steps, backed by the same saved sessions as lesson revisions. */
+/**
+ * The lesson workspace: one conversation with Leo. A question gets an answer. A request for a lesson
+ * starts the work at once, and a panel opens beside the chat only when there is something to pick or
+ * review. Every lesson conversation is saved as a session.
+ */
 import { rankWizardModels } from '../lib/wizard-model-matches';
 import {
   bloomEvidence, bloomLevels, inferBloom, LESSON_CATEGORIES,
@@ -7,7 +11,7 @@ import {
   type BloomLevel, type FlowSettings, type LessonGoal, type PresentationTemplateId,
 } from '@lessoncloud/types';
 import { Search as MysteryIcon, Route, Layers, Scale, Layout, PenLine, Eye, Columns2, Vote, Users, Sigma, ZoomIn, ScrollText, LayoutList, type LucideIcon } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUp,
   Box,
@@ -19,7 +23,6 @@ import {
   Link2,
   LoaderCircle,
   Paperclip,
-  Trash2,
   Upload,
   X,
   FileText,
@@ -31,7 +34,9 @@ import {
   Search,
 } from 'lucide-react';
 import { AiNote } from './ai-note';
+import { ChatHistory, chatPath, when } from './chat-history';
 import { Confetti } from './confetti';
+import { LessonPreview } from './lesson-preview';
 import { OrbitMark } from './orbit-loader';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -43,6 +48,9 @@ import {
   LESSON_LANGUAGES,
   ROLE_LABELS,
   mergeBrief,
+  lacksTopic,
+  promptIntent,
+  ruleIntent,
   outlineProblems,
   outlineTimes,
   type BriefField,
@@ -68,6 +76,10 @@ import {
   subscribeModelProgress,
 } from '../lib/annotation-studio';
 import { cn } from '../lib/cn';
+import { clearTrace, traceAt, traced, traceNote, traceTurn } from '../lib/harness-trace';
+import { modelLabPath } from '../lib/studio-paths';
+import { createLessonPath } from '../lib/workspace-nav';
+import st from './lesson-studio.module.css';
 import type { AgentActivityStep } from './agent-activity';
 import { Button } from './ui/button';
 import { ErrorNote, Skeleton } from './ui/feedback';
@@ -282,7 +294,7 @@ function TurnCard({ children, className }: { children: ReactNode; className?: st
   return (
     <div
       className={cn(
-        'mt-3 overflow-hidden rounded-card border border-hairline bg-surface shadow-panel',
+        'overflow-clip rounded-card border border-hairline bg-surface shadow-panel',
         className,
       )}
     >
@@ -293,7 +305,7 @@ function TurnCard({ children, className }: { children: ReactNode; className?: st
 
 function CardFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 border-t border-hairline bg-[#fbfbfc] px-5 py-3">
+    <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-hairline bg-[#fbfbfc] px-5 py-3">
       {children}
     </div>
   );
@@ -306,8 +318,11 @@ function Composer({
   onSubmit,
   placeholder,
   disabled,
+  start,
 }: {
   value: string;
+  /** Shown at the left of the bottom row. */
+  start?: ReactNode;
   onChange: (value: string) => void;
   onSubmit: () => void;
   placeholder: string;
@@ -356,6 +371,7 @@ function Composer({
         )}
       />
       <div className="flex items-center gap-2 px-2.5 pb-2.5 pt-1">
+        {start}
         <button
           type="submit"
           disabled={!ready}
@@ -371,7 +387,7 @@ function Composer({
 
 type Entry =
   | { id: string; kind: 'user'; text: string }
-  | { id: string; kind: 'agent'; text: string }
+  | { id: string; kind: 'agent'; text: string; links?: { label: string; href?: string; lesson?: string }[] }
   | {
       id: string;
       kind: 'activity';
@@ -422,13 +438,39 @@ const SESSION_RE = /^[a-f0-9-]{36}$/i;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function stageOf(session: Session): LessonTurnStage {
+  if (session.planId) return 'built';
   const open = [...session.entries]
     .reverse()
     .find((e) => (e.kind === 'details' || e.kind === 'models' || e.kind === 'outline') && e.open);
-  if (open?.kind === 'details') return 'details';
+  // The class question before there is a plan; later the same card only edits it.
+  if (open?.kind === 'details' && !session.outline) return 'details';
   if (open?.kind === 'models') return 'models';
   if (open?.kind === 'outline' || session.outline) return 'outline';
   return session.brief ? 'details' : 'start';
+}
+
+/** The parts of a conversation the server keeps. */
+const savedPart = ({ entries, brief, chosen, sources, outline, baseline, outlineMode, planId }: Session) => ({
+  entries, brief, chosen, sources, outline, baseline, outlineMode, planId,
+});
+
+/** What Leo needs to answer a question about what is on screen. */
+function turnContext(session: Session) {
+  return {
+    ...(session.outline
+      ? {
+          title: session.outline.title.slice(0, 200),
+          sections: session.outline.sections
+            .slice(0, 12)
+            .map((s) => ({ title: s.title.slice(0, 200), minutes: s.minutes })),
+        }
+      : {}),
+    models: session.chosen.map((m) => m.title.slice(0, 300)),
+    history: session.entries
+      .filter((e): e is Extract<Entry, { kind: 'user' | 'agent' }> => e.kind === 'user' || e.kind === 'agent')
+      .slice(-6)
+      .map((e) => ({ role: e.kind === 'user' ? ('teacher' as const) : ('leo' as const), text: e.text.slice(0, 600) })),
+  };
 }
 
 /**
@@ -487,6 +529,13 @@ export function buildToRetry(entries: readonly Entry[]): {
   return { failed: card.id, asked: '' };
 }
 
+/** The request in the teacher's words, with its topic when they only pointed at one ("on that"). */
+function lessonPrompt(session: Session) {
+  const text = session.entries.find((e) => e.kind === 'user')?.text ?? '';
+  const topic = session.brief?.topic ?? '';
+  return text.toLowerCase().includes(topic.toLowerCase()) ? text : `${topic}. ${text}`;
+}
+
 const briefLine = (brief: LessonBrief) =>
   [
     brief.audience,
@@ -501,19 +550,10 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   const router = useRouter();
   const [session, setSession] = useState<Session>(EMPTY);
   const [restored, setRestored] = useState(false);
-  const flowOrder = Object.keys(flows) as FlowSettings['kind'][];
-  // The Format step's choices, before Continue saves them into the brief.
-  const [goalDraft, setGoalDraft] = useState<Partial<LessonGoal> | undefined>();
-  const [kindDraft, setKindDraft] = useState<FlowKind | undefined>();
-  const goal: Partial<LessonGoal> = goalDraft ?? goalOf(session.brief?.goal);
-  const kind: FlowKind | undefined =
-    kindDraft ?? session.brief?.flow?.kind ?? (session.brief?.goal ? 'freeform' : undefined);
-  const resetPlanDraft = () => {
-    setGoalDraft(undefined);
-    setKindDraft(undefined);
-  };
+  const queries = useQueryClient();
+  /** The learning goals being edited, before Continue saves them into the brief. */
+  const [plan, setPlan] = useState<{ goal: Partial<LessonGoal>; kind?: FlowKind; format: Format } | null>(null);
   const [draft, setDraft] = useState('');
-  const [format, setFormat] = useState<Format | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState<SaveProgress[] | null>(null);
   const [threadId, setThreadId] = useState('');
@@ -525,28 +565,42 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   const lastMessage = useRef('');
   const sending = useRef(false);
   const confirmKey = useRef('');
-  const [intro, setIntro] = useState<1 | 2 | null>(null);
-  const [prompt, setPrompt] = useState('');
-  const heading = useRef<HTMLHeadingElement>(null);
+  /** Changes when another conversation opens, so late answers for the old one are dropped. */
+  const epoch = useRef(0);
+  const creating = useRef<Promise<string> | null>(null);
+  const goals = useRef<Promise<void> | null>(null);
+  /** What was said before there was a lesson. */
+  const [talk, setTalk] = useState<Entry[]>([]);
+  /** Which half a phone shows. */
+  const [side, setSide] = useState<'chat' | 'work'>('chat');
+  const messages = useRef<HTMLElement>(null);
+  const work = useRef<HTMLElement>(null);
   // Always the latest session, for async steps that outlive a render.
   const live = useRef(session);
   live.current = session;
 
   /** Opens a saved conversation from history (or `?session=`), picking up where it stopped. */
   const open = useCallback(async (id: string) => {
+    const at = ++epoch.current;
+    creating.current = null;
+    goals.current = null;
+    wanted.current = '';
     setLoadError('');
     try {
       const saved = await apiFetch<{ id: string; session: Session }>(
         `/learning/lesson-wizard/sessions/${id}`,
       );
+      if (epoch.current !== at) return;
       const { session: next, unsent } = resume({ ...EMPTY, ...saved.session });
+      stored.current = JSON.stringify(savedPart({ ...EMPTY, ...saved.session }));
       live.current = next;
       setSession(next);
       setDraft(unsent);
-      setIntro(null);
-      setPrompt('');
-      setFormat(null);
-    resetPlanDraft();
+      // On a phone, show whatever is waiting to be picked or opened.
+      setSide(next.entries.some((e) => (e.kind === 'models' && e.open) || e.kind === 'outline' || e.kind === 'build') ? 'work' : 'chat');
+      setPlan(null);
+      setTalk([]);
+      clearTrace();
       setThreadId(saved.id);
       confirmKey.current = '';
     } catch (error) {
@@ -558,18 +612,16 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   // carries over.
   const startPrompt = useRef(initialPrompt);
   useEffect(() => {
-    // A prompt from the workspace home: record it as step 1 and go straight on to step 2.
+    if (!sending.current) clearTrace();
+    // A prompt from the workspace home: Leo reads it and answers here.
     if (startPrompt.current?.trim()) {
-      setPrompt(startPrompt.current.trim().slice(0, 2000));
-      setIntro(2);
+      const first = startPrompt.current.trim().slice(0, 2000);
+      startPrompt.current = undefined;
       setRestored(true);
+      void intake(first);
       return;
     }
     const q = new URLSearchParams(location.search);
-    if (q.get('create') !== '1') {
-      setRestored(true);
-      return;
-    }
     const lesson = q.get('lesson');
     const saved = q.get('session');
     const start = sessionStorage.getItem('void-start-prompt');
@@ -589,18 +641,33 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   // A failed save is retried (2 s, 5 s, 15 s, 30 s); a newer change replaces it. Until the latest
   // state is stored, leaving the page asks for confirmation.
   const unsaved = useRef(false);
+  // What the server holds. Opening a conversation changes nothing, so it keeps its place in history.
+  const stored = useRef('');
+  /** A request for a lesson that didn't say what it is about, while Leo waits for the topic. */
+  const wanted = useRef('');
+  // The address follows the conversation, so a reload or a copied link comes back to it.
+  useEffect(() => {
+    if (threadId) window.history.replaceState(null, '', `${createLessonPath}?session=${threadId}`);
+  }, [threadId]);
   useEffect(() => {
     if (!restored || !threadId || !session.entries.length) return;
+    const body = savedPart(session);
+    const text = JSON.stringify(body);
+    if (text === stored.current) {
+      unsaved.current = false;
+      return;
+    }
     unsaved.current = true;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
-    const { entries, brief, chosen, sources, outline, baseline, outlineMode, planId } = session;
-    const body = { entries, brief, chosen, sources, outline, baseline, outlineMode, planId };
     const delays = [2000, 5000, 15000, 30000];
     const attempt = (tries: number) => {
+      stored.current = '';
       apiFetch(`/learning/lesson-wizard/sessions/${threadId}`, { method: 'PUT', body })
         .then(() => {
-          if (!cancelled) unsaved.current = false;
+          if (cancelled) return;
+          unsaved.current = false;
+          stored.current = text;
         })
         .catch(() => {
           if (!cancelled && tries < delays.length)
@@ -624,22 +691,21 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   /** The conversation's thread, created with the first message. */
   async function ensureThread(initial = live.current) {
     if (thread.current) return thread.current;
-    const { entries, brief, chosen, sources, outline, baseline, outlineMode, planId } = initial;
+    // Asked for twice at once (while the lesson starts, say), it is still created once.
+    creating.current ??= createThread(initial, epoch.current).finally(() => {
+      creating.current = null;
+    });
+    return creating.current;
+  }
+  async function createThread(initial: Session, at: number) {
     const created = await apiFetch<{ id: string }>('/learning/lesson-wizard/sessions', {
       method: 'POST',
-      body: {
-        entries,
-        brief,
-        chosen,
-        sources,
-        outline,
-        baseline,
-        outlineMode,
-        planId,
-      },
+      body: savedPart(initial),
     });
-    thread.current = created.id;
-    setThreadId(created.id);
+    if (epoch.current === at) {
+      thread.current = created.id;
+      setThreadId(created.id);
+    }
     return created.id;
   }
 
@@ -650,8 +716,10 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       return next;
     });
   }, []);
-  const push = (...entries: Entry[]) =>
+  const push = (...entries: Entry[]) => {
+    for (const e of entries) if (e.kind === 'user') traceTurn(e.text);
     update((s) => ({ ...s, entries: [...s.entries, ...entries] }));
+  };
   const patch = (id: string, change: Partial<Entry>) =>
     update((s) => ({
       ...s,
@@ -681,76 +749,226 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     });
   }
 
+  const say = (text: string, links?: Extract<Entry, { kind: 'agent' }>['links']) =>
+    setTalk((t) => [...t, { id: uid(), kind: 'agent', text, ...(links ? { links } : {}) }]);
+
+  /** A message before there is a lesson: answer it, point somewhere else, or start the lesson. */
+  async function intake(message: string) {
+    if (sending.current) return;
+    setDraft('');
+    setSide('chat');
+    // Clear requests and greetings are recognised here, so nobody waits for an AI to read them.
+    const quick = promptIntent(message);
+    traceTurn(message);
+    if (quick.sure) traceNote('router');
+    if (quick.sure && quick.intent === 'lesson') return startLesson(message);
+    const history = talk
+      .filter((e): e is Extract<Entry, { kind: 'user' | 'agent' }> => e.kind === 'user' || e.kind === 'agent')
+      .slice(-6)
+      .map((e) => ({ role: e.kind === 'user' ? 'teacher' : 'leo', text: e.text.slice(0, 1500) }));
+    // The answer to "What should it be about?".
+    if (wanted.current && quick.intent === 'lesson' && !lacksTopic(message)) return startLesson(message);
+    const id = uid();
+    setTalk((t) => [...t, { id, kind: 'user', text: message }]);
+    const askTopic = () => {
+      wanted.current = message;
+      say('Sure. What should it be about?');
+    };
+    if (quick.intent === 'lesson' && lacksTopic(message)) {
+      const model = live.current.chosen[0];
+      if (model) {
+        setTalk((t) => t.filter((e) => e.id !== id));
+        return startLesson(message, model.title);
+      }
+      // With something said before, the topic may be there; the AI reads the conversation.
+      if (!talk.length) {
+        traceNote('router');
+        return askTopic();
+      }
+    }
+    if (quick.sure)
+      return say(
+        /thank|ok/i.test(message)
+          ? 'You’re welcome. Ask me anything, or tell me what to teach next.'
+          : 'Hi! What are you teaching next? You can also just ask me something.',
+      );
+    sending.current = true;
+    setBusy(true);
+    const at = epoch.current;
+    let routed: { intent: string; topic: string | null; reply?: string | null } = { intent: quick.intent, topic: null };
+    try {
+      routed = await traced(
+        'router',
+        () => apiFetch<typeof routed & { source: string }>('/learning/home/intent', { method: 'POST', body: { prompt: message, history } }),
+        (x) => x.source === 'rules',
+      );
+    } catch (error) {
+      if (quick.intent !== 'lesson') routed = { intent: 'chat', topic: null, reply: `I couldn’t answer that: ${(error as Error).message}` };
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+    if (epoch.current !== at) return;
+    const lessonOn = routed.topic ? [{ label: `Make a lesson on ${routed.topic}`, lesson: routed.topic }] : [];
+    if (routed.intent === 'model')
+      say('That’s a job for the model lab, where you can label and prepare 3D models.', [{ label: 'Open the model lab', href: modelLabPath }, ...lessonOn]);
+    else if (routed.intent === 'find')
+      say('Here’s where your lessons are.', [
+        { label: 'Search my lessons', href: `/workspace/lessons?q=${encodeURIComponent(routed.topic || message)}` },
+      ]);
+    else if (routed.intent === 'help')
+      say(routed.reply || 'The help pages explain how each part works.', [{ label: 'Open help', href: '/workspace/help' }]);
+    else if (routed.intent === 'lesson' && !routed.topic && lacksTopic(message)) askTopic();
+    else if (routed.intent === 'chat') say(routed.reply || 'Tell me a little more about what you need.', lessonOn);
+    else {
+      // The request opens the lesson, so it moves from the talk into it.
+      setTalk((t) => t.filter((e) => e.id !== id));
+      startLesson(message, routed.topic);
+    }
+  }
+
+  /** Start working on a lesson straight away. Only a missing class is asked for. */
+  function startLesson(message: string, topic?: string | null) {
+    traceTurn(message);
+    const read = mergeBrief(undefined, message);
+    // "Create a lesson for class 8", then "light": the class was in the first message.
+    const first = wanted.current ? mergeBrief(undefined, wanted.current) : undefined;
+    wanted.current = '';
+    const brief: LessonBrief = {
+      ...read,
+      topic: topic || read.topic,
+      audience: read.audience ?? first?.audience ?? null,
+      minutes: read.minutes ?? first?.minutes ?? 40,
+      language: read.language ?? first?.language ?? 'en',
+      format: read.format ?? first?.format ?? 'presentation',
+    };
+    const next: Session = {
+      ...EMPTY,
+      brief,
+      chosen: live.current.chosen,
+      sources: live.current.sources,
+      entries: [{ id: uid(), kind: 'user', text: message }],
+    };
+    live.current = next;
+    setSession(next);
+    setPlan(null);
+    confirmKey.current = '';
+    // Saved in the background; the work doesn't wait for it.
+    void ensureThread(next).catch((error) => setLoadError((error as Error).message));
+    if (brief.audience) void proceed(brief, !(read.minutes ?? first?.minutes));
+    else
+      push(
+        { id: uid(), kind: 'agent', text: `${brief.topic}: good choice. Who is it for?` },
+        { id: uid(), kind: 'details', fields: ['audience'], open: true },
+      );
+  }
+
+  /** With the topic and class known: set the goals in the background and get to the 3D models. */
+  async function proceed(brief: LessonBrief, assumedLength: boolean) {
+    void prepareGoals(brief);
+    const length = assumedLength ? ` I’m planning ${brief.minutes} minutes; tell me if it’s different.` : '';
+    if (live.current.chosen.length) {
+      push({ id: uid(), kind: 'agent', text: `Building it around ${listOf(live.current.chosen.map((m) => m.title))}.${length}` });
+      await planOutline(brief);
+      return;
+    }
+    push({ id: uid(), kind: 'agent', text: `Please choose your 3D model. I’ll mark the best match.${length}` });
+    offerModels(brief, '');
+    setSide('work');
+  }
+
+  /** Leo sets the learning goals itself. The teacher can change them, but never has to. */
+  function prepareGoals(brief: LessonBrief): Promise<void> {
+    const at = epoch.current;
+    const activity = uid();
+    const prompt = lessonPrompt(live.current);
+    push({ id: activity, kind: 'activity', label: 'Setting the learning goals', done: false });
+    goals.current = queries
+      .fetchQuery(focusQuery(prompt, brief.audience ?? undefined))
+      .then((focus) => {
+        if (epoch.current !== at) return;
+        const objectives = focus.objectives.slice(0, 4);
+        update((s) => ({
+          ...s,
+          brief: s.brief && {
+            ...s.brief,
+            goal: s.brief.goal ?? {
+              objectives,
+              bloomLevels: objectives.map((o, i) => focus.bloomLevels[i] ?? inferBloom(o)),
+              subject: focus.subjects[0] ?? 'General',
+              ...(focus.topics[0] ? { topic: focus.topics[0] } : {}),
+              ...(focus.classification ? { classification: focus.classification } : {}),
+              templateId: focus.templateId,
+              ...(focus.focusProvenance ? { focusProvenance: focus.focusProvenance } : {}),
+            },
+          },
+        }));
+        patch(activity, { label: `Set ${objectives.length} learning goals`, done: true });
+      })
+      .catch(() => {
+        // The outline is planned from the topic alone.
+        if (epoch.current === at) update((s) => ({ ...s, entries: s.entries.filter((e) => e.id !== activity) }));
+      });
+    return goals.current;
+  }
+
+  /** The class, from a tapped choice or typed words. */
+  function answerClass(message: string, audience: string) {
+    const s = live.current;
+    if (!s.brief) return;
+    const said = mergeBrief(s.brief, message);
+    const brief: LessonBrief = { ...said, audience };
+    closeCards();
+    update((x) => ({ ...x, brief }));
+    push({ id: uid(), kind: 'user', text: message });
+    void proceed(brief, said.minutes === 40 && !/40/.test(message + lessonPrompt(s)));
+  }
+
   async function send(text: string) {
     const message = text.trim();
     if (!message || busy || sending.current) return;
-    sending.current = true;
-    lastMessage.current = message;
     const before = live.current;
+    const brief = before.brief;
+    if (!brief) return intake(message);
     const stage = stageOf(before);
     setDraft('');
+    if (stage === 'details' && !brief.audience) {
+      const named = mergeBrief(brief, message).audience;
+      // "Nursery" or "my evening batch" is a class too, even if no rule knows it.
+      if (named || (message.length <= 60 && !/\?\s*$/.test(message))) return answerClass(message, named ?? message);
+    }
+    if (stage === 'outline' && before.outline && ruleIntent(message, stage) === 'build') {
+      push({ id: uid(), kind: 'user', text: message });
+      return build();
+    }
+    sending.current = true;
+    lastMessage.current = message;
     setBusy(true);
-    const first = stage === 'start';
-    const brief = first && format && before.brief ? { ...before.brief, format } : before.brief;
     const reading = uid();
-    push(
-      { id: uid(), kind: 'user', text: message },
-      {
-        id: reading,
-        kind: 'activity',
-        label: first ? 'Reading your request' : 'Thinking',
-        done: false,
-      },
-    );
+    push({ id: uid(), kind: 'user', text: message }, { id: reading, kind: 'activity', label: 'Thinking', done: false });
     try {
-      await ensureThread();
-      // After the lesson is built, the conversation carries on with the agent on the same thread.
-      if (live.current.planId) {
-        update((s) => ({
-          ...s,
-          entries: s.entries.filter((e) => e.id !== reading),
-        }));
-        await revise(message);
-        return;
-      }
-      const turn = await apiFetch<LessonTurn>('/learning/lesson-wizard/turn', {
-        method: 'POST',
-        body: { message, stage, ...(brief ? { brief } : {}) },
-      });
-      const nextBrief: LessonBrief =
-        first && format && !turn.brief.format ? { ...turn.brief, format } : turn.brief;
-      update((s) => ({
-        ...s,
-        brief: nextBrief,
-        entries: s.entries.filter((e) => e.id !== reading),
-      }));
-      if (turn.action !== 'reply') closeCards();
-      const attached =
-        turn.action === 'find_models' &&
-        live.current.chosen.length > 0 &&
-        !live.current.entries.some((e) => e.kind === 'models');
-      push({
-        id: uid(),
-        kind: 'agent',
-        text: attached
-          ? `${nextBrief.topic} for ${nextBrief.audience}, ${nextBrief.minutes} minutes, built around ${listOf(live.current.chosen.map((m) => m.title))}.`
-          : turn.reply,
-      });
-      if (turn.action === 'ask')
-        push({ id: uid(), kind: 'details', fields: [...turn.ask], open: true });
-      else if (turn.action === 'find_models') {
-        // Models the teacher attached are the ones to teach with; ask only if they want more.
-        if (attached) await planOutline(nextBrief);
-        else offerModels(nextBrief, turn.searchTerms);
-      } else if (turn.action === 'draft_outline') await planOutline(nextBrief);
+      const turn = await traced('turn', () =>
+        apiFetch<LessonTurn>('/learning/lesson-wizard/turn', {
+          method: 'POST',
+          body: { message, stage, brief, context: turnContext(before) },
+        }),
+      );
+      // Goals may have arrived while Leo was reading.
+      const goal = turn.brief.goal ?? live.current.brief?.goal;
+      const nextBrief: LessonBrief = { ...turn.brief, ...(goal ? { goal } : {}) };
+      update((s) => ({ ...s, brief: nextBrief, entries: s.entries.filter((e) => e.id !== reading) }));
+      if (turn.action !== 'reply' && turn.action !== 'revise_lesson') closeCards();
+      push({ id: uid(), kind: 'agent', text: turn.reply });
+      if (turn.action === 'ask') push({ id: uid(), kind: 'details', fields: ['audience'], open: true });
+      else if (turn.action === 'find_models') offerModels(nextBrief, turn.searchTerms);
+      else if (turn.action === 'draft_outline') await planOutline(nextBrief);
       else if (turn.action === 'revise_outline')
         await planOutline(nextBrief, live.current.outline ? message : undefined);
       else if (turn.action === 'build') await build();
+      // A change to a finished lesson is made by the agent on the same thread.
+      else if (turn.action === 'revise_lesson') await revise(message);
     } catch (error) {
-      update((s) => ({
-        ...s,
-        entries: s.entries.filter((e) => e.id !== reading),
-      }));
+      update((s) => ({ ...s, entries: s.entries.filter((e) => e.id !== reading) }));
       fail(error, 'turn');
     } finally {
       sending.current = false;
@@ -758,7 +976,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     }
   }
 
-  async function planOutline(brief: LessonBrief, feedback?: string) {
+  async function planOutline(asked: LessonBrief, feedback?: string) {
     const s = live.current;
     if (!s.chosen.length) {
       push({
@@ -766,9 +984,10 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
         kind: 'agent',
         text: 'Pick at least one 3D model first.',
       });
-      offerModels(brief, modelSearchTerms(goalOf(brief.goal).topic || brief.topic));
+      offerModels(asked, '');
       return;
     }
+    let brief = asked;
     const minutes = brief.minutes ?? 40;
     const activity = uid();
     push({
@@ -786,10 +1005,18 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       },
     });
     setBusy(true);
+    setSide('work');
     try {
-      const result = await apiFetch<{
+      if (!brief.goal && goals.current) {
+        // Usually ready long before this; never held up for more than a few seconds.
+        await Promise.race([goals.current, new Promise((resolve) => setTimeout(resolve, 6000))]);
+        const goal = live.current.brief?.goal;
+        if (goal) brief = { ...brief, goal };
+      }
+      const result = await traced('outline', () => apiFetch<{
         outline: LessonOutline;
         mode: 'ai' | 'template';
+        sources?: { used: string[]; unread: string[] };
       }>('/learning/lesson-wizard/outline', {
         method: 'POST',
         body: {
@@ -807,7 +1034,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
           ...(s.sources.length ? { sourceIds: s.sources.map((source) => source.id) } : {}),
           ...(feedback && s.outline ? { feedback, previous: s.outline } : {}),
         },
-      });
+      }), (r) => r.mode === 'template');
       confirmKey.current = '';
       closeCards();
       patch(activity, {
@@ -820,12 +1047,19 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
         baseline: result.outline.sections.map((section) => ({ ...section })),
         outlineMode: result.mode,
       }));
-      if (!feedback)
-        push({
-          id: uid(),
-          kind: 'agent',
-          text: 'Here’s how I’d run it. Change any section’s time, or tell me what to change.',
-        });
+      const { used = [], unread = [] } = result.sources ?? {};
+      const about = [
+        feedback ? '' : 'Here’s the plan. Build it, or tell me what to change.',
+        feedback || !used.length
+          ? ''
+          : result.mode === 'ai'
+            ? `I planned it from ${listOf(used)}, and I’ll write the lesson from it too.`
+            : `This is a standard outline, so it doesn’t use ${listOf(used)} yet.`,
+        feedback || !unread.length
+          ? ''
+          : `I found no words in ${listOf(unread)}, so I can’t use ${unread.length === 1 ? 'it' : 'them'}. Photos and scans need typed text.`,
+      ].filter(Boolean);
+      if (about.length) push({ id: uid(), kind: 'agent', text: about.join(' ') });
       push({ id: uid(), kind: 'outline', open: true });
     } catch (error) {
       patch(activity, {
@@ -852,7 +1086,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   async function revise(message: string) {
     const s = live.current;
     const thread = await agentThread();
-    const r = await apiFetch<{ taskId: string }>(`/learning/agent/threads/${thread.id}/messages`, {
+    const r = await traced('gate', () => apiFetch<{ taskId: string }>(`/learning/agent/threads/${thread.id}/messages`, {
       method: 'POST',
       body: {
         eventKey: crypto.randomUUID(),
@@ -866,7 +1100,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
         ...(s.brief?.audience ? { audience: s.brief.audience } : {}),
         sourceIds: s.sources.map((source) => source.id),
       },
-    });
+    }));
     push({ id: uid(), kind: 'build', taskId: r.taskId, revision: true });
   }
 
@@ -876,13 +1110,15 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     const { brief, outline, chosen } = s;
     const minutes = brief.minutes ?? 40;
     setBusy(true);
+    const starting = uid();
+    push({ id: starting, kind: 'activity', label: 'Starting your lesson', done: false });
     try {
       const thread = await agentThread();
       const library = chosen.filter((m) => m.source !== 'sketchfab');
       const primary = library[0]?.reference;
       const language = brief.language ?? 'en';
       confirmKey.current ||= crypto.randomUUID();
-      const r = await apiFetch<{ taskId: string }>(
+      const r = await traced('gate', () => apiFetch<{ taskId: string }>(
         `/learning/agent/threads/${thread.id}/messages`,
         {
           method: 'POST',
@@ -922,10 +1158,19 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
             },
           },
         },
-      );
+      ));
       closeCards();
-      push({ id: uid(), kind: 'build', taskId: r.taskId });
+      patch(starting, { label: 'Started your lesson', done: true });
+      push(
+        {
+          id: uid(),
+          kind: 'agent',
+          text: 'I’m writing your lesson. You can leave this page; it will be in History.',
+        },
+        { id: uid(), kind: 'build', taskId: r.taskId },
+      );
     } catch (error) {
+      update((x) => ({ ...x, entries: x.entries.filter((e) => e.id !== starting) }));
       fail(error, 'build');
     } finally {
       setBusy(false);
@@ -981,12 +1226,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
       );
       return;
     }
-    push({
-      id: uid(),
-      kind: 'agent',
-      text: `${brief.topic} for ${brief.audience}, ${brief.minutes} minutes. Choose up to ${maxModelsFor(brief.minutes)} models from MSS or Sketchfab.`,
-    });
-    offerModels(brief, modelSearchTerms(goalOf(brief.goal).topic || brief.topic));
+    offerModels(brief, '');
   }
 
   /**
@@ -1030,7 +1270,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
         // Saved exactly as the 3D Playground saves one: the browser uploads the GLB to MSS in
         // parts, then the model's credit is stored with it. The download usually started when
         // the model was ticked, so only the upload is left here.
-        const stored = { id: await saveSketchfabModel(uidPart, model.title) };
+        const stored = { id: await traced('models', () => saveSketchfabModel(uidPart, model.title)) };
         update((s) => ({
           ...s,
           chosen: s.chosen.map((c) =>
@@ -1093,47 +1333,90 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     update((x) => ({ ...x, entries: x.entries.filter((e) => e.kind !== 'error') }));
     setSaving(null);
     setBusy(true);
+    // The choice reads first in the chat, then the work it started.
+    const choice = uid();
+    push({ id: choice, kind: 'user', text: `Use ${listOf(s.chosen.map((m) => m.title))}` });
     let saved = false;
     try {
       saved = await saveSketchfabModels();
     } finally {
       setBusy(false);
     }
-    if (!saved) return;
+    if (!saved) {
+      // Nothing was used yet; the picker is still open to try again or choose another.
+      update((x) => ({ ...x, entries: x.entries.filter((e) => e.id !== choice) }));
+      return;
+    }
     closeCards();
-    push({
-      id: uid(),
-      kind: 'user',
-      text: `Use ${listOf(live.current.chosen.map((m) => m.title))}`,
-    });
-    void planOutline(s.brief, s.outline ? 'Use the newly chosen 3D models.' : undefined);
+    // Goals may have arrived while the models were being saved.
+    void planOutline(live.current.brief ?? s.brief, s.outline ? 'Use the newly chosen 3D models.' : undefined);
   }
 
   function editDetails() {
-    if (busy) return;
     closeCards();
-    push(
-      { id: uid(), kind: 'agent', text: 'Change whatever you need.' },
-      {
-        id: uid(),
-        kind: 'details',
-        fields: ['audience', 'minutes', 'language', 'format'],
-        open: true,
+    push({ id: uid(), kind: 'details', fields: ['audience', 'minutes', 'language', 'format'], open: true });
+  }
+
+  function editGoals() {
+    const brief = live.current.brief;
+    if (!brief) return;
+    setPlan({ goal: goalOf(brief.goal), kind: brief.flow?.kind ?? 'freeform', format: brief.format ?? 'presentation' });
+  }
+
+  /** Save edited goals. A plan that already exists is made again from them. */
+  function saveGoals() {
+    const brief = live.current.brief;
+    if (!plan || !brief) return;
+    const { goal, kind, format } = plan;
+    const objectives = (goal.objectives ?? []).map((o) => o.trim()).filter(Boolean).slice(0, 8);
+    const subject = goal.subject?.trim();
+    if (!objectives.length || !subject) return;
+    const next: LessonBrief = {
+      ...brief,
+      format,
+      goal: {
+        ...goal, topic: goal.topic?.trim() || undefined, objectives, subject,
+        bloomLevels: objectives.map((o, i) => goal.bloomLevels?.[i] ?? inferBloom(o)),
       },
-    );
+      // A guided flow shapes the slides; its grade band follows the class.
+      flow:
+        format === 'presentation' && kind && kind !== 'freeform'
+          ? { kind, objective: objectives.join('; ').slice(0, 200), subject, band: flowBandFor(brief.audience) }
+          : undefined,
+    };
+    update((s) => ({ ...s, brief: next }));
+    setPlan(null);
+    if (live.current.outline) {
+      closeCards();
+      void planOutline(next);
+    }
+  }
+
+  function changeModels() {
+    const brief = live.current.brief;
+    if (!brief) return;
+    closeCards();
+    offerModels(brief, '');
   }
 
   function startOver() {
+    epoch.current++;
+    creating.current = null;
+    goals.current = null;
+    wanted.current = '';
+    setTalk([]);
+    setPlan(null);
+    setBusy(false);
+    sending.current = false;
+    setSide('chat');
+    clearTrace();
+    window.history.replaceState(null, '', createLessonPath);
     confirmKey.current = '';
     setSession(EMPTY);
     live.current = EMPTY;
     thread.current = '';
     setThreadId('');
     setDraft('');
-    setFormat(null);
-    resetPlanDraft();
-    setIntro(null);
-    setPrompt('');
     setLoadError('');
     setHistory(false);
   }
@@ -1141,7 +1424,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   function openFromHistory(item: LessonSessionSummary) {
     setHistory(false);
     if (item.kind === 'chat') {
-      router.push(`/workspace/lesson-builder?thread=${item.id}`);
+      router.push(chatPath(item));
       return;
     }
     void open(item.id);
@@ -1177,7 +1460,7 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
   const overlays = (
     <>
       {history ? (
-        <HistoryPanel
+        <ChatHistory
           current={threadId}
           onOpen={openFromHistory}
           onClose={() => setHistory(false)}
@@ -1199,579 +1482,264 @@ export function LessonWizard({ initialPrompt }: { initialPrompt?: string } = {})
     </>
   );
 
-  const original = session.entries.find((e) => e.kind === 'user')?.text ?? '';
-  const text = intro ? prompt : original || draft;
-  const parsed = mergeBrief(undefined, text.trim());
-  const selected =
-    format ?? (text === original ? session.brief?.format : null) ?? parsed.format ?? 'presentation';
-  const stage = stageOf(session);
-  const chosenObjectives = (goal.objectives ?? []).map((o) => o.trim()).filter(Boolean);
-  const goalReady = chosenObjectives.length > 0 && !!goal.subject?.trim();
-  const building = session.entries.some((e) => e.kind === 'build');
-  // While Leo plans the outline, the teacher is already on the outline step.
-  const planningOutline = session.entries.some(
-    (e) => e.kind === 'activity' && !!e.plan && !e.done && !e.failed,
-  );
-  const step =
-    intro ??
-    (!session.entries.length
-      ? 1
-      : building
-        ? 6
-        : stage === 'outline' || planningOutline
-          ? 5
-          : stage === 'models'
-            ? 4
-            : session.brief
-              ? 3
-              : 1);
-  useEffect(() => {
-    if (!restored) return;
-    const title = heading.current;
-    const body = title?.closest('[data-lesson-body]');
-    if (body) body.scrollTop = 0;
-    if (step === 1 && window.matchMedia('(pointer: fine)').matches) {
-      body?.querySelector<HTMLTextAreaElement>('#lesson-prompt')?.focus({ preventScroll: true });
-      return;
-    }
-    title?.focus({ preventScroll: true });
-  }, [step, restored]);
-
-  async function begin() {
-    if (busy || !validTopic || !goalReady) return;
-    const same = text.trim() === original;
-    const base = same && session.brief ? session.brief : parsed;
-    const brief = {
-      ...base,
-      ...(goalReady
-        ? {
-            goal: {
-              ...goal, topic: goal.topic?.trim() || undefined,
-              objectives: chosenObjectives.slice(0, 8), subject: goal.subject!.trim(),
-              bloomLevels: chosenObjectives.slice(0, 8).map((o, i) => goal.bloomLevels?.[i] ?? inferBloom(o)),
-            },
-            // A guided flow shapes the slides; its grade band follows the class.
-            flow:
-              selected === 'presentation' && kind && kind !== 'freeform'
-                ? {
-                    kind,
-                    objective: chosenObjectives.join('; ').slice(0, 200),
-                    subject: goal.subject!.trim(),
-                    band: flowBandFor(base.audience),
-                  }
-                : undefined,
-          }
-        : { goal: undefined, flow: undefined }),
-      format: selected,
-      minutes: base.minutes ?? 40,
-      language: base.language ?? 'en',
-    };
-    const next: Session = {
-      ...EMPTY,
-      brief,
-      chosen: same || !original ? session.chosen : session.chosen.filter((m) => !m.suggested),
-      sources: session.sources,
-      entries: [
-        { id: uid(), kind: 'user', text: text.trim() },
-        brief.audience
-          ? { id: uid(), kind: 'models', terms: modelSearchTerms(goalOf(brief.goal).topic || brief.topic), open: true }
-          : { id: uid(), kind: 'details', fields: ['audience', 'minutes', 'language'], open: true },
-      ],
-    };
-    setBusy(true);
-    setLoadError('');
-    try {
-      await ensureThread(next);
-      setSession(next);
-      setFormat(null);
-    resetPlanDraft();
-      setIntro(null);
-      setDraft('');
-      confirmKey.current = '';
-    } catch (error) {
-      setLoadError((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function revisit(n: number) {
-    if (busy || building) return;
-    if (n === 1 || n === 2) {
-      setPrompt(text);
-      setIntro(n);
-    } else if (n === 3) editDetails();
-    else if (n === 4 && session.brief) {
-      closeCards();
-      offerModels(session.brief, modelSearchTerms(goalOf(session.brief.goal).topic || session.brief.topic));
-    }
-  }
-
-  if (!restored) return null;
-
-  const details = text === original && session.brief ? session.brief : parsed;
-  const validTopic = parsed.topic.trim().length >= 3;
-  const summaries = [
-    text || 'Describe your topic',
-    FORMAT_LABEL[selected],
-    [details.audience, (details.minutes ?? 40) + ' min'].filter(Boolean).join(' · '),
-    session.chosen.length + ' selected',
-    session.outline
-      ? (details.minutes ?? 40) + ' min, ' + session.outline.sections.length + ' sections'
-      : 'Adjust section times',
-    'Slides or document with 3D',
-  ];
-  const latest = session.entries.at(-1);
   const card = [...session.entries]
     .reverse()
     .find((e) => e.kind === 'build' || ('open' in e && e.open));
-  const visible = session.entries.filter(
-    (e) =>
-      e === card ||
-      (e === latest && (e.kind === 'error' || e.kind === 'activity' || e.kind === 'agent')),
+  const planning = session.entries.find((e) => e.kind === 'activity' && !!e.plan && !e.done && !e.failed);
+  // The class is asked in the chat; everything bigger gets the panel. After a failed plan the last
+  // outline is still there to go back to.
+  const asking = card?.kind === 'details' && card.fields.length === 1 ? card : undefined;
+  const shown = asking
+    ? undefined
+    : (card ?? planning ?? session.entries.filter((e) => e.kind === 'outline').at(-1));
+  const panel = plan ? 'goals' : (shown?.kind ?? null);
+  const buildTask = session.entries.filter((e) => e.kind === 'build').at(-1)?.taskId ?? '';
+  const task = useTask(buildTask);
+  const running = !!buildTask && !['completed', 'failed', 'cancelled', 'expired'].includes(task.data?.task.status ?? '');
+  const step = buildTask ? 6 : planning || panel === 'outline' ? 5 : panel === 'models' ? 4 : session.brief ? 3 : 1;
+  useEffect(() => traceAt(step, buildTask), [step, buildTask]);
+  // An old error has been dealt with; only the newest still needs an answer.
+  const spoken = [...talk, ...session.entries].filter((e) => e.kind !== 'build' && !('open' in e));
+  const said = spoken.filter((e) => e.kind !== 'error' || e === spoken.at(-1));
+  const newest = said.at(-1);
+  useEffect(() => {
+    const box = messages.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [newest, said.length, busy, side, asking]);
+  useEffect(() => {
+    if (work.current) work.current.scrollTop = 0;
+  }, [panel]);
+  // Ready to type whenever it is the teacher's turn, unless they are using something else.
+  useEffect(() => {
+    if (restored && !busy && document.activeElement === document.body && window.matchMedia('(pointer: fine)').matches)
+      document.querySelector<HTMLTextAreaElement>('#lesson-reply')?.focus({ preventScroll: true });
+  }, [restored, busy]);
+
+  const viewEntry = (entry: Entry) => (
+    <EntryView
+      key={entry.id}
+      entry={entry}
+      session={session}
+      busy={busy}
+      onDetails={submitDetails}
+      onChosen={(chosen) => {
+        setSaving(null);
+        update((s) => ({ ...s, chosen }));
+      }}
+      onModels={submitModels}
+      saving={saving}
+      onOutline={(outline) => update((s) => ({ ...s, outline }))}
+      onBuild={() => {
+        push({ id: uid(), kind: 'user', text: 'Build the lesson' });
+        traceTurn('Build the lesson');
+        void build();
+      }}
+      onReopenOutline={() => patch(entry.id, { open: true })}
+      onRetry={retry}
+      onReady={(planId) =>
+        update((s) => ({
+          ...s,
+          planId,
+          // Said once per build: opening the conversation again finds it already there.
+          entries: s.entries.slice(s.entries.findLastIndex((e) => e.kind === 'build') + 1).some((e) => e.kind === 'agent' && /^(Your lesson is ready|I’ve updated your lesson)/.test(e.text))
+            ? s.entries
+            : [
+                ...s.entries,
+                {
+                  id: uid(),
+                  kind: 'agent',
+                  text: s.planId
+                    ? 'I’ve updated your lesson. Check the preview, or tell me what else to change.'
+                    : 'Your lesson is ready. Look through it here, open it, or tell me what to change.',
+                },
+              ],
+        }))
+      }
+      onStartOver={startOver}
+      onOpenLesson={(planId) => router.push(`/workspace/drafts/${planId}?ready=1`)}
+      onBack={changeModels}
+    />
   );
-  const outlineOpen = card?.kind === 'outline' && !!session.outline;
-  const changePrompt = (value: string) => {
-    setPrompt(value);
-    setIntro(1);
-    setFormat(null);
-    resetPlanDraft();
-  };
+  const writing = running && !session.planId;
+  const thinking = busy && !(newest?.kind === 'activity' && !newest.done);
+  const empty = !said.length && !busy;
+  const title = {
+    goals: 'What students will learn',
+    details: 'Class and length',
+    models: 'Choose your 3D model',
+    outline: 'Your lesson plan',
+    activity: 'Planning your lesson',
+    build: running ? 'Writing your lesson' : 'Your lesson',
+  }[panel as 'goals'];
+
+  const composer = (
+    <div className={st.compose}>
+      <div className="[&_ul]:!px-0 [&_ul]:!pt-0 [&_ul]:mb-2">{attachments}</div>
+      <Composer
+        value={draft}
+        onChange={setDraft}
+        onSubmit={() => void send(draft)}
+        placeholder={
+          writing
+            ? 'Leo is writing your lesson…'
+            : session.planId
+              ? 'Ask for a change…'
+              : asking
+                ? 'Or type the class, e.g. Class 5 or nursing students'
+                : session.brief
+                  ? 'Ask a question or ask for a change…'
+                  : 'Ask anything, or describe a lesson…'
+        }
+        disabled={busy || writing}
+        start={attachButton}
+      />
+    </div>
+  );
+
+  if (!restored)
+    return (
+      <div className={st.loading} role="status" aria-label="Opening">
+        <OrbitMark size={40} intro={false} />
+      </div>
+    );
+
   return (
-    <div className="lesson-dialog-grid">
-      <aside className="min-w-0">
-        <div className="mb-3 flex items-center justify-between px-2">
-          <span className="text-[12px] font-bold uppercase tracking-wider text-ink-dim">
-            Lesson steps
-          </span>
-          <button
-            disabled={busy}
-            className="flex items-center gap-1 text-[13px] font-semibold text-ink-dim hover:text-brand"
-            onClick={() => setHistory(true)}
-          >
-            <History size={15} /> History
+    <div className={st.studio}>
+      <header className={st.bar}>
+        <Link href="/workspace" className={st.quiet} aria-label="Back to Home">
+          <ChevronLeft size={18} aria-hidden /> <span>Home</span>
+        </Link>
+        <p className={st.topic}>{session.outline?.title ?? session.brief?.topic ?? ''}</p>
+        {!empty && (
+          <button type="button" className={st.quiet} aria-label="New chat" onClick={startOver}>
+            <PenLine size={16} aria-hidden /> <span>New</span>
+          </button>
+        )}
+        <button type="button" className={st.quiet} disabled={busy} aria-label="History" onClick={() => setHistory(true)}>
+          <History size={16} aria-hidden /> <span>History</span>
+        </button>
+      </header>
+      {panel && (
+        <div className={st.sides} role="group" aria-label="View">
+          <button type="button" aria-pressed={side === 'chat'} onClick={() => setSide('chat')}>
+            Chat
+          </button>
+          <button type="button" aria-pressed={side === 'work'} onClick={() => setSide('work')}>
+            Lesson
           </button>
         </div>
-        <ol aria-label="Lesson steps" className="grid grid-cols-6 gap-1 md:grid-cols-1 md:gap-2">
-          {STEPS.map((label, i) => {
-            const n = i + 1;
-            const current = step === n;
-            return (
-              <li key={label} aria-current={current ? 'step' : undefined}>
-                <button
-                  type="button"
-                  disabled={busy || building || n >= step}
-                  onClick={() => revisit(n)}
-                  className={cn(
-                    'flex w-full items-start justify-center gap-3 rounded-card px-1 py-2 text-left disabled:!opacity-100 enabled:hover:bg-white md:justify-start md:px-3 md:py-3',
-                    current && 'bg-white',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[13px] font-bold',
-                      current
-                        ? 'border-brand text-brand'
-                        : n < step
-                          ? 'border-brand bg-brand text-white'
-                          : 'border-hairline-strong bg-[#eef1f6] text-ink-dim',
+      )}
+
+      <div className={st.body} data-panel={panel ? side : undefined}>
+        <section className={st.chat} ref={messages} aria-label="Chat with Leo" data-empty={empty || undefined}>
+          {empty ? (
+            <div className={st.welcome}>
+              <h1>What do you want to teach?</h1>
+              {loadError && <ErrorNote className="mb-4" message={loadError} />}
+              {composer}
+              <div className={st.ideas}>
+                {EXAMPLES.map((example) => (
+                  <button key={example} type="button" onClick={() => void intake(example)}>
+                    {example}
+                  </button>
+                ))}
+                <Link href="/workspace/drafts/new">Start from a blank lesson</Link>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className={st.messages} aria-live="polite">
+                {loadError && <ErrorNote message={loadError} />}
+                {said.map((entry) => (
+                  <div key={entry.id} className={st.said}>
+                    {viewEntry(entry.kind === 'activity' ? { ...entry, plan: undefined } : entry)}
+                    {entry.kind === 'agent' && entry.links && (entry === newest || entry.links.some((l) => l.href)) && (
+                      <div className={st.choices}>
+                        {entry.links.map((link) =>
+                          link.href ? (
+                            <Link key={link.label} href={link.href}>
+                              {link.label}
+                            </Link>
+                          ) : entry === newest ? (
+                            <button key={link.label} type="button" onClick={() => startLesson(link.label, link.lesson)}>
+                              {link.label}
+                            </button>
+                          ) : null,
+                        )}
+                      </div>
                     )}
-                  >
-                    {n < step ? <Check size={15} /> : n}
-                  </span>
-                  <span className="sr-only md:not-sr-only md:block md:min-w-0">
-                    <strong className="block text-[14px] text-ink">{label}</strong>
-                    <span className="block truncate text-[13px] text-ink-dim">{summaries[i]}</span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        <p className="mt-5 hidden px-3 text-[13px] leading-relaxed text-ink-dim md:block">
-          The audience step only appears when your prompt doesn’t name a class or year.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-3 px-2 text-[13px] font-semibold text-ink-dim">
-          {step === 1 && (
-            <Link href="/workspace/drafts/new">Start from a blank lesson</Link>
+                  </div>
+                ))}
+                {asking && (
+                  <div className={st.choices} role="group" aria-label="Class or year">
+                    {CLASS_CHOICES.map((choice) => (
+                      <button key={choice} type="button" onClick={() => answerClass(choice, choice)}>
+                        {choice}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {thinking && (
+                  <p className="flex items-center gap-2 text-[14px] text-ink-dim" role="status">
+                    <OrbitMark size={18} intro={false} />
+                    <span className="lc-shimmer">Thinking</span>
+                  </p>
+                )}
+              </div>
+              {composer}
+            </>
           )}
-        </div>
-      </aside>
-      <section className="min-w-0">
-        <p className="text-[13px] font-bold text-brand">
-          Step {step} of {STEPS.length} <span className="md:hidden">· {STEPS[step - 1]}</span>
-        </p>
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          className="mt-1 text-[26px] font-bold leading-tight tracking-tight text-ink focus:!outline-none focus:!shadow-none sm:text-[32px]"
-        >
-          {session.planId ? 'Your interactive lesson' : HEADINGS[step - 1]}
-        </h1>
-        {loadError && <ErrorNote className="mt-4" message={loadError} />}
-        {step === 1 ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (validTopic) {
-                setPrompt(text.trim());
-                setIntro(2);
-              }
-            }}
-          >
-            <p className="mt-2 max-w-[68ch] text-[15px] text-ink-dim">
-              Include the class or year to skip the audience step.
-            </p>
-            <label className="mb-2 mt-6 block font-bold text-ink" htmlFor="lesson-prompt">
-              Lesson prompt
-            </label>
-            <div className="rounded-surface border border-hairline-strong focus-within:border-brand focus-within:ring-[3px] focus-within:ring-heat-12">
-              <textarea
-                id="lesson-prompt"
-                rows={3}
-                maxLength={2000}
-                required
-                minLength={3}
-                value={text}
-                onChange={(e) => changePrompt(e.target.value)}
-                placeholder="e.g. Teach the human heart and how blood flows through it"
-                className="block min-h-[112px] w-full resize-y rounded-surface bg-transparent p-4 text-[16px] text-ink"
-              />
-            </div>
-            <div className="mt-5 flex flex-wrap items-center gap-2 text-[13px] text-ink-dim">
-              {EXAMPLES.map((example, index) => (
-                <button
-                  key={example}
-                  type="button"
-                  onClick={() => changePrompt(example)}
-                  className="rounded-full border border-hairline bg-deeper px-3 py-2 text-left font-semibold text-ink hover:border-brand"
-                >
-                  {['Photosynthesis', 'Human heart', 'Gear trains'][index]}
-                </button>
-              ))}
-            </div>
-            {attachments}
-            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-hairline pt-5">
-              {attachButton}
-              <p aria-live="polite" className="mr-auto flex-1 text-[13px] text-ink-dim">
-                {text && !validTopic
-                  ? 'Enter a topic with at least three characters.'
-                  : parsed.audience
-                    ? parsed.audience +
-                      ' · ' +
-                      (parsed.minutes ?? 40) +
-                      ' min · ' +
-                      LANGUAGE_LABEL[parsed.language ?? 'en']
-                    : 'No class or year yet. I’ll ask who it’s for.'}
-              </p>
-              <Button type="submit" variant="primary" disabled={!validTopic}>
-                Continue
-              </Button>
-            </div>
-          </form>
-        ) : step === 2 ? (
-          <TeachingPlan
-            prompt={text}
-            audience={parsed.audience ?? session.brief?.audience ?? undefined}
-            goal={goal}
-            onGoal={(next) => setGoalDraft(next)}
-            kind={kind}
-            onKind={setKindDraft}
-            order={flowOrder}
-            format={selected}
-            onFormat={setFormat}
-            restored={!!session.brief?.goal}
-            busy={busy}
-            ready={goalReady}
-            onBack={() => revisit(1)}
-            onContinue={() => void begin()}
-          />
-        ) : (
-          <div className="mt-5 space-y-4">
-            {step < 6 && (
-              <div className="flex items-center gap-2 text-ink-dim">
-                <span className="mr-auto min-w-0 break-words">
-                  {details.topic} · {briefLine(details)}
-                </span>
-                {step < 5 && <div className="[&_ul]:!left-auto [&_ul]:right-0">{attachButton}</div>}
+        </section>
+
+        {panel && (
+          <section className={st.panel} ref={work} aria-label="Lesson">
+            <div className={st.panelHead}>
+              <div className="min-w-0">
+                <h2>{title}</h2>
+                {session.brief && <p>{briefLine(session.brief)}</p>}
               </div>
-            )}
-            {step < 5 && attachments}
-            {visible.map((entry) => (
-              <div key={entry.id}>
-                <EntryView
-                  entry={entry}
-                  session={session}
+              {(panel === 'models' || panel === 'outline') && (
+                <div className={st.edit}>
+                  <button type="button" disabled={busy} onClick={editGoals}>
+                    Goals
+                  </button>
+                  <button type="button" disabled={busy} onClick={editDetails}>
+                    Class and length
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className={st.work}>
+              {plan && session.brief ? (
+                <TeachingPlan
+                  prompt={lessonPrompt(session)}
+                  audience={session.brief.audience ?? undefined}
+                  goal={plan.goal}
+                  onGoal={(goal) => setPlan((x) => x && { ...x, goal })}
+                  kind={plan.kind}
+                  onKind={(kind) => setPlan((x) => x && { ...x, kind })}
+                  order={Object.keys(flows) as FlowSettings['kind'][]}
+                  format={plan.format}
+                  onFormat={(format) => setPlan((x) => x && { ...x, format })}
+                  restored
                   busy={busy}
-                  onDetails={submitDetails}
-                  onChosen={(chosen) => {
-                    setSaving(null);
-                    update((s) => ({ ...s, chosen }));
-                  }}
-                  onModels={submitModels}
-                  saving={saving}
-                  onOutline={(outline) => update((s) => ({ ...s, outline }))}
-                  onBuild={() => {
-                    push({ id: uid(), kind: 'user', text: 'Build the lesson' });
-                    void build();
-                  }}
-                  onReopenOutline={() => patch(entry.id, { open: true })}
-                  onRetry={retry}
-                  onReady={(planId) => update((s) => ({ ...s, planId }))}
-                  onStartOver={startOver}
-                  onOpenLesson={(planId) => router.push(`/workspace/drafts/${planId}?ready=1`)}
-                  onBack={() => revisit(step - 1)}
+                  ready={!!plan.goal.objectives?.some((o) => o.trim()) && !!plan.goal.subject?.trim()}
+                  onBack={() => setPlan(null)}
+                  onContinue={saveGoals}
                 />
-              </div>
-            ))}
-            {!building && !outlineOpen && (
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => revisit(step === 4 && parsed.audience ? 2 : step - 1)}
-              >
-                <ChevronLeft size={15} />
-                Back
-              </Button>
-            )}
-            {(step === 5 || session.planId) && (
-              <div className="wizard-composer-dock">
-                <Composer
-                  value={draft}
-                  onChange={setDraft}
-                  onSubmit={() => void send(draft)}
-                  placeholder="Ask for a change…"
-                  disabled={busy}
-                />
-              </div>
-            )}
-          </div>
+              ) : shown ? (
+                viewEntry(shown)
+              ) : null}
+            </div>
+          </section>
         )}
-      </section>
+      </div>
       {overlays}
     </div>
   );
 }
 
 /* ——— Before the first message —————————————————————————————————————————————————————— */
-
-const STATUS_LABEL: Record<NonNullable<LessonSessionSummary['status']>, string> = {
-  started: 'In progress',
-  outline: 'Outline ready',
-  building: 'Writing',
-  ready: 'Lesson ready',
-};
-
-const when = (iso: string) => {
-  const date = new Date(iso);
-  const days = Math.floor((Date.now() - date.getTime()) / 86_400_000);
-  if (days < 1 && new Date().getDate() === date.getDate())
-    return date.toLocaleTimeString(undefined, {
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-  if (days < 7) return date.toLocaleDateString(undefined, { weekday: 'short' });
-  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-};
-
-function useSessions() {
-  return useQuery({
-    queryKey: ['lesson-sessions'],
-    queryFn: () =>
-      apiFetch<{ sessions: LessonSessionSummary[] }>('/learning/lesson-wizard/sessions'),
-    staleTime: 10_000,
-  });
-}
-
-const STEPS = ['Prompt', 'Format', 'Audience', '3D models', 'Timed outline', 'Interactive lesson'];
-const HEADINGS = [
-  'What do you want to teach today?',
-  'How will you teach it?',
-  'Who is this lesson for?',
-  'Choose your 3D models',
-  'Review your timed outline',
-  'Creating your lesson',
-];
-
-function HistoryPanel({
-  current,
-  onOpen,
-  onClose,
-  onDeleted,
-}: {
-  current: string;
-  onOpen: (item: LessonSessionSummary) => void;
-  onClose: () => void;
-  onDeleted: (id: string) => void;
-}) {
-  const sessions = useSessions();
-  const [query, setQuery] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [error, setError] = useState('');
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  const items = (sessions.data?.sessions ?? []).filter((item) =>
-    item.title.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-  const groups: [string, LessonSessionSummary[]][] = [
-    ['Lessons', items.filter((item) => item.kind === 'lesson')],
-    ['Agent chats', items.filter((item) => item.kind === 'chat')],
-  ];
-  async function remove(id: string) {
-    setError('');
-    try {
-      await apiFetch(`/learning/agent/threads/${id}`, { method: 'DELETE' });
-      setConfirm('');
-      onDeleted(id);
-      await sessions.refetch();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-  return (
-    <div
-      className="fixed inset-0 z-[60] bg-[rgb(22_27_46/0.32)]"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="history-title"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[400px] flex-col border-l border-hairline bg-surface shadow-float"
-      >
-        <header className="flex items-center gap-2 border-b border-hairline px-5 py-4">
-          <h2 id="history-title" className="mr-auto text-[16px] font-bold text-ink">
-            History
-          </h2>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-ink-dim"
-            aria-label="Close history"
-            onClick={onClose}
-          >
-            <X size={17} />
-          </Button>
-        </header>
-        <div className="border-b border-hairline px-5 py-3">
-          <div className="relative">
-            <Search
-              size={15}
-              aria-hidden
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-faint"
-            />
-            <input
-              autoFocus
-              aria-label="Search history"
-              value={query}
-              placeholder="Search conversations"
-              onChange={(e) => setQuery(e.target.value)}
-              className="h-9 w-full rounded-control border border-hairline-strong bg-surface pl-8 pr-3 text-[14px] text-ink placeholder:text-ink-faint hover:border-ink-faint focus:border-brand focus:outline-none focus-visible:!outline-none focus-visible:ring-[3px] focus-visible:ring-heat-12"
-            />
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto px-3 py-3">
-          {sessions.isLoading ? (
-            <div className="space-y-2 px-2">
-              {[0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
-            </div>
-          ) : sessions.error ? (
-            <ErrorNote className="mx-2" message={(sessions.error as Error).message} />
-          ) : items.length === 0 ? (
-            <p className="px-2 py-6 text-center text-[14px] text-ink-dim">
-              {query ? 'Nothing matches that.' : 'Your lesson conversations will show up here.'}
-            </p>
-          ) : (
-            groups.map(([label, list]) =>
-              list.length ? (
-                <section key={label} className="mb-4" aria-label={label}>
-                  <h3 className="px-2 pb-1.5 text-[12px] font-semibold text-ink-faint">{label}</h3>
-                  <ul>
-                    {list.map((item) => (
-                      <li key={item.id} className="group relative">
-                        {confirm === item.id ? (
-                          <div className="flex items-center gap-2 rounded-control bg-[#fdf3f3] px-2.5 py-2">
-                            <span className="min-w-0 flex-1 truncate text-[13px] text-ink">
-                              Delete “{item.title}”?
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-ink-dim"
-                              onClick={() => setConfirm('')}
-                            >
-                              Keep
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="border-[#f3c9c9] text-state-rejected"
-                              onClick={() => void remove(item.id)}
-                            >
-                              Delete
-                            </Button>
-                          </div>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => onOpen(item)}
-                              aria-current={item.id === current ? 'true' : undefined}
-                              className={cn(
-                                'block w-full rounded-control px-2.5 py-2 pr-10 text-left transition-colors duration-150 ease-standard hover:bg-veil-4',
-                                item.id === current && 'bg-heat-8 hover:bg-heat-8',
-                              )}
-                            >
-                              <span className="block truncate text-[14px] font-semibold text-ink">
-                                {item.title}
-                              </span>
-                              <span className="block truncate text-[12.5px] text-ink-dim">
-                                {[
-                                  item.kind === 'chat'
-                                    ? 'Opens in the lesson agent'
-                                    : item.status
-                                      ? STATUS_LABEL[item.status]
-                                      : '',
-                                  item.detail,
-                                  when(item.updatedAt),
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Delete ${item.title}`}
-                              onClick={() => setConfirm(item.id)}
-                              className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-control text-ink-faint opacity-0 transition-opacity hover:bg-veil-6 hover:text-state-rejected focus-visible:opacity-100 group-hover:opacity-100"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null,
-            )
-          )}
-          {error ? <ErrorNote className="mx-2" message={error} /> : null}
-        </div>
-      </aside>
-    </div>
-  );
-}
 
 /* ——— Attaching your own models and reference material —————————————————————————————— */
 
@@ -1859,7 +1827,7 @@ function Attachments({
   const chip = (key: string, icon: ReactNode, label: string, remove: () => void) => (
     <li
       key={key}
-      className="inline-flex max-w-[240px] items-center gap-1.5 rounded-control border border-hairline bg-[#fbfbfc] py-1 pl-2 pr-1 text-[12.5px] text-ink"
+      className={`inline-flex max-w-[240px] items-center gap-1.5 rounded-control border border-hairline bg-[#fbfbfc] py-1 pl-2 text-[12.5px] text-ink ${locked ? 'pr-2.5' : 'pr-1'}`}
     >
       <span className="shrink-0 text-ink-dim">{icon}</span>
       <span className="truncate">{label}</span>
@@ -2162,15 +2130,17 @@ function ReferencePicker({
       setWorking(`Uploading ${f.name}…`);
       try {
         if (f.size > 10 * 1024 * 1024) throw new Error('Files can be up to 10 MB.');
+        // Markdown is plain text, whatever the browser calls it.
+        const mime = /\.(md|txt)$/i.test(f.name) ? 'text/plain' : f.type || 'application/octet-stream';
         const r = await apiUploadLearningFile<{
           source: { id: string; title?: string };
         }>({
           intentPath: '/learning/sources/upload-intent',
           completePath: '/learning/sources/complete-upload',
           multipartPath: '/learning/sources/upload',
-          file: f,
+          file: mime === f.type ? f : new File([f], f.name, { type: mime }),
           fileName: f.name,
-          mime: f.type || 'application/octet-stream',
+          mime,
         });
         add({
           id: r.source.id,
@@ -2426,7 +2396,7 @@ function EntryView({
     case 'models':
       return entry.open && session.brief ? (
         <ModelPicker
-          prompt={session.entries.find((e) => e.kind === 'user')?.text ?? session.brief.topic}
+          prompt={lessonPrompt(session)}
           audience={session.brief.audience ?? undefined}
           terms={entry.terms}
           topic={session.brief.topic}
@@ -2733,17 +2703,37 @@ function PlannedSteps({
 }
 
 /** Leo's plan of the models this lesson needs, from the teacher's whole request. */
-function useModelPlan(prompt: string, audience: string | undefined, max: number) {
+function useModelPlan(prompt: string, audience: string | undefined, max: number, enabled: boolean) {
   return useQuery({
+    enabled,
     queryKey: ['wizard-model-plan', prompt, audience ?? '', max],
     staleTime: Infinity,
     retry: 0,
     queryFn: () =>
-      apiFetch<{ models: ModelNeed[]; source: 'ai' | 'rules' }>('/learning/lesson-wizard/model-plan', {
+      traced('modelplan', () => apiFetch<{ models: ModelNeed[]; source: 'ai' | 'rules' }>('/learning/lesson-wizard/model-plan', {
         method: 'POST',
         body: { prompt: prompt.slice(0, 4000), ...(audience ? { audience: audience.slice(0, 200) } : {}), max: Math.min(10, Math.max(1, max)) },
-      }),
+      }), (r) => r.source === 'rules'),
   });
+}
+
+/**
+ * The model to preselect. Library results come ranked, so the first one stands. Sketchfab's order
+ * says little about fit, so there the title must share at least half the words asked for.
+ */
+function bestMatch(name: string, results: WizardModel[]): WizardModel | undefined {
+  if (results[0]?.inMss) return results[0];
+  const words = (text: string) =>
+    text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2).map((w) => w.replace(/(es|s)$/, ''));
+  const wanted = words(name);
+  return results
+    .map((m) => {
+      const title = words(m.title);
+      const hits = wanted.filter((w) => title.includes(w)).length;
+      return { m, fit: hits / (wanted.length || 1), extra: title.length - hits };
+    })
+    .filter((x) => x.fit >= 0.5)
+    .sort((a, b) => b.fit - a.fit || a.extra - b.extra)[0]?.m;
 }
 
 function ModelPicker({
@@ -2783,7 +2773,13 @@ function ModelPicker({
     return () => clearTimeout(id);
   }, [query, terms]);
 
-  const plan = useModelPlan(prompt, audience, max);
+  // A lesson opened again keeps the models it has. Planning afresh could name others and add them.
+  const [kept] = useState<ModelNeed[]>(() =>
+    [...new Set(chosen.map((c) => c.pickedFor).filter((name) => !!name))].map((name) => ({
+      name: name!, search: name!.toLowerCase(), why: '',
+    })),
+  );
+  const plan = useModelPlan(prompt, audience, max, !kept.length);
   // If the plan request fails, the models named in the prompt still make a plan.
   const namedNeeds = useMemo<ModelNeed[]>(
     () =>
@@ -2792,7 +2788,7 @@ function ModelPicker({
         .map((name) => ({ name, search: name.toLowerCase(), why: 'Named in your request' })),
     [prompt, max],
   );
-  const needs = plan.data?.models?.length ? plan.data.models : plan.isLoading ? [] : namedNeeds;
+  const needs = plan.data?.models?.length ? plan.data.models : kept.length ? kept : plan.isLoading ? [] : namedNeeds;
   const [view, setView] = useState<'lesson' | Catalog>('lesson');
   // Without a plan (Leo unavailable and nothing named), fall back to the catalog search.
   const planless = !plan.isLoading && !needs.length;
@@ -2817,14 +2813,16 @@ function ModelPicker({
     const seenRef = new Set(library.map((m) => m.reference));
     return [...library, ...(needSketchfab.data ?? []).filter((m) => !seenRef.has(m.reference))].slice(0, 12);
   })();
-  const needLoading = !!need && (needLibrary.isLoading || needSketchfab.isLoading);
+  // Library matches show at once; the slower Sketchfab results join after them.
+  const needLoading =
+    !!need && (needLibrary.isLoading || (!needLibrary.data?.length && needSketchfab.isLoading));
 
   // Pre-select the best match for the step on screen, once, unless the teacher chose or skipped.
   useEffect(() => {
     if (!need || needLoading || query.trim()) return;
     if (pickFor(need) || skipped.includes(need.name) || autoPicked.current.has(need.name)) return;
     autoPicked.current.add(need.name);
-    const top = needResults[0];
+    const top = bestMatch(need.name, needResults);
     if (!top || chosen.length >= max || chosen.some((c) => c.reference === top.reference)) return;
     onChange([...chosen, { ...top, suggested: true, pickedFor: need.name }]);
   }, [need?.name, needLoading, needResults[0]?.reference]);
@@ -2957,7 +2955,7 @@ function ModelPicker({
           )}
         </div>
       )}
-      {view === 'lesson' && !planless && (
+      {view === 'lesson' && !planless && (plan.isLoading || needs.length > 1) && (
         <PlannedSteps
           loading={plan.isLoading}
           needs={needs}
@@ -3003,7 +3001,7 @@ function ModelPicker({
       )}
       <ul
         className={cn(
-          'grid max-h-[56vh] grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3 md:grid-cols-4',
+          'grid grid-cols-2 gap-3 px-5 py-4 sm:grid-cols-3 xl:grid-cols-4',
           busy && 'pointer-events-none',
         )}
         aria-busy={lessonView ? needLoading || plan.isLoading : results.isLoading}
@@ -3035,19 +3033,24 @@ function ModelPicker({
                     onClick={() => (lessonView ? pickForNeed(m) : toggle(m))}
                     title={m.license ? `${m.title} — ${m.license}` : m.title}
                     className={cn(
-                      'block h-full w-full overflow-hidden rounded-control border bg-surface text-left transition-[border-color,box-shadow] duration-150 ease-standard disabled:cursor-not-allowed disabled:!opacity-50',
+                      'flex h-full w-full flex-col justify-start overflow-hidden rounded-control border bg-surface text-left transition-[border-color,box-shadow] duration-150 ease-standard disabled:cursor-not-allowed disabled:!opacity-50',
                       selected
                         ? 'border-brand ring-1 ring-brand'
                         : 'border-hairline hover:border-hairline-strong',
                     )}
                   >
-                    <span className="relative block aspect-[4/3] bg-surface-raised">
+                    <span className="relative block aspect-[4/3] w-full shrink-0 bg-surface-raised">
+                      {/* Seen until the picture arrives, and when there is none. */}
+                      <Box size={26} aria-hidden className="absolute inset-0 m-auto text-ink-faint" />
                       {m.thumbnailUrl ? (
                         <img
                           src={m.thumbnailUrl}
                           alt=""
                           loading="lazy"
-                          className="h-full w-full object-cover"
+                          className="absolute inset-0 h-full w-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.style.visibility = 'hidden';
+                          }}
                         />
                       ) : null}
                       {(lessonView ? selected && current?.suggested : m.suggested) ? (
@@ -3100,10 +3103,12 @@ function ModelPicker({
       <CardFooter>
         <p className="mr-auto text-[13px] text-ink-dim">
           {chosen.length === 0
-            ? 'Pick at least one. Each gets its own explore section.'
+            ? plan.isLoading || needLoading
+              ? 'Finding the best match…'
+              : 'Pick at least one.'
             : chosen.length > max
               ? `${chosen.length} picked, but a ${minutes}-minute class fits ${max}. Remove ${chosen.length - max}.`
-              : `${chosen.length} of ${max} picked · one per 10 minutes of class · each gets its own explore section`}
+              : `${listOf(chosen.map((m) => m.title))} · room for ${max}`}
         </p>
         <Button
           variant="primary"
@@ -3675,24 +3680,22 @@ const FLOW_BLURB: Record<FlowKind, string> = {
   claim: 'Take a position, test it, and change your mind.',
 };
 
-function useLessonFocus(prompt: string, audience: string | undefined) {
-  return useQuery({
-    queryKey: ['wizard-focus', prompt, audience ?? ''],
-    enabled: prompt.trim().length >= 3,
-    staleTime: Infinity,
-    retry: 0,
-    queryFn: () =>
-      apiFetch<{
-        objectives: string[]; subjects: string[]; source: 'ai' | 'rules';
-        topics: string[]; templateId: PresentationTemplateId; bloomLevels: BloomLevel[];
-        classification?: LessonGoal['classification'];
-        focusProvenance?: LessonGoal['focusProvenance'];
-      }>(
-        '/learning/lesson-wizard/focus',
-        { method: 'POST', body: { prompt: prompt.slice(0, 4000), ...(audience ? { audience: audience.slice(0, 200) } : {}) } },
-      ),
-  });
-}
+/** Leo's suggested goals. The background step and the goals editor share one request. */
+const focusQuery = (prompt: string, audience: string | undefined) => ({
+  queryKey: ['wizard-focus', prompt, audience ?? ''],
+  staleTime: Infinity,
+  retry: 0,
+  queryFn: () =>
+    traced('focus', () => apiFetch<{
+      objectives: string[]; subjects: string[]; source: 'ai' | 'rules';
+      topics: string[]; templateId: PresentationTemplateId; bloomLevels: BloomLevel[];
+      classification?: LessonGoal['classification'];
+      focusProvenance?: LessonGoal['focusProvenance'];
+    }>('/learning/lesson-wizard/focus', {
+      method: 'POST',
+      body: { prompt: prompt.slice(0, 4000), ...(audience ? { audience: audience.slice(0, 200) } : {}) },
+    }), (r) => r.source === 'rules'),
+});
 
 /**
  * The Format step as three short stages that open in turn: what students should learn (Leo
@@ -3729,7 +3732,7 @@ function TeachingPlan({
   onBack: () => void;
   onContinue: () => void;
 }) {
-  const focus = useLessonFocus(prompt, audience);
+  const focus = useQuery(focusQuery(prompt, audience));
   const objectives = focus.data?.objectives ?? [];
   const subjects = useMemo(() => {
     const list = focus.data?.subjects ?? [];
@@ -4104,6 +4107,19 @@ function TeachingPlan({
 
 /* ——— Writing the lesson —————————————————————————————————————————————————————————— */
 
+/** The build's task, polled until it ends. The card and the live map share one request. */
+function useTask(taskId: string) {
+  return useQuery({
+    enabled: !!taskId,
+    queryKey: ['wizard-task', taskId],
+    queryFn: () => apiFetch<{ task: Task }>(`/learning/tasks/${taskId}`),
+    refetchInterval: (q) =>
+      ['completed', 'failed', 'cancelled', 'expired'].includes(q.state.data?.task.status ?? '')
+        ? false
+        : 2000,
+  });
+}
+
 /** Live progress of the queued lesson job, as Leo reports it. */
 function BuildCard({
   taskId,
@@ -4130,14 +4146,7 @@ function BuildCard({
   onReady: (planId: string) => void;
   onOpen: (planId: string) => void;
 }) {
-  const task = useQuery({
-    queryKey: ['wizard-task', taskId],
-    queryFn: () => apiFetch<{ task: Task }>(`/learning/tasks/${taskId}`),
-    refetchInterval: (q) =>
-      ['completed', 'failed', 'cancelled', 'expired'].includes(q.state.data?.task.status ?? '')
-        ? false
-        : 2000,
-  });
+  const task = useTask(taskId);
   const t = task.data?.task;
   const planId = t?.status === 'completed' ? t.result?.planId : undefined;
   const reported = useRef('');
@@ -4162,26 +4171,16 @@ function BuildCard({
   if (planId)
     return (
       <TurnCard>
-        {celebrating ? (
-          <>
-            <Confetti />
-            <div className="build-done" role="status">
-              <OrbitMark size={56} settled />
-              <p className="build-done-title">Your lesson is ready!</p>
-            </div>
-          </>
-        ) : null}
-        <div
-          className={`flex flex-wrap items-center gap-4 px-5 py-4${celebrating ? ' border-t border-hairline' : ''}`}
-        >
+        {celebrating ? <Confetti /> : null}
+        <div role="status" className="flex flex-wrap items-center gap-4 px-5 py-4">
           <OrbitMark size={44} settled className="shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-semibold text-ink">
-              {revision ? 'Lesson updated' : title}
+              {title}
             </p>
             <p className="text-[13px] text-ink-dim">
               {revision
-                ? 'Saved to My lessons. Ask for another change, or open it.'
+                ? `Updated · saved to My lessons · ${meta}`
                 : `Ready to teach · saved to My lessons · ${meta}`}
             </p>
           </div>
@@ -4196,6 +4195,8 @@ function BuildCard({
             </Button>
           </div>
         </div>
+        {/* A change keeps the lesson's id, so each build loads its own copy. */}
+        {latest ? <LessonPreview key={taskId} planId={planId} version={taskId} /> : null}
       </TurnCard>
     );
 

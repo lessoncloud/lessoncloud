@@ -46,6 +46,8 @@ export async function refundFailedTasks(p: Pick<AuthPrincipal, 'userId' | 'tenan
 }
 /** A run is allowed ten minutes of work; one untouched for two hours lost its worker. */
 export const ABANDONED_TASK_MS = 2 * 60 * 60 * 1000;
+/** Lessons are written inside the web app, where nothing runs longer than five minutes. */
+export const ABANDONED_TURN_MS = 6 * 60 * 1000;
 
 /**
  * Work whose worker vanished (a crash, a restart, a queue that was never drained) would otherwise
@@ -54,8 +56,15 @@ export const ABANDONED_TASK_MS = 2 * 60 * 60 * 1000;
  */
 export async function expireAbandonedTasks(db: TenantClient, ownerId: string, now = new Date()) {
   const idleSince = new Date(now.getTime() - ABANDONED_TASK_MS);
+  const turnIdleSince = new Date(now.getTime() - ABANDONED_TURN_MS);
   const stopped = await db.learningTask.updateMany({
-    where: { ownerId, status: { in: ['queued', 'active'] }, updatedAt: { lt: idleSince } },
+    where: {
+      ownerId,
+      OR: [
+        { status: { in: ['queued', 'active'] }, updatedAt: { lt: idleSince } },
+        { status: 'active', kind: 'agent_turn', updatedAt: { lt: turnIdleSince } },
+      ],
+    },
     data: { status: 'expired', error: 'This work stopped without finishing. Start it again.' },
   });
   return stopped.count;

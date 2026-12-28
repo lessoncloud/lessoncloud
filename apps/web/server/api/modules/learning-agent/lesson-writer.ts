@@ -8,6 +8,7 @@
  * and replaced by plain template text when it is missing or malformed, so one weak answer never
  * loses the lesson.
  */
+import { deckAnswer, freeformAnswer, quizAnswer } from './lesson-answers';
 import {
   annotationStudioDocumentSchema,
   chooseTemplate,
@@ -34,6 +35,7 @@ import {
 } from '@lessoncloud/types';
 import { z } from 'zod';
 import { chat, parseJsonAnswer, type AiConfig } from '../../lib/ai';
+import { sourcePrompt, type SourceText } from '../../lib/source-excerpt';
 
 
 /** A model the lesson may show, as resolved by the agent route. */
@@ -62,8 +64,8 @@ export type LessonBriefing = {
   outline: ConfirmedOutline;
   models: LessonModel[];
   sourceIds: string[];
-  /** Words from the teacher's sources, to ground the lesson (optional). */
-  sourceText?: string;
+  /** The words of the teacher's sources. Each AI call gets the parts that matter to it. */
+  sources?: readonly SourceText[];
   /** A change to make, when rewriting an existing lesson. */
   feedback?: string;
   previous?: LessonPlan;
@@ -88,20 +90,6 @@ const sectionsAnswer = z.object({
     }),
   ),
 });
-const quizAnswer = z.object({
-  questions: z
-    .array(
-      z.object({
-        objectiveIndex: z.number().int().min(0).max(11).optional(),
-        question: z.string().trim().min(5).max(1500),
-        choices: z.array(z.string().trim().min(1).max(300)).min(2).max(6),
-        answer: z.number().int().min(0).max(5),
-        explanation: z.string().trim().min(3).max(2000),
-      }),
-    )
-    .min(1)
-    .max(8),
-});
 const teachBackAnswer = z.object({
   task: z.string().trim().min(5).max(1500),
   guidance: z.string().trim().min(3).max(2000),
@@ -109,7 +97,7 @@ const teachBackAnswer = z.object({
 
 async function ask<T>(
   ai: AiConfig,
-  schema: z.ZodType<T>,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   system: string,
   prompt: string,
   temperature = 0.4,
@@ -121,7 +109,7 @@ async function ask<T>(
 }
 async function askOnce<T>(
   ai: AiConfig,
-  schema: z.ZodType<T>,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   system: string,
   prompt: string,
   temperature: number,
@@ -177,16 +165,21 @@ export async function writeLesson(
     (slides
       ? ' For presentations, design each slide to support the teacher-led explanation and the 3D model: keep on-slide reading short, make the model or a clear diagram do meaningful explanatory work, name what learners should notice, and include a practical spoken, written, partner or whole-class response. Use only visuals and model details supported by the supplied lesson materials. Do not add games, animation or trivia by default.'
       : ' Keep student reading in short, well-grouped chunks and distinguish learner-facing content from private teacher notes.');
-  const context =
+  const at = (step: string, label: string): AiConfig => ({ ...ai, trace: { step, label: label.slice(0, 80) } });
+  const material = (about: string, limit: number) => sourcePrompt(briefing.sources ?? [], about, limit);
+  const lessonContext =
     `Lesson: "${outline.title}". Request: "${briefing.request}". Class: ${briefing.audience}. ` +
-    (briefing.sourceText
-      ? `Base the facts on the teacher's material:\n"""${briefing.sourceText.slice(0, 6000)}"""\n`
-      : '') +
     (briefing.feedback ? `The teacher asked for this change: "${briefing.feedback}".\n` : '') +
     'Focus on ' + JSON.stringify({ topic: topicName, subject: goal?.subject, outcomes,
       template: slides ? templateId : undefined }) +
     '. Align teaching, practice and assessment with each objective and Bloom level. ' +
     'For Evaluate ask for a criterion and evidence. For Create ask for an original product and a design rationale.\n';
+  const context =
+    lessonContext +
+    material(
+      [topicName, ...(goal?.objectives ?? []), ...outline.sections.map((s) => `${s.title} ${s.summary}`), briefing.feedback ?? ''].join(' '),
+      6000,
+    );
   const plan = outline.sections.map((s, i) => ({
     n: i + 1,
     role: s.role,
@@ -213,16 +206,37 @@ export async function writeLesson(
     });
     return value;
   };
-  const [overview, sections, quiz, teachBack] = await Promise.all([
+  // A small model sometimes marks the wrong answer. Each question is answered again on its own,
+  // and only questions whose two answers agree are kept: a wrong key misleads the whole class.
+  // This starts as soon as the questions arrive, while the other parts are still being written.
+  const checked = async (quiz: z.infer<typeof quizAnswer> | null) => {
+    const drafted = (quiz?.questions ?? [])
+      .filter((q) => q.answer < q.choices.length && new Set(q.choices).size === q.choices.length)
+      .slice(0, 6);
+    const verdicts = await Promise.all(
+      drafted.map((q, i) =>
+        ask(
+          at('check', `Question ${i + 1}`),
+          z.object({ answer: z.number().int().min(0).max(5) }),
+          'You are a careful subject expert. Answer with one JSON object only.',
+          material(`${q.question} ${q.choices.join(' ')}`, 1500) +
+            `Question: ${q.question}\nChoices: ${JSON.stringify(q.choices.map((c, i) => `${i}: ${c}`))}\n` +
+            'Which single choice is correct? Answer {"answer": <index>}.',
+        ),
+      ),
+    );
+    return drafted.filter((q, i) => verdicts[i]?.answer === q.answer);
+  };
+  const [overview, sections, questions, teachBack] = await Promise.all([
     ask(
-      ai,
+      at('write', 'Summary and objectives'),
       overviewAnswer,
       system,
       `${context}Write a two or three sentence summary of the lesson and three to five learning ` +
         'objectives, each starting with a verb. Answer {"summary": "...", "objectives": ["..."]}.',
     ).then(wrote('Summary and learning objectives')),
     ask(
-      ai,
+      at('write', 'Sections and notes'),
       sectionsAnswer,
       system,
       `${context}${roles}\nSections: ${JSON.stringify(plan)}\n` +
@@ -234,17 +248,17 @@ export async function writeLesson(
         `Answer {"sections": [{"body": "...", "notes": "..."}]} with exactly ${plan.length} items.`,
     ).then(wrote(`Text and teacher notes for ${plan.length} sections`)),
     ask(
-      ai,
+      at('write', 'Quiz questions'),
       quizAnswer,
       system,
       `${context}Write four multiple-choice questions to check key ideas, using a new case where appropriate. Include the matching zero-based objectiveIndex. Test prerequisite knowledge for creative tasks. Each has ` +
         'four choices, exactly one correct; "answer" is the index (0 to 3) of the correct choice; ' +
-        '"explanation" says why. Answer {"questions": [{"objectiveIndex": 0, "question": "...", "choices": ["...", "...", ' +
+        '"explanation" says why in one sentence. Answer {"questions": [{"objectiveIndex": 0, "question": "...", "choices": ["...", "...", ' +
         '"...", "..."], "answer": 0, "explanation": "..."}]}.',
-    ).then(wrote('Four quiz questions with explanations')),
+    ).then(wrote('Four quiz questions with explanations')).then(checked),
     outline.sections.some((s) => s.role === 'flipped')
       ? ask(
-          ai,
+          at('write', 'Teach-back task'),
           teachBackAnswer,
           system,
           `${context}Write the teach-back task for pairs: "task" tells the pair what to explain to ` +
@@ -264,23 +278,6 @@ export async function writeLesson(
   const levels = objectives.map((o, i) => outcomes[i]?.level ?? inferBloom(o));
   const objectiveList = objectives.map((o, i) => ({ id: 'goal_' + (i + 1), label: o.slice(0, 300).padEnd(3, '.') }));
   const objectiveId = objectiveList[0]!.id;
-  const drafted = (quiz?.questions ?? [])
-    .filter((q) => q.answer < q.choices.length && new Set(q.choices).size === q.choices.length)
-    .slice(0, 6);
-  // A small model sometimes marks the wrong answer. Each question is answered again on its own,
-  // and only questions whose two answers agree are kept: a wrong key misleads the whole class.
-  const verdicts = await Promise.all(
-    drafted.map((q) =>
-      ask(
-        ai,
-        z.object({ answer: z.number().int().min(0).max(5) }),
-        'You are a careful subject expert. Answer with one JSON object only.',
-        `Question: ${q.question}\nChoices: ${JSON.stringify(q.choices.map((c, i) => `${i}: ${c}`))}\n` +
-          'Which single choice is correct? Answer {"answer": <index>}.',
-      ),
-    ),
-  );
-  const questions = drafted.filter((q, i) => verdicts[i]?.answer === q.answer);
 
   const checkActivity: LearningActivity = {
     schemaVersion: 2,
@@ -486,7 +483,9 @@ export async function writeLesson(
           ...(question ? { question } : {}),
           ...(teachBack ? { teachBack } : {}),
         };
-        const sectionContext = context +
+        // Slides carry a short excerpt about their own section: this is repeated in every slide call.
+        const sectionContext = lessonContext +
+          material(`${section.title} ${stage.summary} ${section.body}`, 1800) +
           'Teach only this stage of the confirmed outline. Keep the purpose and sequence intact. ' +
           (flowBandFor(briefing.audience) === '6–8'
             ? 'Use a familiar situation, one short sentence and everyday labels. '
@@ -506,12 +505,12 @@ export async function writeLesson(
         });
         if (stage.teachingStage && !useChoice) {
           const guided = { template, slides: guidedSlides(stage.teachingStage, src, stage.summary) };
-          const wording = await rewordDeck(ai, system, sectionContext, section.title, guided);
+          const wording = await rewordDeck(at('slides', section.title), system, sectionContext, section.title, guided);
           return finish(wording ?? { ...guided, slides: withNoteFacts(guided.slides) });
         }
         const base = scaffoldDeck(template, src);
         if (template === 'freeform') {
-          const generated = await ask(ai, freeformAnswer, system,
+          const generated = await ask(at('slides', section.title), freeformAnswer, system,
             sectionContext + 'Write a plain classroom presentation in the lesson language. Use 2–6 slides according to the ideas, with no fixed sequence. ' +
             'Use specific topic labels, never generic phase names. Mix short statements, demonstrations, comparisons and genuine questions. ' +
             'Give students room to form their own question, sketch an alternative or challenge a claim with evidence. Do not prescribe a conclusion. ' +
@@ -527,13 +526,18 @@ export async function writeLesson(
             ? presentationDeckSchema.parse({ template, slides })
             : { ...base, slides: withNoteFacts(base.slides) });
         }
-        const worded = (await rewordDeck(ai, system, sectionContext, section.title, base)) ??
+        const worded = (await rewordDeck(at('slides', section.title), system, sectionContext, section.title, base)) ??
           { ...base, slides: withNoteFacts(base.slides) };
-        const deck = await enrichSlides(ai, system, sectionContext, section, worded);
+        const deck = await enrichSlides(at('slides', `Extras: ${section.title}`), system, sectionContext, section, worded);
         return finish(deck);
       })())),
     );
-    await progress('slides', 'Making the slides', 'complete');
+    await progress('slides', 'Making the slides', 'complete', {
+      // Out of time, the last decks keep their standard wording. Say so rather than hide it.
+      ...(ai.deadline && ai.deadline - Date.now() < 10_000
+        ? { detail: 'the AI was slow, so some slides are plainer than usual' }
+        : {}),
+    });
   }
   const parsed = lessonPlanSchema.safeParse(definition);
   if (!parsed.success)
@@ -555,30 +559,6 @@ function partLabels(doc: AnnotationStudioDocument | undefined) {
     .filter(Boolean)
     .map((label) => label.slice(0, 80));
 }
-
-const freeformAnswer = z.object({
-  slides: z.array(z.object({
-    step: z.string().trim().min(1).max(24),
-    question: z.string().trim().min(1).max(120),
-    text: z.string().trim().max(220),
-    say: z.string().trim().max(400),
-    scene: z.enum(['stage', 'split']),
-  })).min(2).max(6),
-});
-
-const deckAnswer = z.object({
-  slides: z.array(
-    z.object({
-      question: z.string().trim().min(3).max(120),
-      text: z.string().trim().max(220).optional(),
-      say: z.string().trim().max(400).optional(),
-      options: z.array(z.string().trim().min(1).max(80)).min(2).max(6).optional(),
-      items: z.array(z.string().trim().min(1).max(200)).min(1).max(6).optional(),
-      reveal: z.string().trim().min(3).max(600).optional(),
-      board: z.tuple([z.string().trim().min(1).max(40), z.string().trim().min(1).max(40)]).optional(),
-    }),
-  ),
-});
 
 /**
  * Ask the AI to reword a scaffolded deck for the topic. The deck's shape (slides, steps, blocks,
@@ -603,7 +583,8 @@ async function rewordDeck(
       board = find('board');
     return {
       step: slide.step,
-      question: slide.question,
+      // Given as "question", a small model hands the template's heading straight back.
+      ...(vote ? { question: slide.question } : { purpose: slide.question }),
       text: slide.text,
       say: slide.say,
       ...(vote ? { options: vote.options } : {}),
@@ -618,15 +599,15 @@ async function rewordDeck(
       `"${t.name}" template: ${t.headline}. Students answer by raising hands or talking in pairs; ` +
       'they have no devices. Each slide must make sense on its own: a student who only reads the ' +
       'screen learns the key idea. The teacher note adds to the screen and never holds the only fact. ' +
-      'Write a new, concise heading for every slide that names this topic; never repeat the template ' +
-      'heading you were given. Vary statements, invitations to inspect a detail and open questions. ' +
+      '"purpose" says what a slide is for; it is not a heading. In "question" write a new, concise ' +
+      'heading for every slide that names this topic. Vary statements, invitations to inspect a detail and open questions. ' +
       'Leave all supplied vote options unchanged. Invite alternative explanations grounded in evidence. ' +
       '"text" is the key idea on screen, up to 25 words (a fact, an observation or a precise question), ' +
       'without giving away a hidden answer; "say" is the teacher\'s private note, up to two ' +
       'sentences: what to say, ask or do, including any explanation; "options" are short vote choices (keep exactly one correct one if the ' +
       'slide checks a fact); "items" are short prompts; "reveal" is the hidden answer, one or two ' +
       'sentences; "board" names the two columns the teacher fills in. Keep every slide, its order ' +
-      'and its purpose (its "step"), and keep only the fields each slide already has. Make it ' +
+      'and its purpose (its "step"), and return "question" plus only the fields each slide already has, without "purpose". Make it ' +
       `specific to this topic.\nSlides: ${JSON.stringify(shown)}\n` +
       `Answer {"slides": [...]} with exactly ${shown.length} items, without "step".`;
   const same = (a: string, b: string) =>
@@ -635,17 +616,10 @@ async function rewordDeck(
   const echoed = (question: string, i: number) =>
     same(question, base.slides[i]!.question) && !same(question, title) &&
     !base.slides[i]!.blocks.some((b) => b.kind === 'vote');
-  const echoes = (slides: { question: string }[]) =>
-    slides.filter((a, i) => echoed(a.question, i)).length;
   let answer = await ask(ai, deckAnswer, system, prompt);
   if (!answer || answer.slides.length !== base.slides.length) return null;
-  // Small models often keep the skeleton headings. Ask once more, then write headings from the facts.
-  if (echoes(answer.slides) > 0) {
-    const again = await ask(ai, deckAnswer, system, prompt +
-      '\nYour last answer kept the template headings. Replace every heading with one about this topic.');
-    if (again && again.slides.length === base.slides.length && echoes(again.slides) < echoes(answer.slides))
-      answer = again;
-  }
+  // A heading that still repeats the template is written from the slide's own facts. Asking for the
+  // whole deck again took as long as writing it did.
   answer = {
     ...answer,
     slides: answer.slides.map((a, i) => {
@@ -824,7 +798,11 @@ async function enrichSlides(
         (i === 0 && (c as { kind: string }).kind === 'mystery'),
     ),
   );
-  return enrichDeck(deck, await keepAccurate(ai, system, cards));
+  return enrichDeck(deck, await keepAccurate(
+    { ...ai, trace: { step: 'slides', label: `Fact check: ${section.title}`.slice(0, 80) } },
+    system,
+    cards,
+  ));
 }
 
 /** The checkable statements on a card, for the accuracy check. */
