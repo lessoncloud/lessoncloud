@@ -58,7 +58,12 @@ import {
   type Shape,
   type Draft,
 } from '../lib/experience-scene';
-import { LibraryModelPicker, SketchfabModelPicker, type PickedModel } from './studio-model-picker';
+import {
+  LibraryModelPicker,
+  SketchfabModelPicker,
+  type PickedModel,
+  type PickProgressHandler,
+} from './studio-model-picker';
 import { applySceneOps, CIRCUIT_EXAMPLE, WATER_EXAMPLE, type SceneOp } from '@lessoncloud/types/scene';
 import { SimStore } from '../lib/sim/runtime';
 import { SimLayer } from './sim/sim-layer';
@@ -386,9 +391,21 @@ function Editor({ storageKey }: { storageKey: string }) {
     start(project);
     if (project.shots[0]) go(project.shots[0]);
   }
+  /** Picking a model closes the picker at once; the download shows on the progress card. */
+  const pickProgress: PickProgressHandler = (state) => {
+    if (!state) return;
+    if ('error' in state) {
+      setBusy('');
+      tell(state.error);
+      return;
+    }
+    dialog.current?.close();
+    // The bar and percentage show how far along it is; no file sizes.
+    setBusy(`Adding ${state.title} to the scene`, state.total ? state.loaded / state.total : undefined);
+  };
   async function importModel({ file, title, credit }: PickedModel) {
     dialog.current?.close();
-    setBusy('Preparing model…');
+    setBusy(`Placing ${title} in the scene · Reading the model`);
     try {
       const id = crypto.randomUUID();
       assets.current[id] = await readModel(file);
@@ -497,11 +514,10 @@ function Editor({ storageKey }: { storageKey: string }) {
           : sources.length
             ? done / sources.length
             : 1;
-      const mb = Object.values(loaded).reduce((a, b) => a + b, 0) / 1048576;
       setBusy(
         `Opening ${saved_.title || 'scene'} · ${
           sources.length === 1 ? '1 model' : `model ${Math.min(done + 1, sources.length)} of ${sources.length}`
-        }${mb >= 0.1 ? ` · ${mb.toFixed(1)} MB` : ''}`,
+        }`,
         0.05 + fraction * 0.95,
       );
     };
@@ -1274,9 +1290,10 @@ function Editor({ storageKey }: { storageKey: string }) {
               }}
               returnTo={sceneBuilderPath}
               onPick={importModel}
+              onProgress={pickProgress}
             />
           ) : (
-            <LibraryModelPicker onPick={importModel} />
+            <LibraryModelPicker onPick={importModel} onProgress={pickProgress} />
           )}
         </div>
       </dialog>

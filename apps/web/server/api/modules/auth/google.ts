@@ -67,7 +67,7 @@ export interface GoogleSsoService {
   /** Creates a workspace for a first-time SSO identity (FR-1.1 via SSO). */
   completeOnboarding(
     identity: OnboardingIdentity,
-    input: WorkspaceInput,
+    input: WorkspaceInput & { termsVersion?: string },
     context: SessionRequestContext,
   ): Promise<AuthenticatedResult>;
 }
@@ -243,7 +243,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
   /** Creates the workspace for a brand-new SSO identity and signs them in. */
   async function completeOnboarding(
     identity: OnboardingIdentity,
-    input: WorkspaceInput,
+    input: WorkspaceInput & { termsVersion?: string },
     context: SessionRequestContext,
   ): Promise<AuthenticatedResult> {
     if ((await loadMemberships(identity.email)).length)
@@ -302,7 +302,13 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
           entityId: tenantId,
           actorId: user.id,
           actorLabel,
-          afterState: { name, slug, persona: input.persona, via: 'google_sso' },
+          afterState: {
+            name,
+            slug,
+            persona: input.persona,
+            via: 'google_sso',
+            termsVersion: input.termsVersion ?? null,
+          },
         },
         db,
       );

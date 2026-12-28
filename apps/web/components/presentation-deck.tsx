@@ -44,6 +44,77 @@ import {
 
 export type DeckPart = { label: string; body: string };
 
+/**
+ * Edit mode: the slide drawn exactly as projected, with its words typed in place and each card
+ * selectable for the editor's side panel. Navigation, builds, teams and notes are left out.
+ */
+export type DeckEdit = {
+  slide: number;
+  selected: number | null;
+  onSelect: (block: number | null) => void;
+  onText: (field: 'step' | 'question' | 'text', value: string) => void;
+};
+
+/** Text typed into the slide where it sits, keeping the slide's own type. */
+function InPlace({
+  value,
+  onChange,
+  label,
+  placeholder,
+  max,
+  single = false,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  placeholder: string;
+  max: number;
+  single?: boolean;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      className="deck-inplace"
+      rows={1}
+      aria-label={label}
+      placeholder={placeholder}
+      maxLength={max}
+      value={value}
+      onChange={(e) => onChange(single ? e.target.value.replace(/\n/g, ' ') : e.target.value)}
+      onKeyDown={(e) => {
+        if (single && e.key === 'Enter') e.preventDefault();
+      }}
+    />
+  );
+}
+
+/** What each card is called in the editor. */
+export const BLOCK_NAMES: Record<SlideBlock['kind'], string> = {
+  timer: 'Timer',
+  vote: 'Class vote',
+  board: 'Class board',
+  reveal: 'Hidden answer',
+  parts: 'Model parts',
+  list: 'Bullet points',
+  photo: 'Photo',
+  fact: 'Did you know?',
+  analogy: 'Think of it like…',
+  example: 'In real life',
+  myth: 'Myth or fact',
+  terms: 'Key words',
+  steps: 'Step by step',
+  mystery: 'Mystery',
+  truefalse: 'True or false',
+  bignumber: 'Big number',
+};
+
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.ceil(s % 60)).padStart(2, '0')}`;
 
 /** How many clicks a block takes to show in full; 0 means it shows with the question. */
@@ -93,6 +164,8 @@ export function PresentationDeck({
   model,
   title,
   onTemplate,
+  edit,
+  thumb = false,
 }: {
   deck: Deck;
   parts?: DeckPart[];
@@ -101,18 +174,26 @@ export function PresentationDeck({
   title?: string;
   /** Lets the teacher switch this section to another template. */
   onTemplate?: (id: PresentationTemplateId) => void;
+  /** Draws one slide for the editor instead of running the deck. */
+  edit?: DeckEdit;
+  /** Draws one slide small, as a still picture, for a slide list. Uses `edit.slide` when given. */
+  thumb?: boolean | number;
 }) {
+  const still = !!edit || thumb !== false;
   const t = presentationTemplate(deck.template);
-  const [si, setSi] = useState(0);
+  const [siState, setSi] = useState(0);
+  const si = edit ? edit.slide : typeof thumb === 'number' ? thumb : siState;
   const [built, setBuilt] = useState(0);
-  const [showAll, setShowAll] = useState(false);
+  const [showAllState, setShowAll] = useState(false);
+  const showAll = still || showAllState;
   const [votes, setVotes] = useState<Record<string, number[]>>({});
   const [board, setBoard] = useState<Record<string, string[]>>({});
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [part, setPart] = useState(0);
   const [note, setNote] = useState(false);
   const [modelBig, setModelBig] = useState(false);
-  const [teams, setTeams] = useTeams();
+  const [teamsState, setTeams] = useTeams();
+  const teams = still ? null : teamsState;
   const [clock, setClock] = useState<{ key: string; left: number; on: boolean } | null>(null);
   const slide = deck.slides[Math.min(si, deck.slides.length - 1)]!;
   const scene = sceneFor(slide, si);
@@ -193,6 +274,7 @@ export function PresentationDeck({
   const keys = useRef({ next, prev });
   keys.current = { next, prev };
   useEffect(() => {
+    if (still) return;
     const onKey = (event: KeyboardEvent) => {
       const el = event.target as HTMLElement | null;
       if (el?.closest('input,textarea,select,dialog,[contenteditable="true"]')) return;
@@ -206,7 +288,7 @@ export function PresentationDeck({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
+  }, [still]);
 
   const toggle = (k: string) => setShown((s) => ({ ...s, [k]: !s[k] }));
 
@@ -365,6 +447,12 @@ export function PresentationDeck({
           </ul>
         );
       case 'photo':
+        if (!/^https:\/\/[^/\s]+\.[^/\s]+/.test(b.url))
+          return (
+            <div key={key} className="deck-photo-empty">
+              Add a photo link
+            </div>
+          );
         return (
           <figure key={key} className="deck-photo">
             <img src={b.url} alt={b.alt} />
@@ -526,7 +614,36 @@ export function PresentationDeck({
   const extras = plan.units.filter((u) => isExtra(u.b));
   const draw = (u: (typeof plan.units)[number]) => {
     const upTo = visible(u);
-    return upTo > 0 ? block(u.b, u.n, upTo) : null;
+    const drawn = upTo > 0 ? block(u.b, u.n, upTo) : null;
+    if (!edit || !drawn) return drawn;
+    return (
+      <div
+        key={`edit:${u.n}`}
+        className="deck-edit-block"
+        data-selected={edit.selected === u.n || undefined}
+        role="button"
+        tabIndex={0}
+        aria-label={`Edit this ${BLOCK_NAMES[u.b.kind] ?? u.b.kind}`}
+        aria-pressed={edit.selected === u.n}
+        onClick={(e) => {
+          e.stopPropagation();
+          edit.onSelect(u.n);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            edit.onSelect(u.n);
+          }
+        }}
+      >
+        <span className="deck-edit-tag" aria-hidden>
+          {BLOCK_NAMES[u.b.kind] ?? u.b.kind}
+        </span>
+        <div className="deck-edit-content" inert>
+          {drawn}
+        </div>
+      </div>
+    );
   };
   const shownExtras = extras.filter((u) => visible(u) > 0);
   const more = !showAll && built < plan.total;
@@ -537,7 +654,9 @@ export function PresentationDeck({
       data-template={t.id}
       data-scene={shownScene}
       data-model={model ? 'yes' : 'no'}
+      data-mode={edit ? 'edit' : thumb !== false ? 'thumb' : undefined}
       style={{ background: shownScene === 'mystery' ? undefined : '#fff' }}
+      onClick={edit ? () => edit.onSelect(null) : undefined}
     >
       {teams && (
         <div className="deck-teams" aria-label="Team scores">
@@ -587,12 +706,48 @@ export function PresentationDeck({
           data-alignment={slide.alignment ?? 'left'}
           aria-live="polite"
         >
-          <p className="deck-kicker">
-            {slide.step}
-            {title ? ` · ${title}` : ''}
-          </p>
-          <h2 className="deck-question">{slide.question}</h2>
-          {slide.text && <p className="deck-text">{slide.text}</p>}
+          {edit ? (
+            <>
+              <p className="deck-kicker deck-kicker-edit">
+                <InPlace
+                  single
+                  label="Slide label"
+                  placeholder="Label"
+                  max={24}
+                  value={slide.step}
+                  onChange={(v) => edit.onText('step', v)}
+                />
+                {title ? <span> · {title}</span> : null}
+              </p>
+              <h2 className="deck-question">
+                <InPlace
+                  label="Slide title or question"
+                  placeholder="Add a title or question"
+                  max={200}
+                  value={slide.question}
+                  onChange={(v) => edit.onText('question', v)}
+                />
+              </h2>
+              <div className="deck-text" data-empty={!slide.text.trim() || undefined}>
+                <InPlace
+                  label="Slide text"
+                  placeholder="Add a short sentence (optional)"
+                  max={400}
+                  value={slide.text}
+                  onChange={(v) => edit.onText('text', v)}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="deck-kicker">
+                {slide.step}
+                {title ? ` · ${title}` : ''}
+              </p>
+              <h2 className="deck-question">{slide.question}</h2>
+              {slide.text && <p className="deck-text">{slide.text}</p>}
+            </>
+          )}
           {lead.length > 0 && <div className="deck-blocks">{lead.map(draw)}</div>}
           {shownExtras.length > 0 && (
             <div className="deck-extras" data-count={shownExtras.length}>
@@ -611,7 +766,8 @@ export function PresentationDeck({
         </section>
         {model && <div className="deck-model">{model}</div>}
       </div>
-      {note && slide.say && <p className="deck-note">{slide.say}</p>}
+      {!still && note && slide.say && <p className="deck-note">{slide.say}</p>}
+      {!still && (
       <footer className="deck-bar">
         <button type="button" onClick={() => prev()} disabled={si === 0 && (showAll || built === 0)} aria-label="Back">
           <ChevronLeft size={18} />
@@ -688,6 +844,7 @@ export function PresentationDeck({
           Notes
         </button>
       </footer>
+      )}
     </div>
   );
 }

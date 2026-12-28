@@ -26,7 +26,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { ApiRequestError, apiFetch, refreshSession } from '../../lib/api';
-import { rememberMemberships, type Membership } from '../../lib/session';
+import { forgetCachedSession, rememberMemberships, type Membership } from '../../lib/session';
 import { BrandLogo } from '../../components/brand-logo';
 import { Avatar } from '../../components/ui/avatar';
 
@@ -91,6 +91,11 @@ export function LoginForm({
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileKey, setTurnstileKey] = useState(0);
   const challengePending = turnstileEnabled && !turnstileToken;
+  // Someone is about to sign in: forget the last person's saved workspace. A resume (the same
+  // person whose access cookie just ran out) keeps it, so their workspace still opens at once.
+  useEffect(() => {
+    if (!resume) forgetCachedSession();
+  }, [resume]);
   useEffect(() => {
     if (!resume) return;
     let active = true;

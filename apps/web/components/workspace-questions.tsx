@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+const higherLevels = ['Diploma', 'College', 'University', 'Undergraduate', 'Postgraduate', 'Doctoral'];
 const levels = [
   'Pre-primary',
   ...Array.from({ length: 12 }, (_, index) => String(index + 1)),
-  'College',
+  ...higherLevels,
   'Other',
 ];
 const subjects = [
@@ -21,8 +22,22 @@ const subjects = [
   'History',
   'Geography',
   'Art',
+  'Engineering',
+  'Medicine',
+  'Nursing',
+  'Architecture',
+  'Business',
+  'Economics',
+  'Law',
+  'Agriculture',
   'Other',
 ];
+
+// Preserve the existing comma-separated profile format even when every chip is selected.
+function profileText(name: string, selected: string[]) {
+  const text = selected.join(', ');
+  return text.length > (name === 'classes' ? 120 : 200) ? selected.join(',') : text;
+}
 
 const empty = { persona: '', classes: [] as string[], subjects: [] as string[], goal: '' };
 
@@ -42,23 +57,35 @@ export function WorkspaceQuestions({
   const direction = useRef(0);
   const panel = useRef<HTMLDivElement>(null);
   const teacher = answers.persona === 'teacher';
+  const higher = answers.classes.some((level) => higherLevels.includes(level));
   const goals = teacher
-    ? ['Create a lesson', 'Find 3D models for a lesson', 'Share lessons with students']
-    : ['Explore 3D models', 'Study a topic', 'Review lessons before an exam'];
+    ? [
+        higher ? 'Prepare a lecture' : 'Create a lesson',
+        'Find 3D models for a lesson',
+        'Share lessons with students',
+        ...(higher ? ['Plan a lab or seminar'] : []),
+      ]
+    : [
+        'Explore 3D models',
+        'Study a topic',
+        'Review lessons before an exam',
+        ...(higher ? ['Prepare for a lab'] : []),
+      ];
   const questions = [
-    'Are you a teacher or a student?',
-    teacher ? 'Which classes do you teach?' : 'Which class or level are you in?',
+    'How will you use LessonCloud?',
+    teacher ? 'Which levels do you teach?' : 'What level are you studying at?',
     teacher ? 'Which subjects do you teach?' : 'Which subjects do you want to study?',
     'What would you like to do first?',
   ];
   if (account) questions.push('Your account details');
   const last = step === questions.length - 1;
-  const options = [['Teacher', 'Student'], levels, subjects, [...goals, 'Just exploring']][step];
+  const educator = 'Teacher, lecturer or professor';
+  const options = [[educator, 'Student'], levels, subjects, [...goals, 'Just exploring']][step];
   const multiple = step === 2 || (step === 1 && teacher);
   const chips = step === 1 || step === 2;
   const selected =
     [
-      answers.persona ? [teacher ? 'Teacher' : 'Student'] : [],
+      answers.persona ? [teacher ? educator : 'Student'] : [],
       answers.classes,
       answers.subjects,
       answers.goal ? [answers.goal] : [],
@@ -66,7 +93,7 @@ export function WorkspaceQuestions({
 
   function choose(value: string) {
     if (step === 0) {
-      const persona = value === 'Teacher' ? 'teacher' : 'learner';
+      const persona = value === educator ? 'teacher' : 'learner';
       if (persona !== answers.persona) setAnswers({ ...empty, persona });
     } else if (step === 3) {
       setAnswers({ ...answers, goal: value });
@@ -76,7 +103,7 @@ export function WorkspaceQuestions({
         : selected.includes(value)
           ? selected.filter((item) => item !== value)
           : [...selected, value];
-      setAnswers({ ...answers, [step === 1 ? 'classes' : 'subjects']: values });
+      setAnswers({ ...answers, [step === 1 ? 'classes' : 'subjects']: values, goal: '' });
     }
   }
 
@@ -110,7 +137,7 @@ export function WorkspaceQuestions({
             key={name}
             type="hidden"
             name={name}
-            value={Array.isArray(value) ? value.join(', ') : value}
+            value={Array.isArray(value) ? profileText(name, value) : value}
           />
         ))}
       <div className="flex items-center gap-3 text-xs font-medium text-ink-dim">

@@ -17,7 +17,7 @@ type Who = { userId: string; tenantId: string };
 export type ChargeFor = { lessonPlanId?: string | null };
 
 /** The ledger's latest balance; before any ledger row, the profile's free credits. */
-const HEAD = `COALESCE((SELECT h.balance_after FROM credit_transactions h WHERE h.user_id=u.id
+export const HEAD = `COALESCE((SELECT h.balance_after FROM credit_transactions h WHERE h.user_id=u.id
     ORDER BY h.id DESC LIMIT 1),
   CAST(JSON_UNQUOTE(JSON_EXTRACT(u.learning_profile,'$.freeCredits')) AS UNSIGNED), ${FREE_CREDITS})`;
 
@@ -168,6 +168,8 @@ export async function creditHistory({ userId, tenantId }: Who, limit = 30) {
             ? `Refund · ${TASK_LABEL[kind ?? ''] ?? 'task that didn’t finish'}`
             : prefix === 'publish-reward'
               ? 'Reward · lesson published to Discover'
+              : prefix === 'workshop-reward'
+                ? 'Reward · Academy workshop hosted'
               : prefix === 'passport-reward'
                 ? 'Reward · Pioneer Passport completed'
                 : prefix === 'pioneer-welcome'

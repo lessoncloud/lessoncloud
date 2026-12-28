@@ -112,7 +112,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
           list(
             'It does not create, edit, present, or study a lesson.',
             'It does not sign you in to LessonCloud.',
-            'It does not mark a course quiz or print a certificate yet.',
+            'Only the registered two-day workshop awards an Academy certificate. Self-study articles do not.',
             'It does not save your progress yet.',
           ),
           note(
@@ -451,7 +451,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
             'A level is a chapter of the learning path. It is a place to start and a set of articles. It is not an exam result, a badge, or a licence.',
           ),
           note(
-            'The course drafts name Level 1 as Explorer. Academy does not issue certificates yet. The draft certificate line is: “This is a LessonCloud certificate. It is not a government qualification.”',
+            'The course drafts name Level 1 as Explorer. Only the registered two-day workshop awards an Academy certificate. Self-study articles do not. The draft certificate line is: “This is a LessonCloud certificate. It is not a government qualification.”',
           ),
         ],
       },
@@ -478,7 +478,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
             'Take 1.1 first if 3D is new, then 1.2, then 1.3.',
           ),
           p(
-            'This site does not mix quiz order, mark answers, or print a certificate number. Use the quiz in each course article to check yourself.',
+            'This self-study course does not mix quiz order, mark answers, or print a certificate number. Use the quiz in each course article to check yourself.',
           ),
         ],
       },
@@ -1559,6 +1559,44 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
     ],
   },
   {
+    slug: 'higher-education',
+    title: 'College and university teaching',
+    summary: 'Use a 3D model to test a prediction in a lecture, guide a lab or examine evidence in a seminar.',
+    group: 'Create and teach',
+    audience: 'College faculty, university lecturers and teaching assistants',
+    related: ['create-a-lesson', 'sources-and-folders', 'present-a-lesson', 'study-a-lesson'],
+    practicePath: '/workspace/lessons?create=1',
+    practiceLabel: 'Plan a session in LessonCloud',
+    sections: [
+      {
+        heading: 'Set the course level',
+        blocks: [
+          p('Open the lesson planner. Give the programme, year or semester, time available and one task students should be able to do at the end. Add your course notes or a paper you have permission to use.'),
+          note('Example request — Plan a 50-minute lab for first-year mechanical engineering students. Use a 3D gear pair to predict speed and direction. Ask students to check the prediction by counting turns.'),
+        ],
+      },
+      {
+        heading: 'Choose the activity',
+        blocks: [
+          table(['Setting', 'Before showing the model', 'What students produce'], [
+            ['Undergraduate lecture', 'Ask students to sketch the path of blood through the heart.', 'A corrected sketch with a reason for each change.'],
+            ['Diploma lab', 'Ask how many turns a 36-tooth gear makes when a 12-tooth driver turns three times.', 'A table of predicted and observed turns, including direction.'],
+            ['Postgraduate seminar', 'Choose a figure from a paper and ask which claim it supports.', 'An annotated view and a short account of what the model cannot establish.'],
+          ]),
+        ],
+      },
+      {
+        heading: 'Teach and review',
+        blocks: [
+          steps('Preview the model and check its labels, scale and assumptions against the course material.',
+            'Give students time to predict before revealing the explanation. In a large lecture, ask pairs to compare answers.',
+            'Share the reviewed lesson with the class. Ask each student to apply the idea to a different example.'),
+          p('If the model cannot move, use two saved views and have students explain the change between them.'),
+        ],
+      },
+    ],
+  },
+  {
     slug: 'vr-and-ar',
     title: 'VR and AR in class',
     summary:
@@ -1996,7 +2034,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
           list(
             'Public copy may use Explorer for Level 1, because the course drafts name it.',
             'Level 2 and Level 3 must still say that names are pending until those names are published.',
-            'No page may claim that Academy awards a certificate until that process exists.',
+            'Only the registered two-day workshop awards an Academy certificate. Self-study articles do not.',
           ),
         ],
       },
@@ -2005,7 +2043,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
         blocks: [
           list(
             'Do not invent Level 2 or Level 3 titles in page copy.',
-            'Do not claim that Academy issues a certificate until that process exists.',
+            'Only the registered two-day workshop awards an Academy certificate. Self-study articles do not.',
             'Do not reuse a level id for a different official level.',
             'Do not leave a module pointing at a deleted article.',
           ),
@@ -2017,7 +2055,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
           list(
             'Every level page and every changed article still opens.',
             'Level 2 and Level 3 still say that names are pending, unless those names are published.',
-            'No public page claims that Academy issues a certificate.',
+            'Only the registered two-day workshop awards an Academy certificate. Self-study articles do not.',
           ),
         ],
       },
@@ -2056,6 +2094,7 @@ export const DOC_ORDER = [
   'labels-and-studio',
   'scene-builder',
   'vr-and-ar',
+  'higher-education',
   'present-a-lesson',
   'share-and-join',
   'level-3',

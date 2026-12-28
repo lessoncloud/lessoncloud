@@ -9,6 +9,7 @@ import { apiFetch } from '../../../lib/api';
 import { control, primaryAction, Notice } from '../../../components/learning-ui';
 import { BrandLogo } from '../../../components/brand-logo';
 import { TurnstileWidget, turnstileEnabled } from '../../../components/turnstile';
+import { TermsAgreement } from '../../../components/legal/terms-agreement';
 import {
   EmailCodeField,
   codeErrorMessage,
@@ -20,7 +21,7 @@ export default function IndividualSignup() {
     ? safeNextPath(new URLSearchParams(window.location.search).get('next') ?? undefined)
     : '/workspace';
   const next =
-    destination === '/workspace/join' || destination.startsWith('/workspace/join?')
+    destination === '/academy-return' || destination === '/workspace/join' || destination.startsWith('/workspace/join?')
       ? destination
       : '/workspace';
   const [error, setError] = useState(''),
@@ -185,6 +186,7 @@ export default function IndividualSignup() {
             }
             feedback={
               <>
+                <TermsAgreement disabled={!ready || busy} />
                 <TurnstileWidget action="signup" onToken={setToken} resetKey={tokenKey} />
                 {error && <Notice error>{error}</Notice>}
               </>

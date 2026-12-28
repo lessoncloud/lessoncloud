@@ -11,6 +11,7 @@
  */
 import { z } from 'zod';
 
+export { WORKSHOP_REWARD } from '../../../packages/types/src/academy';
 export const PIONEER_WELCOME = 30_000;
 export const PIONEER_PLUS_DAYS = 60;
 export const PASSPORT_REWARD = 5_000;

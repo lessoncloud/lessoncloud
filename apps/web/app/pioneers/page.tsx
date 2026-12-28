@@ -16,6 +16,7 @@ import {
   PIONEER_PLUS_DAYS,
   PIONEER_REMOVE_DAYS,
   PIONEER_WELCOME,
+  WORKSHOP_REWARD,
 } from '../../lib/pioneers';
 import styles from './page.module.css';
 
@@ -29,6 +30,7 @@ export const metadata = {
 };
 
 const benefits = [
+  [UsersRound, 'Host Academy workshops', `Invite educators and track their progress. Earn ${WORKSHOP_REWARD.toLocaleString('en-US')} credits once per workshop when the first attendee completes Day 2.`],
   [
     Gift,
     `${PIONEER_WELCOME.toLocaleString('en-US')} welcome credits`,

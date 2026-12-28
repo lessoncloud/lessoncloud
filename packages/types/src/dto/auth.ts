@@ -27,6 +27,8 @@ export const registerSchema = z.object({
   fullName: z.string().min(2).max(120),
   email: emailSchema,
   password: passwordSchema,
+  /** The Terms of Service version the person ticked; written to the audit log. */
+  termsVersion: z.string().max(20).optional(),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

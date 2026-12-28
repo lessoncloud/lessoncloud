@@ -189,7 +189,7 @@ export function Pricing() {
           institution sharing don’t earn refills.
         </details>
         <details>
-          <summary>Who can use Teams?</summary>Each Pro teacher can host one team with up to 100 shared lesson
+          <summary>Who can use Teams?</summary>Each Pro educator can host one team with up to 100 shared lesson
           outlines and teaching notes. Invited colleagues use their own accounts and token balances.{' '}
           <Link href="/workspace/teams">Open Teams →</Link>
         </details>

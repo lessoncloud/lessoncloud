@@ -163,6 +163,7 @@ model Role {
 
 /// §5.1 User — one row per (person, tenant) membership.
 model User {
+  academyProgress AcademyProgress[]
   teachingTeam TeachingTeam?
   platformAccess PlatformAccess?
   learningThreads LearningThread[]
@@ -1001,4 +1002,34 @@ model TeachingTeam {
   inviteHash String? @unique(map: "invite_hash") @map("invite_hash") @db.Char(64)
   inviteUntil DateTime? @map("invite_until") @db.DateTime(3)
   @@map("teaching_teams")
+}
+
+model AcademyWorkshop {
+  id String @id @db.Char(36)
+  hostId String @map("host_id") @db.Char(36)
+  title String @db.VarChar(100)
+  pathway String @db.VarChar(48)
+  code String @unique(map: "code") @db.Char(6)
+  dayNo Int @default(1) @map("day_no") @db.TinyInt
+  accepting Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  progress AcademyProgress[]
+  @@index([hostId],map:"host_id")
+  @@map("academy_workshops")
+}
+
+model AcademyProgress {
+  workshopId String @map("workshop_id") @db.Char(36)
+  userId String @map("user_id") @db.Char(36)
+  workshop AcademyWorkshop @relation(fields:[workshopId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade,onUpdate:Restrict)
+  records Json
+  joinedAt DateTime @default(now()) @map("joined_at") @db.DateTime(3)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.DateTime(3)
+  certificateId String? @unique(map:"certificate_id") @map("certificate_id") @db.Char(36)
+  recipient String? @db.VarChar(120)
+  completedAt DateTime? @map("completed_at") @db.DateTime(3)
+  @@id([workshopId,userId])
+  @@index([userId],map:"user_id")
+  @@map("academy_progress")
 }

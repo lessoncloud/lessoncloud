@@ -32,7 +32,14 @@ when it stops being true. Never put secrets here.
   MySQL 26.10, set up from `cpanel/gateway/WINDOWS-SETUP.md`. It also serves the live site
   (lessoncloud.app on Vercel: URL above, `DB_GATEWAY_ENV=staging`, the Windows staging secret).
   cPanel `lc_app` is set aside (GoDaddy's bot challenge blocked its gateway); don't suggest moving
-  back unless asked. For DB issues, look at the Windows PC.
+  back unless asked. For DB issues, look at the Windows PC. As found on 2026-12-28: the live gateway
+  is `D:\lessoncloud-gateway` (the `C:` copy is old), served by Apache 2.4 (XAMPP) as an automatic
+  service on port 18765, with cloudflared also a service; requests run in parallel. Each query costs
+  about 0.4–0.8 s, most of it the tunnel path; Vercel functions run in `hnd1` (Tokyo).
+  Local dev can skip the tunnel over ZeroTier (since 2026-12-28): the PC is `10.231.121.152`;
+  `DB_GATEWAY_DIRECT_URL` (packages/db `db-gateway.ts`, dev only, private addresses only) is tried
+  first after a 1.5 s connection check and falls back to `DB_GATEWAY_URL`. The AI service is
+  `llm-server.lessoncloud.app` → PC `localhost:8080` (`LEO_DIRECT_URL` over ZeroTier, tools only).
 - **Database migrations (since 2026-12-26)** Explain proposed database changes and their impact.
   The user executes all migrations, including schema changes, data backfills and corrections.
   Provide the SQL and a read-only verification query. Wait for the user's result before relying on
@@ -97,3 +104,12 @@ when it stops being true. Never put secrets here.
   keeps its own `__Host-lc_admin` session. Academy has no session: its header calls
   `/api/v1/auth/me?optional=true` on lessoncloud.app with credentials. Both admin and academy
   origins must be in the web app's `CORS_ORIGINS`. Details: `docs/admin-app.md`.
+- **Terms, Privacy and Credits (since 2026-12-27):** public pages `/terms`, `/privacy` (India's DPDP Act
+  2023; minimum age 13, under-18s need parent/guardian or school consent) and `/credits` (Sketchfab thanks,
+  "3D models provided by Sketchfab", no implied partnership), built on `apps/web/components/legal/`. The
+  version is `TERMS_VERSION` in `apps/web/lib/legal.ts`; sign-up (`/auth/individuals`, `/auth/learners`,
+  `/auth/google/complete`) refuses without the current version ticked (`TERMS_REQUIRED`) and records it in
+  the audit log. Login has no checkbox. Plan, refill and Pioneer numbers on `/terms` come from the code
+  constants; when rules change in substance, update the text, add a change-log line and bump the version.
+  Governing law is India; MotionWave Studios' registration details and a court city are still to be added.
+- **Academy hosting (since 2026-12-28)** Approved Pioneers can host workshops and confirm Day 2 completion. The first attendee completion pays the Pioneer host 5,000 credits once per workshop via `workshop-reward:<workshopId>`. See `docs/ACADEMY.md`.

@@ -21,6 +21,7 @@ import { parseBody } from '../../lib/http';
 import { createMailer } from '../../lib/mail';
 import { releaseDueRefills } from '../../lib/lesson-refill';
 import { pioneerUpkeep } from '../pioneers/routes';
+import { sweepAbandonedTasks } from '../learning-hub/tasks';
 
 const BATCH = 40;
 const escapeHtml = (value: string) =>
@@ -73,6 +74,11 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     const refillsReleased = await releaseDueRefills().catch((e: Error) => {
       console.warn('[credits] daily refill release failed', e.message);
       return 0;
+    });
+    // Background tasks whose worker vanished: close them and refund every failed task.
+    const tasks = await sweepAbandonedTasks().catch((e: Error) => {
+      console.warn('[credits] task sweep failed', e.message);
+      return null;
     });
     // Pioneers: end free Plus that ran out, flag and remove inactive members.
     const pioneers = await pioneerUpkeep().catch((e: Error) => {
@@ -149,6 +155,6 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
         console.warn('[publish-reminders] email failed', lesson.planId, (e as Error).message);
       }
     }
-    return { reminded: due.length, emailed, refillsReleased, pioneers };
+    return { reminded: due.length, emailed, refillsReleased, pioneers, tasks };
   });
 }

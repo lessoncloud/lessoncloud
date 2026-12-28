@@ -117,7 +117,16 @@ export async function runAiJob<T = Record<string, unknown>>(
       await onDone?.(result, id);
       return result;
     }
-    if (job.status === 'failed') throw new AiError(502, job.error || 'The AI request failed.');
+    if (job.status === 'failed') {
+      // The worker ran but couldn't reach the AI service (Cloudflare 52x/530, gateway 502–504).
+      const unreachable = /answered (50[234]|52\d|530)\b/.test(job.error ?? '');
+      throw new AiError(
+        unreachable ? 503 : 502,
+        unreachable
+          ? 'The AI service can’t be reached right now. Try again in a few minutes.'
+          : job.error || 'The AI request failed.',
+      );
+    }
     const waited = Date.now() - started;
     // A quick call (Home's prompt check) gives up on a missing worker sooner.
     const unclaimed = job.status === 'queued' && waited > Math.min(UNCLAIMED_MS, timeoutMs);

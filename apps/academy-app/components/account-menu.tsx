@@ -4,26 +4,10 @@ import { useEffect, useState } from 'react';
 
 import { LESSONCLOUD_ORIGIN } from '@/lib/catalog';
 
-type Me = { user: { fullName: string; email: string; avatarUrl: string | null } } | null;
-
-/**
- * Who is signed in to LessonCloud. Academy has no sign-in of its own: it asks lessoncloud.app,
- * whose session cookie the browser sends because both sites are on lessoncloud.app. When the
- * 15-minute access cookie has lapsed, it renews it once and asks again.
- */
-async function loadMe(): Promise<Me> {
-  const ask = () => fetch(`${LESSONCLOUD_ORIGIN}/api/v1/auth/me?optional=true`, { credentials: 'include' });
-  let r = await ask();
-  if (r.status === 401) {
-    const renewed = await fetch(`${LESSONCLOUD_ORIGIN}/api/v1/auth/refresh`, { method: 'POST', credentials: 'include' });
-    if (!renewed.ok) return null;
-    r = await ask();
-  }
-  return r.ok ? ((await r.json()) as Me) : null;
-}
+import { loadMe, signIn, type Me } from '@/lib/academy-api';
 
 export function AccountMenu() {
-  const [me, setMe] = useState<Me | undefined>();
+  const [me, setMe] = useState<Me | null | undefined>();
   useEffect(() => {
     let active = true;
     loadMe()
@@ -38,7 +22,7 @@ export function AccountMenu() {
   if (!me)
     return (
       <a
-        href={`${LESSONCLOUD_ORIGIN}/login`}
+        href={signIn}
         className="rounded-full bg-brand px-4 py-1.5 text-white hover:opacity-90"
       >
         Sign in
@@ -69,6 +53,7 @@ export function AccountMenu() {
           <p className="truncate font-semibold text-ink">{name}</p>
           <p className="truncate text-xs font-normal text-ink-dim">{email}</p>
         </div>
+        <a href="/profile" className="mt-1 block rounded-lg px-3 py-2 text-brand hover:bg-hairline">Academy profile</a>
         <a href={`${LESSONCLOUD_ORIGIN}/workspace`} className="mt-1 block rounded-lg px-3 py-2 text-ink hover:bg-hairline">
           Open my workspace
         </a>
@@ -77,7 +62,7 @@ export function AccountMenu() {
           className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-ink hover:bg-hairline"
           onClick={async () => {
             await fetch(`${LESSONCLOUD_ORIGIN}/api/v1/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => undefined);
-            setMe(null);
+            location.assign('/');
           }}
         >
           <LogOut size={15} /> Sign out

@@ -8,6 +8,7 @@ import { useState, type FormEvent } from 'react';
 import { ErrorNote } from '../../../components/ui/feedback';
 import { ApiRequestError, apiFetch } from '../../../lib/api';
 import { rememberMemberships, type Membership } from '../../../lib/session';
+import { TermsAgreement } from '../../../components/legal/terms-agreement';
 
 interface CompleteResponse {
   readonly user?: { readonly tenants: readonly Membership[] };
@@ -28,7 +29,7 @@ export function GoogleWorkspaceForm({ next }: { next: string }) {
         body: Object.fromEntries(new FormData(event.currentTarget)),
       });
       if (result.user?.tenants) rememberMemberships(result.user.tenants);
-      router.replace(next);
+        router.replace(next);
     } catch (caught) {
       const apiError = caught as ApiRequestError;
       setError({
@@ -47,7 +48,12 @@ export function GoogleWorkspaceForm({ next }: { next: string }) {
     <form className="mt-5 space-y-5" onSubmit={(event) => void submit(event)}>
       <WorkspaceQuestions
         disabled={busy}
-        feedback={error ? <ErrorNote message={error.message} code={error.code} /> : null}
+        feedback={
+          <>
+            {error?.code === 'ONBOARDING_EXPIRED' ? null : <TermsAgreement disabled={busy} />}
+            {error ? <ErrorNote message={error.message} code={error.code} /> : null}
+          </>
+        }
       >
         {error?.code === 'ONBOARDING_EXPIRED' ? (
           <Link

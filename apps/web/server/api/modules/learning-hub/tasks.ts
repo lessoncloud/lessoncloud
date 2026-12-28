@@ -24,18 +24,40 @@ function taskLesson(input: unknown): string | null {
 }
 
 /**
- * Gives back the price of background tasks that failed or never ran. Idempotent: each refund has its
- * own ledger key, and only what was actually charged is returned.
+ * What a task cost its owner: the fixed price charged when it was queued, plus the AI answers it ran
+ * up while working (Leo's lessons are charged per answer). Answers are linked to the task, or to the
+ * lesson it revises; answers from before that link existed are matched by the task's own run window.
+ */
+const TASK_COST_SQL = `COALESCE((SELECT -c.delta FROM credit_transactions c
+    WHERE c.user_id = t.owner_id AND c.event_key = CONCAT('task:', t.id) AND c.delta < 0), 0)
+  + COALESCE((SELECT -SUM(u.delta) FROM credit_transactions u
+    WHERE u.user_id = t.owner_id AND u.event_type = 'usage' AND u.delta < 0 AND u.event_key LIKE 'ai:%'
+      AND (u.lesson_plan_id = t.id
+        OR (u.created_at BETWEEN t.created_at AND t.updated_at + INTERVAL 15 MINUTE
+          AND (u.lesson_plan_id = COALESCE(JSON_UNQUOTE(JSON_EXTRACT(t.input, '$.planId')),
+                 JSON_UNQUOTE(JSON_EXTRACT(t.input, '$.context.plan.id')))
+            OR (u.lesson_plan_id IS NULL AND u.event_key LIKE 'ai:lesson\\_writer:%'))))), 0)`;
+
+/** Failed or expired tasks from the last 30 days that cost something and were not refunded yet. */
+const UNREFUNDED_SQL = `t.status IN ('failed', 'expired')
+  AND t.created_at > UTC_TIMESTAMP() - INTERVAL 30 DAY
+  AND NOT EXISTS (SELECT 1 FROM credit_transactions r
+    WHERE r.user_id = t.owner_id AND r.event_key = CONCAT('refund:', t.id))`;
+
+/**
+ * Gives back everything a failed or abandoned task cost. Idempotent: each refund has its own ledger
+ * key (`refund:<task>`), so a task is refunded once however often this runs.
  */
 export async function refundFailedTasks(p: Pick<AuthPrincipal, 'userId' | 'tenantId'>) {
   const [found] = await gatewayQuery([
     {
-      sql: `SELECT t.id, CAST(-c.delta AS CHAR), c.lesson_plan_id FROM learning_tasks t
-        JOIN credit_transactions c ON c.user_id = t.owner_id AND c.event_key = CONCAT('task:', t.id)
-        LEFT JOIN credit_transactions r ON r.user_id = t.owner_id AND r.event_key = CONCAT('refund:', t.id)
-        WHERE t.owner_id = ? AND t.tenant_id = ? AND t.status IN ('failed', 'expired')
-          AND r.id IS NULL AND c.delta < 0 AND t.created_at > UTC_TIMESTAMP() - INTERVAL 30 DAY
-        LIMIT 20`,
+      sql: `SELECT id, CAST(cost AS CHAR), lesson FROM (
+          SELECT t.id, (${TASK_COST_SQL}) AS cost,
+            COALESCE(JSON_UNQUOTE(JSON_EXTRACT(t.input, '$.planId')),
+              JSON_UNQUOTE(JSON_EXTRACT(t.input, '$.context.plan.id')), t.id) AS lesson
+          FROM learning_tasks t
+          WHERE t.owner_id = ? AND t.tenant_id = ? AND ${UNREFUNDED_SQL}
+        ) x WHERE cost > 0 LIMIT 20`,
       params: [p.userId, p.tenantId],
     },
   ]);
@@ -47,6 +69,47 @@ export async function refundFailedTasks(p: Pick<AuthPrincipal, 'userId' | 'tenan
 /** A run is allowed ten minutes of work; one untouched for two hours lost its worker. */
 export const ABANDONED_TASK_MS = 2 * 60 * 60 * 1000;
 
+const ABANDONED_MESSAGE = 'This work stopped without finishing. Your credits were refunded. Start it again.';
+
+/**
+ * The daily sweep, across every workspace: work whose worker vanished is marked expired (and its
+ * queue row failed, so a worker that comes back stops on it), then every failed or expired task
+ * that was charged and not yet refunded gets its credits back. Safe to run any number of times.
+ */
+export async function sweepAbandonedTasks() {
+  const hours = ABANDONED_TASK_MS / 3_600_000;
+  const [, expired] = await gatewayQuery([
+    {
+      sql: `UPDATE jobs j JOIN learning_tasks t ON t.id = j.entity_id
+        SET j.status = 'failed', j.error = 'The task stopped without finishing.',
+            j.finished_at = UTC_TIMESTAMP(3), j.updated_at = UTC_TIMESTAMP(3)
+        WHERE j.queue = 'learning' AND j.status IN ('queued', 'active')
+          AND (t.status NOT IN ('queued', 'active') OR t.updated_at < UTC_TIMESTAMP(3) - INTERVAL ${hours} HOUR)`,
+      params: [],
+    },
+    {
+      sql: `UPDATE learning_tasks SET status = 'expired', error = ?, updated_at = UTC_TIMESTAMP(3)
+        WHERE status IN ('queued', 'active') AND updated_at < UTC_TIMESTAMP(3) - INTERVAL ${hours} HOUR`,
+      params: [ABANDONED_MESSAGE],
+    },
+  ]);
+  const [owners] = await gatewayQuery([
+    {
+      sql: `SELECT DISTINCT t.owner_id, t.tenant_id FROM learning_tasks t
+        WHERE ${UNREFUNDED_SQL} AND (${TASK_COST_SQL}) > 0
+        LIMIT 500`,
+      params: [],
+    },
+  ]);
+  let refundedOwners = 0;
+  for (const [userId, tenantId] of (owners?.rows ?? []) as [string, string][]) {
+    await refundFailedTasks({ userId, tenantId })
+      .then(() => refundedOwners++)
+      .catch((e: Error) => console.warn('[credits] task refund sweep failed', userId, e.message));
+  }
+  return { expired: Number(expired?.affectedRows ?? 0), refundedOwners };
+}
+
 /**
  * Work whose worker vanished (a crash, a restart, a queue that was never drained) would otherwise
  * stay "queued" or "active" for ever and hold one of the owner's three running slots, so no new
@@ -56,7 +119,7 @@ export async function expireAbandonedTasks(db: TenantClient, ownerId: string, no
   const idleSince = new Date(now.getTime() - ABANDONED_TASK_MS);
   const stopped = await db.learningTask.updateMany({
     where: { ownerId, status: { in: ['queued', 'active'] }, updatedAt: { lt: idleSince } },
-    data: { status: 'expired', error: 'This work stopped without finishing. Start it again.' },
+    data: { status: 'expired', error: ABANDONED_MESSAGE },
   });
   return stopped.count;
 }

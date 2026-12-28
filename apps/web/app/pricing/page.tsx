@@ -16,7 +16,7 @@ export default function PricingPage() {
         <header>
           <p className="price-label">LessonCloud pricing</p>
           <h1>3D in Every Classroom</h1>
-          <p>Start with a single lesson or plan a whole term with your teaching team.</p>
+          <p>Plan school lessons, college labs and university lectures on your own or with your department.</p>
         </header>
         <Pricing />
       </main>

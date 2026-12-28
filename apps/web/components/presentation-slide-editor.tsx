@@ -29,11 +29,69 @@ import {
   teachingSlide,
   type TeachingLayout,
   type LessonPlan,
-  type PresentationDeck,
+  type PresentationDeck as Deck,
   type Slide,
 } from '@lessoncloud/types';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { LessonModelView } from './lesson-model-view';
+import { PresentationDeck, type DeckPart } from './presentation-deck';
+import { PresentationBlockInspector } from './presentation-block-inspector';
+
+/**
+ * The size Present mode draws a slide at on this screen. The editor draws the slide at that size
+ * and scales it down, so type, spacing and layout match the projected slide exactly.
+ */
+function useStageSize() {
+  const [size, setSize] = useState({ width: 1440, height: 810 });
+  useEffect(() => {
+    const measure = () => {
+      const width = Math.round(Math.min(1920, Math.max(1024, window.innerWidth - 48)));
+      setSize({ width, height: Math.round((width * 9) / 16) });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  return size;
+}
+
+/** Draws its child at a fixed design size, scaled to the width it is given. */
+function ScaledSlide({
+  width,
+  height,
+  className,
+  still = false,
+  children,
+}: {
+  width: number;
+  height: number;
+  className?: string;
+  /** A picture only: nothing inside can be clicked or tabbed to. */
+  still?: boolean;
+  children: ReactNode;
+}) {
+  const outer = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0);
+  useEffect(() => {
+    const el = outer.current;
+    if (!el) return;
+    const update = () => setScale(el.clientWidth / width);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [width]);
+  return (
+    <div ref={outer} className={'deck-frame ' + (className ?? '')} style={{ height: scale ? height * scale : undefined, aspectRatio: scale ? undefined : `${width} / ${height}` }}>
+      {scale > 0 && (
+        <div className="deck-frame-inner" inert={still} style={{ width, height, transform: `scale(${scale})` }}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
 
 type Section = LessonPlan['sections'][number];
 
@@ -68,8 +126,24 @@ export function PresentationSlideEditor({
   const slideIndex = Math.min(activeSlide, deck.slides.length - 1);
   const slide = deck.slides[slideIndex]!;
   const template = PRESENTATION_TEMPLATES.find((item) => item.id === deck.template);
+  const stage = useStageSize();
+  const [selectedBlock, setSelectedBlock] = useState<number | null>(null);
+  useEffect(() => setSelectedBlock(null), [slideIndex]);
+  const hasModel = !!section.visual && section.visual.kind !== 'none';
+  // The model's labelled parts, as Present mode shows them in "Model parts" cards.
+  const parts: DeckPart[] = (() => {
+    const doc = section.annotationStudio;
+    if (!doc) return [];
+    return [...doc.annotations]
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((a) => {
+        const t = doc.translations.find((x) => x.annotation_id === a.id);
+        return { label: t?.title || a.label, body: t?.body ?? '' };
+      })
+      .filter((x) => x.label.trim());
+  })();
 
-  function updateDeck(next: PresentationDeck, nextIndex = slideIndex) {
+  function updateDeck(next: Deck, nextIndex = slideIndex) {
     onChange({ ...section, slides: next });
     setSlideIndex(Math.min(nextIndex, next.slides.length - 1));
   }
@@ -172,7 +246,14 @@ export function PresentationSlideEditor({
           >
             {slide.alignment === 'center' ? <AlignCenter size={15} /> : <AlignLeft size={15} />}
           </button>
-          <button type="button" className="presentation-tool-button" onClick={() => updateSlide({ ...slide, text: slide.text ? `${slide.text}\n` : 'Add a supporting sentence.' })}>
+          <button
+            type="button"
+            className="presentation-tool-button"
+            title="Add a short sentence under the title"
+            onClick={() =>
+              (document.querySelector('.presentation-slide-stage [aria-label="Slide text"]') as HTMLTextAreaElement | null)?.focus()
+            }
+          >
             Text
           </button>
           <button
@@ -217,19 +298,34 @@ export function PresentationSlideEditor({
             <span>{deck.slides.length}</span>
           </div>
           {deck.slides.map((item, index) => (
-            <button
+            // A div acting as a button: the small slide inside holds real buttons, and a button
+            // can't contain buttons.
+            <div
               key={`${section.id}-${index}`}
-              type="button"
+              role="button"
+              tabIndex={0}
               className="presentation-slide-thumb"
               aria-current={index === slideIndex ? 'true' : undefined}
+              aria-label={`Slide ${index + 1}: ${item.step || item.question}`}
               onClick={() => setSlideIndex(index)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setSlideIndex(index);
+                }
+              }}
             >
-              <span className="presentation-slide-thumb-preview" data-layout={sceneFor(item, index)}>
-                <b>{item.question || item.step}</b>
-                {section.visual?.kind !== 'none' && section.visual ? <span className="presentation-slide-thumb-model"><Box size={18} /></span> : null}
-              </span>
+              <ScaledSlide width={stage.width} height={stage.height} className="presentation-slide-thumb-real" still>
+                <PresentationDeck
+                  deck={deck}
+                  thumb={index}
+                  title={section.title}
+                  parts={parts}
+                  model={hasModel ? <span className="deck-thumb-model" aria-hidden><Box size={96} /></span> : undefined}
+                />
+              </ScaledSlide>
               <span className="presentation-slide-thumb-caption"><b>{index + 1}</b>{item.step || `Slide ${index + 1}`}</span>
-            </button>
+            </div>
           ))}
           <button type="button" className="presentation-add-thumb" onClick={addSlide} disabled={deck.slides.length >= 6}>
             <Plus size={16} aria-hidden /> Add slide
@@ -247,92 +343,44 @@ export function PresentationSlideEditor({
             </div>
           </div>
 
-          <div className="presentation-slide-canvas" data-layout={sceneFor(slide, slideIndex)} data-text-size={slide.textSize ?? 'regular'} data-alignment={slide.alignment ?? 'left'}>
-            <div className="presentation-slide-canvas-copy">
-              <label className="presentation-slide-step">
-                <span>Slide label</span>
-                <input aria-label="Slide label" maxLength={24} value={slide.step} onChange={(event) => updateSlide({ ...slide, step: event.target.value })} />
-              </label>
-              <input
-                className="presentation-slide-question"
-                aria-label="Slide title or question"
-                placeholder="Add a title or question"
-                maxLength={200}
-                value={slide.question}
-                onChange={(event) => updateSlide({ ...slide, question: event.target.value })}
-              />
-              <textarea
-                className="presentation-slide-body"
-                aria-label="Slide text"
-                placeholder="Add a short explanation students can read from the back of the room."
-                maxLength={400}
-                value={slide.text}
-                onChange={(event) => updateSlide({ ...slide, text: event.target.value })}
-              />
-              {slide.blocks.map((block, index) => {
-                function replace(next?: Slide['blocks'][number]) {
-                  updateSlide({ ...slide, blocks: slide.blocks.flatMap((item, i) =>
-                    i !== index ? [item] : next ? [next] : []) });
-                }
-                if (block.kind === 'steps' || block.kind === 'list') {
-                  const minimum = block.kind === 'steps' ? 2 : 1;
-                  const limit = block.kind === 'steps' ? 5 : 6;
-                  return (
-                    <div className="presentation-slide-list-editor" key={index}>
-                      <span>{block.kind === 'steps' ? 'Process steps' : 'Bullet points'}</span>
-                      {block.items.map((value, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                          <input className="min-w-0 flex-1" aria-label={`Point ${i + 1}`}
-                            maxLength={block.kind === 'steps' ? 120 : 200} value={value}
-                            onChange={e => replace({ ...block, items: block.items.map((v, j) => j === i ? e.target.value : v) })} />
-                          <button type="button" disabled={block.items.length <= minimum} aria-label={`Remove point ${i + 1}`}
-                            onClick={() => replace({ ...block, items: block.items.filter((_, j) => i !== j) })}>×</button>
-                        </div>
-                      ))}
-                      <button type="button" disabled={block.items.length >= limit}
-                        onClick={() => replace({ ...block, items: [...block.items, 'New point'] })}>Add point</button>
-                      <button type="button" onClick={() => replace()}>Remove list</button>
+          <div className="presentation-slide-stage-row">
+            <ScaledSlide width={stage.width} height={stage.height} className="presentation-slide-stage">
+              <PresentationDeck
+                deck={deck}
+                title={section.title}
+                parts={parts}
+                model={
+                  hasModel ? (
+                    <div className="presentation-deck-model">
+                      <LessonModelView section={section} minimal />
+                      <button type="button" aria-label="Edit 3D model" className="presentation-deck-model-edit" onClick={onEditModel}>
+                        <Pencil size={18} aria-hidden /> Edit
+                      </button>
                     </div>
-                  );
+                  ) : undefined
                 }
-                if (block.kind === 'board' || block.kind === 'reveal' || block.kind === 'parts') {
-                  const fields = block.kind === 'board' ? ['left', 'right']
-                    : block.kind === 'reveal' ? ['label', 'answer'] : ['prompt'];
-                  return <div key={index} className="presentation-slide-list-editor">
-                    {fields.map(field => <label key={field}>
-                      {field === 'left' ? 'Left column' : field === 'right' ? 'Right column'
-                        : field === 'answer' ? 'Hidden answer' : field === 'label' ? 'Reveal button' : 'Detail prompt'}
-                      <textarea value={String(Reflect.get(block, field) ?? '')}
-                        maxLength={field === 'answer' ? 600 : field === 'prompt' ? 160 : 40}
-                        onChange={e => replace({ ...block, [field]: e.target.value })} />
-                    </label>)}
-                    <button type="button" onClick={() => replace()}>Remove {block.kind}</button>
-                  </div>;
-                }
-                return null;
-              })}
-            </div>
-            {section.visual && section.visual.kind !== 'none' ? (
-              <div className="presentation-slide-model-preview relative isolate" aria-label="Selected 3D model preview">
-                <LessonModelView section={section} minimal />
-                <button
-                  type="button"
-                  aria-label="Edit 3D model"
-                  className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white shadow-md hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white"
-                  onClick={onEditModel}
-                >
-                  <Pencil size={15} aria-hidden /> Edit
-                </button>
-              </div>
-            ) : (
-              <div className="presentation-slide-model-empty">
-                <Box size={28} aria-hidden />
-                <strong>Make this slide 3D</strong>
-                <span>Add a model from your library or Sketchfab.</span>
-                <button type="button" onClick={openModelPicker}>Choose a model</button>
-              </div>
-            )}
+                edit={{
+                  slide: slideIndex,
+                  selected: selectedBlock,
+                  onSelect: setSelectedBlock,
+                  onText: (field, value) => updateSlide({ ...slide, [field]: value }),
+                }}
+              />
+            </ScaledSlide>
+            <PresentationBlockInspector
+              deck={deck}
+              slide={slide}
+              selected={selectedBlock}
+              onSelect={setSelectedBlock}
+              onSlide={updateSlide}
+            />
           </div>
+          {!hasModel && (
+            <p className="presentation-slide-model-hint">
+              <Box size={15} aria-hidden /> No 3D model in this section yet.{' '}
+              <button type="button" onClick={openModelPicker}>Choose a model</button>
+            </p>
+          )}
 
           <div className="presentation-slide-notes-row">
             <label>
