@@ -206,11 +206,11 @@
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.simName {
-  flex: 1;
+.row .simName {
   min-width: 0;
   padding: 7px 5px 7px 27px;
   font-size: 14px;
+  text-align: left;
 }
 .row[data-hidden] .simName {
   opacity: 0.45;

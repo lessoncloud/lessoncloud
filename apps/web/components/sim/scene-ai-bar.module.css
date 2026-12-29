@@ -174,6 +174,79 @@
   }
 }
 
+.status[data-steps] {
+  flex: none;
+  padding: 14px 16px 16px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.steps {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 22px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+  font-size: 14px;
+}
+.steps b {
+  font-weight: 600;
+  color: #15161c;
+}
+.steps li > span:last-child:not(.stepMark) {
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #5b6070;
+  font-size: 13px;
+}
+.steps li[data-status='next'] b,
+.steps li[data-status='none'] b {
+  font-weight: 500;
+  color: #6b7080;
+}
+.stepMark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #dcdee8;
+}
+.steps li[data-status='now'] .stepMark {
+  border-color: transparent;
+  background: #efecff;
+  color: #6d5ce8;
+}
+.steps li[data-status='done'] .stepMark {
+  border-color: transparent;
+  background: #6d5ce8;
+  color: #fff;
+}
+.clock {
+  display: block;
+  margin-top: 10px;
+  color: #6b7080;
+  font-size: 12px;
+}
+@media (max-width: 560px) {
+  .steps li {
+    grid-template-columns: 22px minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .steps li > span:last-child:not(.stepMark) {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
 /* Empty scene: the bar opens up into one centred panel. */
 .hero {
   position: absolute;
@@ -312,4 +385,34 @@
   display: block;
   margin: 12px 0 4px;
   border: 0;
+}
+
+/* On a phone the steps need the room the request takes up. */
+@media (max-width: 560px) {
+  .hero[data-busy] {
+    padding: 18px 14px;
+    gap: 10px;
+  }
+  .hero[data-busy] .badge,
+  .hero[data-busy] .heroHead p,
+  .hero[data-busy] .form {
+    display: none;
+  }
+  .hero[data-busy] .heroHead h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .hero[data-busy] .steps {
+    gap: 3px;
+  }
+  .hero[data-busy] .steps li {
+    font-size: 13px;
+  }
+  .hero[data-busy] .steps li:not([data-status='now']) > span:last-child:not(.stepMark),
+  .hero[data-busy] .clock {
+    display: none;
+  }
+  .hero[data-busy] .status[data-steps] {
+    padding: 10px 12px 12px;
+  }
 }

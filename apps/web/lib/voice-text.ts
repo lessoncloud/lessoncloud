@@ -21,7 +21,7 @@ export const VOICES: Record<string, readonly [string, ...string[]]> = {
   ne: ['Amrita'],
   sa: ['Aryan'],
 };
-/** A person's chosen voice for each language; a language left out uses the default. */
+/** A person's chosen voice for each language; a language left out uses the lesson's voice, or the default. */
 export type VoiceChoice = Record<string, string>;
 /** The voice that reads a language: the wanted one when it speaks it, else the default. */
 export const voiceFor = (language: string, wanted?: string | null) => {

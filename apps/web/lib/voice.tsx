@@ -4,10 +4,13 @@
  * within seconds, and falls back to the device's own voice when the AI voice can't be used: signed
  * out, busy, out of credits, or a language it doesn't speak. Only one thing is read at a time.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { apiFetch, ApiRequestError } from './api';
 import { useSession } from './session';
 import { baseLanguage, voiceFor, voicePieces, VOICES, type VoiceChoice } from './voice-text';
+
+/** The voice a teacher set for the lesson on screen. Used unless the listener chose their own. */
+export const LessonVoice = createContext<string | undefined>(undefined);
 
 export type VoiceState = 'idle' | 'preparing' | 'speaking' | 'paused';
 type Listener = (state: VoiceState, problem?: string) => void;
@@ -116,12 +119,12 @@ function playDevice(reading: Reading, text: string, language: string) {
 }
 
 /** `only`: a voice being tried. It plays or fails, because another voice would mislead. */
-async function read(reading: Reading, text: string, language: string, user: string | undefined, only?: string) {
+async function read(reading: Reading, text: string, language: string, user: string | undefined, only?: string, lessonVoice?: string) {
   const pieces = voicePieces(text);
   const useAi = () => !!user && !!VOICES[baseLanguage(language)] && (!!only || Date.now() > avoidAiUntil);
   try {
     const voice =
-      only ?? (useAi() ? voiceFor(language, (await chosenVoices(user!))[baseLanguage(language)]) : undefined) ?? '';
+      only ?? (useAi() ? voiceFor(language, (await chosenVoices(user!))[baseLanguage(language)] ?? lessonVoice) : undefined) ?? '';
     if (reading.stopped) return;
     for (const [i, piece] of pieces.entries()) {
       let url: string | null = null;
@@ -173,6 +176,7 @@ export function useVoice() {
   const [problem, setProblem] = useState('');
   const mounted = useRef(true);
   const user = session?.user.id;
+  const lessonVoice = useContext(LessonVoice);
 
   const stop = useCallback(() => stopVoice(owner), [owner]);
   useEffect(() => {
@@ -203,9 +207,9 @@ export function useVoice() {
       };
       current = reading;
       setState('preparing');
-      void read(reading, text, language, user, only);
+      void read(reading, text, language, user, only, lessonVoice);
     },
-    [owner, user],
+    [owner, user, lessonVoice],
   );
   const pause = useCallback(() => {
     if (current?.owner !== owner || current.paused) return;

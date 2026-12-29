@@ -17,6 +17,7 @@
  * Job payloads the web app sends (apps/web/server/api/lib/ai.ts):
  *   { "type": "chat", "messages": [...], "json": bool, "maxTokens"?: int, "temperature"?: float,
  *     "timeoutSeconds"?: int,
+ *     "progress"?: bool,   post the answer while it is written
  *     "library"?: {"query", "class", "board"?, "country"?, "subject"?, "limit"} }   textbook passages (API.md of the AI service)
  *   -> result { "text": "...", "usage"?: { "input": int, "output": int },
  *               "books"?: [{ "title", "pages" }] ([] when nothing fitted) or "refused" }
@@ -31,6 +32,7 @@ declare(strict_types=1);
 const WORKER_QUEUES = ['ai_enrichment'];
 const IDLE_SLEEP_US = 900_000;      // between empty claims
 const ERROR_SLEEP_S = 5;            // after the jobs endpoint itself failed
+const PROGRESS_EVERY_S = 1.2;       // between posts of an answer that is still being written
 const MAX_FILE_BASE64 = 3_000_000;  // stays under jobs.php's 4 MB request limit
 
 $once = in_array('--once', $argv, true);
@@ -133,6 +135,62 @@ function aiRaw(string $path, array $body, int $timeout): array
     ];
 }
 
+/**
+ * POST a chat request and read the answer as it is written (server-sent events). `$onText` gets the
+ * whole text so far and returns false to stop. Returns [status, text, usage, error body, error text].
+ */
+function aiStream(array $body, int $timeout, callable $onText): array
+{
+    global $cfg, $aiBase;
+    $text = '';
+    $usage = null;
+    $raw = '';
+    $buffer = '';
+    $broken = null;
+    $ch = curl_init($aiBase . '/v1/chat/completions');
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $cfg['ai_key'], 'Content-Type: application/json', 'Accept: text/event-stream'],
+        CURLOPT_POSTFIELDS     => json_encode(
+            $body + ['stream' => true, 'stream_options' => ['include_usage' => true]],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        ),
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_WRITEFUNCTION  => function ($ch, string $chunk) use (&$text, &$usage, &$raw, &$buffer, &$broken, $onText): int {
+            if ((int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE) !== 200) {
+                $raw .= $chunk;
+                return strlen($chunk);
+            }
+            $buffer .= $chunk;
+            $before = strlen($text);
+            while (($end = strpos($buffer, "\n")) !== false) {
+                $line = trim(substr($buffer, 0, $end));
+                $buffer = substr($buffer, $end + 1);
+                if (!str_starts_with($line, 'data:')) {
+                    continue;
+                }
+                $data = json_decode(trim(substr($line, 5)), true);
+                if (!is_array($data)) {
+                    continue;   // "[DONE]"
+                }
+                if (isset($data['error'])) {
+                    $broken = is_array($data['error']) ? (string)($data['error']['message'] ?? '') : (string)$data['error'];
+                    return 0;
+                }
+                $piece = $data['choices'][0]['delta']['content'] ?? '';
+                $text .= is_string($piece) ? $piece : '';
+                $usage = is_array($data['usage'] ?? null) ? $data['usage'] : $usage;
+            }
+            return strlen($text) > $before && $onText($text) === false ? 0 : strlen($chunk);
+        },
+    ]);
+    $ok = curl_exec($ch);
+    $error = $broken ?? ($ok === false ? curl_error($ch) : '');
+    return [(int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE), $text, $usage, $raw, $error];
+}
+
 /** A failure the worker reports; `retry` puts the job back in the queue if attempts remain. */
 final class JobFailure extends Exception
 {
@@ -153,7 +211,17 @@ function aiFailure(int $status, ?array $data, string $error): JobFailure
     return new JobFailure($text, $status === 429 || $status >= 500);
 }
 
-function runChat(array $p): array
+/** Token counts, when the service reports them, let the app charge credits exactly. */
+function chatResult(string $text, mixed $usage): array
+{
+    $result = ['text' => $text];
+    if (is_array($usage) && is_int($usage['prompt_tokens'] ?? null) && is_int($usage['completion_tokens'] ?? null)) {
+        $result['usage'] = ['input' => $usage['prompt_tokens'], 'output' => $usage['completion_tokens']];
+    }
+    return $result;
+}
+
+function runChat(array $p, string $jobId): array
 {
     $messages = $p['messages'] ?? null;
     if (!is_array($messages) || $messages === [] || !array_is_list($messages)) {
@@ -174,6 +242,33 @@ function runChat(array $p): array
     if (is_array($library) && $library !== []) {
         $body['library'] = $library;
     }
+    if (!empty($p['progress'])) {
+        $posted = microtime(true);
+        $wanted = true;
+        [$status, $text, $usage, $raw, $error] = aiStream($body, $timeout, function (string $soFar) use ($jobId, &$posted, &$wanted): bool {
+            if (microtime(true) - $posted >= PROGRESS_EVERY_S) {
+                // Only a "no longer active" answer matters; a missed post is made up by the next one.
+                [$answered] = jobs('progress', ['id' => $jobId, 'progress' => ['partial' => $soFar]]);
+                $wanted = $answered !== 409;
+                $posted = microtime(true);
+            }
+            return $wanted;
+        });
+        if (!$wanted) {
+            throw new JobFailure('The app stopped waiting for this answer.', false);
+        }
+        if ($status === 200 && $error !== '') {
+            throw new JobFailure('The AI answer stopped before it was finished: ' . substr($error, 0, 120), true);
+        }
+        if ($status === 200 && trim($text) !== '') {
+            return chatResult($text, $usage);
+        }
+        if ($status === 0 || $status === 429 || $status >= 500) {
+            $data = json_decode($raw, true);
+            throw aiFailure($status, is_array($data) ? $data : null, $error);
+        }
+        // Streaming was refused or gave nothing: ask again the plain way.
+    }
     [$status, $data, $error, $books] = ai('POST', '/v1/chat/completions', $body, $timeout);
     if (isset($body['library']) && ($status === 400 || $status === 403)) {
         // The textbooks were refused. A lesson without them is better than no lesson.
@@ -189,14 +284,9 @@ function runChat(array $p): array
     if (!is_string($text) || trim($text) === '') {
         throw new JobFailure('The AI service returned an empty answer.', true);
     }
-    $result = ['text' => $text];
+    $result = chatResult($text, $data['usage'] ?? null);
     if (is_array($library) && $library !== [] && $books !== null) {
         $result['books'] = $books;
-    }
-    // Token counts, when the service reports them, let the app charge credits exactly.
-    $usage = $data['usage'] ?? null;
-    if (is_array($usage) && is_int($usage['prompt_tokens'] ?? null) && is_int($usage['completion_tokens'] ?? null)) {
-        $result['usage'] = ['input' => $usage['prompt_tokens'], 'output' => $usage['completion_tokens']];
     }
     return $result;
 }
@@ -257,7 +347,7 @@ function handle(array $job): void
     $started = microtime(true);
     try {
         $result = match ($type) {
-            'chat'   => runChat($payload),
+            'chat'   => runChat($payload, (string)$job['id']),
             'image'  => runImage($payload),
             'speech' => runSpeech($payload),
             default => throw new JobFailure("This worker does not know the job type '{$type}'.", false),

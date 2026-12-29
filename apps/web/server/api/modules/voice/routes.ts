@@ -19,11 +19,11 @@ const request_ = z
   .strict();
 const choice_ = z.object({ voices: z.record(z.string().max(10), z.string().max(40)) }).strict();
 
-/** Only languages and voices the AI service has, without the defaults. */
+/** Only languages and voices the AI service has. A chosen default stays: it wins over a lesson's own voice. */
 const cleanChoice = (voices: Record<string, unknown>): VoiceChoice =>
   Object.fromEntries(
     Object.entries(voices).filter(
-      (e): e is [string, string] => typeof e[1] === 'string' && voiceFor(e[0], e[1]) === e[1] && voiceFor(e[0]) !== e[1],
+      (e): e is [string, string] => typeof e[1] === 'string' && voiceFor(e[0], e[1]) === e[1],
     ),
   );
 

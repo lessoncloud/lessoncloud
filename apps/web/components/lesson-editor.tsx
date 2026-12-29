@@ -64,6 +64,8 @@ import { useSession } from '../lib/session';
 import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { AgentActivity, type AgentActivityStep } from './agent-activity';
 import { LessonSources } from './lesson-sources';
+import { LessonVoiceField } from './lesson-voice-field';
+import { LessonVoice } from '../lib/voice';
 import { LessonSectionEditor } from './lesson-section-editor';
 import { PresentationSlideEditor } from './presentation-slide-editor';
 import { SketchfabWorkbench } from './sketchfab-workbench';
@@ -1528,6 +1530,7 @@ export function LessonEditor({ id }: { id?: string }) {
                       )}
                     {selected && isModernPresentation ? (
                       <>
+                      <LessonVoice.Provider value={draft.voice}>
                       <PresentationSlideEditor
                         key={selected.id}
                         section={selected}
@@ -1546,6 +1549,7 @@ export function LessonEditor({ id }: { id?: string }) {
                           })
                         }
                       />
+                      </LessonVoice.Provider>
                       </>
                     ) : selected ? (
                       <div className="grid gap-4">
@@ -1684,6 +1688,16 @@ export function LessonEditor({ id }: { id?: string }) {
                             </label>
                           ))}
                         </div>
+                      </div>
+                    </details>
+                    <details className="lesson-options">
+                      <summary>Lesson voice · {draft.voice ?? 'standard'}</summary>
+                      <div className="pt-4">
+                        <LessonVoiceField
+                          language={draft.language}
+                          value={draft.voice}
+                          onChange={(voice) => change({ ...draft, voice })}
+                        />
                       </div>
                     </details>
                     <details className="lesson-options">

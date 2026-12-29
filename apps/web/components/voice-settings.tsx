@@ -5,7 +5,7 @@ import { Check, Loader2, Square, Volume2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useSession } from '../lib/session';
 import { setChosenVoices, useVoice } from '../lib/voice';
-import { VOICE_SAMPLES, voiceFor, VOICES, type VoiceChoice } from '../lib/voice-text';
+import { VOICE_SAMPLES, VOICES, type VoiceChoice } from '../lib/voice-text';
 import { ErrorNote } from './ui/feedback';
 import { RowsSkeleton } from './skeletons';
 import { useToast } from './toast';
@@ -40,20 +40,23 @@ export function VoiceSettingsPanel() {
       </p>
     );
   const voices = saved.data.voices;
-  const current = voiceFor(language, voices[language]);
+  // Nothing chosen: each lesson's own voice, or the first in the list.
+  const current = voices[language] ?? '';
   const name = languageName.of(language) ?? language;
 
+  /** An empty voice goes back to following each lesson. */
   async function choose(voice: string) {
     if (voice === current || saving) return;
-    setSaving(voice);
+    setSaving(voice || 'auto');
+    const { [language]: _old, ...others } = voices;
     try {
       const next = await apiFetch<{ voices: VoiceChoice }>('/voice/settings', {
         method: 'PUT',
-        body: { voices: { ...voices, [language]: voice } },
+        body: { voices: voice ? { ...voices, [language]: voice } : others },
       });
       client.setQueryData(queryKey, next);
       setChosenVoices(user, next.voices);
-      toast.success(`${voice} now reads your ${name} lessons`);
+      toast.success(voice ? `${voice} now reads your ${name} lessons` : `Your ${name} lessons use each lesson’s own voice`);
     } catch (e) {
       toast.failure('Your voice was not saved', (e as Error).message);
     } finally {
@@ -65,7 +68,8 @@ export function VoiceSettingsPanel() {
     <div className="voice-settings">
       <p>
         Choose the voice you hear when you press Listen or Read aloud. Each language has its own, and
-        your choice follows your account to every device.
+        your choice follows your account to every device. Automatic uses the voice the teacher set for the
+        lesson, or the standard one.
       </p>
       <label>
         Lesson language
@@ -79,13 +83,27 @@ export function VoiceSettingsPanel() {
         >
           {LANGUAGES.map(([code, label]) => (
             <option key={code} value={code}>
-              {label} · {voiceFor(code, voices[code])}
+              {label} · {voices[code] ?? 'Automatic'}
             </option>
           ))}
         </select>
       </label>
       <fieldset>
         <legend>{name} voices</legend>
+        <div data-chosen={!current || undefined}>
+          <label>
+            <input
+              type="radio"
+              name="lesson-voice"
+              checked={!current}
+              disabled={!!saving}
+              onChange={() => void choose('')}
+            />
+            <span aria-hidden>{!current && <Check size={13} strokeWidth={3} />}</span>
+            Automatic
+            <small>The teacher’s choice</small>
+          </label>
+        </div>
         {VOICES[language]!.map((voice, i) => {
           const mine = tried === voice && sample.active;
           return (
@@ -100,7 +118,7 @@ export function VoiceSettingsPanel() {
                 />
                 <span aria-hidden>{voice === current && <Check size={13} strokeWidth={3} />}</span>
                 {voice}
-                {i === 0 && <small>Default</small>}
+                {i === 0 && <small>Standard</small>}
               </label>
               <button
                 type="button"

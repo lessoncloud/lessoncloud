@@ -69,6 +69,8 @@ export const lessonPlanSchema = z
       .string()
       .regex(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/)
       .optional(),
+    /** The AI voice the teacher chose for this lesson; a listener's own choice comes first. */
+    voice: z.string().trim().min(1).max(40).optional(),
     /** Board, chapter and textbook, when the teacher named them. */
     curriculum: lessonCurriculumSchema.optional(),
     sections: z

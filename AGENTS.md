@@ -194,7 +194,13 @@ when it stops being true. Never put secrets here.
 - **Voice (since 2026-12-29):** every Read aloud goes through `useVoice()` / `<ListenButton>` (`apps/web/lib/voice.tsx`): AI voice
   through `POST /voice` (the AI worker's `speech` job), the device's voice as fallback. Never call `speechSynthesis` elsewhere. Shared
   recordings are in `voice_clips` (migration 12). There is no speech-to-text service, so the site can't listen. People pick a voice for each language in Settings > Voice
-  (`users.learning_profile.voices`); it is the listener's choice, not the lesson's.
+  (`users.learning_profile.voices`); a listener's own choice comes first,
+  then the lesson's (`definition.voice`, set in the lesson editor, carried by the `LessonVoice` context), then the standard voice.
+  Leo's rewrites keep it; students get a change when the lesson is published again. The price stays 20 credits per 1,000
+  characters (confirmed by the user 2026-12-29).
+- **Simulation progress (since 2026-12-29):** the build screen shows Leo's real steps, never timed ones. The AI worker streams
+  answers for jobs with `progress: true` and posts the text so far to `jobs.php`; `sceneProgress` reads it. Changes to
+  `worker.php` or `jobs.php` must be copied to the database PC by hand and the three workers restarted.
 - **Slide labels (since 2026-12-29):** show a slide's `step` only through `slideLabel()`; learners must never see layout or
   planning names ("Hero visual"). Leo writes a topic label for each new slide.
 - **Model Lab (since 2026-12-29):** `/workspace/model-lab` is the list of the person's models; importing is `/workspace/model-lab/new`.
@@ -204,3 +210,8 @@ when it stops being true. Never put secrets here.
   Lessons for Class 1 to 12 send a `library` search (`apps/web/server/api/lib/textbooks.ts`) with the outline and writing calls; the AI service adds
   the passages. Board: the request, then the lesson being changed, then the teaching profile. Never substitute another board's books. The
   worker returns the pages used as `books`, shown on admin `/ai`. The worker's AI key needs the permission Embeddings.
+- **Editing simulation objects (since 2026-12-29):** simulation entities are selected like scene parts (list or click; the editor
+  keeps them as `sim:<id>`) and use the same move/rotate/scale tools. While one is dragged, `Effects.grab/release`
+  (`apps/web/lib/sim/runtime.ts`) keeps its animation out of the saved position. Moving an orbiting object moves the orbit's
+  centre; one that follows a path can't be moved. Colours are in `components/sim/entity-inspector.tsx`; an imported model's
+  colour is a `modelEdits` entry. Hand edits must not reset the sliders (`simValues` in `experience-studio.tsx`).

@@ -133,6 +133,7 @@ export type Effect = {
   opacity?: number;
   emissive?: { color: T.Color; intensity: number };
 };
+export type Pose = { position: T.Vector3; quaternion: T.Quaternion; scale: T.Vector3 };
 type Base = {
   position: T.Vector3;
   quaternion: T.Quaternion;
@@ -150,6 +151,8 @@ type MatBase = {
 };
 type ColorMat = T.Material & { color?: T.Color; emissive?: T.Color; emissiveIntensity?: number };
 
+const poseOf = (o: Pose): Pose => ({ position: o.position.clone(), quaternion: o.quaternion.clone(), scale: o.scale.clone() });
+
 export class Effects {
   private effects = new Map<T.Object3D, Effect>();
   private bases = new WeakMap<T.Object3D, Base>();
@@ -157,6 +160,47 @@ export class Effects {
   private touched = new Set<T.Object3D>();
   private tmp = new T.Quaternion();
   private euler = new T.Euler();
+  /** The object the teacher is dragging: effects leave it alone until it is let go. */
+  private held: { o: T.Object3D; start: Pose; base: Pose } | null = null;
+
+  /** Starts a drag. The object stays where it is on screen, whatever its animation was doing. */
+  grab(o: T.Object3D) {
+    const b = this.bases.get(o);
+    const start = poseOf(o);
+    this.held = { o, start, base: b?.written ? poseOf(b) : start };
+  }
+  /**
+   * Ends a drag and returns the object's own new pose: its old one plus what the drag changed, so
+   * the part of the pose that came from an animation is never saved as the object's place.
+   */
+  release(): (Pose & { moved: T.Vector3 }) | null {
+    if (!this.held) return null;
+    const { o, start, base } = this.held;
+    this.held = null;
+    const moved = o.position.clone().sub(start.position);
+    const grow = (now: number, was: number, own: number) => (Math.abs(was) < 1e-6 ? own : (own * now) / was);
+    const pose: Pose = {
+      position: base.position.clone().add(moved),
+      quaternion: o.quaternion.clone().multiply(start.quaternion.clone().invert()).multiply(base.quaternion),
+      scale: new T.Vector3(
+        grow(o.scale.x, start.scale.x, base.scale.x),
+        grow(o.scale.y, start.scale.y, base.scale.y),
+        grow(o.scale.z, start.scale.z, base.scale.z),
+      ),
+    };
+    this.place(o, pose);
+    return { ...pose, moved };
+  }
+  /** Gives an object a new pose of its own; effects start from it in the next frame. */
+  place(o: T.Object3D, pose: Pose) {
+    o.position.copy(pose.position);
+    o.quaternion.copy(pose.quaternion);
+    o.scale.copy(pose.scale);
+    const b = this.bases.get(o);
+    if (!b) return;
+    o.visible = b.visible;
+    b.written = undefined;
+  }
 
   /** The effect record for `o` this frame. */
   on(o: T.Object3D): Effect {
@@ -170,23 +214,23 @@ export class Effects {
   private base(o: T.Object3D) {
     let b = this.bases.get(o);
     const w = b?.written;
-    const moved =
-      !b ||
-      !w ||
-      !o.position.equals(w.position) ||
-      !o.quaternion.equals(w.quaternion) ||
-      !o.scale.equals(w.scale) ||
-      o.visible !== w.visible;
-    if (moved) {
-      b = { position: o.position.clone(), quaternion: o.quaternion.clone(), scale: o.scale.clone(), visible: o.visible };
+    if (!b || !w) {
+      b = { ...poseOf(o), visible: o.visible };
       this.bases.set(o, b);
+      return b;
     }
-    return b!;
+    // Only what was changed from outside is new; the rest still holds this layer's own effects.
+    if (!o.position.equals(w.position)) b.position.copy(o.position);
+    if (!o.quaternion.equals(w.quaternion)) b.quaternion.copy(o.quaternion);
+    if (!o.scale.equals(w.scale)) b.scale.copy(o.scale);
+    if (o.visible !== w.visible) b.visible = o.visible;
+    return b;
   }
   /** Writes this frame's effects and restores objects no longer affected. */
   commit() {
+    const held = this.held?.o;
     for (const o of this.touched)
-      if (!this.effects.has(o)) {
+      if (!this.effects.has(o) && o !== held) {
         const b = this.bases.get(o);
         if (b) {
           o.position.copy(b.position);
@@ -197,8 +241,11 @@ export class Effects {
         }
         this.restoreMaterials(o);
       }
+    const heldBefore = held && this.touched.has(held);
     this.touched = new Set(this.effects.keys());
+    if (heldBefore) this.touched.add(held);
     for (const [o, e] of this.effects) {
+      if (o === held) continue;
       const b = this.base(o);
       o.position.copy(e.position ?? b.position).add(e.offset);
       o.quaternion.copy(b.quaternion);

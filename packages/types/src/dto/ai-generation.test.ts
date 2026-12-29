@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LESSON_CONTENT_GENERATION_VERSION } from './ai-generation';
-import { lessonPlanRequestSchema, lessonPlanSchema } from './lesson-plan';
+import { learnerLessonPlan, lessonPlanRequestSchema, lessonPlanSchema } from './lesson-plan';
 import { lessonTemplate } from './lesson-template';
 
 test('legacy lesson plans remain readable and generated plans retain provenance', () => {
@@ -12,6 +12,10 @@ test('legacy lesson plans remain readable and generated plans retain provenance'
   }));
   const legacy = lessonPlanSchema.parse(JSON.parse(JSON.stringify(base)));
   assert.equal(legacy.generationProvenance, undefined);
+
+  // The lesson's own voice is optional, kept on saving and sent to learners.
+  assert.equal(legacy.voice, undefined);
+  assert.equal(learnerLessonPlan(lessonPlanSchema.parse({ ...base, voice: 'Kabir' })).voice, 'Kabir');
 
   const provenance = {
     ...LESSON_CONTENT_GENERATION_VERSION,

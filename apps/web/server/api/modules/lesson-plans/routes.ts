@@ -635,6 +635,9 @@ export async function lessonPlanRoutes(
       const plan = await ownedPlan(db, p, id);
       if (plan.revision !== input.revision)
         throw new ConflictError('This draft changed. Generate a fresh proposal.');
+      // Proposals made elsewhere may not carry the teacher's voice for the lesson.
+      const voice = def.voice ?? (plan.definition as { voice?: string } | null)?.voice;
+      if (voice) def.voice = voice;
       return {
         plan: await db.lessonPlan.update({
           where: { id },

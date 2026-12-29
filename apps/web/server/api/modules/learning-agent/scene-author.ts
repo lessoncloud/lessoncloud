@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { withTenant } from '@lessoncloud/db';
 import { detectLessonLanguage, LESSON_LANGUAGES } from '@lessoncloud/types';
-import { mergeSceneOps, NOTHING_VISIBLE, readSceneAnswer, reviewSceneAnswer, simLayer, vec3, type ProjectLike, type SceneAnswerReview } from '@lessoncloud/types/scene';
+import { mergeSceneOps, NOTHING_VISIBLE, readSceneAnswer, reviewSceneAnswer, sceneProgress, simLayer, vec3, type ProjectLike, type SceneAnswerReview, type SceneBuildEvent } from '@lessoncloud/types/scene';
 import type { ApiApp } from '../../lib/router';
 import type { ApiEnv } from '../../env';
 import { AiError, aiConfig, chat, requireAi, type ChatMessage } from '../../lib/ai';
-import { ConflictError } from '../../lib/errors';
+import { AppError, ConflictError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { prompt as promptOf } from '@lessoncloud/db/ai-prompt-store';
 import { SCENE_AUTHOR_VERSION, sceneAuthorValues } from './scene-author-prompt';
@@ -18,6 +18,9 @@ import { SCENE_AUTHOR_VERSION, sceneAuthorValues } from './scene-author-prompt';
  * applies them to a copy of the scene and checks the result (broken references, bad formulas,
  * unknown components, too many particles); if anything is wrong it asks the AI once for corrections.
  * The browser then applies the same changes itself, as one undo step.
+ *
+ * With `Accept: application/x-ndjson` it answers with one `SceneBuildEvent` per line as the work
+ * happens, then a last line `{ status, result }`.
  */
 
 const part = z
@@ -109,7 +112,7 @@ export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
   app.post(
     '/learning/scenes/author',
     { preHandler: app.authenticate, bodyLimit: 2_097_152, config: { rateLimit: { max: 12, timeWindow: '1 minute' } } },
-    async (request) => {
+    async (request, reply) => {
       const p = request.principal!;
       requirePrivateAuthor(p);
       const deadline = Date.now() + BUDGET_MS;
@@ -117,108 +120,160 @@ export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
       const input = requestBody.parse(request.body);
       const project = input.project as unknown as ProjectLike;
 
-      const libraryRows = await withTenant(p.tenantId, (db) =>
-        db.learningSource.findMany({
-          where: { ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready', storagePath: 'mss:glb' },
-          select: { id: true, title: true },
-          orderBy: { createdAt: 'desc' },
-          take: 60,
-        }),
-      );
-      const library = new Set(libraryRows.map((row) => row.id));
-      const detected = detectLessonLanguage(input.request);
-      const languageLine = detected
-        ? `Write all text people read in ${languageName(detected)}.`
-        : 'Write all text people read in the same language as the REQUEST.';
+      const build = async (tell: (event: SceneBuildEvent) => void) => {
 
-      const outline = input.outline.length
-        ? input.outline
-        : project.parts.map(({ id, name, shape, position, rotation, scale, label }) => ({ id, name, shape, position, rotation, scale, label }));
-      const simText = project.sim ? compact(project.sim) : '';
-      const user = [
-        `REQUEST: ${input.request}`,
-        languageLine,
-        `SCENE: ${compact({ title: project.title, goal: project.goal, sky: project.sky, ground: project.ground, shots: project.shots.map((s) => ({ id: s.id, title: s.title })) })}`,
-        outline.length
-          ? `OUTLINE of existing scene objects (ids for "part:<id>"; centre/size are world space; rotation in degrees):\n${compact(outline)}`
-          : 'The scene has no models or shapes yet.',
-        simText
-          ? simText.length < 60_000
-            ? `CURRENT SIMULATION LAYER (edit it with update/remove using these ids):\n${simText}`
-            : `CURRENT SIMULATION LAYER is large; its ids: ${compact({
-                entities: project.sim!.entities.map((e) => e.id),
-                paths: project.sim!.paths.map((x) => x.id),
-                behaviours: project.sim!.behaviours.map((b) => b.id),
-                controls: project.sim!.controls.map((c) => c.id),
-                hotspots: project.sim!.hotspots.map((h) => h.id),
-                state: project.sim!.state,
-                derived: project.sim!.derived,
-              })}`
-          : 'There is no simulation layer yet.',
-        libraryRows.length
-          ? `LIBRARY (the teacher's own 3D models; use with addLibraryModel only when they fit):\n${libraryRows.map((r) => `${r.id}: ${r.title}`).join('\n')}`
-          : 'LIBRARY: empty.',
-      ].join('\n\n');
+        const libraryRows = await withTenant(p.tenantId, (db) =>
+          db.learningSource.findMany({
+            where: { ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready', storagePath: 'mss:glb' },
+            select: { id: true, title: true },
+            orderBy: { createdAt: 'desc' },
+            take: 60,
+          }),
+        );
+        const library = new Set(libraryRows.map((row) => row.id));
+        const detected = detectLessonLanguage(input.request);
+        const languageLine = detected
+          ? `Write all text people read in ${languageName(detected)}.`
+          : 'Write all text people read in the same language as the REQUEST.';
 
-      const system = await promptOf('scene.author', sceneAuthorValues());
-      const messages: ChatMessage[] = [
-        { role: 'system', content: system.text },
-        { role: 'user', content: user },
-      ];
-      const ask = async (list: ChatMessage[], temperature: number) => {
-        try {
-          return await chat(ai, list, { maxTokens: 8000, temperature, timeoutMs: 230_000, feature: 'scene_author', prompts: [system] });
-        } catch (error) {
-          if (error instanceof AiError)
-            throw new ConflictError(
-              error.status === 503
-                ? error.message
-                : error.retryable
-                  ? 'The AI is busy right now. Try again in a minute.'
-                  : 'The AI could not build this simulation.',
-              'AI_UNAVAILABLE',
-            );
-          throw error;
+        const outline = input.outline.length
+          ? input.outline
+          : project.parts.map(({ id, name, shape, position, rotation, scale, label }) => ({ id, name, shape, position, rotation, scale, label }));
+        const simText = project.sim ? compact(project.sim) : '';
+        const user = [
+          `REQUEST: ${input.request}`,
+          languageLine,
+          `SCENE: ${compact({ title: project.title, goal: project.goal, sky: project.sky, ground: project.ground, shots: project.shots.map((s) => ({ id: s.id, title: s.title })) })}`,
+          outline.length
+            ? `OUTLINE of existing scene objects (ids for "part:<id>"; centre/size are world space; rotation in degrees):\n${compact(outline)}`
+            : 'The scene has no models or shapes yet.',
+          simText
+            ? simText.length < 60_000
+              ? `CURRENT SIMULATION LAYER (edit it with update/remove using these ids):\n${simText}`
+              : `CURRENT SIMULATION LAYER is large; its ids: ${compact({
+                  entities: project.sim!.entities.map((e) => e.id),
+                  paths: project.sim!.paths.map((x) => x.id),
+                  behaviours: project.sim!.behaviours.map((b) => b.id),
+                  controls: project.sim!.controls.map((c) => c.id),
+                  hotspots: project.sim!.hotspots.map((h) => h.id),
+                  state: project.sim!.state,
+                  derived: project.sim!.derived,
+                })}`
+            : 'There is no simulation layer yet.',
+          libraryRows.length
+            ? `LIBRARY (the teacher's own 3D models; use with addLibraryModel only when they fit):\n${libraryRows.map((r) => `${r.id}: ${r.title}`).join('\n')}`
+            : 'LIBRARY: empty.',
+        ].join('\n\n');
+
+        const system = await promptOf('scene.author', sceneAuthorValues());
+        const messages: ChatMessage[] = [
+          { role: 'system', content: system.text },
+          { role: 'user', content: user },
+        ];
+        const asked = Date.now();
+        const onUpdate = ({ started, text }: { started: boolean; text: string }) => {
+          if (text) tell({ step: 'progress', progress: sceneProgress(text) });
+          else if (started) tell({ step: 'writing' });
+          // Every worker is busy with someone else's request.
+          else if (Date.now() - asked > 5_000) tell({ step: 'waiting' });
+        };
+        const ask = async (list: ChatMessage[], temperature: number, follow = false) => {
+          try {
+            return await chat(ai, list, { maxTokens: 8000, temperature, timeoutMs: 230_000, feature: 'scene_author', prompts: [system], ...(follow ? { onUpdate } : {}) });
+          } catch (error) {
+            if (error instanceof AiError)
+              throw new ConflictError(
+                error.status === 503
+                  ? error.message
+                  : error.retryable
+                    ? 'The AI is busy right now. Try again in a minute.'
+                    : 'The AI could not build this simulation.',
+                'AI_UNAVAILABLE',
+              );
+            throw error;
+          }
+        };
+
+        const written = await ask(messages, 0.4, true);
+        tell({ step: 'progress', progress: sceneProgress(written) });
+        tell({ step: 'checking' });
+        let best = judge(written, project, input.pieces, library, input.request);
+        const usable = best.ops.length > 0 && !best.problems.includes(NOTHING_VISIBLE);
+        if (best.problems.length && (!usable || deadline - Date.now() > REPAIR_NEEDS_MS)) {
+          tell({ step: 'fixing', problems: best.problems.length });
+          // One repair pass: only the corrections, put on top of what was already right.
+          const again = ask(
+              [
+                ...messages,
+                { role: 'assistant', content: best.text.slice(0, 60_000) },
+                {
+                  role: 'user',
+                  content: `The app found these problems:\n- ${best.problems.join('\n- ')}\n\nReply with only the corrected and missing changes, one JSON object per line. To correct something you added, add it again with the same id. Don't repeat changes that were fine.`,
+                },
+              ],
+              0.2,
+          );
+          // If the repair fails, a first answer that already shows something is kept.
+          const text = await (usable ? again.catch(() => null) : again);
+          const repaired = text === null ? best : judge(text, project, input.pieces, library, input.request, best);
+          if (repaired.ops.length && (repaired.problems.length < best.problems.length || !best.ops.length)) best = repaired;
         }
+        if (!best.ops.length || best.problems.includes(NOTHING_VISIBLE))
+          throw new ConflictError(
+            'The AI did not build anything you can see. Try again, or describe the objects you want in the simulation.',
+            'AI_BAD_ANSWER',
+          );
+        return {
+          summary: best.summary,
+          ops: best.ops,
+          warnings: best.problems.slice(0, 10),
+          provenance: {
+            service: SCENE_AUTHOR_VERSION.service,
+            contractVersion: SCENE_AUTHOR_VERSION.contractVersion,
+            promptSetVersion: SCENE_AUTHOR_VERSION.promptSetVersion,
+            formatVersion: SCENE_AUTHOR_VERSION.formatVersion,
+            at: new Date().toISOString(),
+          },
+        };
       };
 
-      let best = judge(await ask(messages, 0.4), project, input.pieces, library, input.request);
-      const usable = best.ops.length > 0 && !best.problems.includes(NOTHING_VISIBLE);
-      if (best.problems.length && (!usable || deadline - Date.now() > REPAIR_NEEDS_MS)) {
-        // One repair pass: only the corrections, put on top of what was already right.
-        const again = ask(
-            [
-              ...messages,
-              { role: 'assistant', content: best.text.slice(0, 60_000) },
-              {
-                role: 'user',
-                content: `The app found these problems:\n- ${best.problems.join('\n- ')}\n\nReply with only the corrected and missing changes, one JSON object per line. To correct something you added, add it again with the same id. Don't repeat changes that were fine.`,
+      if (request.headers.accept !== 'application/x-ndjson') return build(() => {});
+      const encoder = new TextEncoder();
+      let closed = false;
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          let last = '';
+          const send = (line: object) => {
+            const text = JSON.stringify(line);
+            if (closed || text === last) return;
+            last = text;
+            controller.enqueue(encoder.encode(text + '\n'));
+          };
+          try {
+            send({ status: 200, result: await build(send) });
+          } catch (error) {
+            const known = error instanceof AppError && error.expose;
+            if (!known) request.log.error({ err: error }, 'scene build failed');
+            send({
+              status: known ? error.statusCode : 500,
+              result: {
+                message: known ? error.message : 'The simulation could not be built. Try again.',
+                code: known ? error.code : 'INTERNAL',
               },
-            ],
-            0.2,
-        );
-        // If the repair fails, a first answer that already shows something is kept.
-        const text = await (usable ? again.catch(() => null) : again);
-        const repaired = text === null ? best : judge(text, project, input.pieces, library, input.request, best);
-        if (repaired.ops.length && (repaired.problems.length < best.problems.length || !best.ops.length)) best = repaired;
-      }
-      if (!best.ops.length || best.problems.includes(NOTHING_VISIBLE))
-        throw new ConflictError(
-          'The AI did not build anything you can see. Try again, or describe the objects you want in the simulation.',
-          'AI_BAD_ANSWER',
-        );
-      return {
-        summary: best.summary,
-        ops: best.ops,
-        warnings: best.problems.slice(0, 10),
-        provenance: {
-          service: SCENE_AUTHOR_VERSION.service,
-          contractVersion: SCENE_AUTHOR_VERSION.contractVersion,
-          promptSetVersion: SCENE_AUTHOR_VERSION.promptSetVersion,
-          formatVersion: SCENE_AUTHOR_VERSION.formatVersion,
-          at: new Date().toISOString(),
+            });
+          } finally {
+            if (!closed) controller.close();
+          }
         },
-      };
+        cancel() {
+          closed = true;
+        },
+      });
+      reply
+        .header('Cache-Control', 'no-store')
+        .header('X-Accel-Buffering', 'no')
+        .type('application/x-ndjson');
+      return reply.send(stream);
     },
   );
 }
