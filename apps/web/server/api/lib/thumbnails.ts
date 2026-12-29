@@ -1,5 +1,6 @@
 import { after } from 'next/server';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
+import { prompt as promptOf } from '@lessoncloud/db/ai-prompt-store';
 import { THUMBNAIL_CREDITS } from '@/lib/credit-rates';
 import { aiConfig, runAiJob } from './ai';
 import { chargeCredits, creditBalanceOf } from './credit-ledger';
@@ -53,31 +54,27 @@ export function lessonThumbnailPrompt(definition: unknown) {
     .join('\n');
 }
 
-const BRIEF_SYSTEM =
-  'You describe a cover picture for an educational topic, for an image model. Answer with one ' +
-  'paragraph of at most 60 words describing only what is visible: the concrete objects, materials, ' +
-  'living things, places or natural processes of the topic, arranged as one clear scene. Never ' +
-  'include children, students, teachers or people posing; include people only when the topic is ' +
-  'about people, history or the human body, and then as part of the subject. Never mention ' +
-  'classes, grades, lessons, learners, text, labels or words. No preamble.';
-
 /** One concrete picture description for a lesson, from the text model. Falls back to null. */
 async function pictureBrief(ai: NonNullable<ReturnType<typeof aiConfig>>, about: string) {
   try {
+    const system = await promptOf('cover.brief');
     const r = await runAiJob<{ text?: string }>(
       ai,
       {
         type: 'chat',
         messages: [
-          { role: 'system', content: BRIEF_SYSTEM },
+          { role: 'system', content: system.text },
           { role: 'user', content: about },
         ],
         json: false,
+        prompts: [system.id],
         maxTokens: 200,
         temperature: 0.6,
         timeoutSeconds: 60,
       },
       60_000,
+      undefined,
+      'cover_brief',
     );
     const text = clip(r.text, 600)
       .replace(/^["'“]|["'”]$/g, '')

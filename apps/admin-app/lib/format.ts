@@ -71,6 +71,10 @@ const ACTIONS: Record<string, string> = {
   'platform.feedback.resolved': 'Resolved feedback',
   'platform.announcement.sent': 'Sent an announcement',
   'platform.announcement.withdrawn': 'Withdrew an announcement',
+  'platform.email_template.saved': 'Changed an email',
+  'platform.email_template.reset': 'Reset an email to its default',
+  'platform.prompt.saved': 'Saved an AI prompt version',
+  'platform.prompt.activated': 'Changed the AI prompt in use',
   'platform.audit.exported': 'Exported the audit log',
 };
 export const PLATFORM_ACTIONS = Object.keys(ACTIONS);

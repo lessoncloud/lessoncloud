@@ -16,8 +16,11 @@
  *
  * Job payloads the web app sends (apps/web/server/api/lib/ai.ts):
  *   { "type": "chat", "messages": [...], "json": bool, "maxTokens"?: int, "temperature"?: float,
- *     "timeoutSeconds"?: int, "progress"?: bool }   (progress: post the answer while it is written)
- *   -> result { "text": "...", "usage"?: { "input": int, "output": int } }
+ *     "timeoutSeconds"?: int,
+ *     "progress"?: bool,   post the answer while it is written
+ *     "library"?: {"query", "class", "board"?, "country"?, "subject"?, "limit"} }   textbook passages (API.md of the AI service)
+ *   -> result { "text": "...", "usage"?: { "input": int, "output": int },
+ *               "books"?: [{ "title", "pages" }] ([] when nothing fitted) or "refused" }
  *   { "type": "image", "prompt": "...", "size"?: "1024x1024" }
  *   -> result { "mime": "image/png", "base64": "...", "bytes": int, "size": "WxH" }
  *   { "type": "speech", "text": "...", "voice"?: "Mary" }
@@ -59,7 +62,7 @@ function logLine(string $text): void
     fwrite(STDOUT, gmdate('Y-m-d H:i:s') . "Z  {$text}\n");
 }
 
-/** POST/GET JSON. Returns [status, decoded body or null, error text]. Never throws. */
+/** POST/GET JSON. Returns [status, decoded body or null, error text, books used or null]. Never throws. */
 function http(string $method, string $url, array $headers, ?array $body, int $timeout): array
 {
     $ch = curl_init($url);
@@ -71,6 +74,14 @@ function http(string $method, string $url, array $headers, ?array $body, int $ti
         $h[] = 'Content-Type: application/json';
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
+    $books = null;
+    curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($ch, string $line) use (&$books): int {
+        // The AI service lists the textbook pages it gave the model in this header.
+        if (stripos($line, 'X-LessonCloud-Sources:') === 0) {
+            $books = json_decode(trim(substr($line, 22)), true);
+        }
+        return strlen($line);
+    });
     curl_setopt_array($ch, [
         CURLOPT_CUSTOMREQUEST  => $method,
         CURLOPT_HTTPHEADER     => $h,
@@ -83,7 +94,7 @@ function http(string $method, string $url, array $headers, ?array $body, int $ti
     $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $error = $raw === false ? curl_error($ch) : '';
     $data = is_string($raw) ? json_decode($raw, true) : null;
-    return [$status, is_array($data) ? $data : null, $error];
+    return [$status, is_array($data) ? $data : null, $error, is_array($books) ? array_slice($books, 0, 20) : null];
 }
 
 function jobs(string $action, array $fields = []): array
@@ -227,6 +238,10 @@ function runChat(array $p, string $jobId): array
         $body['temperature'] = max(0, min(2, (float)$p['temperature']));
     }
     $timeout = is_int($p['timeoutSeconds'] ?? null) ? max(10, min(300, $p['timeoutSeconds'])) : 90;
+    $library = $p['library'] ?? null;
+    if (is_array($library) && $library !== []) {
+        $body['library'] = $library;
+    }
     if (!empty($p['progress'])) {
         $posted = microtime(true);
         $wanted = true;
@@ -254,7 +269,14 @@ function runChat(array $p, string $jobId): array
         }
         // Streaming was refused or gave nothing: ask again the plain way.
     }
-    [$status, $data, $error] = ai('POST', '/v1/chat/completions', $body, $timeout);
+    [$status, $data, $error, $books] = ai('POST', '/v1/chat/completions', $body, $timeout);
+    if (isset($body['library']) && ($status === 400 || $status === 403)) {
+        // The textbooks were refused. A lesson without them is better than no lesson.
+        logLine("textbooks not used: HTTP {$status} " . substr((string)($data['error']['message'] ?? ''), 0, 140));
+        unset($body['library']);
+        $books = 'refused';
+        [$status, $data, $error] = ai('POST', '/v1/chat/completions', $body, $timeout);
+    }
     if ($status !== 200 || !$data) {
         throw aiFailure($status, $data, $error);
     }
@@ -262,7 +284,11 @@ function runChat(array $p, string $jobId): array
     if (!is_string($text) || trim($text) === '') {
         throw new JobFailure('The AI service returned an empty answer.', true);
     }
-    return chatResult($text, $data['usage'] ?? null);
+    $result = chatResult($text, $data['usage'] ?? null);
+    if (is_array($library) && $library !== [] && $books !== null) {
+        $result['books'] = $books;
+    }
+    return $result;
 }
 
 function fileResult(string $bytes, string $mime, array $extra): array
@@ -348,6 +374,13 @@ if ($checkOnly) {
     [$s1, $d1] = ai('GET', '/v1/models', null, 20);
     $models = array_map(fn ($m) => ($m['id'] ?? '?') . (($m['ready'] ?? false) ? '' : ' (not ready)'), $d1['data'] ?? []);
     echo $s1 === 200 ? 'AI service: OK, models: ' . implode(', ', $models) . "\n" : "AI service: FAILED, HTTP {$s1}\n";
+    // Lessons still work without the textbooks, so this doesn't fail the check.
+    [$s3] = ai('POST', '/v1/library/search', ['query' => 'irrigation', 'class' => 10, 'limit' => 1], 60);
+    echo match ($s3) {
+        200     => "Textbooks: OK\n",
+        403     => "Textbooks: REFUSED. Give this key the permission Embeddings in the AI control panel.\n",
+        default => "Textbooks: FAILED, HTTP {$s3}\n",
+    };
     // An unknown action proves the token and env without touching any job.
     [$s2, $d2] = jobs('ping');
     $ok = $s2 === 400 && ($d2['error'] ?? '') === 'unknown_action';

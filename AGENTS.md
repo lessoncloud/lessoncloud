@@ -106,6 +106,9 @@ when it stops being true. Never put secrets here.
   keeps its own `__Host-lc_admin` session. Academy has no session: its header calls
   `/api/v1/auth/me?optional=true` on lessoncloud.app with credentials. Both admin and academy
   origins must be in the web app's `CORS_ORIGINS`. Details: `docs/admin-app.md`.
+- **Admin passkeys (since 2026-12-29):** they need the table from migration 02; without it the portal hides them and My access says so.
+  localhost and the live portal share one database but not sign-in setups: a passkey works only at the address in its `site` column,
+  and an authenticator only where it was set up (each portal has its own `ADMIN_AUTH_SECRET`). Recovery codes work at both. See `docs/admin-app.md`.
 - **Lesson workspace (since 2026-12-28):** every prompt opens `/workspace/create` (full screen, no
   sidebar), `LessonWizard` in `apps/web/components/lesson-wizard.tsx`. It is one conversation: a
   question just gets an answer, a lesson request starts work at once, and a panel opens beside the
@@ -121,13 +124,14 @@ when it stops being true. Never put secrets here.
   (`buildSimulationPath`). Lesson sections without a 3D model get up to two AI pictures
   (`learning-agent/pictures.ts`, visual kind `picture`, 400 credits each), stored as small WebPs in
   `learning_sources`. Read aloud uses the AI voice since 2026-12-29 (see Voice).
-- **Harness map (since 2026-12-28):** `/harness` is a separate page; the user wants it kept out of the
-  product, so nothing links to it. It lists the person's real requests of the last day, each with its
-  path on the graph and a timeline (`lib/harness-requests.ts`, from `GET /learning/harness/requests`).
-  Messages come from a lesson open in another tab (`lib/harness-trace.ts` over a BroadcastChannel);
-  wrap new wizard requests in `traced()`, and set `trace` on `AiConfig` for steps of a longer job.
-  Boxes and examples are in `lib/harness-map.ts`; update it in the same change whenever an AI step,
-  its order or its fallback changes.
+- **How Leo works (in the admin portal since 2026-12-29):** the harness map is admin `/ai`; the user does not want it on the public site.
+  It shows everyone's AI requests of the last day (`apps/admin-app/server/ai.ts`, `lib/harness-requests.ts`) without what people
+  wrote; lesson titles only for the administrator's own work. Boxes and examples are in `apps/admin-app/lib/harness-map.ts`;
+  update it in the same change whenever an AI step, its order or its fallback changes. Set `trace` on `AiConfig` for steps of a longer job.
+- **AI prompts (since 2026-12-29):** every prompt text lives in `packages/db/src/ai-prompts.ts`, never inline. Use `prompt(key, values)`
+  and pass the result in `chat`'s `prompts`, so the version is recorded with the job. After changing a text bump its `version` and run
+  `npm run prompts:lock`. Admin `/prompts` shows the history, compares, edits and rolls back (migration 13); without a choice there the
+  code's text is used.
 - **Lesson builds (since 2026-12-28):** they run inside a web request that the host ends after 300 s, so
   `RUN_BUDGET_MS` stops AI work in time to save. An active `agent_turn` untouched for 6 minutes is
   expired. Three AI workers run on the database PC, and the AI service's speed varies tenfold; read
@@ -202,6 +206,10 @@ when it stops being true. Never put secrets here.
 - **Model Lab (since 2026-12-29):** `/workspace/model-lab` is the list of the person's models; importing is `/workspace/model-lab/new`.
 - **3D tools hide the sidebar (since 2026-12-29):** Model Lab, Build Simulation and Experience Gallery open with the sidebar
   collapsed to its icon rail; the person's own setting returns on leaving (`agent-workspace-shell.tsx`).
+- **Textbooks (RAG, since 2026-12-29):** retrieval only; the user does not want the platform to embed or save anything in the library.
+  Lessons for Class 1 to 12 send a `library` search (`apps/web/server/api/lib/textbooks.ts`) with the outline and writing calls; the AI service adds
+  the passages. Board: the request, then the lesson being changed, then the teaching profile. Never substitute another board's books. The
+  worker returns the pages used as `books`, shown on admin `/ai`. The worker's AI key needs the permission Embeddings.
 - **Editing simulation objects (since 2026-12-29):** simulation entities are selected like scene parts (list or click; the editor
   keeps them as `sim:<id>`) and use the same move/rotate/scale tools. While one is dragged, `Effects.grab/release`
   (`apps/web/lib/sim/runtime.ts`) keeps its animation out of the saved position. Moving an orbiting object moves the orbit's

@@ -8,7 +8,7 @@ import { z } from 'zod';
  */
 export const LESSON_CONTENT_GENERATION_VERSION = {
   serviceId: 'lesson.content',
-  serviceVersion: '1.10.0',
+  serviceVersion: '1.11.0',
   promptSetVersion: '1.10.0',
   outputSchemaVersion: 4,
 } as const;
@@ -42,5 +42,5 @@ export const HOME_INTENT_VERSION = {
   serviceId: 'home.intent', serviceVersion: '1.3.0', promptSetVersion: '1.3.0', outputSchemaVersion: 3,
 } as const;
 export const LESSON_OUTLINE_VERSION = {
-  serviceId: 'lesson.outline', serviceVersion: '1.3.0', promptSetVersion: '1.4.0', outputSchemaVersion: 2,
+  serviceId: 'lesson.outline', serviceVersion: '1.4.0', promptSetVersion: '1.4.0', outputSchemaVersion: 2,
 } as const;

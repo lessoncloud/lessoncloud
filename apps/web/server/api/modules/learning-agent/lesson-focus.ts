@@ -8,6 +8,7 @@ import {
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
 import { aiConfig, chat, parseJsonAnswer } from '../../lib/ai';
+import { prompt as promptOf } from '@lessoncloud/db/ai-prompt-store';
 
 /**
  * What a lesson is for: Leo suggests four to six learning objectives and a few subject names from
@@ -102,29 +103,18 @@ export function lessonFocusRoutes(app: ApiApp, env: ApiEnv) {
       const ai = aiConfig(env, request_.principal!);
       if (!ai) return rules;
       try {
+        const system = await promptOf('lesson.focus', {
+          bloomLevels: bloomLevels.join(', '),
+          templates: PRESENTATION_TEMPLATES.map((t) => t.id + ' = ' + t.headline).join(' | '),
+          taxonomy,
+        });
         const text = await chat(
           ai,
           [
-            {
-              role: 'system',
-              content: [
-                'You help a teacher in India plan one lesson. From their request, suggest what students should learn.',
-                'Reply with JSON only: {"objectives":["…"],"subjects":["…"],"topics":["…"],"bloomLevels":["Understand"],"templateId":"freeform","classification":{"categoryId":"physics","subcategoryId":"optics"}}.',
-                'Return 2–4 concise lesson topics, most relevant first. Keep subjects broader than topics.',
-                'For each objective in order choose one exact Bloom level: ' + bloomLevels.join(', ') + '. Use the observable task. Include higher-order tasks when appropriate.',
-                'Recommend the single best classroom template by ID based on the objective, evidence and topic. Options: ' +
-                  PRESENTATION_TEMPLATES.map(t => t.id + ' = ' + t.headline).join(' | '),
-                'Select one exact categoryId and one of its own subcategoryId values. Use only these pairs:\n' + taxonomy,
-                '- objectives: 4 to 6 different learning objectives for this one lesson. Each starts with an observable verb ' +
-                  '(Explain, Identify, Compare, Predict, Calculate, Design, Evaluate…), is specific to the topic, at most 16 words, ' +
-                  'and suits the class level. Mix recall, understanding and application.',
-                '- subjects: 2 to 5 school or college subject names this lesson could belong to, most likely first, ' +
-                  'each one to three words ("Physics", "Mechanical engineering", "Biology").',
-              ].join('\n'),
-            },
+            { role: 'system', content: system.text },
             { role: 'user', content: `${audience ? `Class: ${audience}\n` : ''}${prompt}` },
           ],
-          { json: true, maxTokens: 850, temperature: 0.3, timeoutMs: 25_000, feature: 'lesson_focus' },
+          { json: true, maxTokens: 850, temperature: 0.3, timeoutMs: 25_000, feature: 'lesson_focus', prompts: [system] },
         );
         const parsed = answer.safeParse(parseJsonAnswer(text));
         if (!parsed.success) return rules;

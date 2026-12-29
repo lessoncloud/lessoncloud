@@ -11,8 +11,10 @@
 import { randomUUID } from 'node:crypto';
 import { after } from 'next/server';
 import { withTenant } from '@lessoncloud/db';
+import { keepBuiltIns, type PromptText } from '@lessoncloud/db/ai-prompt-store';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { ConflictError } from './errors';
+import type { TextbookSearch } from './textbooks';
 import { chargeCredits, requireCredits } from './credit-ledger';
 import { CREDIT_RATES, chatCredits, estimateTokens } from '../../../lib/credit-rates';
 
@@ -212,8 +214,12 @@ export async function chat(
     maxTokens?: number;
     temperature?: number;
     timeoutMs?: number;
+    /** Give the model passages from the textbooks of this board and class. */
+    library?: TextbookSearch;
     /** What the answer is for, recorded with its credit charge. */
     feature?: string;
+    /** The prompt versions the messages were made from, recorded with the call. */
+    prompts?: readonly PromptText[];
     /** Asks the worker to pass the answer on while it is written. */
     onUpdate?: JobUpdate;
   } = {},
@@ -235,9 +241,11 @@ export async function chat(
       json: !!options.json,
       ...(options.maxTokens ? { maxTokens: options.maxTokens } : {}),
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+      ...(options.library ? { library: options.library } : {}),
+      ...(options.prompts ? { prompts: [...new Set(options.prompts.flatMap((p) => p.id.split('+')))].filter(Boolean) } : {}),
       timeoutSeconds: Math.ceil(timeoutMs / 1000),
       ...(options.onUpdate ? { progress: true } : {}),
-      // The worker ignores this; it says which build and step the call was for.
+      // The worker ignores this and `prompts`; it says which build and step the call was for.
       ...(ai.trace ? { trace: { ...ai.trace, run: ai.runId ?? ai.lessonPlanId } } : {}),
     },
     timeoutMs,
@@ -257,6 +265,7 @@ export async function chat(
     allowed,
     options.onUpdate,
   );
+  afterwards(keepBuiltIns);
   const text = typeof result.text === 'string' ? result.text : '';
   if (!text.trim()) throw new AiError(502, 'The AI service returned an empty answer.');
   return text;

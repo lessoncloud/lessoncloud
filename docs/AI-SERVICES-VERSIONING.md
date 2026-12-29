@@ -17,23 +17,33 @@ This is the source-of-truth for AI contract, prompt, model, and output-schema ve
 
 Use independent semantic versions (`MAJOR.MINOR.PATCH`). Major means an incompatible contract or meaning change; minor means a behaviorally meaningful compatible addition; patch means a correction with no intended contract change. Prompt changes always get their own prompt-set version even when the service contract remains stable. Never use one sitewide version number as a substitute for these dimensions.
 
+## Prompt registry and rollback
+
+Every system prompt and task instruction is in `packages/db/src/ai-prompts.ts`, one entry per prompt with its own version. Code calls `prompt(key, values)` (`packages/db/src/ai-prompt-store.ts`) and never holds prompt text of its own. The only exceptions are two one-line roles (quiz check, picture planning) and the style sentences sent to the image model (`lib/thumbnails.ts`, `pictures.ts`).
+
+- **To change a prompt in code:** edit the text, bump its `version`, run `npm run prompts:lock`, bump the service's prompt set below and add an entry under *Current change recorded*. `npm run prompts:test` fails when a text changed without a new version.
+- **To change one without a deploy:** admin portal, **AI prompts**. A saved version is named after the one it came from (`1.4.0-edit.1`), needs a note, and is never changed or deleted. It is refused when it lost a value or an answer field the code reads.
+- **To roll back:** open the prompt, pick an earlier version, **Use**. It takes effect within about a minute, or within five on a server that was idle. Without a choice the built-in text is used, also when the database can't be read.
+- **What ran:** each `chat` job carries `prompts`, the exact versions used, such as `["lesson.outline@1.4.0", "lesson.outline.draft@1.4.0"]`. The admin portal's **How Leo works** shows them per call. `generationProvenance` in a lesson records the built-in prompt set only, so for an edited prompt look at the jobs of that build (`trace.run`).
+- **Storage:** `ai_prompt_versions` and `ai_prompt_active` (migration 13). The live site adds its built-in texts to the history, so old wording stays readable after the code changes. The history starts with that migration; older texts are in git.
+
 ## Current registry
 
 The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-generation.ts` is the code-level registry for the lesson writer. Update the constant and this table together.
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.10.0` | `1.10.0` | `LessonPlan` output `4` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.11.0` | `1.10.0` | `LessonPlan` output `4` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
-| `lesson.outline` | `1.3.0` | `1.4.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
+| `lesson.outline` | `1.4.0` | `1.4.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
 | `lesson.chat` | `1.0.0` | `1.0.0` | Reading 1 (`{ kind, reply }`) | `LESSON_CHAT_VERSION`. `converse` in `apps/web/server/api/modules/learning-agent/lesson-wizard.ts` (route `POST /learning/lesson-wizard/turn`). Leo reads whether a message is a question, a change or a model search, and answers questions. Nothing it writes is saved in a lesson. |
 | `home.intent` | `1.3.0` | `1.3.0` | Intent 3 (`simulation`, `chat`, `reply`); request takes optional `history` | `HOME_INTENT_VERSION`. `apps/web/server/api/modules/learning-agent/home-intent.ts` (route `POST /learning/home/intent`). |
 | Prompt interpretation (rules) | Unversioned | Unversioned | Intent | Deterministic parsing of class, length, language and format. |
 | Image generation and 3D processing | Worker-owned; not reliably recorded in this repo | Worker-owned | Asset/media schemas | Queued to Leo/Mig. Version worker prompts, model revisions, preprocessing and postprocessing in the worker registry, then return provenance with outputs. |
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
 | `worker.media` (image + speech job types) | `1.0.0` | None (caller supplies the prompt or text) | `{ mime, base64, bytes, size \| voice }` | `cpanel/gateway/worker/worker.php` job types `image` (`/v1/images/generations`, PNG, sizes 256–2048) and `speech` (`/v1/audio/speech`, WAV, optional voice). Files return inline, capped at 3 MB base64 to fit jobs.php's 4 MB limit. `voice.read` queues `speech`; pictures and covers queue `image`. The model revision is the AI service's and is not yet returned. Existing `chat` jobs are unchanged. |
-| `worker.chat` usage (chat job result) | `1.1.0` | Unchanged | `{ text, usage?: { input, output } }` | `cpanel/gateway/worker/worker.php` `runChat` now also returns the AI service's token counts when it reports them. The app (`apps/web/server/api/lib/ai.ts`) charges credits from them, and estimates from the text when they are absent, so older workers keep working. Prompts, routing and answers are unchanged. |
+| `worker.chat` (chat jobs: usage, textbooks) | `1.2.0` | Unchanged | `{ text, usage?: { input, output } }` | `cpanel/gateway/worker/worker.php` `runChat` now also returns the AI service's token counts when it reports them. The app (`apps/web/server/api/lib/ai.ts`) charges credits from them, and estimates from the text when they are absent, so older workers keep working. Prompts, routing and answers are unchanged. Since 1.2.0 a job may carry `library`, a textbook search passed on to the AI service, and the result then lists the `books` used. |
 | `scene.author` | `1.4.0` | `1.4.0` | Scene changes over sim format `1` | `apps/web/server/api/modules/learning-agent/scene-author.ts` (route `POST /learning/scenes/author`) and `scene-author-prompt.ts` (`SCENE_AUTHOR_VERSION`). Builds or changes a Scene Builder scene: the AI answers with a list of changes (`packages/types/src/scene/ops.ts`), never code. The server applies them to a copy, checks the result (`reviewSceneAnswer`, `checkSim`) and asks once for a fix. Each AI edit stamps `project.sim.provenance`. The simulation format (`SIM_FORMAT_VERSION`, `packages/types/src/scene/schema.ts`) is an editor/content format, versioned separately. |
 | `thumbnail.cover` | `1.1.0` | `1.1.0` | One 1024×576 WebP picture, no text | `apps/web/server/api/lib/thumbnails.ts` (`THUMBNAIL_PROMPT_VERSION`), routes `GET /thumbnails/:type/:id` and `POST /thumbnails/:type/:id/regenerate`. Cover pictures for lessons and simulations, drawn by the AI worker's image job (`qwen-image-2.1-turbo`) from the title, audience, subject and summary (lessons) or the objects and first caption (simulations). Compressed with `sharp` to WebP, highest quality under 1 MB (typically 20–60 KB), stored in `content_thumbnails` with provenance (`service`, `promptVersion`, `quality`, `createdAt`). Made once when a lesson or simulation is first saved, charged `THUMBNAIL_CREDITS` after it is saved. |
 | `voice.read` | `1.0.0` | None (the text is read as it is) | `{ mime, audio }`, WAV | `apps/web/server/api/modules/voice/routes.ts` (`VOICE_VERSION`, route `POST /voice`), voices in `apps/web/lib/voice-text.ts`. Reads lesson text, labels, simulation notes and Leo's replies aloud with the worker's `speech` job. |
@@ -89,6 +99,23 @@ For each new or revised durable AI job, the target envelope is:
 The worker must echo the resolved provider/model revision and the exact contract versions in its result. Retry the version pinned on the original job, not the latest registry entry. Keep the job payload compatible with deployed workers during rolling releases.
 
 ## Current change recorded
+
+### Prompt registry (2026-12-29)
+
+- **Moved, not changed:** all prompts went from inline code to the registry. Old and new code were run side by side on 93 cases (lessons, outlines, chat, goals, models, labels, simulations) and sent the same 899 messages, character for character. No prompt set version changes.
+- **Job payload:** `chat` jobs may carry `prompts`. The worker ignores it. Cover descriptions are now recorded under the feature `cover_brief` instead of `chat`.
+- **Textbook search:** the writing calls search by the lesson's topic instead of its title, because a catchy title finds other pages.
+- **Harness map:** moved from the web app's `/harness` to the admin portal. The web page, its endpoint and its browser tracing are gone.
+
+### Textbook passages: `lesson.content` 1.11.0, `lesson.outline` 1.4.0 and `worker.chat` 1.2.0 (2026-12-29)
+
+- **Input:** lessons for Classes 1 to 12 send a `library` search (`apps/web/server/api/lib/textbooks.ts`): topic, class, subject, and the board, or the country when no board is known. The board comes from the request, then the lesson being changed, then the teaching profile (`teacher-board.ts`). The outline request may carry `curriculum`. The AI service finds up to five passages in its textbook library and gives them to the model. College and general lessons send none.
+- **Calls:** the outline, and the summary, sections, quiz and teach-back calls, including their retry. The quiz check, slides and pictures don't use it. Attached material is still sent as before.
+- **Fallback:** if the AI service refuses the search (HTTP 400 or 403), the worker asks again without it.
+- **Result:** the worker returns `books`: the titles and pages used, `[]` when nothing fitted, or `"refused"`. The admin portal shows it. It is not saved in the lesson.
+- **Retrieval only:** the books' embeddings are made beforehand on the AI computer. At run time only the search words are embedded, and nothing is added to the library.
+- **Cost:** charged on the tokens the AI service reports. The balance check before the call doesn't count the passages.
+- **Compatibility:** additive. Our prompt sets, output schemas and stored lessons are unchanged. An older worker ignores `library`, so replace the running workers to turn textbooks on.
 
 ### Simulation progress: `scene.author` 1.4.0 (2026-12-29)
 

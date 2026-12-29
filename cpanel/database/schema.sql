@@ -653,6 +653,7 @@ CREATE TABLE `platform_passkeys` (
     `id` CHAR(64) NOT NULL,
     `user_id` CHAR(36) NOT NULL,
     `access_hash` CHAR(64) NOT NULL,
+    `site` VARCHAR(253) NOT NULL DEFAULT 'admin.lessoncloud.app',
     `credential_id` TEXT NOT NULL,
     `public_key` TEXT NOT NULL,
     `counter` BIGINT NOT NULL DEFAULT 0,
@@ -1012,4 +1013,29 @@ CREATE TABLE IF NOT EXISTS email_templates (
   updated_by CHAR(36) NULL,
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (template_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Versions of the AI's prompts (migration 13). No row in ai_prompt_active means the built-in text.
+CREATE TABLE IF NOT EXISTS ai_prompt_versions (
+  id CHAR(36) NOT NULL,
+  prompt_key VARCHAR(60) NOT NULL,
+  version VARCHAR(40) NOT NULL,
+  text_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  body MEDIUMTEXT NOT NULL,
+  source VARCHAR(10) NOT NULL DEFAULT 'admin',
+  based_on VARCHAR(40) NULL,
+  note VARCHAR(400) NULL,
+  created_by CHAR(36) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY ai_prompt_versions_text (prompt_key, text_hash),
+  INDEX ai_prompt_versions_history (prompt_key, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_prompt_active (
+  prompt_key VARCHAR(60) NOT NULL,
+  version_id CHAR(36) NOT NULL,
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (prompt_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

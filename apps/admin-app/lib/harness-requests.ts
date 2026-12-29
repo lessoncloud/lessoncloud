@@ -1,11 +1,22 @@
 /**
- * Turns raw records (what the workspace traced, the AI calls and the lesson builds) into requests:
- * one message or build each, with the boxes it passed through and how long every part took.
+ * Turns raw records (the AI calls and the lesson builds) into requests: one build, or the calls a
+ * person made together, with the boxes it passed through and how long every part took.
  */
-import type { TraceState } from './harness-trace';
+
+/** The textbook search a call asked for, as sent by the web app's server/api/lib/textbooks.ts. */
+export interface BookSearch {
+  readonly class: string;
+  readonly board?: string;
+  readonly country?: string;
+  readonly subject?: string;
+}
+/** The pages the AI service gave the model. */
+export type BooksUsed = readonly { readonly title?: string; readonly pages?: readonly number[] }[] | 'refused';
 
 export interface AiCall {
   readonly id: string;
+  /** Tells people apart without naming them. */
+  readonly person: number;
   readonly feature: string;
   readonly status: string;
   readonly error: string | null;
@@ -18,9 +29,15 @@ export interface AiCall {
   readonly tokensIn: number | null;
   readonly tokensOut: number | null;
   readonly charsOut: number | null;
+  readonly library?: BookSearch | null;
+  /** Missing until the call is answered, and from a worker that doesn't report it. */
+  readonly books?: BooksUsed | null;
+  /** The prompt versions behind the call, such as `lesson.outline@1.4.0`. */
+  readonly prompts?: readonly string[] | null;
 }
 export interface Build {
   readonly id: string;
+  readonly person: number;
   readonly title: string | null;
   readonly status: string;
   readonly error: string | null;
@@ -29,7 +46,7 @@ export interface Build {
   readonly progress: readonly { id: string; label: string; status: string; detail?: string }[];
 }
 
-type Outcome = 'working' | 'done' | 'rules' | 'failed';
+export type Outcome = 'working' | 'done' | 'failed';
 
 /** One line of the timeline. Times are epoch milliseconds. */
 export interface Row {
@@ -42,10 +59,14 @@ export interface Row {
   /** The AI's part: queued, then picked up by the worker, then answered. */
   readonly ai?: { readonly queued: number; readonly started: number | null; readonly ended: number };
   readonly note: string;
+  /** Set when the call looked in the textbooks. */
+  readonly library?: { readonly where: string; readonly used: BooksUsed | null };
+  readonly prompts: readonly string[];
 }
 export interface HarnessRequest {
   readonly id: string;
-  readonly kind: 'message' | 'build' | 'earlier';
+  readonly kind: 'build' | 'calls';
+  readonly person: number;
   readonly title: string;
   readonly at: number;
   readonly to: number;
@@ -65,10 +86,12 @@ const FEATURE: Record<string, { node: string; label: string }> = {
   lesson_writer: { node: 'write', label: 'Write the lesson' },
   scene_author: { node: 'elsewhere', label: 'Build a simulation' },
   lesson_picture: { node: 'slides', label: 'Draw a picture' },
-};
-const NODE_LABEL: Record<string, string> = {
-  elsewhere: 'Build a simulation', router: 'Read the first message', focus: 'Suggest goals', modelplan: 'Plan 3D models',
-  outline: 'Write the outline', turn: 'Read the message', gate: 'Check and queue the build', models: 'Save the chosen model',
+  studio_marker_ideas: { node: 'elsewhere', label: 'Look at a 3D model' },
+  studio_markers: { node: 'elsewhere', label: 'Write labels for a model' },
+  voice: { node: 'elsewhere', label: 'Read aloud' },
+  cover_brief: { node: 'elsewhere', label: 'Describe a cover picture' },
+  // Covers before their description had a name of its own, and the image itself.
+  chat: { node: 'elsewhere', label: 'Make a cover picture' },
 };
 const OVER = ['completed', 'failed', 'cancelled', 'expired'];
 
@@ -85,13 +108,31 @@ export function speed(call: AiCall) {
 }
 const middle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
+/** What came out of the textbook search, in a few words. */
+function booksNote(library: Row['library']) {
+  if (!library) return '';
+  const { where, used } = library;
+  if (used === 'refused') return 'the AI service refused the textbook search';
+  // A worker from before 29 December 2026 drops the search and says nothing about it.
+  if (!used) return `asked for ${where}, but the worker did not report a search`;
+  if (!used.length) return `nothing in ${where} fitted`;
+  const pages = new Map<string, Set<number>>();
+  for (const { title = 'Untitled book', pages: found = [] } of used)
+    pages.set(title, new Set([...(pages.get(title) ?? []), ...found]));
+  const books = [...pages].map(([title, found]) => (found.size ? `${title} p. ${[...found].sort((a, b) => a - b).join(', ')}` : title));
+  return `used ${books.slice(0, 2).join('; ')}${books.length > 2 ? ` and ${books.length - 2} more` : ''}`;
+}
+
 function callRow(call: AiCall, now: number): Row {
   const queued = Date.parse(call.createdAt);
   const started = call.startedAt ? Date.parse(call.startedAt) : null;
   const running = call.status === 'queued' || call.status === 'active';
   const ended = running ? Math.max(now, queued) : call.finishedAt ? Date.parse(call.finishedAt) : (started ?? queued);
-  const known = FEATURE[call.feature] ?? { node: 'call', label: call.feature.replaceAll('_', ' ') };
+  const known = FEATURE[call.feature] ?? { node: 'call', label: call.feature.replaceAll('_', ' ') || 'AI call' };
   const perSecond = speed(call);
+  const library = call.library
+    ? { where: `${call.library.board ?? call.library.country ?? 'all'} books, Class ${call.library.class}`, used: call.books ?? null }
+    : undefined;
   return {
     id: call.id,
     node: call.step || known.node,
@@ -100,12 +141,15 @@ function callRow(call: AiCall, now: number): Row {
     to: ended,
     outcome: running ? 'working' : call.status === 'failed' ? 'failed' : 'done',
     ai: { queued, started, ended },
+    ...(library ? { library } : {}),
+    prompts: call.prompts ?? [],
     note:
       call.status === 'queued'
         ? 'waiting for a worker'
         : call.status === 'failed'
           ? call.error || 'failed'
           : [
+              running ? '' : booksNote(library),
               started && started - queued > 1000 ? `waited ${seconds(started - queued)}` : '',
               call.tokensOut ? `${call.tokensOut} tokens` : '',
               perSecond ? `${Math.round(perSecond)} characters a second` : '',
@@ -126,7 +170,6 @@ function findingOf(rows: readonly Row[], calls: readonly AiCall[], best: number,
     parts.push(`The AI service was slow: about ${Math.round(usual)} characters a second, against ${Math.round(best)} at its best today.`);
   if (slowest && slowest.to - slowest.from > 1000)
     parts.push(`Slowest step: ${slowest.label}, ${seconds(slowest.to - slowest.from)}.`);
-  if (!parts.length && rows.length && rows.every((r) => r.outcome === 'rules')) parts.push('Answered by rules on the page. No AI was asked.');
   return parts.join(' ');
 }
 
@@ -135,12 +178,9 @@ const outcomeOf = (rows: readonly Row[]): Outcome =>
     ? 'working'
     : rows.length && rows.every((r) => r.outcome === 'failed')
       ? 'failed'
-      : rows.length && rows.every((r) => r.outcome === 'rules')
-        ? 'rules'
-        : 'done';
+      : 'done';
 
 export function harnessRequests(
-  trace: TraceState,
   calls: readonly AiCall[],
   builds: readonly Build[],
   now: number,
@@ -161,62 +201,39 @@ export function harnessRequests(
     const mine = take(
       calls.filter(
         (c) =>
-          (c.feature === 'lesson_writer' || c.feature === 'lesson_picture') &&
+          c.person === build.person && (c.feature === 'lesson_writer' || c.feature === 'lesson_picture') &&
           // Older calls don't name their build; the time tells.
           (c.run ? c.run === build.id : Date.parse(c.createdAt) >= from && Date.parse(c.createdAt) <= to),
       ),
     );
     const rows = mine.map((c) => callRow(c, now)).sort((a, b) => a.from - b.from);
     requests.push({
-      id: build.id, kind: 'build', title: build.title || 'Change to a lesson', at: from, to, rows, build,
+      id: build.id, kind: 'build', person: build.person, title: build.title || 'Lesson', at: from, to, rows, build,
       outcome: !over ? 'working' : build.status === 'completed' ? 'done' : 'failed',
       finding: findingOf(rows, mine, best, build),
     });
   }
 
-  for (const turn of trace.turns) {
-    const mine: AiCall[] = [];
-    const rows = trace.events
-      .filter((e) => e.turn === turn.id)
-      .map((e): Row => {
-        // The nearest unclaimed call for the same step is the one this request made.
-        // A step that ended the moment it began never left the page.
-        const call = e.endedAt === e.startedAt ? undefined : [...free]
-          .filter((c) => FEATURE[c.feature]?.node === e.node && Math.abs(Date.parse(c.createdAt) - e.startedAt) < 15_000)
-          .sort((a, b) => Math.abs(Date.parse(a.createdAt) - e.startedAt) - Math.abs(Date.parse(b.createdAt) - e.startedAt))[0];
-        if (call) mine.push(...take([call]));
-        const ai = call && callRow(call, now);
-        const to = e.endedAt ?? Math.max(now, e.startedAt);
-        return {
-          id: `e${e.id}`, node: e.node, label: NODE_LABEL[e.node] ?? e.node, from: e.startedAt, to,
-          outcome: e.status === 'fallback' ? 'rules' : e.status,
-          ...(ai?.ai ? { ai: ai.ai } : {}),
-          note: e.status === 'fallback' ? 'by rules, without AI' : (ai?.note ?? ''),
-        };
-      });
-    requests.push({
-      id: `t${turn.id}`, kind: 'message', title: turn.message, at: turn.at,
-      to: Math.max(turn.at, ...rows.map((r) => r.to)), rows, outcome: outcomeOf(rows),
-      finding: findingOf(rows, mine, best),
-    });
+  // What one person's page asked for at the same moment was one request.
+  const groups: AiCall[][] = [];
+  const latest = new Map<number, AiCall[]>();
+  for (const call of [...free].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    const group = latest.get(call.person);
+    if (group && Date.parse(call.createdAt) - Date.parse(group[0]!.createdAt) <= 2500) group.push(call);
+    else {
+      const next = [call];
+      groups.push(next);
+      latest.set(call.person, next);
+    }
   }
-
-  // Calls from closed tabs or before a reload: those made together were one request.
-  let group: AiCall[] = [];
-  const close = () => {
-    if (!group.length) return;
+  for (const group of groups) {
     const rows = group.map((c) => callRow(c, now));
     requests.push({
-      id: group[0]!.id, kind: 'earlier', title: rows.map((r) => r.label).filter((l, i, all) => all.indexOf(l) === i).join(' + '),
+      id: group[0]!.id, kind: 'calls', person: group[0]!.person,
+      title: rows.map((r) => r.label).filter((l, i, all) => all.indexOf(l) === i).join(' + '),
       at: rows[0]!.from, to: Math.max(...rows.map((r) => r.to)), rows, outcome: outcomeOf(rows),
       finding: findingOf(rows, group, best),
     });
-    group = [];
-  };
-  for (const call of [...free].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-    if (group.length && Date.parse(call.createdAt) - Date.parse(group[0]!.createdAt) > 2500) close();
-    group.push(call);
   }
-  close();
   return requests.sort((a, b) => b.at - a.at);
 }

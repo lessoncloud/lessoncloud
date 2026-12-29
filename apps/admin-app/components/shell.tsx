@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, BookOpen, Building2, Compass, ExternalLink, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, Search, Server, ShieldCheck, UserCog, Users, X, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, Building2, Compass, ExternalLink, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, ScrollText, Search, Server, ShieldCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
 import { can, ROLE_LABEL, type Permission, type PlatformRole } from '@/lib/permissions';
 import { endSession, keepAlive } from '@/server/auth-actions';
 import { search, type SearchResults } from '@/server/actions';
@@ -30,9 +30,16 @@ const NAV: { title: string; items: Item[] }[] = [
     ],
   },
   {
+    title: 'AI',
+    items: [
+      { href: '/ai', label: 'How Leo works', icon: Workflow, permission: 'ai.read' },
+      { href: '/prompts', label: 'AI prompts', icon: ScrollText, permission: 'prompts.manage' },
+      { href: '/jobs', label: 'AI jobs', icon: Activity, permission: 'jobs.read' },
+    ],
+  },
+  {
     title: 'Operations',
     items: [
-      { href: '/jobs', label: 'AI jobs', icon: Activity, permission: 'jobs.read' },
       { href: '/system', label: 'System', icon: Server, permission: 'system.read' },
       { href: '/audit', label: 'Audit log', icon: History, permission: 'audit.read' },
       { href: '/team', label: 'Admin team', icon: ShieldCheck, permission: 'team.manage' },
@@ -120,7 +127,7 @@ export function Shell({ name, role, database, webOrigin, children }: { name: str
             <kbd className="ml-auto hidden text-xs sm:block">Ctrl K</kbd>
           </button>
         </div>
-        <main id="main" className="mx-auto max-w-6xl px-4 py-7 lg:px-8">{children}</main>
+        <main id="main" className={clsx('mx-auto px-4 py-7 lg:px-8', pathname === '/ai' ? 'max-w-[100rem]' : 'max-w-6xl')}>{children}</main>
       </div>
       <Finder open={finding} onClose={() => setFinding(false)} />
       <IdleLock />

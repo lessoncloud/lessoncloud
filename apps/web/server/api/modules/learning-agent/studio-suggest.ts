@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ChatMessage } from '../../lib/ai';
+import { prompt as promptOf, type PromptText } from '@lessoncloud/db/ai-prompt-store';
 
 /** Leo's look at a 3D model before writing labels. See docs/AI-SERVICES-VERSIONING.md (`studio.labels`). */
 export const STUDIO_LABELS_VERSION = '1.1.0';
@@ -42,21 +43,12 @@ export type LabelSuggestion = {
   ideas: { focus: LabelFocus; topic: string; audiences: string[]; count: number }[];
 };
 
-export function suggestMessages(
+export async function suggestMessages(
   input: z.infer<typeof suggestRequest>,
   parts: string[],
   language: string,
-): ChatMessage[] {
-  const system = [
-    'You help a teacher plan labels (hotspots) for a 3D model used in a lesson. First work out what the model really shows, from its picture, its name and its part names. The name may be a rough file name.',
-    'Reply with JSON only: {"summary":"…","ideas":[{"focus":"parts","topic":"…","audiences":["…"],"count":6}]}.',
-    '- summary: one plain sentence, at most 20 words, saying what the model shows and what stands out.',
-    '- ideas: exactly 3, in this order: focus "parts" (naming its parts), focus "process" (how it works or what happens), focus "real_life" (where it matters: health, industry, nature, history or everyday use).',
-    '- topic: a specific lesson topic of 3 to 9 words that this model can really teach. No quotation marks.',
-    '- audiences: 1 to 3 levels that suit the topic, each written like "Class 8", "Class 11", "Undergraduate", "1st year MBBS" or "Postgraduate". Use only levels where the topic is taught.',
-    `- count: how many labels this idea needs, from 2 to ${input.most}. Count only features that can be seen; a simple or single-piece model needs few.`,
-    `Write summary and topic in ${language}. Write audiences in English.`,
-  ].join('\n');
+): Promise<{ messages: ChatMessage[]; prompts: PromptText[] }> {
+  const system = await promptOf('labels.ideas', { most: input.most, language });
   const text = [
     `Model name: ${input.title}`,
     parts.length ? `Part names: ${parts.slice(0, 80).join(', ')}` : 'The model has no useful part names.',
@@ -66,8 +58,8 @@ export function suggestMessages(
   ]
     .filter(Boolean)
     .join('\n');
-  return [
-    { role: 'system', content: system },
+  const messages: ChatMessage[] = [
+    { role: 'system', content: system.text },
     {
       role: 'user',
       content: input.picture
@@ -78,6 +70,7 @@ export function suggestMessages(
         : text,
     },
   ];
+  return { messages, prompts: [system] };
 }
 
 /** Reads the answer leniently: anything usable is kept, and the rest gets a sensible value. */

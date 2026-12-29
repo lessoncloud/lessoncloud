@@ -24,9 +24,10 @@ export default async function Page() {
         <Section title="You">
           <Facts items={[['Name', me.name], ['Email', me.email], ['Access', ROLE_LABEL[me.role]]]} />
         </Section>
+        {!passkeys && <Section title="Passkeys"><Notice>Passkeys are off because their database table is missing. Run database migration 02 to switch them on.</Notice></Section>}
         {passkeys && (
           <Section title="Passkeys" aside={<AddPasskey />}>
-            <p className="text-ink-dim">Sign in with your fingerprint, face, device PIN or a security key instead of a password and code. Add one on each device you use.</p>
+            <p className="text-ink-dim">Sign in with your fingerprint, face, device PIN or a security key instead of a password and code. Add one on each device you use. A passkey works only at the portal address where you added it.</p>
             {passkeys.length > 0 && (
               <ul className="-mb-2 mt-3 divide-y divide-line border-t border-line">
                 {passkeys.map((p) => (

@@ -9,6 +9,8 @@ import { env } from './env';
 import { deletePasskey } from './passkeys';
 import { AUDIENCES, searchEverything, type Audience } from './queries';
 import { Refused, run, type Result } from './run';
+import { aiPrompt, checkPrompt, PROMPT_LIMIT } from '@lessoncloud/db/ai-prompts';
+import { keepBuiltIn, promptHash } from '@lessoncloud/db/ai-prompt-store';
 import { emailTemplate, sampleValues } from '@lessoncloud/db/email-templates';
 import { forgetEmailOverrides, mailConfigured, sendTemplateEmail } from './mail';
 
@@ -808,5 +810,74 @@ export async function sendTestEmail(input: unknown): Promise<Result> {
     const sent = await sendTemplateEmail(data.key, { userId: me.userId }, sampleValues(def), { ignoreSwitch: true });
     if (!sent) throw new Refused('The test email couldn’t be sent. Check the server log.');
     return { message: 'Test email sent to your address.' };
+  });
+}
+
+// ---------------------------------------------------------------- AI prompts
+
+const promptKey = z.string().max(60).refine((key) => !!aiPrompt(key), 'That prompt no longer exists.');
+
+const setVersion = (key: string, id: string, by: string) =>
+  sql(
+    `INSERT INTO ai_prompt_active (prompt_key, version_id, updated_by) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE version_id = VALUES(version_id), updated_by = VALUES(updated_by), updated_at = UTC_TIMESTAMP(3)`,
+    [key, id, by],
+  );
+
+/** Saves a new version of a prompt. Earlier versions are never changed or removed. */
+export async function savePrompt(input: unknown): Promise<Result<{ id: string }>> {
+  const schema = z
+    .object({
+      key: promptKey,
+      text: z.string().max(PROMPT_LIMIT, 'The prompt is too long.'),
+      note: z.string().trim().min(3, 'Say what changed.').max(400),
+      basedOn: z.string().regex(/^\d+\.\d+\.\d+$/),
+      use: z.boolean(),
+    })
+    .strict();
+  return run({ permission: 'prompts.manage', sensitive: true, schema }, input, async (me, data) => {
+    const def = aiPrompt(data.key)!;
+    const text = data.text.replace(/\r\n/g, '\n').trim();
+    const problem = checkPrompt(def, text);
+    if (problem) throw new Refused(problem);
+    const hash = promptHash(text);
+    const [same] = await read(sql('SELECT version FROM ai_prompt_versions WHERE prompt_key = ? AND text_hash = ?', [def.key, hash]));
+    if (same[0] || hash === promptHash(def.text))
+      throw new Refused(`This text is already saved as v${same[0]?.version ?? def.version}.`);
+    const id = randomUUID();
+    await transaction([
+      // The built-in text goes into the history too, so it stays readable after the code changes.
+      keepBuiltIn([def]),
+      sql(
+        `INSERT INTO ai_prompt_versions (id, prompt_key, version, text_hash, body, source, based_on, note, created_by, created_at)
+         SELECT ?, ?, CONCAT(?, '-edit.', COUNT(*) + 1), ?, ?, 'admin', ?, ?, ?, UTC_TIMESTAMP(3)
+         FROM ai_prompt_versions WHERE prompt_key = ? AND source = 'admin'`,
+        [id, def.key, data.basedOn, hash, text, data.basedOn, data.note, me.userId, def.key],
+      ),
+      ...(data.use ? [setVersion(def.key, id, me.userId)] : []),
+      eventStatement({ actorId: me.userId, action: 'platform.prompt.saved', targetId: null, details: { key: def.key, versionId: id, note: data.note, use: data.use } }),
+    ]);
+    return { message: data.use ? 'Saved. New AI requests use it within about a minute.' : 'Saved. It isn’t in use yet.', data: { id } };
+  });
+}
+
+/** Switches to a saved version, or back to the built-in text (`id: null`). */
+export async function activatePrompt(input: unknown): Promise<Result> {
+  const schema = z.object({ key: promptKey, id: id.nullable() }).strict();
+  return run({ permission: 'prompts.manage', sensitive: true, schema }, input, async (me, data) => {
+    const def = aiPrompt(data.key)!;
+    let version = def.version;
+    if (data.id) {
+      const [rows] = await read(sql('SELECT version, body FROM ai_prompt_versions WHERE id = ? AND prompt_key = ?', [data.id, def.key]));
+      if (!rows[0]) throw new Refused('That version no longer exists.');
+      version = String(rows[0].version);
+      const problem = checkPrompt(def, String(rows[0].body));
+      if (problem) throw new Refused(`LessonCloud has changed since this version was written, so it can’t be used. ${problem}`);
+    }
+    await transaction([
+      data.id ? setVersion(def.key, data.id, me.userId) : sql('DELETE FROM ai_prompt_active WHERE prompt_key = ?', [def.key]),
+      eventStatement({ actorId: me.userId, action: 'platform.prompt.activated', targetId: null, details: { key: def.key, version } }),
+    ]);
+    return { message: `v${version} is in use. New AI requests follow within about a minute.` };
   });
 }

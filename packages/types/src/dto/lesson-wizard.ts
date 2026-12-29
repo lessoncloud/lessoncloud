@@ -261,6 +261,8 @@ export const outlineRequestSchema = z
       .max(MAX_LESSON_MODELS),
     /** The teacher's reference material (My sources); the plan draws on it. */
     sourceIds: z.array(z.string().uuid()).max(20).optional(),
+    /** Board, subject and book the teacher named; decides which textbooks are searched. */
+    curriculum: lessonCurriculumSchema.optional(),
     /** A change the teacher asked for in their own words, applied to `previous`. */
     feedback: z.string().trim().min(1).max(1000).optional(),
     previous: z.lazy(() => lessonOutlineSchema).optional(),
