@@ -2,11 +2,23 @@ import { createHash } from 'node:crypto';
 import { withTenant, type Prisma, type TenantClient } from '@lessoncloud/db';
 import { lessonPlanSchema, type AuthPrincipal, type LessonPlan } from '@lessoncloud/types';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
+import { PICTURE_MIME } from '../learning-agent/pictures';
 export const json = (value: unknown) => value as Prisma.InputJsonValue;
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export async function ownedPlan(db: TenantClient, p: AuthPrincipal, id: string) {
   const row = await db.lessonPlan.findFirst({ where: { id, ownerId: p.userId } });
   if (!row) throw new NotFoundError('Lesson draft');
+  const items = await db.$queryRaw<{ textValue: string; level: string | null; pos: number }[]>`
+    SELECT o.objective_text AS textValue, o.bloom_level AS level, o.position_index AS pos
+    FROM lesson_objectives o JOIN lesson_plans l ON l.id=o.plan_id
+    WHERE l.id=${id} AND l.owner_id=${p.userId} AND l.tenant_id=${p.tenantId} AND l.revision=${row.revision}
+    ORDER BY o.position_index`;
+  const definition = row.definition as Prisma.JsonObject;
+  if (items.length && Array.isArray(definition.objectives) && items.length === definition.objectives.length
+      && items.every((item, i) => Number(item.pos) === i)) {
+    row.definition = { ...definition, objectives: items.map(item => item.textValue),
+      ...(items.every(item => item.level) ? { bloomLevels: items.map(item => item.level) } : {}) };
+  }
   return row;
 }
 export async function lessonAsset(
@@ -70,6 +82,15 @@ export async function validatePlan(p: AuthPrincipal, plan: LessonPlan, publicati
         }),
       );
       if (!source) throw new ValidationError('Choose your own ready model for this section.');
+    }
+    if (visual?.kind === 'picture') {
+      const picture = await withTenant(p.tenantId, (db) =>
+        db.learningSource.findFirst({
+          where: { id: visual.sourceId, ownerId: p.userId, status: 'ready', mime: PICTURE_MIME },
+          select: { id: true },
+        }),
+      );
+      if (!picture) throw new ValidationError('This section’s picture is no longer available. Remove it and save again.');
     }
     if (visual?.kind === 'asset') {
       const model = await lessonAsset(p, visual.assetId);

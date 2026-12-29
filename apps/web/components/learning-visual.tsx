@@ -64,7 +64,7 @@ export default function LearningVisual({
       <div
         ref={setZoomRoot}
         className="learning-model-canvas"
-        aria-label="Interactive 3D components. Drag to orbit; click the scene, then scroll to zoom. Use the component buttons for keyboard access."
+        aria-label="Interactive 3D components. Drag to orbit; click the 3D view, then scroll to zoom. Use the component buttons for keyboard access."
       >
         <Canvas camera={{ position: [0, 2, 5], fov: 45 }}>
           <ambientLight intensity={1.5} />

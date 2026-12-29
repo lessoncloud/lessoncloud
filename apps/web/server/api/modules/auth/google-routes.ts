@@ -10,8 +10,11 @@
  * `state` is verified against a SameSite=Lax, httpOnly cookie before the code is
  * exchanged, so a cross-site login-CSRF cannot complete the flow.
  */
+import { sendTemplateEmail } from '../../lib/emails';
 import { type AuthResponse, type SessionUser } from '@lessoncloud/types';
+import { z } from 'zod';
 import { workspaceSchema } from './workspace-profile';
+import { requireTerms } from './terms';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
 import type { ApiEnv } from '../../env';
@@ -213,8 +216,10 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
 
     // The same shape as self-service signup minus the password (FR-1.1 via SSO).
     const input = parseBody(googleOnboardingSchema, request.body);
+    requireTerms(input.termsVersion);
 
     const result = await google.completeOnboarding(identity, input, requestContext(request));
+    await sendTemplateEmail(env, 'welcome', { email: result.session.email, name: result.session.fullName });
     return reply.status(201).send(completeAuth(reply, result));
   });
 
@@ -224,10 +229,19 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
       password: true,
       google: google.isConfigured(),
       googleClientId: google.isConfigured() ? env.GOOGLE_CLIENT_ID : null,
+      emailCodes: Boolean(
+        env.Microsoft_Graph_API_Tenant_ID &&
+          env.Microsoft_Graph_API_Client_ID &&
+          env.Microsoft_Graph_API_Client_Secret &&
+          env.Microsoft_Graph_API_Platform_EMAIL,
+      ),
     });
   });
 }
 
-export const googleOnboardingSchema = workspaceSchema;
+export const googleOnboardingSchema = workspaceSchema.extend({
+  /** The Terms of Service version the person ticked; written to the audit log. */
+  termsVersion: z.string().max(20).optional(),
+});
 
 export type { OnboardingIdentity };

@@ -1,0 +1,335 @@
+.buttons {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.buttons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #ffffff55;
+  border-radius: 999px;
+  background: rgba(22, 27, 46, 0.78);
+  color: #fff;
+  font: 700 13px/1 inherit;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.buttons button:hover:not(:disabled) {
+  background: #5b4bdb;
+}
+
+.buttons button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.buttons button:focus-visible {
+  outline: 3px solid #a99ff5;
+  outline-offset: 2px;
+}
+
+/* AR controls over the camera view. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(14px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.hint {
+  align-self: center;
+  max-width: 340px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  background: rgba(17, 20, 38, 0.78);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.overlayPanel {
+  pointer-events: auto;
+  align-self: stretch;
+  max-height: 42vh;
+  overflow: auto;
+  margin-top: auto;
+  margin-bottom: 10px;
+}
+
+.bar {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bar button {
+  min-width: 46px;
+  height: 46px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #161b2e;
+  font: 800 18px/1 inherit;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.bar .toggle {
+  font-size: 14px;
+}
+
+.bar .exit {
+  background: #5b4bdb;
+  color: #fff;
+  font-size: 15px;
+}
+
+.cardboardExit {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483001;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(17, 20, 38, 0.7);
+  color: #fff;
+  font: 700 14px/1 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.dialog.dialog[open] {
+  display: block;
+  inset: 0;
+  margin: auto;
+  width: min(720px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border: 0;
+  border-radius: 20px;
+  padding: 0;
+  color: #161b2e;
+  background: #fff;
+  box-shadow: 0 30px 80px rgba(20, 20, 50, 0.35);
+}
+
+.dialog::backdrop {
+  background: rgba(15, 18, 35, 0.5);
+  backdrop-filter: blur(6px);
+}
+
+.dialogHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #eceef4;
+}
+
+.dialogHead > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.dialogHead h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.dialogHead p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #62646d;
+}
+
+.dialogIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #6d5ef0, #4f46e5);
+  color: #fff;
+}
+
+.dialogHead button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: #f3f4f8;
+  color: #3f414a;
+  cursor: pointer;
+}
+
+.dialogHead button:hover {
+  background: #e7e8f0;
+}
+
+.dialogBody {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 20px;
+  padding: 20px;
+  align-items: stretch;
+}
+
+.qrCard {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  border-radius: 16px;
+  background: #f5f5fb;
+  border: 1px solid #e7e7f2;
+}
+
+.qr {
+  width: 268px;
+  height: 268px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.qr {
+  position: relative;
+  border: 0;
+  cursor: zoom-in;
+}
+
+.qr > span:first-child,
+.qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.qrActions {
+  display: flex;
+  width: 100%;
+}
+
+.dialog[data-big] .dialogBody {
+  grid-template-columns: 1fr;
+}
+
+.dialog[data-big] .qr {
+  width: min(calc(100dvh - 300px), calc(100vw - 112px), 560px);
+  height: min(calc(100dvh - 300px), calc(100vw - 112px), 560px);
+  cursor: zoom-out;
+}
+
+.qrCard figcaption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #4a4c55;
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  border: 1px solid #d9d9ea;
+  border-radius: 10px;
+  background: #fff;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #3b2fb0;
+  cursor: pointer;
+}
+
+.copy:hover {
+  border-color: #5b4bdb;
+}
+
+.steps {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #eceef4;
+  border-radius: 14px;
+}
+
+.stepIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #eef0ff;
+  color: #4f46e5;
+}
+
+.steps strong {
+  display: block;
+  font-size: 14px;
+}
+
+.steps strong small {
+  font-weight: 400;
+  color: #62646d;
+}
+
+.steps p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #3f414a;
+}
+
+.dialogFoot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid #eceef4;
+  font-size: 12px;
+  color: #62646d;
+}
+
+@media (max-width: 600px) {
+  .dialogBody {
+    grid-template-columns: 1fr;
+  }
+}

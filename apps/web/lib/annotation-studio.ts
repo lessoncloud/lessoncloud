@@ -1,3 +1,4 @@
+import { sketchfabStudioDocument } from './sketchfab-studio-document';
 import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import type { ApiError } from '@lessoncloud/types';
 import {
@@ -52,61 +53,6 @@ const LICENCE_URLS: Record<string, string> = {
   'cc attribution-noncommercial-noderivs': 'https://creativecommons.org/licenses/by-nc-nd/4.0/',
   'cc0 public domain': 'https://creativecommons.org/publicdomain/zero/1.0/',
 };
-
-/** A new studio document for a Sketchfab model, as the 3D Playground starts one. */
-function sketchfabStudioDocument(title: string, credit: Credit): AnnotationStudioDocument {
-  const id = crypto.randomUUID();
-  const now = new Date().toISOString();
-  return {
-    id,
-    author_name: null,
-    scene: {
-      id,
-      title,
-      description: null,
-      model_url: 'models/model.glb',
-      model_format: 'glb',
-      model_original_name: title + '.glb',
-      model_source: 'sketchfab',
-      model_attribution: credit,
-      owner_id: null,
-      org_id: null,
-      ar_usdz_url: null,
-      thumbnail_url: null,
-      is_published: false,
-      publish_slug: null,
-      category: null,
-      subcategory: null,
-      default_language: 'en',
-      supported_languages: ['en'],
-      created_at: now,
-      updated_at: now,
-      approval_status: 'draft',
-      approval_requested_at: null,
-      approval_decided_at: null,
-      approval_decided_by: null,
-      approval_note: null,
-      animations: [],
-      viewer_mode: 'guided',
-      default_animation_index: -1,
-      animation_names: {},
-      autoplay_animation: false,
-      idle_rotate_seconds: 0,
-      default_view_azimuth_deg: null,
-      default_view_polar_deg: null,
-      light_position: { x: 3, y: 5, z: 4 },
-      light_intensity: 3,
-      ambient_intensity: 1.3,
-    },
-    annotations: [],
-    translations: [],
-    quiz: null,
-    quizQuestions: [],
-    thumbnail: null,
-    updatedAt: now,
-    guideDone: [],
-  } as AnnotationStudioDocument;
-}
 
 /*
  * Progress of each Sketchfab model on its way into the library, by model id, as the server
@@ -229,9 +175,12 @@ export async function saveSketchfabModel(uid: string, fallbackTitle: string) {
     const source = model.metadata?.provenance;
     const title = (model.title || fallbackTitle).slice(0, 100);
     const license = source?.license ?? '';
-    await apiFetch(`/learning/library/${model.id}/studio`, {
+    // Imports can resolve to an existing library copy. Only seed an empty studio.
+    const studioPath = `/learning/library/${model.id}/studio`;
+    await apiFetch(studioPath, {
       method: 'PUT',
       body: {
+        initializeOnly: true,
         revision: 0,
         shared: false,
         document: sketchfabStudioDocument(title, {

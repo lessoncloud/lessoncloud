@@ -26,11 +26,12 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { ApiRequestError, apiFetch, refreshSession } from '../../lib/api';
-import { rememberMemberships, type Membership } from '../../lib/session';
+import { forgetCachedSession, rememberMemberships, type Membership } from '../../lib/session';
 import { BrandLogo } from '../../components/brand-logo';
 import { Avatar } from '../../components/ui/avatar';
 
 import { ErrorNote } from '../../components/ui/feedback';
+import { TurnstileWidget, turnstileEnabled } from '../../components/turnstile';
 
 interface LoginResponse {
   readonly user?: { readonly tenants: readonly Membership[] };
@@ -67,12 +68,14 @@ export function LoginForm({
   error: errorCode,
   demo,
   resume = false,
+  notice,
 }: {
   next: string;
   google: boolean;
   error?: string;
   demo?: DemoAccounts;
   resume?: boolean;
+  notice?: string;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -84,6 +87,15 @@ export function LoginForm({
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(resume);
+  // Turnstile tokens are single-use: every sign-in attempt spends one, so a new one is fetched after.
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
+  const challengePending = turnstileEnabled && !turnstileToken;
+  // Someone is about to sign in: forget the last person's saved workspace. A resume (the same
+  // person whose access cookie just ran out) keeps it, so their workspace still opens at once.
+  useEffect(() => {
+    if (!resume) forgetCachedSession();
+  }, [resume]);
   useEffect(() => {
     if (!resume) return;
     let active = true;
@@ -96,8 +108,10 @@ export function LoginForm({
           if (active) window.location.replace(next);
           return;
         }
-      } catch {
-        // A revoked/expired refresh session falls through to ordinary sign-in.
+      } catch (cause) {
+        // A revoked/expired refresh session falls through to ordinary sign-in. An outage says so.
+        if (active && cause instanceof ApiRequestError && cause.status >= 500)
+          setError({ message: cause.message, code: cause.code });
       }
       if (active) setRestoring(false);
     })();
@@ -129,13 +143,19 @@ export function LoginForm({
     try {
       const result = await apiFetch<LoginResponse>('/auth/login', {
         method: 'POST',
-        body: { email, password, ...(tenantId ? { tenantId } : {}) },
+        body: {
+          email,
+          password,
+          ...(tenantId ? { tenantId } : {}),
+          ...(turnstileToken ? { turnstileToken } : {}),
+        },
       });
       await finishLogin(result);
     } catch (caught) {
       const apiError = caught as ApiRequestError;
       setError({ message: apiError.message, code: apiError.code });
     } finally {
+      if (turnstileEnabled) setTurnstileKey((key) => key + 1);
       setBusy(false);
     }
   }
@@ -192,7 +212,7 @@ export function LoginForm({
                       type="button"
                       className="flex w-full items-center gap-3 rounded-control border border-hairline bg-surface p-3 text-left transition-all duration-150 ease-standard hover:border-hairline-strong hover:bg-surface-raised aria-pressed:border-heat-40 aria-pressed:bg-heat-8"
                       onClick={() => void submit(tenant.id)}
-                      disabled={busy || !ready}
+                      disabled={busy || !ready || challengePending}
                     >
                       <Avatar name={tenant.name} />
                       <span className="min-w-0">
@@ -206,6 +226,8 @@ export function LoginForm({
                     </button>
                   ))}
                 </div>
+
+                <TurnstileWidget action="login" onToken={setTurnstileToken} resetKey={turnstileKey} />
 
                 <button
                   type="button"
@@ -232,6 +254,12 @@ export function LoginForm({
                     Continue to your workspace
                   </p>
                 </div>
+
+                {notice ? (
+                  <p role="status" className="rounded-control bg-heat-8 px-3 py-2 text-[13px] text-ink">
+                    {notice}
+                  </p>
+                ) : null}
 
                 {errorCode ? (
                   <ErrorNote
@@ -269,12 +297,20 @@ export function LoginForm({
                 </label>
 
                 <div>
-                  <label
-                    htmlFor="login-password"
-                    className="text-[12px] tracking-[0.01em] text-ink-faint"
-                  >
-                    Password
-                  </label>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <label
+                      htmlFor="login-password"
+                      className="text-[12px] tracking-[0.01em] text-ink-faint"
+                    >
+                      Password
+                    </label>
+                    <Link
+                      href={`/login/reset?next=${encodeURIComponent(next)}${email ? `&email=${encodeURIComponent(email)}` : ''}`}
+                      className="text-[12px] font-medium text-ink-dim underline underline-offset-4 hover:text-brand"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
                   <div className="login-password-field mt-1.5 flex items-center rounded-control border border-hairline bg-surface hover:border-hairline-strong">
                     <input
                       id="login-password"
@@ -304,6 +340,8 @@ export function LoginForm({
                   </div>
                 </div>
 
+                <TurnstileWidget action="login" onToken={setTurnstileToken} resetKey={turnstileKey} />
+
                 {error ? (
                   <ErrorNote
                     message={error.message}
@@ -315,7 +353,7 @@ export function LoginForm({
                 <button
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-control border px-4 text-[14px] font-semibold transition-all duration-200 ease-standard border-brand bg-brand text-white shadow-heat hover:border-brand-warm hover:bg-brand-warm w-full justify-center"
                   type="submit"
-                  disabled={busy || !ready}
+                  disabled={busy || !ready || challengePending}
                 >
                   {busy ? 'Signing in…' : 'Sign in'}
                 </button>

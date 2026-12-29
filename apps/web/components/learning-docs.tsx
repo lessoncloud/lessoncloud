@@ -1,7 +1,8 @@
-import { modelLabPath, sceneBuilderPath } from '../lib/studio-paths';
+import { experienceGalleryPath, modelLabPath, sceneBuilderPath } from '../lib/studio-paths';
 import Link from 'next/link';
 import { ModelLabIcon, SceneBuilderIcon } from './studio-tools';
-import { Command, Globe2, GraduationCap, Share2, Sparkles, Tags } from 'lucide-react';
+import { ArrowUpRight, Coins, Command, Glasses, Globe2, GraduationCap, Share2, Sparkles, Tags } from 'lucide-react';
+import { CreditPricesGuide } from './credit-prices';
 import { LearningLayout } from './learning-ui';
 
 const guides = [
@@ -11,9 +12,9 @@ const guides = [
     title: 'Create a lesson from Home',
     steps: [
       'Type what you want to teach on Home, for example “Photosynthesis for Class 7, 40 minutes”.',
-      'LessonCloud recognises a lesson request and opens the planner, with its steps on the left.',
-      'Choose slides or a document, confirm the class, pick 3D models and adjust the timed outline.',
-      'The lesson is written for you and saved to Teaching materials as a draft for you to review.',
+      'Leo opens a chat and starts at once. Ask a question at any time: only a request changes your lesson.',
+      'Check the 3D models Leo suggests, adjust the timed outline, then choose Build the lesson.',
+      'Leo writes the lesson, may add AI pictures, and saves it to My lessons as a draft. Review it before you teach.',
     ],
     href: '/workspace',
     link: 'Go to Home',
@@ -45,13 +46,27 @@ const guides = [
   {
     id: 'scenes',
     icon: SceneBuilderIcon,
-    title: 'Build a 3D scene',
+    title: 'Build a simulation',
     steps: [
-      'Open Scene Builder to arrange models into a guided experience.',
-      'Select Save to Library, then Use in lesson. Visit Experience Gallery to explore ready-made examples.',
+      'On Home, type what you want to see, for example “Simulate a pendulum with a length slider”. AI builds it in the Scene Builder.',
+      'Or open Build Simulation to arrange models into a guided experience yourself.',
+      'Select Save, then Use in lesson. Share gives you a public link or a GLB file. Visit Experience Gallery to explore ready-made examples.',
     ],
     href: sceneBuilderPath,
-    link: 'Open Scene Builder',
+    link: 'Open Build Simulation',
+  },
+  {
+    id: 'vr-ar',
+    icon: Glasses,
+    title: 'View models and simulations in VR or AR',
+    steps: [
+      'Open a model, a simulation or a lesson with one, and choose VR or AR at the corner of the 3D view. On a laptop, choose VR / AR to get a QR code for a phone or headset.',
+      'Headsets (Quest, Pico, Vision Pro): open LessonCloud in the headset browser. Point and press the trigger, or pinch, to open labels and use the panel. Use the thumbstick to walk and turn.',
+      'Google Cardboard: choose Cardboard or VR on the phone, turn it sideways and put it in the viewer. Look at a label or button for a moment to select it, or tap the screen.',
+      'AR on Android: point at the floor or a table and tap to place, then turn, resize or switch to real size with the buttons. iPhone and iPad open Apple’s AR viewer, which shows the shapes without labels or controls.',
+    ],
+    href: experienceGalleryPath,
+    link: 'Try it in Experience Gallery',
   },
   {
     id: 'sources',
@@ -80,11 +95,24 @@ const guides = [
     icon: Share2,
     title: 'Share with learners',
     steps: [
-      'Open a lesson from Teaching materials and choose who can learn from it.',
+      'Open a lesson from My lessons and choose who can learn from it.',
       'Review facts, answers and image rights before publishing.',
     ],
     href: '/workspace/lessons',
-    link: 'Open Teaching materials',
+    link: 'Open My lessons',
+  },
+  {
+    id: 'credits',
+    icon: Coins,
+    title: 'Credits for AI work',
+    steps: [
+      'Every AI action uses credits from your balance: writing a lesson, drafting an outline, suggesting 3D markers, creating an illustration.',
+      'LessonCloud checks your balance before AI work starts. A lesson that is being built is never stopped halfway.',
+      'Background work that fails or never runs gives its credits back automatically.',
+      'Your balance, the price list and your recent activity are in Settings → Subscriptions & billing.',
+    ],
+    href: '/workspace/settings?section=billing',
+    link: 'Open billing',
   },
   {
     id: 'shortcuts',
@@ -102,6 +130,24 @@ const guides = [
 export default function DocsPage() {
   return (
     <LearningLayout title="Docs" description="Short guides to everything you can do in LessonCloud.">
+      <a
+        href="https://academy.lessoncloud.app/"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="docs-academy-banner"
+      >
+        <span className="docs-academy-icon" aria-hidden>
+          <GraduationCap size={26} />
+        </span>
+        <span className="docs-academy-copy">
+          <strong>LessonCloud Academy</strong>
+          <span>Courses, walkthroughs and teaching ideas to get the most out of LessonCloud.</span>
+        </span>
+        <span className="docs-academy-cta">
+          Visit the Academy <ArrowUpRight size={16} aria-hidden />
+          <span className="sr-only"> (opens in a new tab)</span>
+        </span>
+      </a>
       <nav aria-label="Guides" className="flex flex-wrap gap-2">
         {guides.map((guide) => (
           <a
@@ -131,6 +177,7 @@ export default function DocsPage() {
           </section>
         ))}
       </div>
+      <CreditPricesGuide />
     </LearningLayout>
   );
 }

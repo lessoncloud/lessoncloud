@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img"><title>LessonCloud</title>
+  <defs>
+    <clipPath id="lm-back"><rect x="-10" y="-10" width="120" height="60"/></clipPath>
+    <clipPath id="lm-front"><rect x="-10" y="50" width="120" height="60"/></clipPath>
+    <mask id="lm-ring" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140">
+      <rect x="-20" y="-20" width="140" height="140" fill="#fff"/>
+      <circle cx="70" cy="62.99" r="10" fill="#000"></circle>
+    </mask>
+    <mask id="lm-planet" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140">
+      <rect x="-20" y="-20" width="140" height="140" fill="#fff"/>
+      <path d="M10 50 A40 15 0 0 0 90 50" fill="none" stroke="#000" stroke-width="13"/>
+      <g clip-path="url(#lm-front)"><circle cx="70" cy="62.99" r="10" fill="#000"></circle></g>
+    </mask>
+  </defs>
+  <g transform="rotate(-24 50 50)">
+    <ellipse cx="50" cy="50" rx="40" ry="15" fill="none" stroke="#111827" stroke-width="6" mask="url(#lm-ring)"/>
+    <g clip-path="url(#lm-back)"><circle cx="70" cy="62.99" r="7" fill="#F97316"></circle></g>
+    <g mask="url(#lm-planet)">
+      <g transform="translate(50 50)"><g><g transform="translate(-50 -50) rotate(24 50 50)">
+        <circle cx="50" cy="50" r="22" fill="#2563EB"/>
+        <circle cx="42" cy="41" r="6" fill="#FFFFFF" fill-opacity="0.35"/>
+      </g></g></g>
+    </g>
+    <path d="M10 50 A40 15 0 0 0 90 50" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round" mask="url(#lm-ring)"/>
+    <g clip-path="url(#lm-front)"><circle cx="70" cy="62.99" r="7" fill="#F97316"></circle></g>
+  </g></svg>

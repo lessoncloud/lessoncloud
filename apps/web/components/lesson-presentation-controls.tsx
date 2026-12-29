@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import type { LessonPlan, LearningTarget } from '@lessoncloud/types';
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { type LessonPlan, type LearningTarget } from '@lessoncloud/types';
+import { ChevronLeft, ChevronRight, Loader2, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { useVoice } from '../lib/voice';
 import { action } from './learning-ui';
 
 export function LessonPresentationControls({
@@ -12,7 +13,10 @@ export function LessonPresentationControls({
   onNavigate,
   onTarget,
   paused = false,
+  language = 'en',
 }: {
+  /** The lesson's language, so it is read with the right voice. */
+  language?: string;
   paused?: boolean;
   section: LessonPlan['sections'][number];
   index: number;
@@ -27,15 +31,11 @@ export function LessonPresentationControls({
     [automatic, setAutomatic] = useState(false),
     [finished, setFinished] = useState(false),
     [readAloud, setReadAloud] = useState(false),
-    [speechAvailable, setSpeechAvailable] = useState(false),
     [message, setMessage] = useState('');
   const callbacks = useRef({ onNavigate, onTarget });
   callbacks.current = { onNavigate, onTarget };
   const remainingRef = useRef(remaining);
   remainingRef.current = remaining;
-  useEffect(() => {
-    setSpeechAvailable('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window);
-  }, []);
   useEffect(() => {
     setRemaining(duration);
     setFinished(false);
@@ -82,40 +82,31 @@ export function LessonPresentationControls({
   const narration = target
     ? `${target.label}. ${target.explanation}`
     : `${section.title}. ${section.body}`;
+  const { speak, stop, pause, resume, problem, state: voiceState } = useVoice();
   useEffect(() => {
-    if (!speechAvailable) return;
-    const synth = window.speechSynthesis;
-    synth.cancel();
     if (!readAloud || finished) return;
-    const utterance = new SpeechSynthesisUtterance(narration);
-    utterance.lang = 'en';
-    utterance.onerror = (event) => {
-      if (event.error !== 'canceled' && event.error !== 'interrupted') {
-        setMessage('Read aloud could not start. Try again or continue with the text.');
-        setReadAloud(false);
-      }
-    };
-    synth.speak(utterance);
-    return () => {
-      utterance.onerror = null;
-      synth.cancel();
-    };
-  }, [narration, readAloud, speechAvailable, finished]);
+    speak(narration, language);
+    return stop;
+  }, [narration, readAloud, finished, language, speak, stop]);
   useEffect(() => {
-    if (!speechAvailable || !readAloud) return;
-    if (automatic && !running) window.speechSynthesis.pause?.();
-    else window.speechSynthesis.resume?.();
-  }, [automatic, running, speechAvailable, readAloud]);
+    if (!readAloud) return;
+    if (automatic && !running) pause();
+    else resume();
+  }, [automatic, running, readAloud, narration, pause, resume]);
+  useEffect(() => {
+    if (!problem) return;
+    setMessage('Read aloud could not start. Try again or continue with the text.');
+    setReadAloud(false);
+  }, [problem]);
   useEffect(() => {
     const hide = () => {
-      if (document.hidden) {
-        setRunning(false);
-        if (speechAvailable) window.speechSynthesis.cancel();
-      }
+      if (!document.hidden) return;
+      setRunning(false);
+      setReadAloud(false);
     };
     document.addEventListener('visibilitychange', hide);
     return () => document.removeEventListener('visibilitychange', hide);
-  }, [speechAvailable]);
+  }, []);
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       const element = event.target as HTMLElement;
@@ -248,15 +239,20 @@ export function LessonPresentationControls({
             </button>
             <button
               className={action}
-              disabled={!speechAvailable}
               aria-pressed={readAloud}
               onClick={() => {
                 setMessage('');
                 setReadAloud(!readAloud);
               }}
             >
-              {readAloud ? <VolumeX size={16} /> : <Volume2 size={16} />}
-              {readAloud ? 'Stop reading' : 'Read aloud'}
+              {readAloud && voiceState === 'preparing' ? (
+                <Loader2 size={16} className="studio-ai-spin" />
+              ) : readAloud ? (
+                <VolumeX size={16} />
+              ) : (
+                <Volume2 size={16} />
+              )}
+              {readAloud ? (voiceState === 'preparing' ? 'Getting ready…' : 'Stop reading') : 'Read aloud'}
             </button>
             <progress aria-label="Section elapsed time" max={duration} value={elapsed} />
           </div>
@@ -264,6 +260,7 @@ export function LessonPresentationControls({
       </div>
       <p className="presentation-playback-status" role="status">
         {message && <span>{message} </span>}
+        {readAloud && voiceState === 'preparing' && <span>Getting the voice ready… </span>}
         {finished
           ? 'Presentation complete. You can revisit any section.'
           : automatic
@@ -271,7 +268,6 @@ export function LessonPresentationControls({
               ? 'Autoplay · sections and annotation highlights follow the authored timings.'
               : 'Autoplay paused. Start the timer to resume.'
             : 'Manual presentation · advance when ready. Autoplay uses the section timings.'}
-        {!speechAvailable && ' Read aloud is unavailable in this browser.'}
       </p>
     </section>
   );

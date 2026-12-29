@@ -1,10 +1,13 @@
 'use client';
 import { useLessonModels } from '../lib/use-lesson-models';
+import { returnPath } from '../lib/return-path';
 import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
 import { sketchfabModelId, type LessonLicense, type LessonLicenseType } from '@lessoncloud/types';
 import { useLearningProfile } from '../lib/learning-profile';
 import { useSession } from '../lib/session';
+import { BrandLogo } from './brand-logo';
 import Link from 'next/link';
+import { LazyAnnotationFrame as AnnotationStudioFrame } from './lazy-annotation-frame';
 import dynamic from 'next/dynamic';
 import {
   chooseTemplate,
@@ -16,6 +19,7 @@ import { LessonJourney } from './lesson-journey';
 import { LessonAudienceQuestion } from './lesson-audience-question';
 import { LessonPresentationControls } from './lesson-presentation-controls';
 import { PlaygroundFullscreen } from './playground-fullscreen';
+import { PresentShareButton } from './lesson-publish';
 import {
   ArrowLeft,
   ArrowRight,
@@ -42,15 +46,9 @@ import { LessonActivity, type LessonAction } from './lesson-activity';
 import { LibraryCopy } from './lesson-section-visual';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
 import { PresentationDeck } from './presentation-deck';
-const AnnotationStudioFrame = dynamic(
-  () => import('./annotation-studio-frame').then((m) => m.AnnotationStudioFrame),
-  {
-    ssr: false,
-    loading: () => (
-      <LoadingState variant="block" label="Loading 3D annotations…" hints={MODEL_HINTS} />
-    ),
-  },
-);
+import { LessonSkeleton } from './skeletons';
+import { ListenButton } from './listen-button';
+
 const LessonSectionVisual = dynamic(
   () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
   {
@@ -100,6 +98,8 @@ export function LessonPlanPlayer({ id }: { id: string }) {
   const [tenant, setTenant] = useState(''),
     [present, setPresent] = useState(false),
     [presenterTools, setPresenterTools] = useState(false),
+    // Where the lesson was opened from; Teaching materials until the browser says otherwise.
+    [backHref, setBackHref] = useState('/workspace'),
     [sectionId, setSectionId] = useState(''),
     [progress, setProgress] = useState<Progress | null>(null),
     [error, setError] = useState(''),
@@ -128,6 +128,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     setPresent(q.get('present') === 'true');
+    setBackHref(returnPath(location.pathname, '/workspace'));
     localStorage.setItem('void-workspace-mode', 'learning');
     window.dispatchEvent(new Event('void-workspace-mode'));
   }, []);
@@ -394,7 +395,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
             explanation: quiz.explanation,
           }
         : undefined;
-    const template = picked ?? chooseTemplate(s.role, def.title, !!question);
+    const template = picked ?? chooseTemplate(s.role, def.title, !!question, s.title);
     if (!template) return undefined;
     return scaffoldDeck(template, {
       title: s.title,
@@ -414,8 +415,8 @@ export function LessonPlanPlayer({ id }: { id: string }) {
           : 'Explore the material, practise and save your own learning progress.'
       }
     >
-      {q.isPending && tenant && <LoadingState variant="block" label="Loading lesson…" />}
-      {!tenant && <LoadingState variant="block" label="Loading lesson…" />}
+      {q.isPending && tenant && <LessonSkeleton label="Loading lesson…" />}
+      {!tenant && <LessonSkeleton label="Loading lesson…" />}
       {!def && !q.error && <h1 className="sr-only">Study lesson</h1>}
       {q.error && (
         <LoadFailure
@@ -467,9 +468,10 @@ export function LessonPlanPlayer({ id }: { id: string }) {
           )}
           <header className="playground-header">
             <div className="playground-title">
-              <Link href="/workspace/lessons" aria-label="Back to lessons">
+              <Link href={backHref} aria-label="Back">
                 <ArrowLeft size={18} />
               </Link>
+              <BrandLogo kind="icon" size={36} className="playground-brand" />
               <div>
                 <span className="playground-eyebrow">
                   {present ? 'Presenting lesson' : 'Study playground'}
@@ -513,6 +515,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 </a>
               )}
             </nav>
+            {present && r.owner && <PresentShareButton release={r} />}
             {present && (
               <button
                 className={action + ' present-tools-btn'}
@@ -592,6 +595,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                   <PresentationDeck
                     key={`deck:${s.id}:${deck.template}`}
                     deck={deck}
+                    language={def.language}
                     title={s.title}
                     parts={deckParts}
                     model={companionSection || s.activity ? renderInteraction() : undefined}
@@ -635,6 +639,14 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         >
                           {s.body}
                         </p>
+                        {!present && (
+                          <ListenButton
+                            label
+                            className="mt-2"
+                            text={`${s.title}. ${s.body}`}
+                            language={def.language}
+                          />
+                        )}
                       </>
                     )}
 
@@ -1016,6 +1028,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                 <EyeOff size={16} />
               </button>
               <LessonPresentationControls
+                language={def.language}
                 section={s}
                 index={index}
                 sections={def.sections}

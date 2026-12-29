@@ -1,3 +1,7 @@
+import { sendTemplateEmail } from '../../lib/emails';
+import { regionalRoutes } from './regional-settings';
+import { accountCredits } from './credits';
+import { creditHistory } from '../../lib/credit-ledger';
 import { personalWorkspaceName } from '@/lib/workspace-name';
 import { digest } from '../platform/totp';
 import { withPlatform } from '@lessoncloud/db';
@@ -12,7 +16,10 @@ import { withPlatform } from '@lessoncloud/db';
  *   POST  /api/v1/auth/tenant         FR-1.4  switch active workspace
  *   POST  /api/v1/auth/token          FR-2.5  API key → short-lived bearer token
  *   GET   /api/v1/auth/me             §6.1    session for the UI shell
- *   PATCH /api/v1/auth/password       FR-2.7  change password (kills sessions)
+ *   PATCH /api/v1/auth/password       FR-2.7  change password with the current one or an email code
+ *   POST  /api/v1/auth/password/code          email a code for a signed-in password change
+ *   POST  /api/v1/auth/password/reset         forgotten password: email code + new password
+ *   POST  /api/v1/auth/email-code             email a code before signup or a password reset
  *   GET   /api/v1/auth/sessions       FR-2.3  list active sessions
  *   POST  /api/v1/auth/invite/accept  FR-2.6  accept an invitation
  *
@@ -22,7 +29,11 @@ import { withPlatform } from '@lessoncloud/db';
 import {
   acceptInviteSchema,
   changePasswordSchema,
+  changePasswordWithCodeSchema,
+  emailCodeSchema,
   loginSchema,
+  requestEmailCodeSchema,
+  resetPasswordSchema,
   registerSchema,
   switchTenantSchema,
   type AuthResponse,
@@ -44,8 +55,14 @@ import {
 } from '../../lib/cookies';
 import { parseDurationSeconds } from '../../lib/duration';
 import { parseBody, requestContext } from '../../lib/http';
+import { ServiceUnavailableError, ConflictError, ForbiddenError } from '../../lib/errors';
+import { requireTerms } from './terms';
+import { createMailer } from '../../lib/mail';
+import { createTurnstile } from '../../lib/turnstile';
+import { createEmailCodes } from './email-codes';
 import {
   buildAuthService,
+  loadMemberships,
   loadVerifiedMemberships,
   type AuthenticatedResult,
   type TenantSelectionRequired,
@@ -62,12 +79,16 @@ const PROD_LIMITS = {
   login: { max: 10, timeWindow: '1 minute' },
   register: { max: 5, timeWindow: '1 hour' },
   refresh: { max: 60, timeWindow: '1 minute' },
+  emailCode: { max: 5, timeWindow: '15 minutes' },
+  codeCheck: { max: 10, timeWindow: '15 minutes' },
 } as const;
 
 const TEST_LIMITS = {
   login: { max: 1000, timeWindow: '1 minute' },
   register: { max: 1000, timeWindow: '1 hour' },
   refresh: { max: 1000, timeWindow: '1 minute' },
+  emailCode: { max: 1000, timeWindow: '15 minutes' },
+  codeCheck: { max: 1000, timeWindow: '15 minutes' },
 } as const;
 
 export interface AuthRoutesOptions {
@@ -82,6 +103,33 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
   const limits = env.NODE_ENV === 'test' ? TEST_LIMITS : PROD_LIMITS;
 
   const auth = buildAuthService(app, env);
+  const turnstile = createTurnstile({
+    secret: env.TURNSTILE_SECRET,
+    hostnames: env.TURNSTILE_HOSTNAMES,
+    publicOrigin: env.PUBLIC_WEB_ORIGIN,
+    production: env.NODE_ENV === 'production',
+  });
+  const codes = createEmailCodes({ secret: env.JWT_REFRESH_SECRET, mailer: createMailer(env), env });
+  const emailUnavailable = () =>
+    new ServiceUnavailableError('Email codes are not available right now', 'MAIL_NOT_CONFIGURED');
+
+  /** With email configured, a new password account must prove its email first. */
+  async function verifySignupEmail(email: string, code: string | undefined) {
+    if (!codes.enabled) return;
+    if (!code)
+      throw new ConflictError('Verify your email with the code we send you.', 'EMAIL_CODE_REQUIRED');
+    await codes.consume(email, 'signup', code);
+  }
+
+  function clearSessionCookies(reply: ApiReply) {
+    reply.clearCookie('void_platform_console', {
+      path: '/api/v1',
+      httpOnly: true,
+      secure,
+      sameSite: 'strict',
+    });
+    clearAuthCookies(reply, secure);
+  }
 
   /** Writes both cookies and shapes the JSON body (FR-2.3). */
   function completeAuth(
@@ -111,10 +159,19 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     return 'requiresTenantSelection' in value;
   }
 
+  /** Best effort: a slow or failed email never holds up sign-up. */
+  const welcome = (result: AuthenticatedResult) =>
+    sendTemplateEmail(env, 'welcome', { email: result.session.email, name: result.session.fullName });
+
   // ------------------------------------------------------------------- register
   app.post('/register', { config: { rateLimit: limits.register } }, async (request, reply) => {
-    const input = parseBody(registerSchema, request.body);
+    const { emailCode, ...input } = parseBody(
+      registerSchema.extend({ emailCode: emailCodeSchema.optional() }),
+      request.body,
+    );
+    await verifySignupEmail(input.email, emailCode);
     const result = await auth.register(input, requestContext(request));
+    await welcome(result);
     return completeAuth(reply, result, 201);
   });
 
@@ -124,9 +181,17 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
         registerSchema.omit({ organizationName: true, organizationSlug: true }).extend({
           ...workspaceQuestions,
           persona: z.enum(['teacher', 'learner']).default('learner'),
+          emailCode: emailCodeSchema.optional(),
         }),
         request.body,
       );
+      requireTerms(input.termsVersion);
+      if ((await loadMemberships(input.email)).length)
+        throw new ConflictError(
+          'This email already has an account. Sign in to continue.',
+          'ACCOUNT_EXISTS',
+        );
+      await verifySignupEmail(input.email, input.emailCode);
       const result = await auth.register(
         {
           ...input,
@@ -136,12 +201,14 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
         requestContext(request),
         input.persona,
       );
+      await welcome(result);
       return completeAuth(reply, result, 201);
     });
 
   // ---------------------------------------------------------------------- login
   app.post('/login', { config: { rateLimit: limits.login } }, async (request, reply) => {
     const input = parseBody(loginSchema, request.body);
+    await turnstile.verify(input.turnstileToken, 'login', request.ip);
     const result = await auth.login(input, requestContext(request));
 
     if (isTenantChoice(result)) {
@@ -150,6 +217,54 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     }
     return completeAuth(reply, result);
   });
+
+  // ----------------------------------------------------------------- email code
+  app.post('/email-code', { config: { rateLimit: limits.emailCode } }, async (request, reply) => {
+    const input = parseBody(requestEmailCodeSchema, request.body);
+    await turnstile.verify(
+      input.turnstileToken,
+      input.purpose === 'signup' ? 'signup' : 'password_reset',
+      request.ip,
+    );
+    if (input.purpose === 'signup') {
+      if ((await loadMemberships(input.email)).length)
+        throw new ConflictError(
+          'This email already has an account. Sign in to continue.',
+          'ACCOUNT_EXISTS',
+        );
+      // Without email delivery (local development) signup goes ahead unverified.
+      if (!codes.enabled) return reply.status(200).send({ sent: false });
+      await codes.send(input.email, 'signup');
+      return reply.status(202).send({ sent: true });
+    }
+    if (!codes.enabled) throw emailUnavailable();
+    // Same answer whether or not the account exists, so this cannot test which emails are registered.
+    const accounts = (await loadMemberships(input.email)).filter((m) => m.status === 'active');
+    if (accounts.length) await codes.send(input.email, 'password_reset');
+    return reply.status(202).send({ sent: true });
+  });
+
+  // ------------------------------------------------------------- password reset
+  app.post(
+    '/password/reset',
+    { config: { rateLimit: limits.codeCheck } },
+    async (request, reply) => {
+      const input = parseBody(resetPasswordSchema, request.body);
+      if (!codes.enabled) throw emailUnavailable();
+      await codes.consume(input.email, 'password_reset', input.code);
+      const revoked = await auth.setPasswordForVerifiedEmail(
+        input.email,
+        input.newPassword,
+        'password_reset',
+      );
+      await sendTemplateEmail(env, 'password_changed', { email: input.email });
+      clearSessionCookies(reply);
+      return reply.status(200).send({
+        sessionsRevoked: revoked,
+        message: 'Password reset. Sign in with your new password.',
+      });
+    },
+  );
 
   // -------------------------------------------------------------------- refresh
   app.post('/refresh', { config: { rateLimit: limits.refresh } }, async (request, reply) => {
@@ -228,6 +343,25 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     return completeAuth(reply, result);
   });
 
+  regionalRoutes(app);
+
+  app.get('/credits', { preHandler: app.authenticate }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return accountCredits(request.principal!);
+  });
+
+  app.get('/credits/history', { preHandler: app.authenticate }, async (request, reply) => {
+    const p = request.principal!;
+    if (p.authMethod !== 'jwt') throw new ForbiddenError();
+    reply.header('Cache-Control', 'no-store');
+    return { entries: await creditHistory(p) };
+  });
+
+  app.post('/credits/renew', { preHandler: app.authenticate }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return accountCredits(request.principal!, true);
+  });
+
   // ------------------------------------------------------------------------ /me
   app.get('/me', async (request, reply) => {
     if ((request.query as { optional?: string }).optional === 'true') {
@@ -288,21 +422,41 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
   });
 
   // ----------------------------------------------------------- password change
-  app.patch('/password', async (request, reply) => {
+  app.post(
+    '/password/code',
+    { config: { rateLimit: limits.emailCode } },
+    async (request, reply) => {
+      await app.authenticate(request);
+      const principal = request.principal;
+      if (!principal || principal.authMethod !== 'jwt')
+        return reply.status(401).send({ code: 'UNAUTHENTICATED' });
+      if (!codes.enabled) throw emailUnavailable();
+      await codes.send(principal.email.toLowerCase(), 'password_change');
+      return reply.status(202).send({ sent: true, email: principal.email });
+    },
+  );
+
+  app.patch('/password', { config: { rateLimit: limits.codeCheck } }, async (request, reply) => {
     await app.authenticate(request);
     const principal = request.principal;
     if (!principal) return reply.status(401).send({ code: 'UNAUTHENTICATED' });
 
-    const input = parseBody(changePasswordSchema, request.body);
-    const revoked = await auth.changePassword(principal, input);
+    let revoked: number;
+    if (request.body && typeof request.body === 'object' && 'code' in request.body) {
+      // A code sent to the account email proves ownership; it also lets a Google-only account
+      // add a password.
+      if (principal.authMethod !== 'jwt') return reply.status(401).send({ code: 'UNAUTHENTICATED' });
+      const input = parseBody(changePasswordWithCodeSchema, request.body);
+      const email = principal.email.toLowerCase();
+      await codes.consume(email, 'password_change', input.code);
+      revoked = await auth.setPasswordForVerifiedEmail(email, input.newPassword, 'password_changed');
+    } else {
+      const input = parseBody(changePasswordSchema, request.body);
+      revoked = await auth.changePassword(principal, input);
+    }
+    await sendTemplateEmail(env, 'password_changed', { email: principal.email, name: principal.fullName });
     // FR-2.7 — the caller's own session is revoked too, so drop the cookies.
-    reply.clearCookie('void_platform_console', {
-      path: '/api/v1',
-      httpOnly: true,
-      secure,
-      sameSite: 'strict',
-    });
-    clearAuthCookies(reply, secure);
+    clearSessionCookies(reply);
     return reply.status(200).send({
       sessionsRevoked: revoked,
       message: 'Password updated. All sessions were signed out.',

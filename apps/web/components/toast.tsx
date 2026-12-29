@@ -8,6 +8,7 @@
  * user who clicks PUBLISH and sees nothing happen assumes it failed and clicks again, which is how
  * duplicate mints get attempted.
  *
+ * One popup at a time slides up at the bottom of the screen and slides away again by itself.
  * Toasts state what happened, and errors stay until they are dismissed: a licence that failed to
  * mint is not a message that should disappear on a timer.
  */
@@ -22,6 +23,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { X } from 'lucide-react';
 import { cn } from '../lib/cn';
 
 type Tone = 'ok' | 'error' | 'info';
@@ -31,6 +33,8 @@ interface Toast {
   readonly tone: Tone;
   readonly title: string;
   readonly detail?: string | undefined;
+  /** Sliding away; removed when that ends. */
+  readonly leaving?: boolean;
 }
 
 interface ToastApi {
@@ -49,10 +53,13 @@ const TONE_STYLE: Record<Tone, { dot: string; ring: string }> = {
 };
 
 const DISMISS_AFTER_MS: Record<Tone, number | null> = {
-  ok: 6_000,
+  ok: 2_800,
   info: 5_000,
   error: null, // stays put until acknowledged
 };
+
+/** Matches the `lc-toast` slide in globals.css. */
+const LEAVE_MS = 240;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
@@ -60,8 +67,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const dismiss = useCallback((id: number) => {
     clearTimeout(timers.current.get(id));
-    timers.current.delete(id);
-    setToasts((current) => current.filter((toast) => toast.id !== id));
+    setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast)));
+    timers.current.set(
+      id,
+      setTimeout(() => {
+        timers.current.delete(id);
+        setToasts((current) => current.filter((toast) => toast.id !== id));
+      }, LEAVE_MS),
+    );
   }, []);
 
   const pause = useCallback((id: number) => {
@@ -89,8 +102,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback(
     (tone: Tone, title: string, detail?: string) => {
       const id = Date.now() + Math.random();
-      setToasts((current) => [...current.slice(-3), { id, tone, title, detail }]);
-
+      for (const timer of timers.current.values()) clearTimeout(timer);
+      timers.current.clear();
+      setToasts([{ id, tone, title, detail }]);
       resume({ id, tone });
     },
     [resume],
@@ -111,33 +125,35 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {/* aria-live so a screen reader hears the outcome of an action it triggered. */}
       <div
-        className="pointer-events-none fixed bottom-4 right-4 z-[9500] flex flex-col gap-2"
+        className="pointer-events-none fixed inset-x-0 bottom-6 z-[9500] flex justify-center px-4"
         role="status"
         aria-live="polite"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            onMouseEnter={() => pause(toast.id)}
+            data-leaving={toast.leaving || undefined}
+            onMouseEnter={() => !toast.leaving && pause(toast.id)}
             onMouseLeave={(event) => {
-              if (!event.currentTarget.contains(document.activeElement)) resume(toast);
+              if (!toast.leaving && !event.currentTarget.contains(document.activeElement)) resume(toast);
             }}
-            onFocus={() => pause(toast.id)}
+            onFocus={() => !toast.leaving && pause(toast.id)}
             onBlur={(event) => {
               if (
+                !toast.leaving &&
                 !event.currentTarget.contains(event.relatedTarget) &&
                 !event.currentTarget.matches(':hover')
               )
                 resume(toast);
             }}
-            className="pointer-events-auto flex w-[min(380px,calc(100vw-2rem))] items-start gap-3 rounded-card border border-hairline bg-surface-raised px-4 py-3.5 shadow-float"
+            className="lc-toast pointer-events-auto flex max-w-[min(440px,100%)] items-center gap-3 rounded-2xl border border-hairline bg-white py-1.5 pl-4 pr-1.5 shadow-float"
           >
             <span
               aria-hidden
               className={cn(
                 // The rule on the leading edge carries the tone, and the title says it in words: state
                 // is never colour alone.
-                'mt-1 h-2 w-2 shrink-0 rounded-full',
+                'h-2.5 w-2.5 shrink-0 rounded-full',
                 TONE_STYLE[toast.tone].dot,
               )}
             />
@@ -149,11 +165,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </div>
             <button
               type="button"
-              className="min-h-11 min-w-11 shrink-0 rounded-control p-1 font-mono text-[12px] text-ink-faint transition-colors duration-150 ease-standard hover:bg-veil-6 hover:text-ink"
+              className="grid size-10 shrink-0 place-items-center rounded-xl text-ink-dim transition-colors duration-150 hover:bg-veil-6 hover:text-ink"
               onClick={() => dismiss(toast.id)}
               aria-label="Dismiss notification"
             >
-              ✕
+              <X size={16} aria-hidden />
             </button>
           </div>
         ))}

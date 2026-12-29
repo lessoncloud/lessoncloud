@@ -1,5 +1,5 @@
 'use client';
-import { experienceGalleryPath } from '../lib/studio-paths';
+import { experienceGalleryPath, sceneBuilderPath, simulationBuilderPath } from '../lib/studio-paths';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,13 +20,17 @@ import {
   Files,
   Trash2,
   TriangleAlert,
+  Boxes,
+  FlaskConical,
 } from 'lucide-react';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { useListQuery } from '../lib/use-list-query';
 import { folderPath, folderLabel, isFolderWithin, orderFolders } from '../lib/material-folders';
 import { useMaterialFolders } from './material-folders';
 import { LibraryModelPreview } from './library-model-preview';
-import { LoadingState } from './orbit-loader';
+import { LessonThumb } from './lesson-cover';
+import { SceneThumb } from './scene-thumb';
+import { RowsSkeleton } from './skeletons';
 export interface MaterialFile {
   id: string;
   title: string;
@@ -37,6 +41,26 @@ export interface MaterialFile {
   folderIds: string[];
   /** Lessons only. */
   publication?: 'draft' | 'published' | null;
+  /** Lessons only: who can open the latest published version. */
+  audience?: 'private' | 'link' | 'institution' | 'public' | null;
+  /** Lessons only: the draft has changes the published version lacks. */
+  outdated?: boolean;
+  createdAt?: string;
+}
+const SIMULATION_MIME = 'application/x-lessoncloud-simulation';
+/** A saved Scene Builder scene or simulation (stored as a library model). */
+const isScene = (f: MaterialFile) =>
+  f.mime === SIMULATION_MIME || f.mime === 'application/x-lessoncloud-scene';
+const AUDIENCE_LABEL = {
+  private: 'Ready · only you',
+  link: 'Shared by link',
+  institution: 'Institution',
+  public: 'Public in Discover',
+} as const;
+function draftAge(createdAt?: string) {
+  if (!createdAt) return '';
+  const days = Math.floor((Date.now() - new Date(createdAt).getTime()) / 86_400_000);
+  return days < 1 ? 'today' : days === 1 ? '1 day' : `${days} days`;
 }
 type Edit =
   | { action: 'new' | 'rename' | 'move-folder' | 'delete-folder'; id?: string }
@@ -230,7 +254,7 @@ export function MaterialFileBrowser({
         <div className="file-navigation-label">
           <span>Folders</span>
         </div>
-        {view.isPending && <LoadingState label="Loading folders…" />}
+        {view.isPending && <RowsSkeleton label="Loading folders…" count={4} compact />}
         {folders.map((f) => (
           <div
             className="file-folder-navigation-row"
@@ -377,11 +401,11 @@ export function MaterialFileBrowser({
             <button
               type="button"
               className="file-delete-action"
-              disabled={!chosen.some((f) => f.kind === 'lesson')}
+              disabled={!chosen.some((f) => f.kind === 'lesson' || isScene(f))}
               title={
-                chosen.some((f) => f.kind === 'lesson')
-                  ? 'Delete the selected lessons'
-                  : 'Only lessons can be deleted here'
+                chosen.some((f) => f.kind === 'lesson' || isScene(f))
+                  ? 'Delete the selected lessons and simulations'
+                  : 'Only lessons and simulations can be deleted here'
               }
               onClick={() => open({ action: 'delete', items: chosen })}
             >
@@ -394,9 +418,7 @@ export function MaterialFileBrowser({
           </div>
         )}
         {data.isPending && (
-          <p className="file-empty" role="status">
-            Loading files…
-          </p>
+          <RowsSkeleton label="Loading files…" />
         )}
         {!data.isPending && !data.error && files.length === 0 && (
           <div className="file-empty">
@@ -473,10 +495,15 @@ export function MaterialFileBrowser({
               <tbody>
                 {files.map((f) => {
                   const model = f.mime === 'model/gltf-binary',
+                    scene = isScene(f),
                     type =
                       f.kind === 'lesson'
                         ? 'Lesson'
-                        : model
+                        : scene
+                          ? f.mime === SIMULATION_MIME
+                            ? 'Simulation'
+                            : 'Simulation'
+                          : model
                           ? '3D model'
                           : f.mime.startsWith('image/')
                             ? 'Image'
@@ -484,7 +511,9 @@ export function MaterialFileBrowser({
                   const href =
                     f.kind === 'lesson'
                       ? `/workspace/drafts/${f.id}`
-                      : model
+                      : scene
+                        ? `${f.mime === SIMULATION_MIME ? simulationBuilderPath : sceneBuilderPath}${f.mime === SIMULATION_MIME ? '&' : '?'}scene=${f.id}`
+                        : model
                         ? `/workspace/library/${f.id}`
                         : `${API_PUBLIC_BASE}/learning/sources/${f.id}/file`;
                   return (
@@ -525,6 +554,20 @@ export function MaterialFileBrowser({
                               alt=""
                               loading="lazy"
                             />
+                          ) : scene ? (
+                            <SceneThumb
+                              sceneId={f.id}
+                              className="file-image-preview file-lesson-cover"
+                              fallback={
+                                f.mime === SIMULATION_MIME ? <FlaskConical size={20} /> : <Boxes size={20} />
+                              }
+                            />
+                          ) : f.kind === 'lesson' ? (
+                            <LessonThumb
+                              className="file-image-preview file-lesson-cover"
+                              lessonId={f.id}
+                              fallback={<FileText size={20} />}
+                            />
                           ) : (
                             <FileText size={20} />
                           )}
@@ -553,10 +596,37 @@ export function MaterialFileBrowser({
                         <span className="file-type-cell">
                           {type}
                           {f.kind === 'lesson' && f.publication && (
-                            <span className={`file-status-badge is-${f.publication}`}>
-                              {f.publication === 'published' ? 'Published' : 'Draft'}
+                            <span
+                              className={`file-status-badge is-${f.publication}`}
+                              data-audience={f.audience ?? undefined}
+                            >
+                              {f.publication === 'published'
+                                ? AUDIENCE_LABEL[f.audience ?? 'private']
+                                : `Draft · ${draftAge(f.createdAt)}`}
                             </span>
                           )}
+                          {f.kind === 'lesson' &&
+                            (f.publication === 'draft' ||
+                              f.outdated ||
+                              f.audience === 'private') && (
+                              <Link
+                                className="file-publish-link"
+                                href={`/workspace/drafts/${f.id}?publish=1`}
+                                title={
+                                  f.publication === 'draft'
+                                    ? 'Publish so students can open it'
+                                    : f.outdated
+                                      ? 'Publish your latest changes'
+                                      : 'Share it with students'
+                                }
+                              >
+                                {f.publication === 'draft'
+                                  ? 'Publish'
+                                  : f.outdated
+                                    ? 'Publish changes'
+                                    : 'Share'}
+                              </Link>
+                            )}
                         </span>
                       </td>
                       <td>
@@ -649,12 +719,21 @@ export function MaterialFileBrowser({
                   if (active?.id === edit.id) navigate();
                 } else if (edit.action === 'delete') {
                   const lessons = edit.items.filter((f) => f.kind === 'lesson');
+                  const scenes = edit.items.filter(isScene);
                   const failed: string[] = [];
                   for (const lesson of lessons) {
                     try {
                       await apiFetch(`/learning/lesson-plans/${lesson.id}`, { method: 'DELETE' });
                     } catch (cause) {
                       failed.push(`“${lesson.title}”: ${(cause as Error).message}`);
+                    }
+                  }
+                  // A simulation is only its description: its models stay in the library.
+                  for (const scene of scenes) {
+                    try {
+                      await apiFetch(`/learning/library/${scene.id}`, { method: 'DELETE' });
+                    } catch (cause) {
+                      failed.push(`“${scene.title}”: ${(cause as Error).message}`);
                     }
                   }
                   await refresh();
@@ -728,24 +807,34 @@ export function MaterialFileBrowser({
             ) : edit.action === 'delete' ? (
               (() => {
                 const lessons = edit.items.filter((f) => f.kind === 'lesson');
-                const others = edit.items.length - lessons.length;
+                const scenes = edit.items.filter(isScene);
+                const others = edit.items.length - lessons.length - scenes.length;
                 return (
                   <div className="file-delete-warning">
                     <p className="file-delete-alert">
                       <TriangleAlert size={18} aria-hidden />
                       <span>
                         {lessons.length === 1
-                          ? `“${lessons[0]!.title}” will be deleted for good, with its slides, notes and quiz.`
-                          : `${lessons.length} lessons will be deleted for good, with their slides, notes and quizzes.`}{' '}
+                          ? `“${lessons[0]!.title}” will be deleted for good, with its slides, notes and quiz. `
+                          : lessons.length > 1
+                            ? `${lessons.length} lessons will be deleted for good, with their slides, notes and quizzes. `
+                            : ''}
+                        {scenes.length === 1
+                          ? `The simulation “${scenes[0]!.title}” will be deleted for good. `
+                          : scenes.length > 1
+                            ? `${scenes.length} simulations will be deleted for good. `
+                            : ''}
                         This can’t be undone.
                       </span>
                     </p>
-                    {lessons.length > 1 && (
+                    {lessons.length + scenes.length > 1 && (
                       <ul>
-                        {lessons.slice(0, 6).map((l) => (
+                        {[...lessons, ...scenes].slice(0, 6).map((l) => (
                           <li key={l.id}>{l.title}</li>
                         ))}
-                        {lessons.length > 6 && <li>and {lessons.length - 6} more</li>}
+                        {lessons.length + scenes.length > 6 && (
+                          <li>and {lessons.length + scenes.length - 6} more</li>
+                        )}
                       </ul>
                     )}
                     <p>
@@ -754,8 +843,8 @@ export function MaterialFileBrowser({
                     </p>
                     {others > 0 && (
                       <p>
-                        {others} selected {others === 1 ? 'file is' : 'files are'} not a lesson and won’t be
-                        deleted.
+                        {others} selected {others === 1 ? 'file is' : 'files are'} not a lesson or simulation
+                        and won’t be deleted.
                       </p>
                     )}
                     <p className="file-delete-note">Published lessons must be made private first.</p>

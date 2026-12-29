@@ -1,5 +1,4 @@
 'use client';
-import { LoadingState } from './orbit-loader';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -22,9 +21,12 @@ import { LESSON_LANGUAGES, type LessonLicense, type LessonPlan } from '@lessoncl
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { Notice, action } from './learning-ui';
 import { BrandLogo } from './brand-logo';
+import { ListenButton } from './listen-button';
 import { PresentationDeck } from './presentation-deck';
+import { LessonSkeleton } from './skeletons';
 
 const Visual = dynamic(() => import('./learning-visual'), { ssr: false });
+const LessonSectionVisual = dynamic(() => import('./lesson-section-visual').then((m) => m.LessonSectionVisual), { ssr: false });
 
 type Section = LessonPlan['sections'][number];
 
@@ -89,6 +91,8 @@ export function PublicLearningLesson({ id }: { id: string }) {
         isolated={null}
         visualUrl={visualUrl(x)}
       />
+    ) : x.visual && x.visual.kind !== 'none' && x.visual.kind !== 'sketchfab' ? (
+      <LessonSectionVisual visual={x.visual} sourceUrl={visualUrl(x)} />
     ) : null;
 
   const language = LESSON_LANGUAGES.find((l) => l.code === d?.language)?.label;
@@ -111,7 +115,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
         </nav>
       </header>
 
-      {q.isPending && <LoadingState variant="page" label="Opening the lesson…" />}
+      {q.isPending && <LessonSkeleton label="Opening the lesson…" />}
 
       {!q.isPending && !s && (
         <section className="pub-missing">
@@ -185,7 +189,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
                   <span>
                     <strong>{x.title}</strong>
                     <small>
-                      {x.role ? `${ROLE_LABEL[x.role] ?? x.role} · ` : ''}
+                      {x.role ? `${x.role === 'explore' && !['private', 'asset'].includes(x.visual?.kind ?? '') ? 'Explore' : (ROLE_LABEL[x.role] ?? x.role)} · ` : ''}
                       {x.minutes} min
                     </small>
                   </span>
@@ -199,6 +203,12 @@ export function PublicLearningLesson({ id }: { id: string }) {
               </span>
               <h2>{s.title}</h2>
               <p className="pub-section-body">{s.body}</p>
+              <ListenButton
+                label
+                className="mt-2"
+                text={`${s.title}. ${s.body}`}
+                language={d?.language}
+              />
               {model(s) ? <div className="pub-model">{model(s)}</div> : null}
               {s.activity?.targets.length ? (
                 <div className="pub-targets">
@@ -216,7 +226,11 @@ export function PublicLearningLesson({ id }: { id: string }) {
               ) : null}
               {selected && (
                 <p className="pub-target-note">
-                  {s.activity?.targets.find((t) => t.id === selected)?.explanation}
+                  {s.activity?.targets.find((t) => t.id === selected)?.explanation}{' '}
+                  <ListenButton
+                    text={s.activity?.targets.find((t) => t.id === selected)?.explanation ?? ''}
+                    language={d?.language}
+                  />
                 </p>
               )}
               {['quiz', 'practice'].includes(s.kind) && (
@@ -256,6 +270,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
 
           {presenting && (
             <PresentMode
+              language={d.language}
               title={d.title}
               sections={sections}
               index={index}
@@ -272,6 +287,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
 
 /** Full-screen presentation of the public lesson: one section per screen. */
 function PresentMode({
+  language,
   title,
   sections,
   index,
@@ -279,6 +295,7 @@ function PresentMode({
   onClose,
   model,
 }: {
+  language?: string;
   title: string;
   sections: Section[];
   index: number;
@@ -324,7 +341,7 @@ function PresentMode({
       />
       <div className="pub-present-stage" key={s.id}>
         {s.slides ? (
-          <PresentationDeck deck={s.slides} title={s.title} model={visual ?? undefined} />
+          <PresentationDeck deck={s.slides} language={language} title={s.title} model={visual ?? undefined} />
         ) : (
           <div className={`pub-slide${visual ? ' has-model' : ''}`}>
             <div className="pub-slide-text">

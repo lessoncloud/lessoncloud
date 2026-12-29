@@ -5,7 +5,7 @@ import { AgentWorkspaceShell } from './agent-workspace-shell';
 import { SessionProvider, useSession } from '../lib/session';
 import type { SessionView } from '../lib/session-types';
 import { ErrorNote } from './ui/feedback';
-import { LoadingState } from './orbit-loader';
+import { Splash } from './skeletons';
 
 type ShellProps = { children: React.ReactNode; initialPath: string };
 
@@ -15,8 +15,8 @@ function Shell({ children, initialPath }: ShellProps) {
   const status = (error as { status?: number } | null)?.status;
   if (isLoading || status === 401)
     return (
-      <main id="main" className="workspace-session">
-        <LoadingState className="!min-h-dvh !gap-0" variant="page" label="Opening your workspace…" />
+      <main id="main">
+        <Splash label="Opening your workspace…" />
       </main>
     );
   if (!session)
@@ -24,8 +24,15 @@ function Shell({ children, initialPath }: ShellProps) {
       <main id="main" className="workspace-session">
         <ErrorNote
           message="Your workspace could not be opened."
-          hint="Check the connection and try signing in again."
+          hint={
+            status && status >= 500
+              ? 'LessonCloud can’t reach its database right now. Your saved work is safe, and you are still signed in. Try again in a few minutes.'
+              : 'Check your connection and try again.'
+          }
         />
+        <button type="button" className="agent-pill" onClick={() => window.location.reload()}>
+          Try again
+        </button>
         <a href="/login" className="agent-pill">
           Go to sign in
         </a>

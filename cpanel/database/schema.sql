@@ -649,6 +649,40 @@ CREATE TABLE `platform_console_sessions` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- CreateTable
+CREATE TABLE `platform_passkeys` (
+    `id` CHAR(64) NOT NULL,
+    `user_id` CHAR(36) NOT NULL,
+    `access_hash` CHAR(64) NOT NULL,
+    `credential_id` TEXT NOT NULL,
+    `public_key` TEXT NOT NULL,
+    `counter` BIGINT NOT NULL DEFAULT 0,
+    `transports` JSON NOT NULL,
+    `name` VARCHAR(80) NOT NULL,
+    `backed_up` BOOLEAN NOT NULL DEFAULT false,
+    `last_challenge_ms` BIGINT NOT NULL DEFAULT 0,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `last_used_at` DATETIME(3) NULL,
+
+    INDEX `platform_passkeys_user_id_idx`(`user_id`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS `email_codes` (
+    `id` CHAR(36) NOT NULL,
+    `email` VARCHAR(254) NOT NULL,
+    `purpose` VARCHAR(32) NOT NULL,
+    `code_hash` VARCHAR(64) NOT NULL,
+    `attempts` INTEGER NOT NULL DEFAULT 0,
+    `expires_at` DATETIME(3) NOT NULL,
+    `consumed_at` DATETIME(3) NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    INDEX `email_codes_email_purpose_created_at_idx`(`email`, `purpose`, `created_at`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
 CREATE TABLE `platform_events` (
     `id` CHAR(36) NOT NULL,
     `actor_id` CHAR(36) NOT NULL,
@@ -865,6 +899,9 @@ ALTER TABLE `platform_access` ADD CONSTRAINT `platform_access_user_id_fkey` FORE
 -- AddForeignKey
 ALTER TABLE `platform_console_sessions` ADD CONSTRAINT `platform_console_sessions_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `platform_access`(`user_id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
+-- AddForeignKey
+ALTER TABLE `platform_passkeys` ADD CONSTRAINT `platform_passkeys_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `platform_access`(`user_id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
 -- MSS links are stored atomically with each private learning_sources row.
 -- Retain storage_path for old files. Project each active kind without copying signed URLs.
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW lesson_model_storage AS
@@ -886,3 +923,93 @@ SELECT tenant_id, owner_id, id, created_at, 'mss', 'usdz',
        JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.usdzLink.attachmentId'))
 FROM learning_sources WHERE storage_path = 'mss:glb' AND status = 'ready'
 AND JSON_EXTRACT(metadata, '$.usdzLink.modelId') IS NOT NULL;
+CREATE TABLE IF NOT EXISTS teaching_teams (
+  owner_id CHAR(36) PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  members JSON NOT NULL,
+  drafts JSON NOT NULL,
+  revision INT NOT NULL DEFAULT 1,
+  invite_hash CHAR(64) UNIQUE,
+  invite_until DATETIME(3),
+  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS academy_workshops (
+  id CHAR(36) PRIMARY KEY,
+  host_id CHAR(36) NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  institution VARCHAR(160) NULL,
+  venue VARCHAR(200) NULL,
+  city VARCHAR(100) NULL,
+  country VARCHAR(80) NULL,
+  starts_on DATE NULL,
+  ends_on DATE NULL,
+  format ENUM('in_person','online','mixed') NULL,
+  expected_attendees SMALLINT UNSIGNED NULL,
+  meeting_link VARCHAR(300) NULL,
+  pathway VARCHAR(48) NOT NULL,
+  code CHAR(6) NOT NULL UNIQUE,
+  day_no TINYINT NOT NULL DEFAULT 1,
+  accepting BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX (host_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS academy_progress (
+  workshop_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  records JSON NOT NULL,
+  joined_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  certificate_id CHAR(36) UNIQUE,
+  recipient VARCHAR(120),
+  completed_at DATETIME(3),
+  PRIMARY KEY (workshop_id,user_id),
+  INDEX (user_id),
+  FOREIGN KEY (workshop_id) REFERENCES academy_workshops(id),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS content_thumbnails (
+  target_type ENUM('lesson','scene') NOT NULL,
+  target_id CHAR(36) NOT NULL,
+  tenant_id CHAR(36) NOT NULL,
+  owner_id CHAR(36) NOT NULL,
+  mime VARCHAR(40) NOT NULL DEFAULT 'image/webp',
+  width SMALLINT UNSIGNED NOT NULL,
+  height SMALLINT UNSIGNED NOT NULL,
+  bytes INT UNSIGNED NOT NULL,
+  image MEDIUMTEXT NOT NULL,
+  provenance JSON NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (target_type, target_id),
+  INDEX content_thumbnails_owner (tenant_id, owner_id),
+  CONSTRAINT content_thumbnails_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Recordings of the AI voice, shared by everyone who asks for the same words (migration 12).
+CREATE TABLE IF NOT EXISTS voice_clips (
+  clip_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  language VARCHAR(10) NOT NULL,
+  voice VARCHAR(40) NOT NULL,
+  mime VARCHAR(40) NOT NULL DEFAULT 'audio/wav',
+  bytes INT UNSIGNED NOT NULL,
+  audio MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (clip_key),
+  INDEX voice_clips_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Admin edits to email templates (migration 11). A missing row means the default wording.
+CREATE TABLE IF NOT EXISTS email_templates (
+  template_key VARCHAR(60) NOT NULL,
+  subject VARCHAR(200) NULL,
+  heading VARCHAR(200) NULL,
+  body TEXT NULL,
+  button_label VARCHAR(80) NULL,
+  note VARCHAR(400) NULL,
+  enabled TINYINT(1) NULL,
+  updated_by CHAR(36) NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (template_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

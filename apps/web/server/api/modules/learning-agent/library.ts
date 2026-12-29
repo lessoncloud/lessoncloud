@@ -2,8 +2,10 @@ import { maxBytes, modelTitle, inspectPrivateModel } from './model-inspection';
 export { modelTitle, inspectPrivateModel } from './model-inspection';
 import { mssRoutes, modelClient, redirectModel, importModel, startUpload } from './model-storage';
 import { annotationStudioRoutes } from './annotation-studio';
+import { modelShareRoutes } from './model-shares';
 import { isScene, sceneRoutes, sendScene } from './scenes';
 import { studioAiRoutes } from './studio-ai';
+import { sceneAuthorRoutes } from './scene-author';
 import type { AuthPrincipal } from '@lessoncloud/types';
 import { sendPrivateFile } from '../../lib/private-files';
 import { assetStore, s3Configuration } from '@lessoncloud/storage';
@@ -111,7 +113,9 @@ export async function savePrivateLibraryModel(
 }
 export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
   annotationStudioRoutes(app, env);
+  modelShareRoutes(app, env);
   studioAiRoutes(app, env);
+  sceneAuthorRoutes(app, env);
   mssRoutes(app, env);
   sceneRoutes(app);
   const auth = { preHandler: app.authenticate };
@@ -146,11 +150,18 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
         }),
       )
     ).map(({ metadata, ...model }) => {
-      const { annotationStudio: _studio, scene: _scene, ...lightweight } = (metadata ?? {}) as Record<
+      const { annotationStudio, scene: _scene, ...lightweight } = (metadata ?? {}) as Record<
         string,
         unknown
       >;
-      return { ...model, metadata: lightweight };
+      // So pages don't ask for a picture that was never saved.
+      const hasPicture = !!(
+        (annotationStudio as { thumbnail?: string } | null | undefined)?.thumbnail ||
+        lightweight.thumbnailLink ||
+        lightweight.viewsSourceId ||
+        lightweight.thumbnail
+      );
+      return { ...model, hasPicture, metadata: lightweight };
     }),
   }));
   app.post('/learning/library/upload-intent', auth, async (request, reply) => {
@@ -417,7 +428,7 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
               mime: 'application/x-void-model-views',
               storagePath: storedPath,
               passages: [],
-              metadata: { modelId: id },
+              metadata: { modelId: id, size: Buffer.byteLength(JSON.stringify(input)) },
             },
           });
           await db.learningSource.update({

@@ -121,12 +121,19 @@ async function performSingleRefresh(): Promise<boolean> {
       getRefreshChannel()?.postMessage({ type: 'refreshed', at: Date.now() });
       return true;
     }
-    return false;
+    if (response.status < 500) return false;
   } catch {
-    return false;
+    // No answer at all: the same as a server that can't answer.
   }
+  // Not being able to ask is not the same as being signed out: say so, and keep the person here.
+  throw new ApiRequestError(
+    503,
+    { code: 'SESSION_CHECK_UNAVAILABLE' },
+    'LessonCloud can’t be reached right now. Your saved work is safe. Try again in a few minutes.',
+  );
 }
 
+/** True when renewed, false when the session is over. Rejects with a 503 when that can't be checked. */
 export function refreshSession(): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
   getRefreshChannel();
@@ -154,7 +161,14 @@ export function refreshSession(): Promise<boolean> {
 }
 
 /** Paths where a 401 is the answer rather than a cue to refresh. */
-const NO_REFRESH_PATHS = ['/auth/refresh', '/auth/login', '/auth/register', '/auth/invite'];
+const NO_REFRESH_PATHS = [
+  '/auth/refresh',
+  '/auth/login',
+  '/auth/register',
+  '/auth/invite',
+  '/auth/email-code',
+  '/auth/password/reset',
+];
 
 /**
  * Calls the API. `credentials: 'include'` is what makes cookie auth work from the browser;
@@ -173,11 +187,30 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     typeof window !== 'undefined' &&
     !NO_REFRESH_PATHS.some((prefix) => path.startsWith(prefix));
 
-  if (canRefresh && (await refreshSession())) {
-    return parse<T>(await send(path, options), path);
-  }
+  const result =
+    canRefresh && (await refreshSession())
+      ? await parse<T>(await send(path, options), path)
+      : await parse<T>(response, path);
+  noteCreditChange(path, options.method ?? 'GET', result);
+  return result;
+}
 
-  return parse<T>(response, path);
+/** Fired when a request may have changed the credit balance, so every balance on screen refreshes. */
+export const CREDITS_CHANGED = 'lessoncloud:credits-changed';
+const settledTasks = new Set<string>();
+function noteCreditChange(path: string, method: string, result: unknown) {
+  if (typeof window === 'undefined') return;
+  let changed = false;
+  if (method !== 'GET') changed = /^\/(learning|auth\/credits)\//.test(path);
+  else if (path.startsWith('/learning/tasks/')) {
+    // Background AI work is charged as it runs and refunded if it fails: refresh once it settles.
+    const task = (result as { task?: { id?: string; status?: string } } | null)?.task;
+    if (task?.id && ['completed', 'failed', 'expired'].includes(task.status ?? '') && !settledTasks.has(task.id)) {
+      settledTasks.add(task.id);
+      changed = true;
+    }
+  }
+  if (changed) window.dispatchEvent(new Event(CREDITS_CHANGED));
 }
 
 /** Issues one request; kept separate so `apiFetch` can retry it verbatim after a refresh. */

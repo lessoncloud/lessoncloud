@@ -9,8 +9,11 @@
     "./env": "./src/env.ts",
     "./json-list": "./src/json-list.ts",
     "./db-gateway": "./src/db-gateway.ts",
+    "./password": "./src/password.ts",
     "./gateway-adapter": "./src/gateway-adapter.ts",
-    "./mysql-migration": "./src/mysql-migration.ts"
+    "./mysql-migration": "./src/mysql-migration.ts",
+    "./email-templates": "./src/email-templates.ts",
+    "./email-template-store": "./src/email-template-store.ts"
   },
   "scripts": {
     "generate": "prisma generate",

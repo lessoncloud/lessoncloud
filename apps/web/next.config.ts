@@ -49,8 +49,13 @@ const nextConfig: NextConfig = {
     ignoreDuringBuilds: true,
   },
   async headers() {
+    // VR and AR (WebXR) must be allowed explicitly for this site, including inside its own frames.
+    const xr = {
+      source: '/:path*',
+      headers: [{ key: 'Permissions-Policy', value: 'xr-spatial-tracking=(self)' }],
+    };
     const base = process.env.MSS_BASE_URL || process.env.MODEL_STORAGE_URL;
-    if (!base || process.env.MSS_ENABLED === 'false') return [];
+    if (!base || process.env.MSS_ENABLED === 'false') return [xr];
     // Origins only. Never include credentials, paths or signed URL queries in a policy.
     const endpoints = [
       base,
@@ -67,13 +72,17 @@ const nextConfig: NextConfig = {
     const hosts = [...origins].join(' ');
     const hotReload = process.env.NODE_ENV === 'development' ? ' ws: wss:' : '';
     const policy = [
-      `connect-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com${hotReload}`,
+      // cdn.jsdelivr.net: the VR controller and hand models (WebXR input profiles).
+      `connect-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com https://challenges.cloudflare.com https://cdn.jsdelivr.net${hotReload}`,
       `img-src 'self' blob: data: ${hosts} https://*.amazonaws.com https://*.sketchfab.com https://*.googleusercontent.com`,
     ].join('; ');
-    return ['/workspace/:path*', '/learn/:path*'].map((source) => ({
-      source,
-      headers: [{ key: 'Content-Security-Policy', value: policy }],
-    }));
+    return [
+      xr,
+      ...['/workspace/:path*', '/learn/:path*'].map((source) => ({
+        source,
+        headers: [{ key: 'Content-Security-Policy', value: policy }],
+      })),
+    ];
   },
 };
 

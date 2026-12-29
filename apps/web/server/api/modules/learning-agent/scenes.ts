@@ -1,10 +1,12 @@
 import { withTenant, type Prisma } from '@lessoncloud/db';
 import { z } from 'zod';
+import { simLayer } from '@lessoncloud/types/scene';
 import type { ApiApp, ApiReply, ApiRequest } from '../../lib/router';
 import type { ApiEnv } from '../../env';
 import { NotFoundError, ValidationError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { redirectModel } from './model-storage';
+import { sceneThumbnailPrompt, thumbnailInBackground } from '../../lib/thumbnails';
 
 /**
  * A scene from the Scene Builder is stored as a description, not as a packed model file: the
@@ -31,6 +33,27 @@ export function isScene(source: { storagePath?: string | null } | null | undefin
 }
 function meta(source: Row) {
   return (source.metadata ?? {}) as Partial<SceneMeta>;
+}
+
+// Load project and dependencies in one snapshot. Older rows without a
+// normalized scene still open from the original source metadata.
+async function readScene(source: Row): Promise<Partial<SceneMeta>> {
+  const [row] = await withTenant(source.tenantId, db => db.$queryRaw<{
+    project: string; camera: string | null; models: string | null;
+  }[]>`
+    SELECT CAST(s.project AS CHAR) AS project, CAST(s.view_settings AS CHAR) AS camera,
+      (SELECT CAST(JSON_ARRAYAGG(m.model_source_id) AS CHAR) FROM scene_models m
+       WHERE m.scene_id=s.source_id) AS models
+    FROM scenes s JOIN learning_sources p ON p.id=s.source_id
+    WHERE p.id=${source.id} AND p.owner_id=${source.ownerId} AND p.tenant_id=${source.tenantId}
+      AND p.storage_path='scene:json' AND p.status='ready'`);
+  if (!row) return meta(source);
+  const ids = new Set<string>(JSON.parse(row.models ?? '[]'));
+  const ordered = (meta(source).models ?? []).filter(id => ids.delete(id));
+  return {
+    scene: { project: JSON.parse(row.project), view: row.camera ? JSON.parse(row.camera) : undefined },
+    models: [...ordered, ...ids],
+  };
 }
 
 const vec = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
@@ -62,6 +85,8 @@ const project = z
       )
       .max(64),
     shots: z.array(z.unknown()).max(100),
+    /** Simulation layer (shapes, components, behaviours, controls); checked so a broken one never saves. */
+    sim: simLayer.optional(),
   })
   .passthrough();
 const body = z
@@ -104,7 +129,7 @@ async function checkedModels(tenantId: string, ownerId: string, input: z.infer<t
  */
 export async function sendScene(env: ApiEnv, request: ApiRequest, reply: ApiReply, source: Row) {
   const { part } = z.object({ part: z.string().uuid().optional() }).passthrough().parse(request.query ?? {});
-  const m = meta(source);
+  const m = await readScene(source);
   if (part) {
     if (!m.models?.includes(part)) throw new NotFoundError('Scene model');
     const model = await withTenant(source.tenantId, (db) =>
@@ -131,6 +156,23 @@ export async function sendScene(env: ApiEnv, request: ApiRequest, reply: ApiRepl
     );
 }
 
+/** A simulation gets its AI cover picture the first time it is saved as one (a no-op after). */
+function coverSimulation(
+  p: { tenantId: string; userId: string },
+  id: string,
+  input: z.infer<typeof body>,
+) {
+  if (!input.project.sim?.entities.length) return;
+  thumbnailInBackground({
+    who: p,
+    type: 'scene',
+    targetId: id,
+    ownerId: p.userId,
+    prompt: sceneThumbnailPrompt(input.title, input.project),
+    charge: true,
+  });
+}
+
 export function sceneRoutes(app: ApiApp) {
   const auth = { preHandler: app.authenticate };
   const params = z.object({ id: z.string().uuid() });
@@ -140,6 +182,7 @@ export function sceneRoutes(app: ApiApp) {
       size: 0,
       scene: { project: input.project, view: input.view },
       models,
+      ...(input.project.sim?.entities.length ? { simulation: true } : {}),
       ...(input.thumbnail ? { thumbnail: input.thumbnail } : {}),
     } as Prisma.InputJsonValue;
   }
@@ -163,6 +206,7 @@ export function sceneRoutes(app: ApiApp) {
         select: { id: true, title: true },
       }),
     );
+    coverSimulation(p, row.id, input);
     return reply.code(201).send({ scene: row });
   });
   app.put('/learning/library/scenes/:id', auth, async (request) => {
@@ -171,13 +215,23 @@ export function sceneRoutes(app: ApiApp) {
     requirePrivateAuthor(p);
     const input = body.parse(request.body);
     const models = await checkedModels(p.tenantId, p.userId, input);
-    const where = { id, ownerId: p.userId, mime, status: 'ready', storagePath: SCENE_STORAGE };
+    // tenantId must be in the WHERE: the gateway refreshes the scenes table only for a write
+    // that names one row of one tenant, and refuses the update otherwise.
+    const where = {
+      id,
+      tenantId: p.tenantId,
+      ownerId: p.userId,
+      mime,
+      status: 'ready',
+      storagePath: SCENE_STORAGE,
+    };
     await withTenant(p.tenantId, async (db) => {
       const row = await db.learningSource.findFirst({ where, select: { metadata: true } });
       if (!row) throw new NotFoundError('Scene');
       // Markers and other studio data saved on the scene stay; only the description changes.
       const kept = { ...((row.metadata ?? {}) as Record<string, unknown>) };
       delete kept.thumbnail;
+      delete kept.simulation;
       await db.learningSource.updateMany({
         where,
         data: {
@@ -186,6 +240,7 @@ export function sceneRoutes(app: ApiApp) {
         },
       });
     });
+    coverSimulation(p, id, input);
     return { scene: { id, title: input.title } };
   });
   app.get('/learning/library/scenes/:id', auth, async (request, reply) => {
@@ -198,7 +253,7 @@ export function sceneRoutes(app: ApiApp) {
     );
     if (!row) throw new NotFoundError('Scene');
     reply.header('Cache-Control', 'private, no-store');
-    const m = meta(row);
+    const m = await readScene(row);
     return { id: row.id, title: row.title, project: m.scene?.project, view: m.scene?.view, models: m.models ?? [] };
   });
 }

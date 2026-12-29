@@ -51,7 +51,7 @@ export function LessonDialog({ open, onDismiss }: { open: boolean; onDismiss: ()
         </button>
       </header>
       <div data-lesson-body="">
-        <Wizard />
+        <Wizard guided />
       </div>
     </dialog>
   );

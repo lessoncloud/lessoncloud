@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { sketchfabStudioDocument } from '@/lib/sketchfab-studio-document';
 import { modelClient, sourceLink } from './model-storage';
 import { sharedDocument, saveShared } from './model-annotations';
 import type { ApiEnv } from '../../env';
@@ -11,6 +13,7 @@ const params = z.object({ id: z.string().uuid() });
 const update = z
   .object({
     shared: z.boolean().optional(),
+    initializeOnly: z.literal(true).optional(),
     revision: z.number().int().nonnegative(),
     document: annotationStudioDocumentSchema,
   })
@@ -55,6 +58,16 @@ export function annotationStudioRoutes(app: ApiApp, env: ApiEnv) {
         if (!model) throw new NotFoundError('Private model');
         const metadata = (model.metadata ?? {}) as Record<string, unknown>,
           revision = Number(metadata.studioRevision ?? 0);
+        // Older open tabs send an ordinary revision-zero PUT. Recognize only the
+        // exact untouched import document, never a teacher's edited studio.
+        const { scene, id: documentId, updatedAt } = input.document;
+        const legacySeed = input.shared === false && input.revision === 0 &&
+          scene.model_source === 'sketchfab' && scene.model_attribution &&
+          scene.title === model.title.slice(0, 100) &&
+          isDeepStrictEqual(input.document, annotationStudioDocumentSchema.safeParse(
+            sketchfabStudioDocument(scene.title, scene.model_attribution, documentId, updatedAt),
+          ).data);
+        const initializing = input.initializeOnly || legacySeed;
         input.document.scene.model_url = '';
         if (input.shared) {
           const client = model.storagePath === 'mss:glb' ? modelClient(env) : null;
@@ -67,7 +80,10 @@ export function annotationStudioRoutes(app: ApiApp, env: ApiEnv) {
           );
           return { revision: version, document: input.document, shared: true };
         }
-        if (revision !== input.revision)
+        // A library import only needs a studio to exist. Never replace saved work.
+        if (initializing && metadata.annotationStudio)
+          return { revision, document: metadata.annotationStudio };
+        if (!initializing && revision !== input.revision)
           throw new ConflictError(
             'This studio was updated elsewhere. Reopen it before saving your changes.',
           );
@@ -86,6 +102,16 @@ export function annotationStudioRoutes(app: ApiApp, env: ApiEnv) {
             } as Prisma.InputJsonValue,
           },
         });
+        if (!saved.count && initializing) {
+          const latest = await db.learningSource.findFirst({
+            where: { id, ownerId: p.userId, mime: 'model/gltf-binary', status: 'ready' },
+            select: { metadata: true },
+          });
+          const meta = latest?.metadata as Record<string, unknown> | null | undefined;
+          if (meta?.annotationStudio)
+            return { revision: Number(meta.studioRevision ?? 0), document: meta.annotationStudio };
+          throw new ConflictError('The model changed during import. Retry saving it.');
+        }
         if (!saved.count) throw new ConflictError('Model changed. Reopen the studio.');
         return { revision: revision + 1, document: input.document };
       });

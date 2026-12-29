@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLearningProfile } from '../../../../lib/learning-profile';
 import { apiFetch } from '../../../../lib/api';
 import { LearningLayout, Notice } from '../../../../components/learning-ui';
-import { LoadingState } from '@/components/orbit-loader';
+import { PanelsSkeleton } from '@/components/skeletons';
 export default function Page() {
   const profile = useLearningProfile();
   const teacher = profile?.persona === 'teacher';
@@ -30,7 +30,7 @@ export default function Page() {
         title="Teaching workspace"
         description="Your teacher account provides lesson creation, review and sharing tools. Learner accounts track personal study progress."
       >
-        <Link className="agent-pill primary" href="/workspace/lessons">
+        <Link className="agent-pill primary self-start" href="/workspace/lessons">
           Open teaching materials
         </Link>
       </LearningLayout>
@@ -41,7 +41,7 @@ export default function Page() {
       description="Your own learning history, saved across sessions. Practice feedback is formative, not a professional qualification."
     >
       {q.isPending && (
-        <LoadingState variant="block" label="Loading your learning journey…" />
+        <PanelsSkeleton label="Loading your learning journey…" />
       )}
       {q.error && (
         <Notice error>

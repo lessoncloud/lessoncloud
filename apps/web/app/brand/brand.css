@@ -1,0 +1,57 @@
+/* Brand page: kit download, logo cards, colour swatches, type and theme samples. */
+.brand-kit {
+  display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 16px 20px;
+  border-radius: 16px; background: #161b2e; color: #fff !important; text-decoration: none !important;
+}
+.brand-kit:hover { background: #222944; }
+.brand-kit span { display: grid; }
+.brand-kit strong { color: #fff; font-size: 15.5px; }
+.brand-kit small { color: #b9bcd4; font-weight: 500; font-size: 13px; }
+
+.legal-body ul.brand-logos { list-style: none; padding: 0; margin-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.brand-logos li { border: 1px solid #ececf3; border-radius: 16px; overflow: hidden; background: #fff; }
+.brand-stage { display: grid; place-items: center; height: 132px; padding: 22px; }
+.brand-stage.light { background: #fff; border-bottom: 1px solid #f0f0f5; background-image: radial-gradient(#eef0f6 1px, transparent 1px); background-size: 14px 14px; }
+.brand-stage.dark { background: #161b2e; }
+.brand-stage img { max-width: 100%; max-height: 76px; width: auto; height: auto; }
+.brand-logo-meta { display: grid; gap: 2px; padding: 12px 14px 14px; font-size: 13.5px; line-height: 1.45; color: #5b6075; }
+.brand-logo-meta strong { font-size: 14.5px; }
+.brand-downloads { display: flex; gap: 8px; margin-top: 8px; }
+.legal-body .brand-downloads a {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid #d9dae6;
+  font-size: 12.5px; font-weight: 700; color: #161b2e; text-decoration: none;
+}
+.legal-body .brand-downloads a:hover { border-color: #4338ca; color: #4338ca; }
+
+.legal-body ul.brand-swatches { list-style: none; padding: 0; margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; }
+.brand-swatches li { display: grid; gap: 2px; font-size: 13px; line-height: 1.4; color: #5b6075; }
+.brand-swatches strong { margin-top: 6px; font-size: 14px; }
+.brand-chip { display: flex; align-items: flex-end; height: 74px; padding: 9px 11px; border-radius: 12px; border: 1px solid rgb(0 0 0 / 6%); font: 500 12.5px 'JetBrains Mono', monospace; }
+.brand-chip.on-dark { color: #fff; }
+.brand-chip.on-light { color: #161b2e; }
+
+.brand-type { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.brand-type > div { padding: 18px 20px; border: 1px solid #ececf3; border-radius: 16px; }
+.brand-type-label { font: 500 11.5px 'JetBrains Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: #4338ca; }
+.legal-body .brand-type-sample { margin: 10px 0 6px; font-size: 28px; line-height: 1.2; color: #161b2e; }
+.brand-type-sample.jakarta { font-weight: 800; letter-spacing: -.035em; }
+.brand-type-sample.mono { font-family: 'JetBrains Mono', monospace; font-size: 23px; letter-spacing: .02em; }
+.legal-body .brand-type-body { margin-top: 0; font-size: 13.5px; line-height: 1.55; color: #5b6075; }
+
+.brand-themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.brand-theme { position: relative; display: grid; gap: 6px; padding: 22px 20px 20px; border-radius: 16px; overflow: hidden; font-size: 13.5px; line-height: 1.5; }
+.brand-theme.light { background: #fff; border: 1px solid #ececf3; color: #5b6075; }
+.brand-theme.light strong { color: #161b2e; }
+.brand-theme.dark { background: #161b2e; color: #b9bcd4; }
+.brand-theme.dark strong { color: #fff; }
+.brand-theme .brand-theme-bar { position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, #4338ca, #6366f1, #f97316); }
+.legal-body .brand-theme p { margin-top: 0; }
+.brand-theme-button { justify-self: start; margin-top: 6px; padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: 13px; }
+.brand-theme.light .brand-theme-button { background: #4338ca; color: #fff; }
+.brand-theme.dark .brand-theme-button { background: #6366f1; color: #fff; }
+
+.legal-body code { font: 500 .9em 'JetBrains Mono', monospace; padding: 1px 5px; border-radius: 5px; background: #f3f3f8; }
+
+@media (max-width: 640px) {
+  .legal-body ul.brand-logos, .brand-type, .brand-themes { grid-template-columns: 1fr; }
+}

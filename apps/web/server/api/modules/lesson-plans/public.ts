@@ -1,5 +1,6 @@
 import { redirectModel } from '../learning-agent/model-storage';
 import { isScene, sendScene } from '../learning-agent/scenes';
+import { isPicture, sendPicture } from '../learning-agent/pictures';
 import { sendAssetContent } from '../content/routes';
 import { sendPrivateFile } from '../../lib/private-files';
 
@@ -11,6 +12,7 @@ import type { ApiEnv } from '../../env';
 import { NotFoundError, ForbiddenError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { changeLessonAudience } from './licensing';
+import { syncLessonRefill } from '../../lib/lesson-refill';
 import type { JobProducer } from '../../lib/jobs';
 import {
   lessonLicenseTypeSchema,
@@ -101,6 +103,7 @@ export async function publicLessonRoutes(
         const row = await db.lessonPlanRelease.findUniqueOrThrow({ where: { id } });
         return changeLessonAudience(db, row, visibility, licenseType);
       });
+      await syncLessonRefill(p, existing.planId, lessonPlanSchema.parse(existing.definition).title);
       return {
         release: { id: release.id, visibility: release.visibility, licensing: release.licensing },
       };
@@ -152,7 +155,7 @@ export async function publicLessonRoutes(
         return null;
       }
       const sourceId =
-        chosen?.visual?.kind === 'private'
+        chosen?.visual?.kind === 'private' || chosen?.visual?.kind === 'picture'
           ? chosen.visual.sourceId
           : a?.scene.kind === 'diagram'
             ? a.scene.imageSourceId
@@ -175,6 +178,7 @@ export async function publicLessonRoutes(
       });
     });
     if (assetAddress) return sendAssetContent(request, reply, assetAddress);
+    if (isPicture(source)) return sendPicture(request, reply, source!);
     if (isScene(source) && source!.status === 'ready' && source!.mime === 'model/gltf-binary')
       return sendScene(env, request, reply, source!);
     if (

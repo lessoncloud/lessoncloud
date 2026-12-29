@@ -6,7 +6,7 @@ import { apiFetch } from '../lib/api';
 import { useListQuery } from '../lib/use-list-query';
 import { folderLabel, orderFolders } from '../lib/material-folders';
 import { useDismissable } from '../lib/use-light-dismiss';
-import { LoadingState } from './orbit-loader';
+import { RowsSkeleton } from './skeletons';
 export interface MaterialFolder {
   id: string;
   title: string;
@@ -56,7 +56,7 @@ export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialF
               : 'Folders'}
           </summary>
           <div className="material-folder-options">
-            {view.isPending && <LoadingState label="Loading folders…" />}
+            {view.isPending && <RowsSkeleton label="Loading folders…" count={4} compact />}
             {view.data?.folders.map((f) => (
               <label key={f.id}>
                 <input
@@ -192,7 +192,7 @@ export function AgentFolderPicker({ view }: { view: ReturnType<typeof useMateria
         <div id="agent-folder-picker-options" className="agent-folder-picker-menu">
           <p>Choose one or more folders. The lesson will appear in each one.</p>
           {view.isPending ? (
-            <LoadingState label="Loading folders…" />
+            <RowsSkeleton label="Loading folders…" count={4} compact />
           ) : view.error ? (
             <p role="alert">{view.error.message}</p>
           ) : folders.length ? (

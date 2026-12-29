@@ -1,8 +1,10 @@
 'use client';
+import { useRegionalSettings } from '../lib/regional-settings';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Eye, GitBranch, Globe, Lock, PencilLine, Sparkles, Users } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { RowsSkeleton } from './skeletons';
 
 type HistoryRelease = {
   id: string;
@@ -18,13 +20,6 @@ type History = {
   releases: HistoryRelease[];
 };
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
 const AUDIENCE = {
   public: { label: 'Public', Icon: Globe },
   institution: { label: 'Institution', Icon: Users },
@@ -47,11 +42,13 @@ export function LessonHistory({
   dirty: boolean;
   refreshKey?: string;
 }) {
+  const { formatter } = useRegionalSettings();
+  const when = (iso: string) => formatter?.format(new Date(iso)) ?? '…';
   const q = useQuery({
     queryKey: ['lesson-history', planId, revision, refreshKey],
     queryFn: () => apiFetch<History>(`/learning/lesson-plans/${planId}/history`),
   });
-  if (q.isPending) return <p className="lesson-history-empty">Loading versions…</p>;
+  if (q.isPending) return <RowsSkeleton label="Loading versions…" count={4} compact />;
   if (q.error || !q.data) return <p className="lesson-history-empty">Versions couldn’t load.</p>;
   const { plan, releases } = q.data;
   const published = releases.filter((r) => r.reviewed);

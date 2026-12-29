@@ -46,7 +46,8 @@ export const flowSchema = z.object({
   kind: z.enum(['mystery', 'story', 'visual', 'claim']),
   objective: z.string().trim().min(1).max(200),
   subject: z.string().trim().min(1).max(80),
-  band: z.enum(['6–8', '9–12']),
+  /** School class 6–8, school class 9–12, or college and university. */
+  band: z.enum(['6–8', '9–12', 'higher']),
 });
 export type FlowSettings = z.infer<typeof flowSchema>;
 export function suggestFlow(topic: string): FlowSettings['kind'] {
@@ -98,7 +99,9 @@ export function flowSummary(flow: FlowSettings, topic: string, index: number) {
   const scaffold =
     flow.band === '6–8'
       ? 'Use a familiar example, one short sentence and an everyday label.'
-      : 'Use precise terms and a contrasting case. Ask which assumption limits the explanation.';
+      : flow.band === 'higher'
+        ? 'Use discipline terms, a real case or data, and ask where the model or theory breaks down.'
+        : 'Use precise terms and a contrasting case. Ask which assumption limits the explanation.';
   const response = [
     'Discuss as a class',
     'Write or say a prediction',

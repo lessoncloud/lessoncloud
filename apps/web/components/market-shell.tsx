@@ -18,8 +18,10 @@ export function MarketHeader() {
           <Wordmark variant="light" />
         </Link>
         <div className="learning-site-links">
-          <Link href="/#how-it-works">How it works</Link>
           <Link href="/learn/discover">Explore</Link>
+          <Link href="/pioneers">Pioneers</Link>
+          <a href="https://academy.lessoncloud.app">Academy</a>
+          <Link href="/pricing">Pricing</Link>
         </div>
         <Link className="learning-outline" href="/login?next=/workspace">
           Sign in
@@ -37,10 +39,28 @@ export function MarketFooter() {
       </Link>
       <nav aria-label="Footer">
         <Link href="/learn/discover?tab=lessons">Lessons</Link>
+        <Link href="/pioneers">Pioneers</Link>
+        <a href="https://academy.lessoncloud.app">Academy</a>
+        <Link href="/pricing">Pricing</Link>
         <Link href="/login">Sign in</Link>
         <Link href="/workspace">Workspace</Link>
       </nav>
       <span>Learn through exploration.</span>
+      <div className="public-site-legal">
+        <nav aria-label="Legal">
+          <Link href="/terms">Terms of Service</Link>
+          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/credits">Credits</Link>
+          <Link href="/brand">Brand</Link>
+          <a href="mailto:support@lessoncloud.app">support@lessoncloud.app</a>
+        </nav>
+        <span>
+          © {new Date().getFullYear()} LessonCloud · Developed by MotionWave Studios · 3D models provided by{' '}
+          <a href="https://sketchfab.com" target="_blank" rel="noreferrer">
+            Sketchfab
+          </a>
+        </span>
+      </div>
     </footer>
   );
 }

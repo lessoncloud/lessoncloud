@@ -1,11 +1,12 @@
 'use client';
 import { modelLabPath } from '../lib/studio-paths';
+import { LessonDialog } from './lesson-dialog';
+import { CreditBalance } from './credit-balance';
 import Link from 'next/link';
 import { studioTools } from './studio-tools';
-import { LessonDialog } from './lesson-dialog';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
@@ -15,11 +16,19 @@ import {
   CircleHelp,
   Compass,
   FolderOpen,
-  GraduationCap,
+  Files,
+  FilePenLine,
+  UsersRound,
+  Inbox,
   LayoutGrid,
   LogOut,
   X,
   Settings,
+  Award,
+  GraduationCap,
+  ExternalLink,
+  CreditCard,
+  MessageSquarePlus,
   ShieldCheck,
   Sparkles,
   Building2,
@@ -46,25 +55,35 @@ import { useLearningProfile } from '../lib/learning-profile';
 import { Avatar } from './ui/avatar';
 import { BrandLogo } from './brand-logo';
 import type { Permission } from '@lessoncloud/types';
+import { recordRoute } from '../lib/return-path';
+import { usePioneer } from '../lib/use-pioneer';
 const groups = [
   {
     title: 'Workspace',
     items: [
       { href: '/workspace', label: 'Home', icon: House },
       { href: '/workspace/lessons', label: 'My lessons', icon: BookOpen },
-      { href: '/workspace/library', label: 'Library', icon: FolderOpen },
-      { href: '/workspace/sources', label: 'My sources', icon: GraduationCap },
+      { href: '/workspace/lessons?filter=drafts', label: 'Drafts', icon: FilePenLine },
+      { href: '/workspace/lessons?filter=shared', label: 'Shared with me', icon: Inbox },
+      { href: '/workspace/teams', label: 'Teaching teams', icon: UsersRound },
+      { href: '/workspace/progress', label: 'My progress', icon: Activity },
+    ],
+  },
+  {
+    title: 'Resources',
+    items: [
       { href: '/workspace/discover', label: 'Discover lessons', icon: Compass },
+      { href: '/workspace/sources', label: 'My sources', icon: Files },
       { href: '/workspace/templates', label: 'Slide templates', icon: Presentation },
     ],
   },
   {
     title: '3D Studio',
     items: [
+      { href: '/workspace/library', label: 'Model library', icon: FolderOpen },
       studioTools.model,
       studioTools.scene,
       studioTools.gallery,
-      { href: '/workspace/progress', label: 'My progress', icon: Activity },
     ],
   },
 ];
@@ -88,8 +107,16 @@ export function AgentWorkspaceShell({
     { session, memberships, switchTenant, signOut, can } = useSession(),
     [open, setOpen] = useState(false),
     [error, setError] = useState('');
-  const [creator, setCreator] = useState<'open' | 'closed' | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const router = useRouter();
+  const [narrow, setNarrow] = useState(false);
+  // The 3D tools need the room: each opens with the narrow rail, whatever the person's own setting,
+  // and gives it back on leaving. Expanding it there lasts until they open something else.
+  const tool = Object.values(studioTools).find((t) =>
+    pathname === t.href || pathname.startsWith(`${t.href}/`),
+  )?.href;
+  const [expandedIn, setExpandedIn] = useState<string | null>(null);
+  useEffect(() => setExpandedIn(null), [tool]);
+  const collapsed = tool ? expandedIn !== tool : narrow;
   const [tip, setTip] = useState<{
     label: string;
     group?: string;
@@ -111,10 +138,12 @@ export function AgentWorkspaceShell({
       left: box.right + 10,
     });
   };
+  const [creator, setCreator] = useState<'open' | 'closed' | null>(null);
+  useEffect(() => setCreator(null), [livePath]);
   const [searching, setSearching] = useState(false);
   const [inviteHidden, setInviteHidden] = useState(true);
   useEffect(() => {
-    setCollapsed(localStorage.getItem('lc-sidebar-collapsed') === '1');
+    setNarrow(localStorage.getItem('lc-sidebar-collapsed') === '1');
     setInviteHidden(localStorage.getItem('lc-invite-card-hidden') === '1');
   }, []);
   function toggleSidebar() {
@@ -122,7 +151,11 @@ export function AgentWorkspaceShell({
       setOpen(true);
       return;
     }
-    setCollapsed((value) => {
+    if (tool) {
+      setExpandedIn(collapsed ? tool : null);
+      return;
+    }
+    setNarrow((value) => {
       localStorage.setItem('lc-sidebar-collapsed', value ? '0' : '1');
       return !value;
     });
@@ -137,24 +170,35 @@ export function AgentWorkspaceShell({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
-  useEffect(() => setCreator(null), [livePath]);
+  // Remember where each page was opened from, for the lesson player's back button.
   useEffect(() => {
-    if (livePath === '/workspace/lessons' && liveSearch.get('create') === '1') setCreator('open');
+    const query = liveSearch.toString();
+    recordRoute(query ? `${livePath}?${query}` : livePath);
   }, [livePath, liveSearch]);
-  function dismissCreator() {
-    setCreator('closed');
-    const url = new URL(window.location.href);
-    if (url.searchParams.get('create') !== '1') return;
-    for (const key of ['create', 'session', 'lesson']) url.searchParams.delete(key);
-    window.history.replaceState(null, '', url);
-  }
+  useEffect(() => {
+    // Older links open lesson creation as `/workspace/lessons?create=1`; it is its own page now.
+    if (livePath !== '/workspace/lessons' || liveSearch.get('create') !== '1') return;
+    const session = liveSearch.get('session');
+    const lesson = liveSearch.get('lesson');
+    router.replace(
+      lesson
+        ? `/workspace/drafts/${encodeURIComponent(lesson)}`
+        : createLessonPath + (session ? `?session=${encodeURIComponent(session)}` : ''),
+    );
+  }, [livePath, liveSearch, router]);
   const profile = useLearningProfile();
   useMenuLightDismiss();
+  const pioneer = usePioneer();
   const platform = useQuery({
     queryKey: ['platform-access'],
     enabled: !!session,
     queryFn: () =>
-      apiFetch<{ granted: boolean; elevated: boolean; role: string | null }>('/platform/access'),
+      apiFetch<{
+        granted: boolean;
+        elevated: boolean;
+        role: string | null;
+        consoleUrl: string | null;
+      }>('/platform/access'),
     staleTime: 30000,
   });
   const unread = useQuery({
@@ -169,11 +213,7 @@ export function AgentWorkspaceShell({
   const platformMode = pathname.startsWith('/workspace/platform');
   const learningGroups = groups.map((group) => ({
     ...group,
-    items: group.items
-      .filter((item) => item.href !== '/workspace/progress' || (!!profile && !teacher))
-      .map((item) =>
-        teacher && item.href === '/workspace/lessons' ? { ...item, label: 'Teaching materials' } : item,
-      ),
+    items: group.items.filter((item) => item.href !== '/workspace/progress' || (!!profile && !teacher)),
   }));
   const aside = useRef<HTMLElement>(null),
     menu = useRef<HTMLButtonElement>(null);
@@ -276,12 +316,19 @@ export function AgentWorkspaceShell({
       ...learningGroups.flatMap((g) => g.items),
       ...assetItems,
       settings,
-      { href: createLessonPath, label: 'Create lesson' },
-    ].find((i) => i.href === pathname)?.label ??
+    ].find((i) => i.href.startsWith('/workspace/lessons')
+      ? isWorkspaceNavItemCurrent(pathname, searchParams.toString(), i.href)
+      : i.href === pathname)?.label ??
     (isWorkspaceNavItemCurrent(pathname, '', modelLabPath)
       ? studioTools.model.label
+      : pathname === '/workspace/pioneers/profile'
+        ? 'Pioneers / Teaching profile'
+        : pathname.startsWith('/workspace/pioneers')
+          ? pioneer.data?.status === 'approved'
+            ? 'Pioneer Circle'
+            : 'Pioneers'
       : pathname.startsWith('/workspace/library/')
-        ? 'Library / Model'
+        ? 'Model library / Model'
         : pathname.includes('/notifications')
           ? 'Notifications'
           : pathname.includes('/settings')
@@ -290,6 +337,14 @@ export function AgentWorkspaceShell({
               ? 'Docs'
               : pathname.includes('/help')
               ? 'Help'
+              : pathname.startsWith('/workspace/lesson-builder')
+                ? 'Create lesson'
+              : pathname.startsWith('/workspace/institution')
+                ? 'Institution'
+              : pathname.startsWith('/workspace/progress')
+                ? 'Progress'
+              : pathname.startsWith('/workspace/join')
+                ? 'Join'
               : pathname.includes('/assets/')
                 ? 'Model details'
                 : pathname.includes('/drafts/')
@@ -297,6 +352,10 @@ export function AgentWorkspaceShell({
                   : pathname.includes('/lessons/')
                     ? 'Learning session'
                     : 'Workspace');
+  // On a short screen the current page's link can be below the fold of the menu.
+  useEffect(() => {
+    aside.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [pathname]);
   useEffect(() => {
     const changed = previousPath.current !== null && previousPath.current !== pathname;
     previousPath.current = pathname;
@@ -344,6 +403,7 @@ export function AgentWorkspaceShell({
     ...learningGroups.flatMap((group) =>
       group.items.map((item) => ({ href: item.href, label: item.label, icon: item.icon, group: group.title, keywords: 'detail' in item ? String(item.detail) : undefined })),
     ),
+    { href: '/workspace?history=1', label: 'Chat history', icon: History, group: 'Workspace' },
     { href: '/workspace/notifications', label: 'Notifications', icon: Bell, group: 'Account' },
     { href: '/workspace/help', label: 'Help and support', icon: CircleHelp, group: 'Account' },
     { href: '/workspace/docs', label: 'Docs', icon: BookText, group: 'Account' },
@@ -404,10 +464,9 @@ export function AgentWorkspaceShell({
                     closeNav();
                     if ('cta' in item && item.cta) {
                       event.preventDefault();
-                      setCreator('open');
+                      router.push(createLessonPath);
                     }
                   }}
-                  aria-haspopup={'cta' in item && item.cta ? 'dialog' : undefined}
                   href={item.href}
                   aria-label={item.label}
                   title={collapsed ? undefined : 'detail' in item ? String(item.detail) : undefined}
@@ -451,8 +510,27 @@ export function AgentWorkspaceShell({
           </div>
         )}
         <nav className="agent-nav agent-footer-nav" aria-label="Account">
+          {/* LessonCloud Pioneers: the way in, then the applicant's status, then the member's number. */}
+          {!assetPage && pioneer.data && (
+            <Link
+              href="/workspace/pioneers"
+              aria-label="Pioneers"
+              aria-current={pathname.startsWith('/workspace/pioneers') ? 'page' : undefined}
+              onClick={closeNav}
+            >
+              <Compass size={18} strokeWidth={1.5} />
+              <span>Pioneers</span>
+              <span className="agent-pioneer-chip" data-state={pioneer.data.status}>
+                {pioneer.data.status === 'approved'
+                  ? `#${String(pioneer.data.number ?? 0).padStart(3, '0')}`
+                  : pioneer.data.status === 'applied'
+                    ? 'Applied'
+                    : 'New'}
+              </span>
+            </Link>
+          )}
           {assetPage && (
-            <Link href="/workspace/lessons" aria-label="Learning workspace" onClick={closeNav}>
+            <Link href="/workspace" aria-label="Learning workspace" onClick={closeNav}>
               <BookOpen size={18} strokeWidth={1.5} />
               <span>Learning workspace</span>
               <ArrowUpRight size={14} className="agent-footer-out" />
@@ -460,13 +538,18 @@ export function AgentWorkspaceShell({
           )}
           {platform.data?.granted && (
             <Link
-              href="/workspace/platform"
-              aria-label="Platform administration"
+              href={platform.data.consoleUrl ?? '/workspace/platform'}
+              // The admin portal is a separate app with its own sign-in.
+              {...(platform.data.consoleUrl && { target: '_blank', rel: 'noopener' })}
+              aria-label="Admin Panel"
               aria-current={pathname === '/workspace/platform' ? 'page' : undefined}
               onClick={closeNav}
             >
               <ShieldCheck size={18} strokeWidth={1.5} />
-              <span>Platform administration</span>
+              <span>Admin Panel</span>
+              {platform.data.consoleUrl && (
+                <ArrowUpRight size={14} className="agent-footer-out" />
+              )}
             </Link>
           )}
           {/* Admin opens only for people allowed to use at least one admin page. */}
@@ -482,17 +565,6 @@ export function AgentWorkspaceShell({
             >
               <LayoutGrid size={18} strokeWidth={1.5} />
               <span>Admin</span>
-            </Link>
-          )}
-          {(!assetPage || (!platformMode && can(settings.permission))) && (
-            <Link
-              href={settings.href}
-              aria-label={settings.label}
-              aria-current={pathname === settings.href ? 'page' : undefined}
-              onClick={closeNav}
-            >
-              <Settings size={18} strokeWidth={1.5} />
-              <span>{settings.label}</span>
             </Link>
           )}
         </nav>
@@ -520,11 +592,24 @@ export function AgentWorkspaceShell({
           >
             <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} size="sm" />
             <span className="agent-account-name">
-              <strong>{session?.user.fullName ?? 'Your account'}</strong>
+              <strong>
+                {session?.user.fullName ?? 'Your account'}
+                {pioneer.data?.status === 'approved' && (
+                  <img className="agent-pioneer-badge" src="/pioneers/pioneer-badge.webp" alt="Pioneer" title={`Pioneer #${pioneer.data.number}`} width={16} height={16} />
+                )}
+              </strong>
               <small>{profile?.workspace.name ?? roleLabel}</small>
             </span>
           </summary>
-          <div className="agent-account-pop acct-pop" role="menu">
+          <div
+            className="agent-account-pop acct-pop"
+            role="menu"
+            onClick={(e) => {
+              const target = e.target as HTMLElement;
+              if (target.closest('a, button[role="menuitem"]'))
+                target.closest('details')?.removeAttribute('open');
+            }}
+          >
             <div className="agent-person">
               <Avatar src={session?.user.avatarUrl} name={session?.user.fullName ?? 'Learner'} />
               <div>
@@ -532,7 +617,9 @@ export function AgentWorkspaceShell({
                 <span>{session?.user.email ?? roleLabel}</span>
               </div>
             </div>
-            <CreditBalance />
+            <Link href="/workspace/settings?section=billing" className="acct-link-card" aria-label="Plan and billing">
+              <CreditBalance />
+            </Link>
             <div className="acct-card acct-ws">
               <div>
                 <span className="acct-kicker">Current workspace</span>
@@ -564,6 +651,13 @@ export function AgentWorkspaceShell({
             <Link href={settings.href} role="menuitem">
               <Settings size={15} /> Settings
             </Link>
+            <Link href="/workspace/settings?section=billing" role="menuitem">
+              <CreditCard size={15} /> Plan and billing
+            </Link>
+            <Link href="/workspace/notifications" role="menuitem">
+              <Bell size={15} /> Notifications
+              {!!unread.data?.unreadCount && <span className="acct-count">{unread.data.unreadCount}</span>}
+            </Link>
             {can('tenant:manage-users') && (
               <Link href="/workspace/admin" role="menuitem">
                 <Users size={15} /> Manage workspace
@@ -574,9 +668,14 @@ export function AgentWorkspaceShell({
                 <Gauge size={15} /> Usage analytics
               </Link>
             )}
-            <Link href="/workspace/notifications" role="menuitem">
-              <Bell size={15} /> Notifications
+            <hr />
+            <Link href="/workspace/pioneers" role="menuitem">
+              <Award size={15} /> {pioneer.data?.status === 'approved' ? 'Pioneer Circle' : 'Become a Pioneer'}
             </Link>
+            <a href="https://academy.lessoncloud.app" target="_blank" rel="noopener noreferrer" role="menuitem">
+              <GraduationCap size={15} /> Academy
+              <ExternalLink size={12} className="acct-ext" aria-hidden />
+            </a>
             <hr />
             <Link href="/workspace/help" role="menuitem">
               <CircleHelp size={15} /> Help and support
@@ -584,6 +683,13 @@ export function AgentWorkspaceShell({
             <Link href="/workspace/docs" role="menuitem">
               <BookText size={15} /> Docs and resources
             </Link>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => window.dispatchEvent(new Event('lc:open-feedback'))}
+            >
+              <MessageSquarePlus size={15} /> Send feedback
+            </button>
             <hr />
             <button
               type="button"
@@ -593,6 +699,10 @@ export function AgentWorkspaceShell({
               <LogOut size={15} /> Sign out
             </button>
             {error && <p role="alert">{error}</p>}
+            <p className="acct-legal">
+              <Link href="/terms">Terms</Link> · <Link href="/privacy">Privacy</Link> ·{' '}
+              <Link href="/brand">Brand</Link>
+            </p>
           </div>
         </details>
       </aside>
@@ -666,7 +776,7 @@ export function AgentWorkspaceShell({
                   <Link role="menuitem" href={studioTools.scene.href}>
                     <studioTools.scene.icon size={18} />
                     <span>
-                      <strong>3D scene</strong>
+                      <strong>Simulation</strong>
                       <small>{studioTools.scene.detail}</small>
                     </span>
                   </Link>
@@ -680,15 +790,13 @@ export function AgentWorkspaceShell({
                 </div>
               </details>
             )}
-            <Link href="/workspace/help" className="agent-icon-btn" aria-label="Help and support" title="Help">
-              <CircleHelp size={17} />
-            </Link>
-            <FeedbackButton />
-            <Link href="/workspace/docs" className="agent-icon-btn" aria-label="Docs" title="Docs">
-              <BookText size={17} />
-            </Link>
-            <Link href="/workspace/library" className="agent-icon-btn" aria-label="Library" title="Library">
-              <FolderOpen size={17} />
+            <Link
+              href="/workspace?history=1"
+              className="agent-icon-btn"
+              aria-label="Chat history"
+              title="Chat history"
+            >
+              <History size={17} />
             </Link>
             <Link
               href="/workspace/notifications"
@@ -703,6 +811,13 @@ export function AgentWorkspaceShell({
               <Bell size={17} />
               {!!unread.data?.unreadCount && <span className="agent-unread-dot" aria-hidden />}
             </Link>
+            <FeedbackButton />
+            <Link href="/workspace/docs" className="agent-icon-btn" aria-label="Docs" title="Docs">
+              <BookText size={17} />
+            </Link>
+            <Link href="/workspace/help" className="agent-icon-btn" aria-label="Help and support" title="Help">
+              <CircleHelp size={17} />
+            </Link>
           </div>
         </header>
         <main
@@ -714,59 +829,8 @@ export function AgentWorkspaceShell({
           {children}
         </main>
       </div>
+      {creator && <LessonDialog open={creator === 'open'} onDismiss={() => setCreator('closed')} />}
       <WorkspaceSearch open={searching} pages={searchPages} onClose={() => setSearching(false)} />
-      {creator && <LessonDialog open={creator === 'open'} onDismiss={dismissCreator} />}
-    </div>
-  );
-}
-
-/** Preview balance: credits are not metered yet, so these figures are fixed. */
-const PREVIEW_CREDITS = { total: 200_000, used: 0 };
-
-function CreditBalance() {
-  const [note, setNote] = useState(false);
-  const { total, used } = PREVIEW_CREDITS;
-  const remaining = total - used;
-  const usedShare = total ? used / total : 0;
-  const fmt = (n: number) => n.toLocaleString('en-IN');
-  const r = 8;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="acct-card acct-balance">
-      <div className="acct-balance-head">
-        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden>
-          <circle cx="11" cy="11" r={r} fill="none" stroke="#e7e7ee" strokeWidth="3" />
-          <circle
-            cx="11"
-            cy="11"
-            r={r}
-            fill="none"
-            stroke="#4f46e5"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeDasharray={`${c * (1 - usedShare)} ${c}`}
-            transform="rotate(-90 11 11)"
-          />
-        </svg>
-        <strong>Balance</strong>
-        <button type="button" className="acct-upgrade" onClick={() => setNote((v) => !v)}>
-          Upgrade
-        </button>
-      </div>
-      <dl>
-        <div>
-          <dt>Total</dt>
-          <dd>{fmt(total)} credits</dd>
-        </div>
-        <div>
-          <dt>Remaining</dt>
-          <dd>{fmt(remaining)}</dd>
-        </div>
-      </dl>
-      <div className="acct-meter" aria-hidden>
-        <span style={{ width: `${(1 - usedShare) * 100}%` }} />
-      </div>
-      {note && <p className="acct-note">Paid plans are coming soon. Your credits are free during the preview.</p>}
     </div>
   );
 }

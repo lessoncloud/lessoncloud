@@ -71,15 +71,15 @@ export function LessonDiscovery() {
         {!q.searching &&
           q.data?.lessons.map((l) => (
             <article key={l.id} className="learning-lesson-card">
-              <LessonCover title={l.title} />
+              <LessonCover title={l.title} lessonId={l.id} />
               <div className="learning-lesson-card-copy">
                 <h2 className="text-xl font-semibold">{l.title}</h2>
-                <p className="mt-2 max-w-prose text-sm text-ink-dim">{l.summary}</p>
+                <p className="mt-2 line-clamp-5 max-w-prose text-sm text-ink-dim">{l.summary}</p>
                 <p className="mt-3 text-xs text-ink-dim">
                   {l.durationMinutes} min · {l.audience} · {l.authorLabel}
                 </p>
                 <button
-                  className={action + ' self-start'}
+                  className={action + ' mt-auto self-start'}
                   disabled={!!busy}
                   onClick={() => {
                     setBusy(l.id);

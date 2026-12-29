@@ -1,0 +1,253 @@
+.pricing {
+  background: white;
+  color: #161b2e;
+  font:
+    15px/1.6 'Plus Jakarta Sans',
+    sans-serif;
+}
+.pricing main {
+  max-width: 1190px;
+  margin: auto;
+  padding: 58px 24px;
+}
+.pricing main > header {
+  text-align: center;
+  color: #596078;
+  font-size: 17px;
+  margin-bottom: 38px;
+}
+.pricing .price-label {
+  font:
+    500 12px 'JetBrains Mono',
+    monospace;
+  text-transform: uppercase;
+  color: #4338ca;
+  letter-spacing: 0.13em;
+}
+.pricing h1,
+.pricing h2 {
+  color: #161b2e;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+.pricing h1 {
+  font-size: clamp(36px, 5vw, 64px);
+  margin: 14px auto;
+}
+.pricing h2 {
+  font-size: 28px;
+}
+.tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.tiers article {
+  border: 1px solid #dfe1eb;
+  border-radius: 24px;
+  padding: clamp(18px, 2.2vw, 32px);
+  display: flex;
+  flex-direction: column;
+}
+.tiers .plus {
+  border-color: #5147d4;
+  background: linear-gradient(160deg, #efefff, white 65%);
+  box-shadow: 0 14px 32px #3326af12;
+}
+.tiers h2,
+.tiers li,
+.tiers .allowance,
+.capacity p,
+.tiers article > a,
+.tiers article > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tiers h2 {
+  font-size: 24px;
+}
+.tiers svg {
+  color: #5043cf;
+  flex-shrink: 0;
+}
+.tiers .pro h2 svg {
+  color: #b85215;
+}
+.tiers .free h2 svg {
+  color: #087e72;
+}
+.tiers small {
+  font-size: 11px;
+  letter-spacing: 0;
+  font-weight: 700;
+  color: #4137ad;
+  background: #dfdeff;
+  padding: 7px 10px;
+  border-radius: 18px;
+  margin-left: auto;
+}
+.tiers .amount {
+  color: #656982;
+  font-size: 14px;
+  margin: 22px 0 14px;
+}
+.tiers .amount strong {
+  color: #161b2e;
+  font-size: 48px;
+  line-height: 1.2;
+  letter-spacing: -0.05em;
+  margin-right: 5px;
+}
+.tiers .allowance {
+  font-size: 15px;
+  font-weight: 700;
+}
+.tiers .capacity {
+  padding: 17px 0;
+  margin: 20px 0;
+  border-block: 1px solid #dedfec;
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+}
+.tiers li,
+.capacity p {
+  font-size: 14px;
+}
+.tiers li svg,
+.capacity svg {
+  width: 17px;
+  height: 17px;
+}
+.tiers ul {
+  display: grid;
+  gap: 11px;
+  margin-bottom: 26px;
+  color: #484e65;
+}
+.tiers article > a,
+.tiers article > button {
+  margin-top: auto;
+  border: 1px solid #d1d3e4;
+  justify-content: center;
+  border-radius: 12px;
+  padding: 13px 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.tiers .plus > a,
+.tiers .plus > button,
+.tiers article > a:hover,
+.tiers article > button:hover {
+  background: #4338ca;
+  color: white;
+  border-color: #4338ca;
+}
+.tiers article > a svg,
+.tiers article > button svg {
+  color: inherit;
+}
+.tiers .request {
+  margin-top: 15px;
+  font-size: 14px;
+}
+.request button,
+.price-faq a {
+  font-weight: 700;
+  color: #4338ca;
+  margin-right: 14px;
+}
+.price-note {
+  margin: 22px auto 46px;
+  text-align: center;
+  font-size: 14px;
+  color: #5b6074;
+}
+.mix {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 6%;
+  background: radial-gradient(ellipse at top left, #352e79, #171936 72%);
+  border-radius: 24px;
+  padding: 4%;
+  color: #ecebfd;
+}
+.mix .price-label {
+  color: #ffce9e;
+}
+.mix h2 {
+  color: white;
+  margin: 14px 0;
+  font-size: 34px;
+}
+.mix label,
+.mix div + div p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.mix label {
+  margin: 24px 0 5px;
+  font-weight: 700;
+}
+.mix input {
+  width: 100%;
+  accent-color: #ffbd85;
+  cursor: pointer;
+}
+.mix div + div {
+  align-self: center;
+}
+.mix div + div p {
+  padding: 18px 0;
+  gap: 8px;
+  border-bottom: 1px solid #ffffff30;
+  font-variant-numeric: tabular-nums;
+}
+.mix div + div p:last-child {
+  border: 0;
+}
+.mix b {
+  width: 17%;
+}
+.price-faq {
+  max-width: 790px;
+  margin: 64px auto 12px;
+  color: #535973;
+}
+.price-faq p {
+  margin: 18px 0 26px;
+}
+.price-faq details {
+  border-top: 1px solid #e0e1ee;
+  padding: 16px 0;
+}
+.price-faq summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #161b2e;
+}
+.price-faq details[open] summary {
+  margin-bottom: 10px;
+}
+@media (max-width: 900px) {
+  .tiers,
+  .mix {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .pricing main {
+    max-width: 600px;
+    padding: 36px 16px;
+  }
+  .tiers article,
+  .mix {
+    padding: 24px;
+  }
+  .mix div + div p {
+    font-size: 13px;
+  }
+}

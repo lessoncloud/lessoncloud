@@ -5,18 +5,25 @@ import { learningFolderRoutes } from './folders';
 import { safeLearningProgress } from '../learning-hub/telemetry';
 import { learningRunRoutes } from './runs';
 import { withTenant, createLearningFolder, type Prisma } from '@lessoncloud/db';
+import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import { confirmedOutlineSchema, outlineProblems } from '@lessoncloud/types';
 import { lessonWizardRoutes } from './lesson-wizard';
 import { homeIntentRoutes } from './home-intent';
+import { pictureRoutes } from './pictures';
 import { modelPlanRoutes } from './model-plan';
 import { lessonFocusRoutes } from './lesson-focus';
 import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
-import { enqueueLearningTask } from '../learning-hub/tasks';
+import {
+  enqueueLearningTask,
+  expireAbandonedTasks,
+  refundFailedTasks,
+  sweepAbandonedTasksSoon,
+} from '../learning-hub/tasks';
 import { startAgentTurn } from './agent-runner';
 import { lessonAsset } from '../lesson-plans/service';
 import { resolveAgentMode } from '@lessoncloud/types';
@@ -59,6 +66,7 @@ export async function learningAgentRoutes(
   await learningFolderRoutes(app);
   lessonWizardRoutes(app, env);
   homeIntentRoutes(app, env);
+  pictureRoutes(app);
   modelPlanRoutes(app, env);
   lessonFocusRoutes(app, env);
   app.get('/learning/progress', auth, async (request) => {
@@ -134,8 +142,11 @@ export async function learningAgentRoutes(
     reply.header('cache-control', 'private, no-store');
     const p = request.principal!;
     const { cursor } = z.object({ cursor: uuid.optional() }).parse(request.query);
-    const tasks = await withTenant(p.tenantId, (db) =>
-      db.learningTask.findMany({
+    // Opening the history closes work that has sat for an hour without progress, and refunds it.
+    let closed = 0;
+    const tasks = await withTenant(p.tenantId, async (db) => {
+      if (!cursor) closed = await expireAbandonedTasks(db, p.userId);
+      return db.learningTask.findMany({
         where: { ownerId: p.userId },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 51,
@@ -150,8 +161,24 @@ export async function learningAgentRoutes(
           input: true,
           result: true,
         },
-      }),
-    );
+      });
+    });
+    if (closed || tasks.some((t) => t.status === 'failed' || t.status === 'expired'))
+      await refundFailedTasks(p).catch(() => undefined);
+    sweepAbandonedTasksSoon();
+    const stopped = tasks.slice(0, 50).filter((t) => t.status === 'failed' || t.status === 'expired');
+    const refunded = new Set<string>();
+    if (stopped.length) {
+      const [rows] = await gatewayQuery([
+        {
+          sql: `SELECT event_key FROM credit_transactions WHERE user_id = ? AND event_key IN (${stopped
+            .map(() => '?')
+            .join(',')})`,
+          params: [p.userId, ...stopped.map((t) => `refund:${t.id}`)],
+        },
+      ]).catch(() => [undefined]);
+      for (const [key] of (rows?.rows ?? []) as [string][]) refunded.add(key.slice('refund:'.length));
+    }
     return {
       imageAvailable: true,
       nextCursor: tasks.length > 50 ? tasks[49]!.id : null,
@@ -176,6 +203,7 @@ export async function learningAgentRoutes(
           status: task.status,
           progress: safeLearningProgress(task.progress),
           error: task.error,
+          refunded: refunded.has(task.id),
           createdAt: task.createdAt,
           title: (
             input.context?.message ??
@@ -511,11 +539,14 @@ export async function learningAgentRoutes(
     if (thread.revision !== input.revision)
       throw new ConflictError('This conversation changed. Reload before sending.');
     if (messages.length >= 100) throw new ConflictError('Start a new conversation to continue.');
-    const sources = await withTenant(p.tenantId, (db) =>
-      db.learningSource.count({
-        where: { id: { in: input.sourceIds }, ownerId: p.userId, status: 'ready' },
-      }),
-    );
+    // Nothing attached, nothing to look up.
+    const sources = input.sourceIds.length
+      ? await withTenant(p.tenantId, (db) =>
+          db.learningSource.count({
+            where: { id: { in: input.sourceIds }, ownerId: p.userId, status: 'ready' },
+          }),
+        )
+      : 0;
     if (sources !== new Set(input.sourceIds).size)
       throw new ValidationError('Choose your own ready sources.');
     let asset = input.assetId ? await lessonAsset(p, input.assetId) : null;
@@ -595,6 +626,7 @@ export async function learningAgentRoutes(
         ? [thread.folderId]
         : [];
     if (
+      folderIds.length &&
       (await withTenant(p.tenantId, (db) =>
         db.learningFolder.count({ where: { id: { in: folderIds }, ownerId: p.userId } }),
       )) !== new Set(folderIds).size

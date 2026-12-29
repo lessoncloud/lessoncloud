@@ -163,6 +163,8 @@ model Role {
 
 /// §5.1 User — one row per (person, tenant) membership.
 model User {
+  academyProgress AcademyProgress[]
+  teachingTeam TeachingTeam?
   platformAccess PlatformAccess?
   learningThreads LearningThread[]
   learningFolders LearningFolder[]
@@ -922,6 +924,7 @@ model LearningAnnotationRevision {
 model PlatformAccess {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
   sessions PlatformConsoleSession[]
+  passkeys PlatformPasskey[]
   userId String @id @map("user_id") @db.Char(36)
   role String @db.VarChar(30)
   revokedAt DateTime? @map("revoked_at")
@@ -943,6 +946,41 @@ model PlatformConsoleSession {
   @@index([userId])
   @@map("platform_console_sessions")
 }
+/// Written only by apps/admin-app, see its server/passkeys.ts.
+model PlatformPasskey {
+  access PlatformAccess @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  /// SHA-256 of the credential id, which can be too long to index.
+  id String @id @db.Char(64)
+  userId String @map("user_id") @db.Char(36)
+  /// SHA-256 of platform_access.secret_cipher. Resetting or removing access ends every passkey.
+  accessHash String @map("access_hash") @db.Char(64)
+  credentialId String @map("credential_id") @db.Text
+  publicKey String @map("public_key") @db.Text
+  counter BigInt @default(0)
+  transports Json
+  name String @db.VarChar(80)
+  backedUp Boolean @default(false) @map("backed_up")
+  /// When the last accepted challenge was issued. Later ones must be newer, so none works twice.
+  lastChallengeMs BigInt @default(0) @map("last_challenge_ms")
+  createdAt DateTime @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+  @@index([userId])
+  @@map("platform_passkeys")
+}
+/// One-time email codes for signup, password reset and password change. Platform-level: a code is
+/// requested before any tenant context exists. Only an HMAC of the code is stored.
+model EmailCode {
+  id         String    @id @default(uuid()) @db.Char(36)
+  email      String    @db.VarChar(254)
+  purpose    String    @db.VarChar(32)
+  codeHash   String    @map("code_hash") @db.VarChar(64)
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  @@index([email, purpose, createdAt])
+  @@map("email_codes")
+}
 model PlatformEvent {
   id String @id @default(uuid()) @db.Char(36)
   actorId String @map("actor_id") @db.Char(36)
@@ -952,4 +990,108 @@ model PlatformEvent {
   createdAt DateTime @default(now()) @map("created_at")
   @@index([createdAt])
   @@map("platform_events")
+}
+
+model TeachingTeam {
+  ownerId String @id @map("owner_id") @db.Char(36)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  name String @db.VarChar(100)
+  members Json
+  drafts Json
+  revision Int @default(1)
+  inviteHash String? @unique(map: "invite_hash") @map("invite_hash") @db.Char(64)
+  inviteUntil DateTime? @map("invite_until") @db.DateTime(3)
+  @@map("teaching_teams")
+}
+
+enum AcademyWorkshopFormat {
+  in_person
+  online
+  mixed
+}
+
+model AcademyWorkshop {
+  id String @id @db.Char(36)
+  hostId String @map("host_id") @db.Char(36)
+  title String @db.VarChar(100)
+  institution String? @db.VarChar(160)
+  venue String? @db.VarChar(200)
+  city String? @db.VarChar(100)
+  country String? @db.VarChar(80)
+  startsOn DateTime? @map("starts_on") @db.Date
+  endsOn DateTime? @map("ends_on") @db.Date
+  format AcademyWorkshopFormat?
+  expectedAttendees Int? @map("expected_attendees") @db.UnsignedSmallInt
+  meetingLink String? @map("meeting_link") @db.VarChar(300)
+  pathway String @db.VarChar(48)
+  code String @unique(map: "code") @db.Char(6)
+  dayNo Int @default(1) @map("day_no") @db.TinyInt
+  accepting Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  progress AcademyProgress[]
+  @@index([hostId],map:"host_id")
+  @@map("academy_workshops")
+}
+
+model AcademyProgress {
+  workshopId String @map("workshop_id") @db.Char(36)
+  userId String @map("user_id") @db.Char(36)
+  workshop AcademyWorkshop @relation(fields:[workshopId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade,onUpdate:Restrict)
+  records Json
+  joinedAt DateTime @default(now()) @map("joined_at") @db.DateTime(3)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.DateTime(3)
+  certificateId String? @unique(map:"certificate_id") @map("certificate_id") @db.Char(36)
+  recipient String? @db.VarChar(120)
+  completedAt DateTime? @map("completed_at") @db.DateTime(3)
+  @@id([workshopId,userId])
+  @@index([userId],map:"user_id")
+  @@map("academy_progress")
+}
+/// AI cover pictures (WebP, base64) for lessons (target_id = lesson_plans.id) and simulations
+/// (target_id = learning_sources.id). Written through the gateway; see apps/web/server/api/lib/thumbnails.ts.
+model ContentThumbnail {
+  targetType String @map("target_type") @db.VarChar(10)
+  targetId String @map("target_id") @db.Char(36)
+  tenantId String @map("tenant_id") @db.Char(36)
+  ownerId String @map("owner_id") @db.Char(36)
+  mime String @default("image/webp") @db.VarChar(40)
+  width Int @db.UnsignedSmallInt
+  height Int @db.UnsignedSmallInt
+  bytes Int @db.UnsignedInt
+  image String @db.MediumText
+  provenance Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  @@id([targetType,targetId])
+  @@index([tenantId,ownerId],map:"content_thumbnails_owner")
+  @@map("content_thumbnails")
+}
+
+/// Recordings of the AI voice (migration 12), read and written by apps/web/server/api/modules/voice.
+model VoiceClip {
+  clipKey String @id @map("clip_key") @db.Char(64)
+  language String @db.VarChar(10)
+  voice String @db.VarChar(40)
+  mime String @default("audio/wav") @db.VarChar(40)
+  bytes Int @db.UnsignedInt
+  audio String @db.MediumText
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  @@index([createdAt],map:"voice_clips_created")
+  @@map("voice_clips")
+}
+
+/// Admin edits to email templates (migration 11); defaults live in packages/db/src/email-templates.ts.
+model EmailTemplate {
+  templateKey String @id @map("template_key") @db.VarChar(60)
+  subject String? @db.VarChar(200)
+  heading String? @db.VarChar(200)
+  body String? @db.Text
+  buttonLabel String? @map("button_label") @db.VarChar(80)
+  note String? @db.VarChar(400)
+  enabled Boolean?
+  updatedBy String? @map("updated_by") @db.Char(36)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@map("email_templates")
 }

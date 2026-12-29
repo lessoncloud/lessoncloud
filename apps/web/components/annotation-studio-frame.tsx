@@ -1,5 +1,5 @@
 'use client';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { LessonModelCache } from '../lib/lesson-model-cache';
 
 import type { AnnotationStudioDocument } from '@lessoncloud/types';
@@ -19,6 +19,10 @@ export function AnnotationStudioFrame({
   minimal,
   onAddMarkers,
   markerContext,
+  toolbarStart,
+  toolbarEnd,
+  onAr,
+  saveFailed,
 }: {
   document?: AnnotationStudioDocument | null;
   modelUrl?: string;
@@ -33,6 +37,11 @@ export function AnnotationStudioFrame({
   minimal?: boolean;
   onAddMarkers?: (document: AnnotationStudioDocument) => Promise<void>;
   markerContext?: { topic?: string; audience?: string };
+  toolbarStart?: ReactNode;
+  toolbarEnd?: ReactNode;
+  onAr?: () => void;
+  /** The page around the editor could not store the last change. */
+  saveFailed?: boolean;
 }) {
   const sceneDocument = useMemo(
     () =>
@@ -55,6 +64,10 @@ export function AnnotationStudioFrame({
         onAddMarkers={onAddMarkers}
         markerContext={markerContext}
         minimal={minimal}
+        toolbarStart={toolbarStart}
+        toolbarEnd={toolbarEnd}
+        onAr={onAr}
+        saveFailed={saveFailed}
       />
     </div>
   );

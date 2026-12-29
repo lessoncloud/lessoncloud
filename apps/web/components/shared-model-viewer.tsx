@@ -1,0 +1,91 @@
+'use client';
+/** The read-only page a model's share link opens: explore the labels, or view it in AR. */
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Smartphone } from 'lucide-react';
+import type { AnnotationStudioDocument } from '@lessoncloud/types';
+import { API_PUBLIC_BASE, apiFetch } from '../lib/api';
+import { Wordmark } from './market-shell';
+import { LazyAnnotationFrame } from './lazy-annotation-frame';
+import { Notice } from './learning-ui';
+import { LoadingState } from './orbit-loader';
+import { ArQrDialog, arPlatform, launchAr, sharedModelUrl } from './model-ar';
+
+export function SharedModelViewer({ code }: { code: string }) {
+  const arRequested = useSearchParams().get('ar') === '1';
+  const [arOpen, setArOpen] = useState(false),
+    [arError, setArError] = useState(''),
+    [launching, setLaunching] = useState(false);
+  const model = useQuery({
+    queryKey: ['shared-model', code],
+    queryFn: () =>
+      apiFetch<{ title: string; document: AnnotationStudioDocument | null }>(
+        `/learning/shared-models/${encodeURIComponent(code)}`,
+      ),
+    retry: false,
+  });
+  const fileUrl = `${API_PUBLIC_BASE}/learning/shared-models/${encodeURIComponent(code)}/file`;
+  const title = model.data?.document?.scene.title ?? model.data?.title ?? '3D model';
+  async function viewInAr() {
+    if (!arPlatform()) {
+      setArOpen(true);
+      return;
+    }
+    setLaunching(true);
+    setArError('');
+    try {
+      await launchAr(fileUrl, title);
+    } catch (e) {
+      setArError((e as Error).message);
+    } finally {
+      setLaunching(false);
+    }
+  }
+  return (
+    <main id="main" className="shared-model">
+      <header className="shared-model-header">
+        <Link href="/" aria-label="LessonCloud home">
+          <Wordmark />
+        </Link>
+        <strong>{model.data ? title : ''}</strong>
+        <button
+          type="button"
+          className="shared-model-ar"
+          disabled={!model.data || launching}
+          onClick={() => void viewInAr()}
+        >
+          <Smartphone size={15} aria-hidden />
+          {launching ? 'Opening AR…' : 'View in your space'}
+        </button>
+      </header>
+      {arError && <Notice error>{arError}</Notice>}
+      {arRequested && arPlatform() && model.data && (
+        <p className="shared-model-hint">
+          Tap <strong>View in your space</strong> to place the model in your room.
+        </p>
+      )}
+      <section className="shared-model-stage">
+        {model.isPending ? (
+          <LoadingState label="Opening the model…" />
+        ) : model.error ? (
+          <Notice error>
+            This link doesn&apos;t work any more. Ask the person who shared it for a new one.
+          </Notice>
+        ) : (
+          <LazyAnnotationFrame
+            title={title}
+            document={model.data.document}
+            modelUrl={fileUrl}
+            mode="play"
+            onAr={() => void viewInAr()}
+          />
+        )}
+      </section>
+      {arOpen && (
+        <ArQrDialog url={sharedModelUrl(code, true)} title={title} onClose={() => setArOpen(false)} />
+      )}
+    </main>
+  );
+}

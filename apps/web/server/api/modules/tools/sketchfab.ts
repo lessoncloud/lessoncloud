@@ -1,4 +1,4 @@
-import { modelLabPath, sceneBuilderPath, experienceGalleryPath } from '../../../../lib/studio-paths';
+import { importModelPath, modelLabPath, sceneBuilderPath, experienceGalleryPath } from '../../../../lib/studio-paths';
 import { modelClient, importModel } from '../learning-agent/model-storage';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { savePrivateLibraryModel } from '../learning-agent/library';
@@ -19,11 +19,13 @@ const tokenSchema = z.object({
   access_token: z.string().min(1).max(1500),
   expires_in: z.number().positive().max(31_536_000),
 });
+const STATE_PREFIX = 'lc.';
 const sessionSchema = z.object({ actor: z.string(), token: z.string(), expires: z.number() });
 /** Pages the Sketchfab sign-in may return to. */
 const RETURN_PAGES = [
   experienceGalleryPath,
   modelLabPath,
+  importModelPath,
   sceneBuilderPath,
   '/workspace/settings',
 ] as const;
@@ -196,7 +198,9 @@ export async function sketchfabRoutes(
     const { returnTo } = z
       .object({ returnTo: z.enum(RETURN_PAGES).optional() })
       .parse(request.body ?? {});
-    const state = states.seal({
+    // `lc.` marks LessonCloud's sign-ins, so a shared Sketchfab app's single return address
+    // (3dplayground.in while our own approval is pending) can route them back here.
+    const state = STATE_PREFIX + states.seal({
       actor: `${request.principal!.tenantId}:${request.principal!.userId}`,
       expires: Date.now() + 600_000,
       nonce: randomBytes(32).toString('hex'),
@@ -222,7 +226,9 @@ export async function sketchfabRoutes(
         error: z.string().optional(),
       })
       .parse(request.query);
-    const state = stateSchema.safeParse(states.open(query.state));
+    const state = stateSchema.safeParse(
+      query.state?.startsWith(STATE_PREFIX) ? states.open(query.state.slice(STATE_PREFIX.length)) : null,
+    );
     const actor = `${request.principal!.tenantId}:${request.principal!.userId}`;
     reply.clearCookie(STATE, cookie);
     if (

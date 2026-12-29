@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 520" width="640" height="520">
+  <!-- The logo's planet with moons travelling its slowly swaying orbits. A moon shrinks as it passes behind.
+       With reduced motion, the moving parts give way to still ones. -->
+  <style>
+    .still { display: none }
+    .sway { transform-origin: 400px 330px; animation: sway 36s ease-in-out infinite alternate }
+    @keyframes sway { from { transform: rotate(-5deg) } to { transform: rotate(7deg) } }
+    @media (prefers-reduced-motion: reduce) { .moving { display: none } .still { display: inline } .sway { animation: none } }
+  </style>
+  <circle cx="400" cy="330" r="86" fill="#2563EB" opacity=".07"/>
+  <circle cx="368" cy="294" r="22" fill="#2563EB" opacity=".07"/>
+  <g class="sway"><g transform="rotate(-24 400 330)">
+    <g fill="none" stroke="#2563EB">
+      <ellipse cx="400" cy="330" rx="190" ry="71" stroke-width="3" opacity=".16"/>
+      <ellipse cx="400" cy="330" rx="280" ry="105" stroke-width="2" opacity=".11"/>
+      <ellipse cx="400" cy="330" rx="375" ry="141" stroke-width="1.5" opacity=".07"/>
+    </g>
+    <g class="moving">
+      <!-- Each path starts at the left end and passes in front first. -->
+      <circle r="15" fill="#F97316" opacity=".28">
+        <animateMotion dur="24s" begin="-9s" repeatCount="indefinite" path="M210 330A190 71 0 0 0 590 330A190 71 0 0 0 210 330Z"/>
+        <animate attributeName="r" dur="24s" begin="-9s" repeatCount="indefinite" values="14;18;14;10;14"/>
+      </circle>
+      <circle r="9" fill="#2563EB" opacity=".2">
+        <animateMotion dur="41s" begin="-30s" repeatCount="indefinite" path="M120 330A280 105 0 0 0 680 330A280 105 0 0 0 120 330Z"/>
+        <animate attributeName="r" dur="41s" begin="-30s" repeatCount="indefinite" values="9;11;9;6;9"/>
+      </circle>
+      <circle r="8" fill="#F97316" opacity=".2">
+        <animateMotion dur="67s" begin="-3s" repeatCount="indefinite" path="M25 330A375 141 0 0 0 775 330A375 141 0 0 0 25 330Z"/>
+        <animate attributeName="r" dur="67s" begin="-3s" repeatCount="indefinite" values="8;10;8;5;8"/>
+      </circle>
+    </g>
+    <g class="still" fill="#F97316">
+      <circle cx="495" cy="391.5" r="17" opacity=".28"/>
+      <circle cx="196" cy="258" r="8" opacity=".18"/>
+    </g>
+  </g></g>
+</svg>

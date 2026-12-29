@@ -1,0 +1,66 @@
+/* The admin portal shares LessonCloud's fonts, indigo accent and night navy. The navy sidebar is
+   deliberate: nobody should mistake this window for the product itself. */
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-display: swap; src: url('/fonts/jetbrains-mono-400.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 400; font-display: swap; src: url('/fonts/plus-jakarta-sans-400.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 600; font-display: swap; src: url('/fonts/plus-jakarta-sans-600.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 700; font-display: swap; src: url('/fonts/plus-jakarta-sans-700.woff2') format('woff2'); }
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ground: #f7f7f9;
+  --surface: #fff;
+  --line: #e5e5e9;
+  --line-strong: #c6c6cf;
+  --ink: #161b2e;
+  --ink-dim: #565964;
+  --ink-faint: #6b6d76;
+  --brand: #4338ca;
+  --brand-dark: #3730a3;
+  --brand-tint: #eeeefc;
+  --night: #161b2e;
+  --night-raised: #262c44;
+  --good: #1f6b41;
+  --good-tint: #e6f4ec;
+  --warn: #7a5a10;
+  --warn-tint: #fbf1d9;
+  --bad: #b32d20;
+  --bad-tint: #fcebe9;
+  /* Chart marks. Checked for contrast and colour-blind separation against white. */
+  --chart-main: #6366f1;
+  --chart-bad: #d0402f;
+}
+
+@layer base {
+  html { color-scheme: light; }
+  body { @apply bg-ground font-sans text-sm text-ink antialiased; }
+  h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .on-night :focus-visible { outline-color: #c7c9ff; }
+  dialog::backdrop { background: rgb(22 27 46 / 0.5); }
+}
+
+@layer components {
+  .btn { @apply inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-control px-3.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply bg-brand text-white hover:bg-brand-dark; }
+  .btn-plain { @apply border border-line-strong bg-surface text-ink hover:bg-ground; }
+  .btn-danger { @apply bg-bad text-white hover:brightness-90; }
+  .btn-quiet { @apply text-ink-dim hover:bg-ground hover:text-ink; }
+  .field { @apply min-h-10 w-full rounded-control border border-line-strong bg-surface px-3 text-sm text-ink placeholder:text-ink-faint; }
+  textarea.field { @apply py-2; }
+  .link { @apply font-semibold text-brand underline-offset-2 hover:underline; }
+  .table-wrap { @apply relative overflow-x-auto rounded-card border border-line bg-surface; }
+  /* Narrow screens scroll a table sideways rather than crush its columns. */
+  .table-wrap > .table { min-width: 42rem; }
+  .table { @apply w-full border-collapse text-left; }
+  .table th { @apply whitespace-nowrap border-b border-line px-4 py-2.5 text-xs font-semibold text-ink-dim; }
+  .table td { @apply border-b border-line px-4 py-3 align-top; }
+  .table tbody tr:last-child td { @apply border-b-0; }
+  .table tbody tr:hover { @apply bg-ground; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

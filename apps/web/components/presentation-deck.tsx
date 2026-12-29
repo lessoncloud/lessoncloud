@@ -30,19 +30,111 @@ import {
   StickyNote,
   ThumbsDown,
   ThumbsUp,
+  Timer,
   Trophy,
 } from 'lucide-react';
+import { ListenButton } from './listen-button';
 import {
   ENRICHMENT_KINDS,
   PRESENTATION_TEMPLATES,
   presentationTemplate,
   sceneFor,
+  slideLabel,
   type PresentationTemplateId,
   type PresentationDeck as Deck,
   type SlideBlock,
 } from '@lessoncloud/types';
 
 export type DeckPart = { label: string; body: string };
+
+/**
+ * Edit mode: the slide drawn exactly as projected, with its words typed in place and each card
+ * selectable for the editor's side panel. Navigation, builds, teams and notes are left out.
+ */
+export type DeckEdit = {
+  slide: number;
+  selected: number | null;
+  onSelect: (block: number | null) => void;
+  onText: (field: 'step' | 'question' | 'text', value: string) => void;
+};
+
+/** Text typed into the slide where it sits, keeping the slide's own type. */
+function InPlace({
+  value,
+  onChange,
+  label,
+  placeholder,
+  max,
+  single = false,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  placeholder: string;
+  max: number;
+  single?: boolean;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      className="deck-inplace"
+      rows={1}
+      aria-label={label}
+      placeholder={placeholder}
+      maxLength={max}
+      value={value}
+      onChange={(e) => onChange(single ? e.target.value.replace(/\n/g, ' ') : e.target.value)}
+      onKeyDown={(e) => {
+        if (single && e.key === 'Enter') e.preventDefault();
+      }}
+    />
+  );
+}
+
+/** The slide's label. It shows the class's wording until the teacher types, then exactly what they type. */
+function LabelInPlace({ step, onChange }: { step: string; onChange: (value: string) => void }) {
+  const [typed, setTyped] = useState(false);
+  return (
+    <InPlace
+      single
+      label="Slide label"
+      placeholder="Label"
+      max={24}
+      value={typed ? step : slideLabel(step)}
+      onChange={(value) => {
+        setTyped(true);
+        onChange(value);
+      }}
+    />
+  );
+}
+
+/** What each card is called in the editor. */
+export const BLOCK_NAMES: Record<SlideBlock['kind'], string> = {
+  timer: 'Timer',
+  vote: 'Class vote',
+  board: 'Class board',
+  reveal: 'Hidden answer',
+  parts: 'Model parts',
+  list: 'Bullet points',
+  photo: 'Photo',
+  fact: 'Did you know?',
+  analogy: 'Think of it like…',
+  example: 'In real life',
+  myth: 'Myth or fact',
+  terms: 'Key words',
+  steps: 'Step by step',
+  mystery: 'Mystery',
+  truefalse: 'True or false',
+  bignumber: 'Big number',
+};
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.ceil(s % 60)).padStart(2, '0')}`;
 
@@ -59,6 +151,30 @@ function orderOf(b: SlideBlock) {
   if (b.kind === 'bignumber') return 1;
   if (b.kind === 'truefalse' || !(ENRICHMENT_KINDS as readonly string[]).includes(b.kind)) return 2;
   return 3;
+}
+
+/** What the class can already see of a block, as it is read aloud. Hidden answers stay hidden. */
+function spokenOf(b: SlideBlock, upTo: number): string[] {
+  switch (b.kind) {
+    case 'list':
+    case 'steps':
+      return b.items.slice(0, upTo);
+    case 'truefalse':
+      return b.items.slice(0, upTo).map((x) => x.text);
+    case 'fact':
+    case 'analogy':
+    case 'example':
+    case 'mystery':
+      return [b.text];
+    case 'myth':
+      return [b.myth];
+    case 'bignumber':
+      return [`${b.value} ${b.label}`];
+    case 'vote':
+      return b.options;
+    default:
+      return [];
+  }
 }
 
 type Team = { name: string; score: number };
@@ -93,26 +209,39 @@ export function PresentationDeck({
   model,
   title,
   onTemplate,
+  edit,
+  thumb = false,
+  language,
 }: {
   deck: Deck;
   parts?: DeckPart[];
   model?: ReactNode;
+  /** The lesson's language, for reading a slide aloud. */
+  language?: string;
   /** The section title, shown small above the question. */
   title?: string;
   /** Lets the teacher switch this section to another template. */
   onTemplate?: (id: PresentationTemplateId) => void;
+  /** Draws one slide for the editor instead of running the deck. */
+  edit?: DeckEdit;
+  /** Draws one slide small, as a still picture, for a slide list. Uses `edit.slide` when given. */
+  thumb?: boolean | number;
 }) {
+  const still = !!edit || thumb !== false;
   const t = presentationTemplate(deck.template);
-  const [si, setSi] = useState(0);
+  const [siState, setSi] = useState(0);
+  const si = edit ? edit.slide : typeof thumb === 'number' ? thumb : siState;
   const [built, setBuilt] = useState(0);
-  const [showAll, setShowAll] = useState(false);
+  const [showAllState, setShowAll] = useState(false);
+  const showAll = still || showAllState;
   const [votes, setVotes] = useState<Record<string, number[]>>({});
   const [board, setBoard] = useState<Record<string, string[]>>({});
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [part, setPart] = useState(0);
   const [note, setNote] = useState(false);
   const [modelBig, setModelBig] = useState(false);
-  const [teams, setTeams] = useTeams();
+  const [teamsState, setTeams] = useTeams();
+  const teams = still ? null : teamsState;
   const [clock, setClock] = useState<{ key: string; left: number; on: boolean } | null>(null);
   const slide = deck.slides[Math.min(si, deck.slides.length - 1)]!;
   const scene = sceneFor(slide, si);
@@ -193,6 +322,7 @@ export function PresentationDeck({
   const keys = useRef({ next, prev });
   keys.current = { next, prev };
   useEffect(() => {
+    if (still) return;
     const onKey = (event: KeyboardEvent) => {
       const el = event.target as HTMLElement | null;
       if (el?.closest('input,textarea,select,dialog,[contenteditable="true"]')) return;
@@ -206,12 +336,8 @@ export function PresentationDeck({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
+  }, [still]);
 
-  const ground = useMemo(
-    () => (t.split ? `linear-gradient(90deg, ${t.ground} 50%, ${t.split} 50%)` : t.ground),
-    [t],
-  );
   const toggle = (k: string) => setShown((s) => ({ ...s, [k]: !s[k] }));
 
   const block = (b: SlideBlock, n: number, upTo: number) => {
@@ -231,7 +357,8 @@ export function PresentationDeck({
               setClock(mine && clock!.left > 0 ? { ...clock!, on: !clock!.on } : { key, left: b.seconds, on: true })
             }
           >
-            {mine && clock!.on ? <Pause size={18} /> : <Play size={18} />}
+            {mine && clock!.on ? <Pause size={18} /> : mine && left > 0 ? <Play size={18} /> : <Timer size={19} />}
+            {!mine && 'Start timer'}
             <span>{left > 0 ? fmt(left) : 'Time!'}</span>
           </button>
         );
@@ -329,7 +456,9 @@ export function PresentationDeck({
         );
       }
       case 'parts': {
-        if (!parts.length) return null;
+        if (!parts.length) return <p key={key} className="deck-text">
+          {b.prompt || 'Sketch one feature and explain how it contributes to the whole.'}
+        </p>;
         const i = Math.min(part, parts.length - 1);
         const p = parts[i]!;
         const named = !b.quiz || !!shown[`part:${key}:${i}`];
@@ -367,6 +496,12 @@ export function PresentationDeck({
           </ul>
         );
       case 'photo':
+        if (!/^https:\/\/[^/\s]+\.[^/\s]+/.test(b.url))
+          return (
+            <div key={key} className="deck-photo-empty">
+              Add a photo link
+            </div>
+          );
         return (
           <figure key={key} className="deck-photo">
             <img src={b.url} alt={b.alt} />
@@ -528,10 +663,46 @@ export function PresentationDeck({
   const extras = plan.units.filter((u) => isExtra(u.b));
   const draw = (u: (typeof plan.units)[number]) => {
     const upTo = visible(u);
-    return upTo > 0 ? block(u.b, u.n, upTo) : null;
+    const drawn = upTo > 0 ? block(u.b, u.n, upTo) : null;
+    if (!edit || !drawn) return drawn;
+    return (
+      <div
+        key={`edit:${u.n}`}
+        className="deck-edit-block"
+        data-selected={edit.selected === u.n || undefined}
+        role="button"
+        tabIndex={0}
+        aria-label={`Edit this ${BLOCK_NAMES[u.b.kind] ?? u.b.kind}`}
+        aria-pressed={edit.selected === u.n}
+        onClick={(e) => {
+          e.stopPropagation();
+          edit.onSelect(u.n);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            edit.onSelect(u.n);
+          }
+        }}
+      >
+        <span className="deck-edit-tag" aria-hidden>
+          {BLOCK_NAMES[u.b.kind] ?? u.b.kind}
+        </span>
+        <div className="deck-edit-content" inert>
+          {drawn}
+        </div>
+      </div>
+    );
   };
   const shownExtras = extras.filter((u) => visible(u) > 0);
   const more = !showAll && built < plan.total;
+  const spoken = [
+    slide.question,
+    slide.text,
+    ...plan.units.flatMap((u) => (visible(u) > 0 ? spokenOf(u.b, visible(u)) : [])),
+  ]
+    .filter((x) => x.trim())
+    .join('\n');
 
   return (
     <div
@@ -539,11 +710,10 @@ export function PresentationDeck({
       data-template={t.id}
       data-scene={shownScene}
       data-model={model ? 'yes' : 'no'}
-      style={{ background: shownScene === 'mystery' ? undefined : ground }}
+      data-mode={edit ? 'edit' : thumb !== false ? 'thumb' : undefined}
+      style={{ background: shownScene === 'mystery' ? undefined : '#fff' }}
+      onClick={edit ? () => edit.onSelect(null) : undefined}
     >
-      <svg className="deck-shapes" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden>
-        {SHAPES[t.id]}
-      </svg>
       {teams && (
         <div className="deck-teams" aria-label="Team scores">
           <Trophy size={16} aria-hidden />
@@ -584,13 +754,58 @@ export function PresentationDeck({
         </div>
       )}
       <div className="deck-body">
-        <section key={si} className="deck-slide" aria-live="polite">
-          <p className="deck-kicker">
-            {slide.step}
-            {title ? ` · ${title}` : ''}
-          </p>
-          <h2 className="deck-question">{slide.question}</h2>
-          {slide.text && <p className="deck-text">{slide.text}</p>}
+        <section
+          key={si}
+          className="deck-slide"
+          data-density={slide.question.length > 80 ? "long" : undefined}
+          data-text-size={slide.textSize ?? 'regular'}
+          data-alignment={slide.alignment ?? 'left'}
+          aria-live="polite"
+        >
+          {edit ? (
+            <>
+              <p className="deck-kicker deck-kicker-edit">
+                <LabelInPlace step={slide.step} onChange={(v) => edit.onText('step', v)} />
+                {title ? <span> · {title}</span> : null}
+              </p>
+              <h2 className="deck-question">
+                <InPlace
+                  label="Slide title or question"
+                  placeholder="Add a title or question"
+                  max={200}
+                  value={slide.question}
+                  onChange={(v) => edit.onText('question', v)}
+                />
+              </h2>
+              <div className="deck-text" data-empty={!slide.text.trim() || undefined}>
+                <InPlace
+                  label="Slide text"
+                  placeholder="Add a short sentence (optional)"
+                  max={400}
+                  value={slide.text}
+                  onChange={(v) => edit.onText('text', v)}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="deck-kicker">
+                {slideLabel(slide.step)}
+                {title ? ` · ${title}` : ''}
+              </p>
+              <h2 className="deck-question">{slide.question}</h2>
+              {slide.text && <p className="deck-text">{slide.text}</p>}
+              {!still && (
+                <ListenButton
+                  label
+                  centered={shownScene === 'spotlight' || slide.alignment === 'center'}
+                  className="deck-listen"
+                  text={spoken}
+                  language={language}
+                />
+              )}
+            </>
+          )}
           {lead.length > 0 && <div className="deck-blocks">{lead.map(draw)}</div>}
           {shownExtras.length > 0 && (
             <div className="deck-extras" data-count={shownExtras.length}>
@@ -609,7 +824,8 @@ export function PresentationDeck({
         </section>
         {model && <div className="deck-model">{model}</div>}
       </div>
-      {note && slide.say && <p className="deck-note">{slide.say}</p>}
+      {!still && note && slide.say && <p className="deck-note">{slide.say}</p>}
+      {!still && (
       <footer className="deck-bar">
         <button type="button" onClick={() => prev()} disabled={si === 0 && (showAll || built === 0)} aria-label="Back">
           <ChevronLeft size={18} />
@@ -618,7 +834,7 @@ export function PresentationDeck({
           {deck.slides.map((x, i) => (
             <li key={i}>
               <button type="button" aria-current={i === si ? 'step' : undefined} onClick={() => go(i)}>
-                {x.step}
+                {slideLabel(x.step)}
               </button>
             </li>
           ))}
@@ -686,93 +902,7 @@ export function PresentationDeck({
           Notes
         </button>
       </footer>
+      )}
     </div>
   );
 }
-
-/** Faint line drawings behind each template, so the subject is recognisable at a glance. */
-const line = { fill: 'none', stroke: 'currentColor', strokeWidth: 3 } as const;
-const SHAPES: Record<string, ReactNode> = {
-  'look-closely': (
-    <g {...line}>
-      {[90, 170, 250, 330].map((r) => (
-        <circle key={r} cx="1320" cy="760" r={r} />
-      ))}
-      <path d="M60 120h220M60 160h140" />
-    </g>
-  ),
-  'predict-first': (
-    <g {...line}>
-      {[
-        [1260, 700, 120],
-        [1440, 560, 80],
-        [180, 140, 70],
-      ].map(([x, y, r]) => (
-        <g key={x}>
-          <circle cx={x} cy={y} r={r} />
-          <circle cx={x} cy={y} r={r! * 0.3} />
-          {Array.from({ length: 12 }, (_, i) => {
-            const a = (i / 12) * Math.PI * 2;
-            return (
-              <path
-                key={i}
-                d={`M${x! + Math.cos(a) * r!} ${y! + Math.sin(a) * r!}L${x! + Math.cos(a) * (r! + 22)} ${y! + Math.sin(a) * (r! + 22)}`}
-              />
-            );
-          })}
-        </g>
-      ))}
-    </g>
-  ),
-  'side-by-side': (
-    <g {...line}>
-      <rect x="120" y="620" width="300" height="200" rx="30" />
-      <circle cx="270" cy="720" r="40" />
-      <ellipse cx="1330" cy="720" rx="170" ry="120" />
-      <circle cx="1330" cy="720" r="40" />
-    </g>
-  ),
-  'take-a-side': (
-    <g {...line}>
-      <path d="M1300 860V520M1160 560h280M1160 560l-60 140h120zM1440 560l-60 140h120z" />
-      <path d="M80 820c120-80 240-80 360 0s240 80 360 0" />
-    </g>
-  ),
-  'teach-back': (
-    <g {...line}>
-      <path d="M1120 600h300a30 30 0 0 1 30 30v130a30 30 0 0 1-30 30h-200l-70 60v-60h-30a30 30 0 0 1-30-30V630a30 30 0 0 1 30-30z" />
-      <path d="M120 100h220a24 24 0 0 1 24 24v90a24 24 0 0 1-24 24H200l-50 44v-44h-30a24 24 0 0 1-24-24v-90a24 24 0 0 1 24-24z" />
-    </g>
-  ),
-  'find-the-rule': (
-    <g {...line}>
-      <path d="M1180 820l140-300 140 300zM1180 820h280" />
-      <ellipse cx="1320" cy="820" rx="140" ry="30" />
-      <path d="M80 90h120v120H80zM80 90l120 120" />
-    </g>
-  ),
-  'zoom-in': (
-    <g {...line}>
-      {[
-        [1260, 640],
-        [1380, 710],
-        [1300, 800],
-        [1440, 590],
-      ].map(([x, y]) => (
-        <g key={`${x}${y}`}>
-          <circle cx={x} cy={y} r="34" />
-          <circle cx={x! + 40} cy={y! - 26} r="16" />
-          <circle cx={x! - 40} cy={y! - 26} r="16" />
-        </g>
-      ))}
-    </g>
-  ),
-  'read-the-evidence': (
-    <g {...line}>
-      <path d="M1140 840V600h360v240M1140 600l180-90 180 90" />
-      {[1190, 1270, 1350, 1430].map((x) => (
-        <path key={x} d={`M${x} 840V640`} />
-      ))}
-    </g>
-  ),
-};

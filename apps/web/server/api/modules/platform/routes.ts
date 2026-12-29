@@ -22,7 +22,7 @@ export const requirePlatformConsole = async (
 }> => {
   const token = request.cookies[cookieName];
   if (!token || !/^[a-f0-9]{64}$/.test(token))
-    throw new ForbiddenError('Verify your authenticator to open platform administration');
+    throw new ForbiddenError('Verify your authenticator to open Admin Panel');
   const result = await platformTransaction(async (db) => {
     const session = await db.platformConsoleSession.findUnique({
       where: { tokenHash: digest(token) },
@@ -60,6 +60,12 @@ export async function platformRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
       !env.CORS_ORIGINS.includes(origin)
     )
       throw new ForbiddenError('Platform changes must come from an allowed application origin');
+    // Only the "do I have access?" check stays here once the admin portal is live.
+    if (env.ADMIN_APP_ORIGIN && !request.url.startsWith('/api/v1/platform/access?') && request.url !== '/api/v1/platform/access')
+      throw new ForbiddenError(
+        'Admin Panel has moved to the admin portal',
+        'PLATFORM_CONSOLE_MOVED',
+      );
   });
   const secrets = sealedCookie(env.JWT_REFRESH_SECRET, 'platform-mfa');
   const cookie = {
@@ -101,6 +107,7 @@ export async function platformRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
       role: elevatedRole ?? (access && !access.revokedAt ? access.role : null),
       enrolled: elevated || !!access?.secretCipher,
       elevated,
+      consoleUrl: env.ADMIN_APP_ORIGIN ? new URL(env.ADMIN_APP_ORIGIN).origin : null,
     };
   });
   app.post(

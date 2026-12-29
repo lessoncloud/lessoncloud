@@ -3,6 +3,7 @@ import { sceneBuilderPath, experienceGalleryPath } from '../lib/studio-paths';
 import { SceneLabel } from './scene-label';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { buildExperience, type Experience } from '../lib/experience-playback';
 import { ExperiencePlayer } from './experience-player';
 import { MotionInspector, TeacherGuide, SceneTimeline } from './experience-teaching';
@@ -22,7 +23,6 @@ import {
   Box,
   Camera,
   Copy,
-  Download,
   Eye,
   EyeOff,
   Focus,
@@ -36,13 +36,14 @@ import {
   Rotate3d,
   Save,
   Scaling,
+  Sparkles,
   Trash2,
   Undo2,
   X,
 } from 'lucide-react';
 import { useSession } from '../lib/session';
 import { uploadStudioModel } from '../lib/annotation-studio';
-import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
+import { apiFetch, ApiRequestError, API_PUBLIC_BASE } from '../lib/api';
 import {
   empty,
   example,
@@ -57,9 +58,24 @@ import {
   type Shape,
   type Draft,
 } from '../lib/experience-scene';
-import { LibraryModelPicker, SketchfabModelPicker, type PickedModel } from './studio-model-picker';
+import {
+  LibraryModelPicker,
+  SketchfabModelPicker,
+  type PickedModel,
+  type PickProgressHandler,
+} from './studio-model-picker';
+import { applySceneOps, CIRCUIT_EXAMPLE, WATER_EXAMPLE, type SceneOp } from '@lessoncloud/types/scene';
+import { SimStore } from '../lib/sim/runtime';
+import { SimLayer } from './sim/sim-layer';
+import { SimPanel } from './sim/sim-panel';
+import { SceneAiBar, type AiAnswer, type Hero } from './sim/scene-ai-bar';
+import { SimJson } from './sim/sim-json';
 import { BrandLogo } from './brand-logo';
+import { ModelShareDialog, sharedModelUrl } from './model-ar';
+import { LeaveDialog, ListingDialog, SceneShareMenu } from './scene-share-menu';
 import css from './experience-studio.module.css';
+import { SceneThumb } from './scene-thumb';
+import { CardsSkeleton } from './skeletons';
 
 type Tool = 'translate' | 'rotate' | 'scale';
 const tools = [
@@ -151,6 +167,16 @@ function Object3D({
   );
 }
 
+/** Why a saved simulation didn't open, in words the person can act on. */
+function openProblem(error: unknown) {
+  const status = error instanceof ApiRequestError ? error.status : undefined;
+  if (status === 404)
+    return 'This simulation isn’t in the account you’re signed in to, or it was deleted. Sign in with the account that made it.';
+  if (status === 401) return 'Sign in with the account that made this simulation, then open it again.';
+  if (status) return 'The server couldn’t open the simulation just now. Try again in a moment.';
+  return 'Could not open the simulation. Check your connection and try again.';
+}
+
 export default function ExperienceStudio() {
   const { session } = useSession();
   const key = session ? session.tenant.id + '/' + session.user.id : '';
@@ -158,6 +184,7 @@ export default function ExperienceStudio() {
 }
 
 function Editor({ storageKey }: { storageKey: string }) {
+  const { session } = useSession();
   const [doc, setDoc] = useState(empty),
     [view, setView] = useState(home);
   const [selected, select] = useState(''),
@@ -173,9 +200,19 @@ function Editor({ storageKey }: { storageKey: string }) {
     dialog = useRef<HTMLDialogElement>(null);
   const [published, setPublished] = useState<{ id: string; project: Project }>();
   const saved = useRef(empty);
+  /** Where the person asked to go while changes were unsaved; the dialog asks what to do first. */
+  const [leaving, setLeaving] = useState('');
+  /** The question was answered, so the browser's own warning must not ask again. */
+  const leavingNow = useRef(false);
+  /** The simulation's public link code, or null while it is private. */
+  const [shareCode, setShareCode] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [listed, setListed] = useState(false);
+  const [listingOpen, setListingOpen] = useState(false);
+  const [stopping, setStopping] = useState(false);
   useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
-      if (saved.current !== doc) {
+      if (saved.current !== doc && !leavingNow.current) {
         event.preventDefault();
         event.returnValue = true;
       }
@@ -183,8 +220,16 @@ function Editor({ storageKey }: { storageKey: string }) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [doc]);
-  const [busy, setBusy] = useState('Opening studio…'),
-    [message, tell] = useState('');
+  const [busy, setBusyLabel] = useState('Opening studio…'),
+    [progress, setProgress] = useState<number>(),
+    [message, tell] = useState(''),
+    /** Accepting an AI answer closes the start panel even when the scene is still bare. */
+    [heroClosed, setHeroClosed] = useState(false);
+  /** Shows the working card. `fraction` (0–1) fills its bar; without one the bar just moves. */
+  function setBusy(label: string, fraction?: number) {
+    setBusyLabel(label);
+    setProgress(fraction === undefined ? undefined : Math.max(0, Math.min(1, fraction)));
+  }
   const [undo, setUndo] = useState<Project[]>([]),
     [redo, setRedo] = useState<Project[]>([]);
   const assets = useRef<Record<string, T.Group>>({}),
@@ -192,42 +237,104 @@ function Editor({ storageKey }: { storageKey: string }) {
   const scene = useRef<T.Group>(null);
   const current = useRef(home);
   const item = doc.parts.find((o) => o.id === selected);
+  const simStore = useMemo(() => new SimStore(), []);
+  useEffect(() => simStore.load(doc.sim), [doc.sim, simStore]);
+  /** A scene can be only a simulation, with no models or shapes. */
+  const hasContent = doc.parts.some((o) => o.visible) || !!doc.sim;
   const activeShot = doc.shots[shot];
   function go(v: View) {
     const { position, target, zoom, fov, ortho } = v;
     current.current = { position, target, zoom, fov, ortho };
     setView(current.current);
   }
+  const recentDialog = useRef<HTMLDialogElement>(null);
+  const [localCopy, setLocalCopy] = useState<Draft>();
+  /** Opened from "Build Simulation": start empty with the AI bar ready. */
+  const [simulationMode, setSimulationMode] = useState(false);
+  /** What to build at once, when a prompt on Home opened the builder. */
+  const [firstRequest, setFirstRequest] = useState('');
+  const live = useRef(true);
   useEffect(() => {
-    let live = true;
-    const sceneId = new URLSearchParams(window.location.search).get('scene');
-    (sceneId ? openScene(sceneId) : localDraft(storageKey))
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  /** Puts a saved scene or the device draft on the stage, with its models loaded. */
+  function load(source: Promise<Draft | undefined>) {
+    return source
       .then(async (draft) => {
         if (!draft) return;
-        const models = await Promise.all(
-          Object.entries(draft.files).map(
-            async ([id, file]) => [id, await readModel(file)] as const,
-          ),
-        );
-        if (live) {
+        // One unreadable model must not keep the rest of the simulation from opening.
+        const models = (
+          await Promise.all(
+            Object.entries(draft.files).map(async ([id, file]) => {
+              try {
+                return [[id, await readModel(file)] as const];
+              } catch {
+                tell('A model in this simulation could not be read, so it is not shown.');
+                return [];
+              }
+            }),
+          )
+        ).flat();
+        if (live.current) {
           assets.current = Object.fromEntries(models);
           files.current = draft.files;
           draft.project.shots.forEach((s) => (s.id ??= crypto.randomUUID()));
           saved.current = draft.project;
           setDoc(draft.project);
+          setUndo([]);
+          setRedo([]);
+          select('');
+          setShot(-1);
           go(draft.view);
         }
       })
-      .catch(() => {
-        if (live) tell('Could not open the scene. Check your connection and try again.');
+      .catch((error: unknown) => {
+        if (live.current) tell(openProblem(error));
       })
       .finally(() => {
-        if (live) setBusy('');
+        if (live.current) setBusy('');
       });
-    return () => {
-      live = false;
-    };
+  }
+  // A link to a scene opens it. Coming back from connecting Sketchfab restores the draft saved
+  // just before. Otherwise the builder opens on an empty scene with recent scenes to pick from.
+  useEffect(() => {
+    const sceneId = new URLSearchParams(window.location.search).get('scene');
+    const resume = sessionStorage.getItem(RESUME_KEY);
+    sessionStorage.removeItem(RESUME_KEY);
+    if (sceneId) void load(openScene(sceneId));
+    else if (resume) void load(localDraft(storageKey));
+    else if (new URLSearchParams(window.location.search).get('mode') === 'simulation') {
+      setSimulationMode(true);
+      const url = new URL(window.location.href);
+      const prompt = url.searchParams.get('prompt')?.trim();
+      if (prompt) {
+        setFirstRequest(prompt.slice(0, 2000));
+        // A reload must not build, and charge for, the same thing again.
+        url.searchParams.delete('prompt');
+        window.history.replaceState(null, '', url.pathname + url.search);
+      }
+      setBusy('');
+    } else {
+      setBusy('');
+      recentDialog.current?.showModal();
+      localDraft(storageKey)
+        .then((draft) => {
+          if (live.current && (draft?.project.parts.length || draft?.project.sim)) setLocalCopy(draft);
+        })
+        .catch(() => {});
+    }
   }, [storageKey]);
+  function openRecent(source: Promise<Draft | undefined>, sceneId?: string) {
+    recentDialog.current?.close();
+    const url = new URL(window.location.href);
+    if (sceneId) url.searchParams.set('scene', sceneId);
+    else url.searchParams.delete('scene');
+    window.history.replaceState(null, '', url.pathname + url.search);
+    void load(source);
+  }
   function edit(patch: Partial<Project>) {
     setUndo((u) => [...u.slice(-49), doc]);
     setRedo([]);
@@ -258,9 +365,96 @@ function Editor({ storageKey }: { storageKey: string }) {
     setShot(-1);
     go(home);
   }
+  /** Applies a list of changes (from the AI or a starter) as one undo step. */
+  async function applyOps(ops: SceneOp[], provenance?: AiAnswer['provenance']) {
+    const result = applySceneOps(doc, ops);
+    const project =
+      provenance && result.project.sim ? { ...result.project, sim: { ...result.project.sim, provenance } } : result.project;
+    if (result.changes.length) {
+      edit(project);
+      // A scene built from nothing opens on the view the AI framed for it.
+      const opening = !doc.parts.length && !doc.sim ? project.shots[0] : undefined;
+      if (opening) {
+        go(opening);
+        setShot(0);
+      }
+      await loadLibraryModels(project);
+    }
+    return result;
+  }
+  /** Library models the AI added: fetch each once and show it. */
+  async function loadLibraryModels(project: Project) {
+    const wanted = [
+      ...new Set(project.parts.flatMap((o) => (o.source && (!o.asset || !assets.current[o.asset]) ? [o.source] : []))),
+    ];
+    for (const source of wanted) {
+      try {
+        if (!assets.current[source]) {
+          setBusy('Loading a model from your library…');
+          const r = await fetch(`${API_PUBLIC_BASE}/learning/library/${source}/file`, { credentials: 'same-origin' });
+          if (!r.ok) throw new Error();
+          const blob = await r.blob();
+          assets.current[source] = await readModel(blob);
+          files.current[source] = blob;
+        }
+        if (!live.current) return;
+        setDoc((d) => ({
+          ...d,
+          parts: d.parts.map((o) => (o.source === source && !o.asset ? { ...o, asset: source } : o)),
+        }));
+      } catch {
+        tell('A model the AI picked could not be loaded from your library.');
+      } finally {
+        setBusy('');
+      }
+    }
+  }
+  /** The empty scene: one panel to describe it to the AI, or start from an example. */
+  const addModel = { label: 'Add a model', icon: <Plus />, onClick: () => dialog.current?.showModal() };
+  const earth = { label: 'Earth and Moon', icon: <Play />, onClick: () => start(example()) };
+  const circuit = { label: 'Circuit simulation', icon: <Play />, onClick: () => starter(CIRCUIT_EXAMPLE) };
+  const water = { label: 'Water tank', icon: <Play />, onClick: () => starter(WATER_EXAMPLE) };
+  const emptyHero: Hero = simulationMode
+    ? {
+        title: 'Build a simulation',
+        text: 'Describe what should happen. AI builds the 3D simulation with its animations, controls and notes, and you can change anything by asking again.',
+        examples: [
+          'A series circuit with a battery, switch and two bulbs, showing current flow',
+          'The water cycle: evaporation from the sea, clouds and rain',
+          'A pendulum with a length slider that shows how the period changes',
+        ],
+        starters: [{ ...circuit, primary: true }, water, earth, addModel],
+      }
+    : {
+        title: 'Build a simulation',
+        text: 'Describe it and AI builds it, or combine your own models, frame views and guide your learners.',
+        examples: [
+          'The solar system with orbits and a speed slider',
+          'Plant cell parts with labels and notes',
+          'A series circuit showing current flow',
+        ],
+        starters: [{ ...addModel, primary: true }, earth, circuit, water],
+      };
+  function starter(ops: SceneOp[]) {
+    const { project } = applySceneOps(empty, ops);
+    start(project);
+    if (project.shots[0]) go(project.shots[0]);
+  }
+  /** Picking a model closes the picker at once; the download shows on the progress card. */
+  const pickProgress: PickProgressHandler = (state) => {
+    if (!state) return;
+    if ('error' in state) {
+      setBusy('');
+      tell(state.error);
+      return;
+    }
+    dialog.current?.close();
+    // The bar and percentage show how far along it is; no file sizes.
+    setBusy(`Adding ${state.title} to the scene`, state.total ? state.loaded / state.total : undefined);
+  };
   async function importModel({ file, title, credit }: PickedModel) {
     dialog.current?.close();
-    setBusy('Preparing model…');
+    setBusy(`Placing ${title} in the scene · Reading the model`);
     try {
       const id = crypto.randomUUID();
       assets.current[id] = await readModel(file);
@@ -274,15 +468,15 @@ function Editor({ storageKey }: { storageKey: string }) {
       setBusy('');
     }
   }
-  async function save() {
-    setBusy('Saving draft…');
+  /** Keeps the scene on this device while the page goes to Sketchfab to connect and comes back. */
+  async function keepDraft() {
+    setBusy('Keeping your work…');
     try {
       const used = Object.fromEntries(
         doc.parts.flatMap((o) => (o.asset ? [[o.asset, files.current[o.asset]!]] : [])),
       );
       await localDraft(storageKey, { project: doc, files: used, view: current.current });
       saved.current = doc;
-      tell('Draft saved on this device.');
       return true;
     } catch {
       tell('Could not save. Check available browser storage.');
@@ -295,8 +489,8 @@ function Editor({ storageKey }: { storageKey: string }) {
    * Saves the scene as a description: each model goes to the library once (a model that is already
    * there is reused), and the scene stores only which models it uses and where they sit.
    */
-  async function publish() {
-    const title = doc.title.trim() || 'Scene';
+  async function saveScene(): Promise<string | null> {
+    const title = doc.title.trim() || 'Simulation';
     try {
       const pending = [
         ...new Set(
@@ -309,13 +503,13 @@ function Editor({ storageKey }: { storageKey: string }) {
       for (const [i, asset] of pending.entries()) {
         const name = doc.parts.find((o) => o.asset === asset)?.name || 'Model';
         const step = pending.length > 1 ? ` ${i + 1} of ${pending.length}` : '';
-        setBusy(`Adding model${step} to Library…`);
+        setBusy(`Adding model${step} to Library · ${name}`, (i / pending.length) * 0.9);
         const model = await uploadStudioModel(files.current[asset]!, { scene: { title: name } }, (f) =>
-          setBusy(`Adding model${step} to Library · ${Math.round(f * 100)}%`),
+          setBusy(`Adding model${step} to Library · ${name} · ${Math.round(f * 100)}%`, ((i + f) / pending.length) * 0.9),
         );
         sources[asset] = model.id;
       }
-      setBusy('Saving the scene…');
+      setBusy('Saving the simulation…', pending.length ? 0.95 : undefined);
       const project: Project = {
         ...doc,
         parts: doc.parts.map((o) => (o.asset && sources[o.asset] ? { ...o, source: sources[o.asset] } : o)),
@@ -339,37 +533,152 @@ function Editor({ storageKey }: { storageKey: string }) {
       window.history.replaceState(null, '', url);
       tell(
         pending.length
-          ? 'Scene saved to Library. Its models are stored once and reused.'
-          : 'Scene saved to Library. Choose Use in lesson to teach with it.',
+          ? 'Saved to your Library. Its models are stored once and reused.'
+          : 'Saved to your Library. Choose Use in lesson to teach with it.',
       );
+      return saved_.id;
     } catch (error) {
       const reason = error instanceof Error && error.message ? ` ${error.message}` : '';
-      tell(`Could not save the scene to Library.${reason}`);
+      tell(`Could not save the simulation.${reason}`);
+      return null;
     } finally {
       setBusy('');
     }
   }
+  // A saved simulation may already have a public link.
+  const sceneId = doc.sceneId;
+  useEffect(() => {
+    setShareCode(null);
+    setListed(false);
+    if (!sceneId) return;
+    let active = true;
+    apiFetch<{ code: string | null; listed: boolean }>(`/learning/library/${sceneId}/share`)
+      .then((r) => {
+        if (!active) return;
+        setShareCode(r.code);
+        setListed(r.listed);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [sceneId]);
+  /** Opens the public link, saving first so it shows what is on screen. */
+  async function sharePublicly() {
+    const id = doc.sceneId && saved.current === doc ? doc.sceneId : await saveScene();
+    if (!id) return;
+    setBusy('Making the link…');
+    try {
+      const { code } = await apiFetch<{ code: string }>(`/learning/library/${id}/share`, { method: 'POST' });
+      setShareCode(code);
+      setShareOpen(true);
+    } catch (error) {
+      tell(`Could not make the public link. ${(error as Error).message}`);
+    } finally {
+      setBusy('');
+    }
+  }
+  /** Shows the saved simulation in the public galleries, or takes it out. */
+  async function changeListing(next: boolean) {
+    setListingOpen(false);
+    const id = !next || (doc.sceneId && saved.current === doc) ? doc.sceneId : await saveScene();
+    if (!id) return;
+    setBusy(next ? 'Listing the simulation…' : 'Removing the listing…');
+    try {
+      const r = await apiFetch<{ code: string | null; listed: boolean }>(`/learning/library/${id}/listing`, {
+        method: 'PUT',
+        body: { listed: next },
+      });
+      setShareCode(r.code);
+      setListed(r.listed);
+      tell(next ? 'Listed. Everyone can now find it in the Experience Gallery and on Explore.' : 'Removed from the galleries.');
+    } catch (error) {
+      tell(`Could not change the public listing. ${(error as Error).message}`);
+    } finally {
+      setBusy('');
+    }
+  }
+  async function stopSharing() {
+    setStopping(true);
+    try {
+      await apiFetch(`/learning/library/${doc.sceneId}/share`, { method: 'DELETE' });
+      setShareCode(null);
+      tell(listed ? 'Public link turned off, and removed from the galleries.' : 'Public link turned off.');
+      setListed(false);
+    } catch (error) {
+      tell(`Could not turn off the link. ${(error as Error).message}`);
+    } finally {
+      setShareOpen(false);
+      setStopping(false);
+    }
+  }
+  function leave(href: string) {
+    leavingNow.current = true;
+    window.location.assign(href);
+  }
+  /** Header links ask about unsaved changes before leaving. */
+  function guard(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (saved.current === doc || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    setLeaving(event.currentTarget.getAttribute('href')!);
+  }
   /** A saved scene: its description, with each model loaded from the library. */
   async function openScene(id: string): Promise<Draft> {
-    setBusy('Opening scene…');
+    setBusy('Opening simulation…');
     const saved_ = await apiFetch<{ title: string; project: Project; view: View }>(
       '/learning/library/scenes/' + id,
     );
     const sources = [...new Set(saved_.project.parts.flatMap((o) => (o.source ? [o.source] : [])))];
     const loadedFiles: Record<string, Blob> = {};
     let done = 0;
+    // Bytes read and expected per model; the bar follows bytes when every size is known.
+    const loaded: Record<string, number> = {},
+      expected: Record<string, number> = {};
+    const report = () => {
+      const totals = Object.values(expected);
+      const fraction =
+        sources.length && totals.length === sources.length && totals.every((n) => n > 0)
+          ? Object.values(loaded).reduce((a, b) => a + b, 0) / totals.reduce((a, b) => a + b, 0)
+          : sources.length
+            ? done / sources.length
+            : 1;
+      setBusy(
+        `Opening ${saved_.title || 'scene'} · ${
+          sources.length === 1 ? '1 model' : `model ${Math.min(done + 1, sources.length)} of ${sources.length}`
+        }`,
+        0.05 + fraction * 0.95,
+      );
+    };
+    report();
     await Promise.all(
       sources.map(async (source) => {
         const r = await fetch(`${API_PUBLIC_BASE}/learning/library/${source}/file`, {
           credentials: 'same-origin',
         });
-        if (r.ok) loadedFiles[source] = await r.blob();
+        if (r.ok) {
+          expected[source] = Number(r.headers.get('content-length')) || 0;
+          const reader = r.body?.getReader();
+          if (reader) {
+            const chunks: Uint8Array[] = [];
+            loaded[source] = 0;
+            for (;;) {
+              const { done: end, value } = await reader.read();
+              if (end) break;
+              chunks.push(value);
+              loaded[source] += value.byteLength;
+              report();
+            }
+            loadedFiles[source] = new Blob(chunks as BlobPart[], {
+              type: r.headers.get('content-type') ?? 'model/gltf-binary',
+            });
+          } else loadedFiles[source] = await r.blob();
+        }
         done += 1;
-        setBusy(`Opening scene · model ${done} of ${sources.length}`);
+        report();
       }),
     );
     if (Object.keys(loadedFiles).length < sources.length)
-      tell('A model in this scene is no longer in your library.');
+      tell('A model in this simulation is no longer in your library.');
     return {
       project: {
         ...saved_.project,
@@ -386,7 +695,7 @@ function Editor({ storageKey }: { storageKey: string }) {
   /** One self-contained GLB of the scene, packed on request for offline use or sharing. */
   async function exportFile() {
     if (!scene.current) return;
-    setBusy('Packing the scene…');
+    setBusy('Packing the simulation…');
     // Textures are written as JPEG unless they carry transparency: PNG re-encoding of large scanned
     // textures is what made saving slow, and it multiplied the file size.
     const restore: (() => void)[] = [];
@@ -428,17 +737,17 @@ function Editor({ storageKey }: { storageKey: string }) {
       });
       if (!(result instanceof ArrayBuffer)) throw new Error();
       if (result.byteLength > 200 * 1024 * 1024) {
-        tell('This scene exceeds 200 MB. Hide a model or use smaller files.');
+        tell('This simulation exceeds 200 MB. Hide a model or use smaller files.');
         return;
       }
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([result], { type: 'model/gltf-binary' }));
-      link.download = (doc.title.trim() || 'Scene').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.glb';
+      link.download = (doc.title.trim() || 'Simulation').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) + '.glb';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-      tell('Scene exported as one GLB file.');
+      tell('Simulation exported as one GLB file.');
     } catch {
-      tell('Could not export the scene. Hide a large model and try again.');
+      tell('Could not export the simulation. Hide a large model and try again.');
     } finally {
       for (const undo of restore) undo();
       setBusy('');
@@ -458,7 +767,7 @@ function Editor({ storageKey }: { storageKey: string }) {
       tell('');
       setStudent(buildExperience(scene.current, doc, current.current, assets.current));
     } catch {
-      tell('Could not prepare preview. Check the model clips and scene details.');
+      tell('Could not prepare preview. Check the model clips and simulation details.');
     }
   }
   function reorder(offset: number) {
@@ -474,14 +783,14 @@ function Editor({ storageKey }: { storageKey: string }) {
   return (
     <div className={css.studio}>
       <header>
-        <a href={experienceGalleryPath} aria-label="Back to Experience Gallery">
+        <a href={experienceGalleryPath} aria-label="Back to Experience Gallery" onClick={guard}>
           <ArrowLeft size={18} />
         </a>
-        <a className={css.brand} href="/workspace" aria-label="LessonCloud home" title="LessonCloud">
+        <a className={css.brand} href="/workspace" aria-label="LessonCloud home" title="LessonCloud" onClick={guard}>
           <BrandLogo kind="icon" size={34} />
         </a>
         <div>
-          <strong className="flex items-center gap-1"><SceneBuilderIcon size={16} /> Scene Builder</strong>
+          <strong className="flex items-center gap-1"><SceneBuilderIcon size={16} /> Build Simulation</strong>
           <input
             aria-label="Experience title"
             readOnly={preview}
@@ -505,29 +814,28 @@ function Editor({ storageKey }: { storageKey: string }) {
             <button title="Redo" disabled={!redo.length} onClick={() => history(false)}>
               <Redo2 />
             </button>
-            <button onClick={save} title="Save one draft on this device">
+            <button
+              disabled={!hasContent || !!busy}
+              title="Save to your account, so you can open it on any device"
+              onClick={() => void saveScene()}
+            >
               <Save />
-              Save draft
+              Save
             </button>
-            <button
-              disabled={!doc.parts.some((o) => o.visible) || !!busy}
-              title="Pack the whole scene into one GLB file, for offline use"
-              onClick={exportFile}
-            >
-              <Download />
-              Export .glb
-            </button>
-            <button
-              disabled={!doc.parts.some((o) => o.visible) || !!busy}
-              title="Save the scene to your library. Each model is stored once; the scene keeps where they sit, the camera, lights and tour."
-              onClick={publish}
-            >
-              {doc.sceneId ? 'Update in Library' : 'Save to Library'}
-            </button>
+            <SceneShareMenu
+              inLibrary={!!doc.sceneId}
+              isPublic={!!shareCode}
+              isListed={listed}
+              onListing={() => setListingOpen(true)}
+              disabled={!hasContent || !!busy}
+              onLibrary={() => void saveScene()}
+              onLink={() => void sharePublicly()}
+              onExport={() => void exportFile()}
+            />
           </>
         )}
         <button
-          disabled={!preview && !doc.parts.some((o) => o.visible)}
+          disabled={!preview && !hasContent}
           className={css.primary}
           onClick={toggle}
         >
@@ -539,7 +847,7 @@ function Editor({ storageKey }: { storageKey: string }) {
         {!preview && (
           <aside>
             <h3>
-              Scene <small>{doc.parts.length}</small>
+              Scene <small>{doc.parts.length + (doc.sim?.entities.length ?? 0)}</small>
             </h3>
             <button className={css.primary} onClick={() => dialog.current?.showModal()}>
               <Plus />
@@ -575,6 +883,40 @@ function Editor({ storageKey }: { storageKey: string }) {
                 </button>
               </div>
             ))}
+            {doc.sim && (
+              <>
+                <div className={css.simHead} title="Built by AI. Change it by asking, or edit the JSON in the right panel.">
+                  <Sparkles />
+                  <span>
+                    Simulation · {doc.sim.entities.length} {doc.sim.entities.length === 1 ? 'object' : 'objects'}
+                    {doc.sim.behaviours.length ? `, ${doc.sim.behaviours.length} animated` : ''}
+                  </span>
+                </div>
+                {simRows(doc.sim.entities).map(({ e, depth }) => (
+                  <div key={e.id} className={css.row} style={{ paddingLeft: depth * 14 }} data-hidden={e.hidden || undefined}>
+                    <span className={css.simName} title={e.id}>
+                      {e.name || simKindName(e)}
+                    </span>
+                    <button
+                      title={e.hidden ? 'Show' : 'Hide'}
+                      aria-label={`${e.hidden ? 'Show' : 'Hide'} ${e.name || e.id}`}
+                      onClick={() =>
+                        void applyOps([{ op: 'update', kind: 'entity', id: e.id, set: { hidden: e.hidden ? null : true } }])
+                      }
+                    >
+                      {e.hidden ? <EyeOff /> : <Eye />}
+                    </button>
+                    <button
+                      title="Delete"
+                      aria-label={`Delete ${e.name || e.id}`}
+                      onClick={() => void applyOps([{ op: 'remove', kind: 'entity', id: e.id }])}
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                ))}
+              </>
+            )}
             <h3>Learning goal</h3>
             <textarea
               value={doc.goal ?? ''}
@@ -608,7 +950,7 @@ function Editor({ storageKey }: { storageKey: string }) {
               Capture view
             </button>
             <p>Orbit to frame a subject, then capture a view and add a teaching note.</p>
-            <button onClick={() => start(empty)}>New scene</button>
+            <button onClick={() => start(empty)}>New simulation</button>
           </aside>
         )}
         <section style={{ background: doc.sky }}>
@@ -670,7 +1012,22 @@ function Editor({ storageKey }: { storageKey: string }) {
                 />
               ))}
             </group>
+            {doc.sim && !preview && <SimLayer sim={doc.sim} store={simStore} root={() => scene.current} />}
           </Canvas>
+          {doc.sim && !preview && <SimPanel sim={doc.sim} store={simStore} />}
+          {!preview && (
+            <SceneAiBar
+              doc={doc}
+              scene={scene}
+              assets={assets}
+              apply={(answer) => applyOps(answer.ops, answer.provenance)}
+              autoFocus={simulationMode}
+              request={firstRequest}
+              hero={!doc.parts.length && !doc.sim && !heroClosed ? emptyHero : undefined}
+              undo={() => history(true)}
+              onAccept={() => setHeroClosed(true)}
+            />
+          )}
           {!preview && (
             <div className={css.tools}>
               {tools.map(([name, Icon]) => (
@@ -692,17 +1049,6 @@ function Editor({ storageKey }: { storageKey: string }) {
               <button title="Reset view" onClick={() => go(home)}>
                 <Focus />
               </button>
-            </div>
-          )}
-          {!doc.parts.length && !preview && (
-            <div className={css.card}>
-              <Box size={30} />
-              <h2>Build a scene</h2>
-              <p>Combine models, frame a view and guide your learners.</p>
-              <button className={css.primary} onClick={() => dialog.current?.showModal()}>
-                Add model
-              </button>{' '}
-              <button onClick={() => start(example())}>Try Earth and Moon</button>
             </div>
           )}
           {doc.parts.some(
@@ -730,7 +1076,19 @@ function Editor({ storageKey }: { storageKey: string }) {
           )}
           {student && (
             <div className={css.student}>
-              <ExperiencePlayer experience={student} />
+              <ExperiencePlayer
+                experience={student}
+                handoffUrl={shareCode ? sharedModelUrl(shareCode) : undefined}
+                handoffNote={
+                  !doc.sceneId
+                    ? 'Save this simulation first. Until then the code opens an empty builder on the other device.'
+                    : saved.current !== doc
+                      ? 'The other device opens the last saved version. Save to include your latest changes.'
+                      : shareCode
+                        ? 'This simulation has a public link, so it opens without signing in.'
+                        : undefined
+                }
+              />
             </div>
           )}
           {credits.length > 0 && (
@@ -944,6 +1302,7 @@ function Editor({ storageKey }: { storageKey: string }) {
                 </fieldset>
               </>
             )}
+            <SimJson doc={doc} onApply={(sim) => edit({ sim })} />
             <h3>Camera</h3>
             <select
               aria-label="Camera type"
@@ -1000,11 +1359,32 @@ function Editor({ storageKey }: { storageKey: string }) {
           </aside>
         )}
       </main>
-      {busy && (
-        <div className={css.busy} role="status">
-          {busy}
-        </div>
+      {shareOpen && shareCode && createPortal(
+        <ModelShareDialog
+          code={shareCode}
+          title={doc.title.trim() || 'Simulation'}
+          about="Anyone with this link can open the simulation and use its controls, without signing in. They can’t edit it, and they always see your latest saved version."
+          busy={stopping}
+          onStop={() => void stopSharing()}
+          onClose={() => setShareOpen(false)}
+        />,
+        // Outside the builder, whose own dialog styles would stretch it.
+        document.body,
       )}
+      {leaving && !busy && (
+        <LeaveDialog
+          canSave={hasContent}
+          busy={!!busy}
+          onStay={() => setLeaving('')}
+          onDiscard={() => leave(leaving)}
+          onSave={() => {
+            const href = leaving;
+            setLeaving('');
+            void saveScene().then((id) => id && leave(href));
+          }}
+        />
+      )}
+      {busy && <BusyCard label={busy} progress={progress} />}
       {message && (
         <button className={css.toast} onClick={() => tell('')}>
           {message}
@@ -1068,15 +1448,195 @@ function Editor({ storageKey }: { storageKey: string }) {
             </label>
           ) : source === 'Sketchfab' ? (
             <SketchfabModelPicker
-              beforeConnect={save}
+              beforeConnect={async () => {
+                const ok = await keepDraft();
+                if (ok) sessionStorage.setItem(RESUME_KEY, '1');
+                return ok;
+              }}
               returnTo={sceneBuilderPath}
               onPick={importModel}
+              onProgress={pickProgress}
             />
           ) : (
-            <LibraryModelPicker onPick={importModel} />
+            <LibraryModelPicker onPick={importModel} onProgress={pickProgress} />
           )}
         </div>
       </dialog>
+      {listingOpen && (
+        <ListingDialog
+          listed={listed}
+          author={session?.user.fullName || 'your name'}
+          busy={!!busy}
+          onChange={(next) => void changeListing(next)}
+          onClose={() => setListingOpen(false)}
+        />
+      )}
+      <RecentScenes
+        dialog={recentDialog}
+        localCopy={localCopy}
+        onLocal={() => localCopy && openRecent(Promise.resolve(localCopy))}
+        onScene={(id) => openRecent(openScene(id), id)}
+      />
     </div>
   );
 }
+
+const RESUME_KEY = 'scene-builder:resume';
+
+/** Recent scenes, shown when the builder opens on an empty scene. */
+function RecentScenes({
+  dialog,
+  localCopy,
+  onLocal,
+  onScene,
+}: {
+  dialog: React.RefObject<HTMLDialogElement | null>;
+  localCopy?: Draft;
+  onLocal: () => void;
+  onScene: (id: string) => void;
+}) {
+  const [scenes, setScenes] = useState<
+    { id: string; title: string; createdAt: string; thumbnail?: string }[]
+  >();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    apiFetch<{
+      models: { id: string; title: string; createdAt: string; metadata: { kind?: string; thumbnail?: unknown } }[];
+    }>('/learning/library')
+      .then(({ models }) => {
+        if (!active) return;
+        setScenes(
+          models
+            .filter((m) => m.metadata.kind === 'scene')
+            .slice(0, 12)
+            .map((m) => ({
+              id: m.id,
+              title: m.title,
+              createdAt: m.createdAt,
+              thumbnail:
+                typeof m.metadata.thumbnail === 'string' &&
+                /^data:image\/(jpeg|png|webp);base64,/.test(m.metadata.thumbnail)
+                  ? m.metadata.thumbnail
+                  : undefined,
+            })),
+        );
+      })
+      .catch(() => active && setFailed(true));
+    return () => {
+      active = false;
+    };
+  }, []);
+  const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return (
+    <dialog
+      ref={dialog}
+      className={css.recent}
+      aria-labelledby="recent-scenes-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.close();
+      }}
+    >
+      <h2 id="recent-scenes-title">
+        Recent scenes
+        <button title="Close" aria-label="Close" onClick={() => dialog.current?.close()}>
+          <X />
+        </button>
+      </h2>
+      <p className={css.recentLead}>Pick up a simulation, or close this to start with an empty one.</p>
+      <div className={css.recentGrid}>
+        <button className={css.recentCard} data-empty onClick={() => dialog.current?.close()}>
+          <span className={css.recentThumb}>
+            <Plus size={28} />
+          </span>
+          <strong>Empty simulation</strong>
+          <small>Start from scratch</small>
+        </button>
+        {localCopy && (
+          <button className={css.recentCard} onClick={onLocal}>
+            <span className={css.recentThumb}>
+              <Save size={26} />
+            </span>
+            <strong>{localCopy.project.title || 'Untitled simulation'}</strong>
+            <small>
+              Draft on this device · {localCopy.project.parts.length}{' '}
+              {localCopy.project.parts.length === 1 ? 'object' : 'objects'}
+            </small>
+          </button>
+        )}
+        {scenes?.map((scene) => (
+          <button key={scene.id} className={css.recentCard} onClick={() => onScene(scene.id)}>
+            <span className={css.recentThumb}>
+              <SceneThumb sceneId={scene.id} screenshot={scene.thumbnail} fallback={<Box size={26} />} />
+            </span>
+            <strong>{scene.title}</strong>
+            <small>Saved {date.format(new Date(scene.createdAt))}</small>
+          </button>
+        ))}
+      </div>
+      {!scenes && !failed && <CardsSkeleton label="Loading your simulations…" count={3} grid={css.recentGrid} />}
+      {failed && <p className={css.recentLead}>Your saved simulations couldn’t load. You can still start an empty one.</p>}
+      {scenes && !scenes.length && !localCopy && (
+        <p className={css.recentLead}>No saved simulations yet. Simulations you save to Library appear here.</p>
+      )}
+    </dialog>
+  );
+}
+
+/** The working card shown over the studio: what is happening, the detail, and how far along. */
+function BusyCard({ label, progress }: { label: string; progress?: number }) {
+  const [title, ...details] = label.replace(/…$/, '').split(' · ');
+  const percent = progress === undefined ? undefined : Math.round(progress * 100);
+  return (
+    <div className={css.busy} role="status" aria-live="polite">
+      <div className={css.busyCard}>
+        <span className={css.busyIcon} aria-hidden="true">
+          <span className={css.busySpinner} />
+          <Sparkles size={18} />
+        </span>
+        <strong>{title}</strong>
+        {details.length > 0 && <small>{details.join(' · ')}</small>}
+        <span
+          className={css.busyBar}
+          role="progressbar"
+          aria-label={title}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          data-indeterminate={percent === undefined || undefined}
+        >
+          <span style={percent === undefined ? undefined : { width: `${percent}%` }} />
+        </span>
+        {percent !== undefined && <em>{percent}%</em>}
+      </div>
+    </div>
+  );
+}
+
+type SimEntity = NonNullable<Project['sim']>['entities'][number];
+
+/** Simulation objects in list order, each child right under its parent and indented. */
+function simRows(entities: SimEntity[]) {
+  const ids = new Set(entities.map((e) => e.id));
+  const kids = new Map<string, SimEntity[]>();
+  for (const e of entities) {
+    const parent = e.parent && ids.has(e.parent) ? e.parent : '';
+    kids.set(parent, [...(kids.get(parent) ?? []), e]);
+  }
+  const rows: { e: SimEntity; depth: number }[] = [];
+  const walk = (parent: string, depth: number) => {
+    for (const e of kids.get(parent) ?? []) {
+      rows.push({ e, depth: Math.min(depth, 4) });
+      if (depth < 8) walk(e.id, depth + 1);
+    }
+  };
+  walk('', 0);
+  return rows;
+}
+
+/** A readable name for an unnamed simulation object: "Bulb", "Box", "Label". */
+function simKindName(e: SimEntity) {
+  const kind = e.kind === 'prefab' && e.prefab ? e.prefab : e.kind;
+  return kind.charAt(0).toUpperCase() + kind.replace(/([A-Z])/g, ' $1').slice(1).toLowerCase();
+}
+

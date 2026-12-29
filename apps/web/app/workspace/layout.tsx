@@ -17,16 +17,21 @@
  *                                cookie (FR-2.3), so the shell renders and the client exchanges it.
  *                                Fifteen-minute token expiry no longer costs anyone a sign-in.
  */
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { AppShell } from '../../components/app-shell';
-import { getServerSession, intendedPath } from '../../lib/server-session';
+import { ACCESS_COOKIE } from '../../lib/cookies';
+import { intendedPath } from '../../lib/server-session';
 
 // Rendered per request: it reads cookies and the caller's session.
 export const dynamic = 'force-dynamic';
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const { session, hasSessionCookie } = await getServerSession();
+  // Only the cookie is checked here, which costs no network time. Asking the database for the
+  // session on every page load held the whole page behind "Opening LessonCloud…"; the browser now
+  // draws the workspace from its saved copy and confirms the session with `/auth/me` meanwhile.
+  const hasSessionCookie = (await cookies()).get(ACCESS_COOKIE) !== undefined;
 
   if (!hasSessionCookie) {
     // A browser drops vs_access at expiry while its narrowly scoped refresh
@@ -35,7 +40,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   }
 
   return (
-    <AppShell initialSession={session} initialPath={await intendedPath()}>
+    <AppShell initialSession={null} initialPath={await intendedPath()}>
       {children}
     </AppShell>
   );

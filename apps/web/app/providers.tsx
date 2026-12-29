@@ -29,7 +29,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
               return failureCount < 2;
             },
             refetchOnWindowFocus: true,
-            staleTime: 5_000,
+            // Every database read costs a trip to the gateway. Data shown in the last minute is
+            // reused when moving between pages; saves invalidate their queries, so edits still show.
+            staleTime: 60_000,
           },
         },
       }),

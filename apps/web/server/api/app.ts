@@ -27,7 +27,11 @@ import { auditRoutes } from './modules/audit/routes';
 import { assetRoutes } from './modules/assets/routes';
 import { jobRoutes } from './modules/jobs/routes';
 import { notificationRoutes } from './modules/notifications/routes';
+import { publishReminderRoutes } from './modules/notifications/publish-reminders';
 import { feedbackRoutes } from './modules/feedback/routes';
+import { pioneerRoutes } from './modules/pioneers/routes';
+import { thumbnailRoutes } from './modules/thumbnails/routes';
+import { academyRoutes } from './modules/academy/routes';
 import { sketchfabRoutes } from './modules/tools/sketchfab';
 import { authRoutes } from './modules/auth/routes';
 import { googleRoutes } from './modules/auth/google-routes';
@@ -37,6 +41,8 @@ import { learningAssetPickerRoutes } from './modules/learning/model-picker';
 import { lessonPlanRoutes } from './modules/lesson-plans/routes';
 import { learningHubRoutes } from './modules/learning-hub/routes';
 import { analyticsRoutes } from './modules/analytics/routes';
+import { voiceRoutes } from './modules/voice/routes';
+import { configureCookieDomain } from './lib/cookies';
 
 const API_VERSION = '2.0.0';
 
@@ -74,8 +80,10 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
     }
   });
 
+  configureCookieDomain(env.COOKIE_DOMAIN);
+
   app.configureCors({
-    origins: env.CORS_ORIGINS,
+    origins: [...env.CORS_ORIGINS, env.NODE_ENV === 'development' ? 'http://localhost:3100' : 'https://academy.lessoncloud.app'],
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   });
@@ -217,6 +225,22 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
 
     // Framework-level errors (body size/parse limits, rate limiting).
     const failure = error instanceof Error ? error : new Error('Unknown request failure');
+    // The database went away in the middle of a request. Prisma wraps the gateway's error in its own.
+    if (failure.message.includes('gateway_unreachable')) {
+      request.log.error({ err: error }, 'database unreachable');
+      reply
+        .status(503)
+        .send(
+          errorBody(
+            request,
+            503,
+            'DATABASE_UNAVAILABLE',
+            'LessonCloud can’t reach its database right now. Your saved work is safe. Try again in a few minutes.',
+            debug(request, error),
+          ),
+        );
+      return;
+    }
     const statusCode =
       'statusCode' in failure && typeof failure.statusCode === 'number' ? failure.statusCode : 500;
     const code =
@@ -256,7 +280,12 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(assetRoutes, { prefix: '/api/v1', env, producer });
   await app.register(sketchfabRoutes, { prefix: '/api/v1', env });
   await app.register(notificationRoutes, { prefix: '/api/v1' });
+  await app.register(publishReminderRoutes, { prefix: '/api/v1', env });
   await app.register(feedbackRoutes, { prefix: '/api/v1' });
+  await app.register(pioneerRoutes, { prefix: '/api/v1' });
+  await app.register(thumbnailRoutes, { prefix: '/api/v1' });
+  await app.register(voiceRoutes, { prefix: '/api/v1', env });
+  await app.register(academyRoutes, { prefix: '/api/v1', env });
   // FR-6.5 — polling for any long-running operation, and FR-12.3 — API key management.
   await app.register(jobRoutes, { prefix: '/api/v1' });
   await app.register(learningAssetPickerRoutes, { prefix: '/api/v1', env, producer });

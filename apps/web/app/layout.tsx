@@ -18,10 +18,13 @@ import type { Metadata, Viewport } from 'next';
 import { Providers } from './providers';
 import './globals.css';
 
+const title = 'LessonCloud: the teacher’s companion for 3D lessons';
+const description =
+  'Turn any topic into a 3D lesson with live simulations your class can explore. For school teachers, lecturers and their students.';
+
 export const metadata: Metadata = {
-  title: 'LessonCloud — your personal learning agent',
-  description:
-    'Create interactive lessons with your personal learning agent. Explore models, practise, and study at your own pace.',
+  title,
+  description,
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: '48x48' },
@@ -31,11 +34,18 @@ export const metadata: Metadata = {
   },
   manifest: '/manifest.webmanifest',
   openGraph: {
-    title: 'LessonCloud — your personal learning agent',
-    description:
-      'Personal learning agents, interactive lessons and private model libraries for teachers and learners.',
+    title,
+    description,
     type: 'website',
-    images: [{ url: '/logo/og-image.png', width: 1200, height: 630 }],
+    // Apps keep a copy by address: give a new picture a new file name.
+    images: [
+      {
+        url: '/logo/og-teach-in-3d.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'An astronaut teaching with a cutaway 3D rocket beside a classroom board',
+      },
+    ],
   },
 };
 

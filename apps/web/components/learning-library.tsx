@@ -86,7 +86,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
     : undefined;
   return (
     <LearningLayout
-      title="Library"
+      title="Model library"
       hideHeading={!!studyModelId}
       description="Your 3D assets. Explore and organize the models used in your lessons."
     >
@@ -153,7 +153,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
           <p className="library-upload-hint">
             {usage.data && (
               <span>
-                {usage.data.count} models · {(usage.data.logicalBytes / 1048576).toFixed(1)} of 200
+                {usage.data.count} {usage.data.count === 1 ? 'model' : 'models'} · {(usage.data.logicalBytes / 1048576).toFixed(1)} of 200
                 MiB used.{' '}
               </span>
             )}
@@ -226,7 +226,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                           if (
                             !window.confirm(
                               model.metadata.kind === 'scene'
-                                ? 'Remove this scene from your library? Lessons using it will lose it. The models it uses stay in your library.'
+                                ? 'Remove this simulation from your library? Lessons using it will lose it. The models it uses stay in your library.'
                                 : 'Remove this model from your library? Lessons using this copy may lose access. The stored file will remain on MSS.',
                             )
                           )
@@ -250,7 +250,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
                   )}
                   {model.metadata.kind === 'scene' && (
                     <Link className={action} href={`${sceneBuilderPath}?scene=${model.id}`}>
-                      Open in Scene Builder
+                      Open in Build Simulation
                     </Link>
                   )}
                   <Link className={action} href={savedModelPath(model.id)}>

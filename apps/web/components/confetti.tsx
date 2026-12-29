@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 const COLORS = ['#4338ca', '#7c3aed', '#d95120', '#d1983b', '#3979c5', '#5d9874', '#ec4899'];
 
@@ -66,5 +67,7 @@ export function Confetti({ duration = 1800 }: { duration?: number }) {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [duration]);
-  return <canvas ref={canvas} className="lc-confetti" aria-hidden />;
+  if (typeof document === 'undefined') return null;
+  // On the body: inside an animated panel, `position: fixed` would follow the panel instead.
+  return createPortal(<canvas ref={canvas} className="lc-confetti" aria-hidden />, document.body);
 }

@@ -3,11 +3,28 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Group, Vector3 } from 'three';
+import { useXRMode } from './xr/xr-context';
+import { XRTag } from './xr/xr-panel';
+
+/** What the label shows inside VR and AR, where page elements can't be drawn. */
+export type SceneLabelXR = { text: string; active?: boolean; onSelect?: () => void };
+
+/** A label pinned to a point in the scene: a page element normally, a 3D tag in VR and AR. */
+export function SceneLabel({ position, children, xr }: { position: Vector3; children: ReactNode; xr?: SceneLabelXR }) {
+  const { mode } = useXRMode();
+  if (mode !== 'none')
+    return xr ? (
+      <group position={position} userData={{ xrIgnore: true }}>
+        <XRTag text={xr.text} active={xr.active} onSelect={xr.onSelect} />
+      </group>
+    ) : null;
+  return <DomLabel position={position}>{children}</DomLabel>;
+}
 
 /** A screen-space pin with DOM ownership isolated from the Three renderer.
  * Deferred disposal avoids unmounting a second React root inside a canvas commit.
  */
-export function SceneLabel({ position, children }: { position: Vector3; children: ReactNode }) {
+function DomLabel({ position, children }: { position: Vector3; children: ReactNode }) {
   const group = useRef<Group>(null);
   const dom = useRef<{ element: HTMLDivElement; root: Root } | null>(null);
   const gl = useThree((state) => state.gl);

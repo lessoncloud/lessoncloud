@@ -1,5 +1,7 @@
-import { AnnotationStudioWorkspace } from '@/components/annotation-studio-workspace';
+import { redirect } from 'next/navigation';
+import { modelLabPath } from '@/lib/studio-paths';
+
+/** The list of saved models is Model Lab's first page now; old links still work. */
 export default function Page() {
-  return <AnnotationStudioWorkspace />;
+  redirect(modelLabPath);
 }
-export const metadata = { title: 'Model Lab — LessonCloud' };

@@ -11,7 +11,7 @@ export function ExperienceScene() {
           <span style={{ transform: 'rotateX(90deg) translateZ(var(--half))' }} />
           <span style={{ transform: 'rotateX(-90deg) translateZ(var(--half))' }} />
         </div>
-        <div className={styles.orbit}><i /></div>
+        <div className={styles.stand} />
       </div>
       <div className={styles.right}>
         <div className={styles.globe}>

@@ -6,7 +6,7 @@ import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { ModelPicker } from './model-picker';
 import { LibraryModelPreview } from './library-model-preview';
 import type { LessonVisualPreference } from '@lessoncloud/types';
-import { LoadingState } from './orbit-loader';
+import { RowsSkeleton } from './skeletons';
 interface Item {
   reference: string;
   title: string;
@@ -63,7 +63,7 @@ export function LessonVisualChoice({
           <div className="lesson-visual-options" role="group" aria-label="Lesson visual approach">
             <ModelPicker value={model} onChange={onModel} disabled={disabled} />
           </div>
-          {expanded && query.isPending && <LoadingState label="Loading available models…" />}
+          {expanded && query.isPending && <RowsSkeleton label="Loading available models…" count={3} compact />}
           {query.error && (
             <p role="alert">
               Model suggestions could not load.{' '}

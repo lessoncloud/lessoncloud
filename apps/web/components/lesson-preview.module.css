@@ -1,0 +1,29 @@
+/* A glance at the finished lesson: cover, summary, actions, then its parts in one row. */
+.preview { container-type: inline-size; display: grid; grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1fr); gap: 24px; padding: 20px; }
+.cover { position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 14px; background: #f1f1f8; }
+.cover > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover > :global(.library-model-preview) { width: 100%; height: 100%; background: transparent; }
+.cover > :global(.library-model-preview) img { width: 100%; height: 100%; padding: 0; object-fit: cover; background: transparent; }
+.cover[data-plain] { display: grid; place-items: center; padding: 20px; background: linear-gradient(135deg, #ebeafd, #f6eefb); color: #37329a; font-size: 20px; font-weight: 700; text-align: center; text-wrap: balance; }
+
+.about { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.state { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: #17713f; font-size: 13px; font-weight: 600; }
+.about h3 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
+.meta { margin: 5px 0 0; color: var(--vs-fg-dim); font-size: 13.5px; }
+.summary { display: -webkit-box; margin: 12px 0 0; overflow: hidden; font-size: 14.5px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.problem { margin: 10px 0 0; color: #a12a2a; font-size: 13.5px; }
+.problem button { text-decoration: underline; }
+
+.parts { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.parts li { min-width: 0; padding: 10px 13px; border-radius: 10px; background: #f5f5fa; }
+.parts strong { display: block; overflow: hidden; font-size: 13.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.parts span { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--vs-fg-dim); font-size: 12.5px; }
+
+@media (max-width: 860px) {
+  .preview { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px; }
+  .actions > button { flex: 1 1 auto; }
+  .parts { grid-template-columns: minmax(0, 1fr); }
+  .parts li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .parts span { flex: none; margin: 0; }
+}

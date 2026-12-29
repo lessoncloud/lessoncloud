@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, use, useState } from 'react';
 import { usePublicLessons } from '../../../lib/use-public-lessons';
 import { LessonCover } from '../../../components/lesson-cover';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -14,10 +14,17 @@ import {
   ArrowDownWideNarrow,
   SearchX,
   ChevronDown,
+  FlaskConical,
+  Play,
 } from 'lucide-react';
 import { subject, subjects } from '../../../lib/model-subjects';
 import ModelCard from './model-card';
 import { ExperienceScene } from './experience-scene';
+import { MyScenes } from './my-scenes';
+import { SceneThumb } from '../../../components/scene-thumb';
+import type { PublicSimulation } from '../../../server/api/lib/public-simulations';
+import { CardsSkeleton } from '@/components/skeletons';
+import { Skeleton } from '@/components/ui/feedback';
 
 export type Item = {
   uid: string;
@@ -27,6 +34,8 @@ export type Item = {
   summary?: string;
   minutes?: number;
 };
+export type Models = { items: Item[]; failed: boolean };
+const NONE: Models = { items: [], failed: false };
 const base = '/learn/discover';
 const batch = 12;
 
@@ -40,51 +49,18 @@ function useGalleryControls() {
 
 export default function Gallery({
   models,
-  modelsFailed = false,
+  simulations,
   experiences = false,
 }: {
-  models: Item[];
-  modelsFailed?: boolean;
+  models: Promise<Models>;
+  simulations: Promise<PublicSimulation[]>;
   experiences?: boolean;
 }) {
   const lessons = useSearchParams().get('tab') === 'lessons' && !experiences;
-  const router = useRouter();
   const modelControls = useGalleryControls();
   const lessonControls = useGalleryControls();
-  const { q, search, topic, filter, sort, order, limit, show } = lessons
-    ? lessonControls
-    : modelControls;
-  const lessonQuery = usePublicLessons(lessonControls.q, lessons);
-  const items: Item[] = lessons
-    ? (lessonQuery.data?.lessons ?? []).map((l) => ({
-        uid: l.id,
-        title: l.title,
-        summary: l.summary,
-        byline: [l.audience, l.authorLabel].filter(Boolean).join(' · '),
-        minutes: l.durationMinutes,
-        count: 0,
-      }))
-    : models;
-  const failed = lessons ? lessonQuery.isError && !lessonQuery.data : modelsFailed;
+  const { q, search, show } = lessons ? lessonControls : modelControls;
   const kind = lessons ? 'lessons' : experiences ? 'experiences' : 'models';
-  const query = q.trim().toLowerCase();
-  const results = lessons
-    ? items
-    : items.filter(
-        (item) =>
-          (topic === 'All' || topic === subject(item.title)) &&
-          query
-            .split(/\s+/)
-            .every((word) => (item.title + ' ' + subject(item.title)).toLowerCase().includes(word)),
-      );
-  if (sort === 'Title') results.sort((a, b) => a.title.localeCompare(b.title));
-  if (sort === 'Markers') results.sort((a, b) => b.count - a.count);
-  function reset() {
-    search('');
-    filter('All');
-    order('Recent');
-    show(batch);
-  }
   return (
     <>
       <section className="relative isolate overflow-hidden border-b border-hairline bg-gradient-to-br from-[#e8efff] via-[#f4f5ff] to-[#eeeaff] px-5 py-10 text-center sm:py-14">
@@ -150,6 +126,7 @@ export default function Gallery({
         </div>
       </section>
       <div className="mx-auto max-w-7xl px-5 pb-16 sm:px-8">
+        {experiences && <MyScenes query={q} />}
         {!experiences && (
           <nav aria-label="Explore content" className="flex gap-7 border-b border-hairline">
             {[false, true].map((isLesson) => (
@@ -169,6 +146,124 @@ export default function Gallery({
             ))}
           </nav>
         )}
+        {/* Only the cards wait for the server; the search and tabs above are ready straight away. */}
+        <Suspense fallback={<CatalogLoading kind={kind} />}>
+          {!lessons && <PublicSimulations simulations={simulations} query={q} />}
+          <Results lessons={lessons} kind={kind} models={models} controls={lessons ? lessonControls : modelControls} />
+        </Suspense>
+      </div>
+    </>
+  );
+}
+
+const grid = 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
+
+function CatalogLoading({ kind }: { kind: string }) {
+  return (
+    <>
+      <div aria-hidden className="mb-7 mt-6 flex flex-wrap gap-2">
+        {['w-14', 'w-20', 'w-24', 'w-20', 'w-36', 'w-28'].map((width, i) => (
+          <Skeleton key={i} className={`h-[38px] rounded-full ${width}`} />
+        ))}
+      </div>
+      <CardsSkeleton label={`Loading ${kind}…`} count={8} grid={grid} />
+    </>
+  );
+}
+
+/** Simulations teachers listed for everyone. Nothing shows until there is one. */
+function PublicSimulations({ simulations, query }: { simulations: Promise<PublicSimulation[]>; query: string }) {
+  const [all, setAll] = useState(false);
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = use(simulations).filter((s) =>
+    words.every((word) => `${s.title} ${s.author} simulation`.toLowerCase().includes(word)),
+  );
+  if (!found.length) return null;
+  return (
+    <section aria-labelledby="public-simulations-title" className="border-b border-hairline py-8">
+      <h2 id="public-simulations-title" className="text-xl font-semibold">
+        Simulations by teachers
+      </h2>
+      <p className="mb-4 text-sm text-ink-dim">Open one and move its controls to see what changes.</p>
+      <ul className={grid}>
+        {(all ? found : found.slice(0, 4)).map((s) => (
+          <li key={s.id} className="min-w-0">
+            <Link
+              href={`/learn/models/${encodeURIComponent(s.code)}`}
+              className="group flex h-full flex-col overflow-hidden rounded-2xl border border-hairline bg-white shadow-sm transition motion-safe:hover:-translate-y-1 hover:border-indigo-300 hover:shadow-lg"
+            >
+              <span className="grid aspect-video place-items-center overflow-hidden bg-gradient-to-br from-[#e8efff] to-[#eeeaff] text-brand">
+                <SceneThumb sceneId={s.id} className="size-full object-cover" fallback={<FlaskConical size={36} />} />
+              </span>
+              <span className="flex flex-1 flex-col gap-1 p-4">
+                <strong className="line-clamp-2 font-semibold leading-snug">{s.title}</strong>
+                <span className="mt-auto flex items-center justify-between gap-3 pt-1 text-sm text-ink-dim">
+                  <span className="truncate">{s.author}</span>
+                  <span className="flex shrink-0 items-center gap-1.5 font-semibold text-brand">
+                    <Play size={15} /> Open
+                  </span>
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {!all && found.length > 4 && (
+        <button type="button" className="mt-5 text-sm font-semibold text-brand" onClick={() => setAll(true)}>
+          Show all {found.length}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Topics, sorting and cards: everything that needs the catalogue. */
+function Results({
+  lessons,
+  kind,
+  models,
+  controls,
+}: {
+  lessons: boolean;
+  kind: string;
+  models: Promise<Models>;
+  controls: ReturnType<typeof useGalleryControls>;
+}) {
+  const { q, search, topic, filter, sort, order, limit, show } = controls;
+  const router = useRouter();
+  const catalog = lessons ? NONE : use(models);
+  const lessonQuery = usePublicLessons(lessons ? q : '', lessons);
+  const items: Item[] = lessons
+    ? (lessonQuery.data?.lessons ?? []).map((l) => ({
+        uid: l.id,
+        title: l.title,
+        summary: l.summary,
+        byline: [l.audience, l.authorLabel].filter(Boolean).join(' · '),
+        minutes: l.durationMinutes,
+        count: 0,
+      }))
+    : catalog.items;
+  const failed = lessons ? lessonQuery.isError && !lessonQuery.data : catalog.failed;
+  const query = q.trim().toLowerCase();
+  const results = lessons
+    ? [...items]
+    : items.filter(
+        (item) =>
+          (topic === 'All' || topic === subject(item.title)) &&
+          query
+            .split(/\s+/)
+            .every((word) => (item.title + ' ' + subject(item.title)).toLowerCase().includes(word)),
+      );
+  if (sort === 'Title') results.sort((a, b) => a.title.localeCompare(b.title));
+  if (sort === 'Markers') results.sort((a, b) => b.count - a.count);
+  function reset() {
+    search('');
+    filter('All');
+    order('Recent');
+    show(batch);
+  }
+  return (
+    <>
         {!lessons && !failed && (
           <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Topics">
             {['All', ...subjects.map(([name]) => name), 'Other']
@@ -189,9 +284,9 @@ export default function Gallery({
           </div>
         )}
         {lessons && lessonQuery.searching ? (
-          <p className="py-16 text-center" role="status">
-            Loading lessons…
-          </p>
+          <div className="mt-7">
+            <CardsSkeleton label="Loading lessons…" count={8} grid={grid} />
+          </div>
         ) : failed ? (
           <div role="alert" className="py-16 text-center">
             <p className="mb-4">We couldn’t load {kind}.</p>
@@ -251,7 +346,7 @@ export default function Gallery({
                 )}
               </div>
             )}
-            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <ul className={grid}>
               {results.slice(0, limit).map((item) => (
                 <li key={item.uid} className="min-w-0">
                   {lessons ? (
@@ -259,7 +354,7 @@ export default function Gallery({
                       className="group flex h-full flex-col overflow-hidden rounded-2xl border border-hairline bg-white shadow-sm transition motion-safe:hover:-translate-y-1 hover:border-indigo-300 hover:shadow-lg"
                       href={`/learn/lessons/${item.uid}`}
                     >
-                      <LessonCover title={item.title} />
+                      <LessonCover title={item.title} lessonId={item.uid} />
                       <div className="flex flex-1 flex-col gap-2 break-words p-4">
                         {item.byline && (
                           <p className="line-clamp-2 text-xs font-semibold text-brand">
@@ -298,7 +393,6 @@ export default function Gallery({
             )}
           </>
         )}
-      </div>
     </>
   );
 }

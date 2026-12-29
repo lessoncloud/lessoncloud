@@ -1,11 +1,9 @@
 import { LoadingState } from '@/components/orbit-loader';
 
-const HINTS = [
-  'Gathering your lessons and models.',
-  'Tip: every 3D model can be annotated before you teach with it.',
-  'Lessons you build are saved to Teaching materials.',
-] as const;
-
+/**
+ * Shown inside the workspace while a page's code loads; the sidebar and header stay put, so a click
+ * feels immediate. Kept small and quiet: most pages then show their own loading state for data.
+ */
 export default function ConsoleLoading() {
-  return <LoadingState variant="page" label="Getting your workspace ready…" hints={HINTS} />;
+  return <LoadingState variant="block" label="Loading…" />;
 }

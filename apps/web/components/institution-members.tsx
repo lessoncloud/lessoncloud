@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Panel, Notice, action, control } from './learning-ui';
-import { LoadingState } from './orbit-loader';
+import { RowsSkeleton } from './skeletons';
 interface Member {
   id: string;
   fullName: string;
@@ -68,7 +68,7 @@ export function InstitutionMembers({ onInvitationRevoked }: { onInvitationRevoke
       {message && <Notice>{message}</Notice>}
       <Panel>
         <h2 className="text-lg font-semibold">Pending invitations</h2>
-        {invites.isPending && <LoadingState label="Loading invitations…" />}
+        {invites.isPending && <RowsSkeleton label="Loading invitations…" count={2} />}
         {invites.error && <Notice error>{invites.error.message}</Notice>}
         {invites.data?.invites
           .filter((i) => !i.acceptedAt)
@@ -104,7 +104,7 @@ export function InstitutionMembers({ onInvitationRevoked }: { onInvitationRevoke
       </Panel>
       <Panel>
         <h2 className="text-lg font-semibold">Members and access</h2>
-        {members.isPending && <LoadingState label="Loading members…" />}
+        {members.isPending && <RowsSkeleton label="Loading members…" />}
         {members.error && <Notice error>{members.error.message}</Notice>}
         {members.data?.users.map((m) => (
           <div className="institution-member" key={m.id}>

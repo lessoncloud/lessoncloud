@@ -1,0 +1,60 @@
+import { Badge, Facts, PageHead, Section } from '@/components/ui';
+import { ago, bytes, count, duration } from '@/lib/format';
+import { secured } from '@/server/auth';
+import { env } from '@/server/env';
+import { systemStatus } from '@/server/queries';
+
+export const metadata = { title: 'System' };
+const NAMES: Record<string, string> = { database: 'Its database connection', storage: 'Its file storage' };
+
+export default async function Page() {
+  const [, s] = await secured('system.read', systemStatus);
+  const settings = env();
+  return (
+    <>
+      <PageHead title="System" note="Checked when you opened this page. Reload to check again." />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Section title="LessonCloud web app" aside={s.web.ok ? <Badge tone="good">Working</Badge> : <Badge tone="bad">{s.web.reachable ? 'Partly working' : 'No answer'}</Badge>}>
+          <Facts items={[
+            ['Address', settings.webOrigin],
+            ['Answered in', s.web.reachable ? `${count(s.web.ms)} ms` : 'No answer'],
+            ...(s.web.version ? [['API version', s.web.version] as [string, string]] : []),
+            ...s.web.dependencies.map((d): [string, React.ReactNode] => [NAMES[d.name] ?? d.name, d.status === 'up' ? 'Working' : <span key={d.name} className="text-bad">Not working</span>]),
+          ]} />
+        </Section>
+        <Section title="AI worker" aside={s.queue.stalled ? <Badge tone="bad">Not picking up work</Badge> : s.queue.queued || s.queue.active ? <Badge tone="good">Working</Badge> : <Badge>Nothing waiting</Badge>}>
+          <Facts items={[
+            ['Last picked up a job', ago(s.queue.lastClaim)],
+            ['Waiting', count(s.queue.queued)],
+            ['Oldest wait', s.queue.oldestSeconds === null ? 'None' : duration(s.queue.oldestSeconds)],
+            ['Last 24 hours', `${count(s.queue.completed)} completed, ${count(s.queue.failed)} failed`],
+          ]} />
+        </Section>
+        <Section title="Database" aside={<Badge tone="good">Working</Badge>}>
+          <Facts items={[
+            ['Data', settings.database === 'prod' ? 'Production' : 'Staging'],
+            ['Answered in', `${count(s.database.ms)} ms`],
+            ['Server version', s.database.version],
+            ['Size', bytes(s.database.bytes)],
+          ]} />
+          <details className="mt-4">
+            <summary className="cursor-pointer text-ink-dim">Largest tables</summary>
+            <table className="table mt-2">
+              <thead><tr><th>Table</th><th className="text-right">Rows (estimate)</th><th className="text-right">Size</th></tr></thead>
+              <tbody>{s.database.tables.slice(0, 12).map((t) => <tr key={t.name}><td className="!py-1.5 font-mono text-xs">{t.name}</td><td className="!py-1.5 text-right tabular-nums">{count(t.rows)}</td><td className="!py-1.5 text-right tabular-nums">{bytes(t.bytes)}</td></tr>)}</tbody>
+            </table>
+          </details>
+        </Section>
+        <Section title="Portal security">
+          <Facts items={[
+            ['Second step at sign-in', 'Always required'],
+            ['Google sign-in', settings.google ? 'On' : 'Off'],
+            ['Allowed networks', settings.allowlist ? 'Only listed addresses' : 'Any address'],
+            ['Signs out after', '30 idle minutes, or 8 hours'],
+            ['Encrypted connection', settings.secure ? 'On' : 'Off (local development)'],
+          ]} />
+        </Section>
+      </div>
+    </>
+  );
+}

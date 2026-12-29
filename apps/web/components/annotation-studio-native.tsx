@@ -4,16 +4,18 @@ import { getExperience } from '../lib/experience-playback';
 import { ExperiencePlayer } from './experience-player';
 
 import { ModelLabIcon } from './studio-tools';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bounds, OrbitControls } from '@react-three/drei';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Compass,
   ClipboardCheck,
   Copy,
   Download,
@@ -24,6 +26,7 @@ import {
   Maximize2,
   MousePointer2,
   Move3D,
+  Loader2,
   Pause,
   Pencil,
   Play,
@@ -44,7 +47,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   LESSON_LANGUAGE_CODES,
@@ -53,6 +56,10 @@ import {
 } from '@lessoncloud/types';
 import { ExperienceDetails } from './experience-details';
 import { BrandLogo } from './brand-logo';
+import { ListenButton } from './listen-button';
+import { useVoice } from '../lib/voice';
+import { withSpecularGlossiness } from '../lib/gltf-specular';
+import { LoadingState } from './orbit-loader';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
@@ -98,6 +105,13 @@ type StudioProps = {
   markerContext?: { topic?: string; audience?: string };
   /** Edit mode: open Leo's markers panel as soon as the model is ready. */
   startWithLeo?: boolean;
+  /** Edit mode: shown before the title in the top bar (a back link). */
+  toolbarStart?: ReactNode;
+  /** Edit mode: shown at the end of the top bar (page actions such as Share and Save). */
+  toolbarEnd?: ReactNode;
+  /** Shows an AR button on the viewer; the caller opens its QR code. */
+  onAr?: () => void;
+  saveFailed?: boolean;
 };
 
 function newId() {
@@ -136,12 +150,6 @@ function hasSeparateParts(scene: THREE.Object3D) {
 }
 
 /** The effect a new marker starts with: a pulse only when its part can move on its own. */
-function defaultEffect(scene: THREE.Object3D | undefined, path: string[] | null) {
-  return scene && path && hasSeparateParts(scene) && isOwnPart(scene, findByPath(scene, path))
-    ? ('pulse' as const)
-    : ('none' as const);
-}
-
 function initialDocument(title: string, filename: string | null, clips: THREE.AnimationClip[]) {
   const id = newId();
   const now = new Date().toISOString();
@@ -274,7 +282,7 @@ async function parseModel(
     return { scene, animations };
   };
   if (type === 'glb' || type === 'gltf') {
-    const gltf = await new GLTFLoader(manager).parseAsync(data, basePath);
+    const gltf = await withSpecularGlossiness(new GLTFLoader(manager)).parseAsync(data, basePath);
     return finish(gltf.scene, gltf.animations);
   }
   if (type === 'obj') {
@@ -332,6 +340,7 @@ function SurfaceModel({
   lightPosition = { x: 4, y: 6, z: 5 },
   autoRotate = false,
   cameraTargetKey,
+  openingView,
   pinRefs,
   labelDisplayMode = 'pins',
   draggingId = '',
@@ -359,6 +368,8 @@ function SurfaceModel({
   lightPosition?: { x: number; y: number; z: number };
   autoRotate?: boolean;
   cameraTargetKey?: string;
+  /** The saved opening angle (degrees). Applied before the model is framed. */
+  openingView?: { azimuth: number; polar: number } | null;
   pinRefs: React.MutableRefObject<PinOverlayRefs>;
   labelDisplayMode?: LabelDisplayMode;
   /** A label being dragged across the model, as in the 3D Playground editor. */
@@ -611,6 +622,7 @@ function SurfaceModel({
         intensity={keyIntensity}
       />
       <directionalLight position={[-4, 1, -3]} intensity={1.2} color="#f5bb8e" />
+      <OpeningAngle key={'angle-' + cameraTargetKey} scene={scene} view={openingView} />
       <Bounds key={cameraTargetKey} fit clip margin={1.45}>
         <primitive
           object={scene}
@@ -640,6 +652,39 @@ function SurfaceModel({
       />
     </>
   );
+}
+
+/**
+ * Points the camera along the saved opening angle before `Bounds` frames the model. Bounds glides
+ * the camera from its current direction, so turning the camera afterwards would be overwritten by
+ * that glide; turning it first makes the framing land on the saved angle.
+ */
+function OpeningAngle({
+  scene,
+  view,
+}: {
+  scene: THREE.Object3D;
+  view?: { azimuth: number; polar: number } | null;
+}) {
+  const camera = useThree((state) => state.camera);
+  useLayoutEffect(() => {
+    if (!view) return;
+    const center = new THREE.Box3().setFromObject(scene).getCenter(new THREE.Vector3());
+    const distance = Math.max(camera.position.distanceTo(center), 1);
+    camera.position.copy(center).add(
+      new THREE.Vector3().setFromSpherical(
+        new THREE.Spherical(
+          distance,
+          THREE.MathUtils.degToRad(view.polar),
+          THREE.MathUtils.degToRad(view.azimuth),
+        ),
+      ),
+    );
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    // Only when the model is (re)framed; later angle edits are already where the author left them.
+  }, [scene, camera]);
+  return null;
 }
 
 type LabelDisplayMode = 'callouts' | 'pins' | 'active';
@@ -759,8 +804,14 @@ function PinProjector({
       if (!inFront || !inBounds || hiddenByMode) {
         if (dot) dot.dataset.visible = 'false';
         if (card) card.dataset.visible = 'false';
-        if (line) line.dataset.visible = 'false';
-        if (elbow) elbow.dataset.visible = 'false';
+        if (line) {
+          line.dataset.visible = 'false';
+          line.dataset.active = 'false';
+        }
+        if (elbow) {
+          elbow.dataset.visible = 'false';
+          elbow.dataset.active = 'false';
+        }
         continue;
       }
 
@@ -936,8 +987,14 @@ function PinProjector({
         }
       } else {
         if (card) card.dataset.visible = 'false';
-        if (line) line.dataset.visible = 'false';
-        if (elbow) elbow.dataset.visible = 'false';
+        if (line) {
+          line.dataset.visible = 'false';
+          line.dataset.active = 'false';
+        }
+        if (elbow) {
+          elbow.dataset.visible = 'false';
+          elbow.dataset.active = 'false';
+        }
       }
     }
   });
@@ -1122,6 +1179,10 @@ export function AnnotationStudioNative({
   onAddMarkers,
   markerContext,
   startWithLeo = false,
+  toolbarStart,
+  toolbarEnd,
+  onAr,
+  saveFailed = false,
 }: StudioProps) {
   const [document, setDocument] = useState<StudioDocument | null>(initial ?? null);
   const [loaded, setLoaded] = useState<LoadedModel | null>(null);
@@ -1129,7 +1190,7 @@ export function AnnotationStudioNative({
   const [newModel, setNewModel] = useState(false);
   const [loading, setLoading] = useState(!!modelUrl);
   const [retryModel, setRetryModel] = useState(0);
-  const [received, setReceived] = useState(0);
+  const [, setReceived] = useState(0);
   const [decoding, setDecoding] = useState(false);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(initial?.annotations[0]?.id ?? '');
@@ -1162,7 +1223,8 @@ export function AnnotationStudioNative({
   saveHook.current = onAddMarkers;
   const saveQueue = useRef<{ busy: boolean; next: StudioDocument | null }>({ busy: false, next: null });
   const [learnerTab, setLearnerTab] = useState<'explore' | 'practice'>('explore');
-  const [inspectorSpeaking, setInspectorSpeaking] = useState(false);
+  /** The guide card over a slide's model: open by default, and the presenter can hide it. */
+  const [guideHidden, setGuideHidden] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [quizQuestion, setQuizQuestion] = useState(0);
   const [quizSelection, setQuizSelection] = useState('');
@@ -1182,13 +1244,21 @@ export function AnnotationStudioNative({
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [cameraResetTick, setCameraResetTick] = useState(0);
+  const openingAzimuth = document?.scene.default_view_azimuth_deg;
+  const openingPolar = document?.scene.default_view_polar_deg;
+  const openingView = useMemo(
+    () =>
+      openingAzimuth != null && openingPolar != null
+        ? { azimuth: openingAzimuth, polar: openingPolar }
+        : null,
+    [openingAzimuth, openingPolar],
+  );
   const [azDraft, setAzDraft] = useState(
     String(Math.round(initial?.scene.default_view_azimuth_deg ?? 0)),
   );
   const [elDraft, setElDraft] = useState(
     String(Math.round(90 - (initial?.scene.default_view_polar_deg ?? 68))),
   );
-  const cameraInitializedFor = useRef<string | null>(null);
   const [animationLoop, setAnimationLoop] = useState(true);
   const [animationNames, setAnimationNames] = useState<Record<string, string>>(
     initial?.scene.animation_names ?? {},
@@ -1198,8 +1268,9 @@ export function AnnotationStudioNative({
   // Numbered pins only, as in 3DPlayground: a pin's label shows when it is selected or hovered.
   const labelDisplayMode: LabelDisplayMode = 'pins';
   const [autoRotate] = useState((initial?.scene.idle_rotate_seconds ?? 0) > 0);
-  const [readAloud, setReadAloud] = useState(false);
-  const [speechAvailable, setSpeechAvailable] = useState(false);
+  const pointVoice = useVoice();
+  const readAloud = pointVoice.active;
+  const stopReading = pointVoice.stop;
   const [selectedLanguage, setSelectedLanguage] = useState(initial?.scene.default_language ?? 'en');
   const [learnerPlaying, setLearnerPlaying] = useState(initial?.scene.autoplay_animation ?? false);
   const [undoState, setUndoState] = useState(0);
@@ -1255,30 +1326,6 @@ export function AnnotationStudioNative({
     seekSeqRef.current += 1;
     setSeekRequest({ time: safe, seq: seekSeqRef.current });
   }, []);
-  useEffect(() => {
-    if (!document || !orbitRef.current || !loaded) return;
-    const { default_view_azimuth_deg: azimuth, default_view_polar_deg: polar } = document.scene;
-    if (azimuth == null || polar == null) return;
-    if (cameraInitializedFor.current === document.id) return;
-    cameraInitializedFor.current = document.id;
-    const controls = orbitRef.current;
-    const offset = controls.object.position.clone().sub(controls.target);
-    const distance = Math.max(offset.length(), 1);
-    const spherical = new THREE.Spherical(
-      distance,
-      THREE.MathUtils.degToRad(polar),
-      THREE.MathUtils.degToRad(azimuth),
-    );
-    controls.object.position
-      .copy(controls.target)
-      .add(new THREE.Vector3().setFromSpherical(spherical));
-    controls.update();
-  }, [
-    document?.id,
-    document?.scene.default_view_azimuth_deg,
-    document?.scene.default_view_polar_deg,
-    loaded,
-  ]);
   useEffect(() => {
     setAzDraft(String(Math.round(document?.scene.default_view_azimuth_deg ?? 0)));
     setElDraft(String(Math.round(90 - (document?.scene.default_view_polar_deg ?? 68))));
@@ -1947,7 +1994,8 @@ export function AnnotationStudioNative({
       color: annotationColors[document.annotations.length % annotationColors.length],
       trigger_animation_index: -1,
       loop_animation: false,
-      visual_effect: defaultEffect(loaded?.scene, newPointPinMode === 'world' ? null : hit.path),
+      // New markers start with no effect; the author picks one if they want it.
+      visual_effect: 'none' as const,
     };
     const translation = {
       id: newId(),
@@ -1991,7 +2039,8 @@ export function AnnotationStudioNative({
       color: annotationColors[(start + offset) % annotationColors.length],
       trigger_animation_index: -1,
       loop_animation: false,
-      visual_effect: defaultEffect(loaded?.scene, item.part ? item.hit.path : null),
+      // New markers start with no effect; the author picks one if they want it.
+      visual_effect: 'none' as const,
     }));
     const translations = items.map((item, offset) => ({
       id: newId(),
@@ -2460,29 +2509,26 @@ export function AnnotationStudioNative({
     if (practiceTargetId) selectLearnerPoint(practiceTargetId);
   }, [practiceTargetId, quizQuestion]);
 
-  useEffect(() => {
-    setSpeechAvailable(typeof window !== 'undefined' && 'speechSynthesis' in window);
-  }, []);
+  // Another point or question is on screen, so the last one stops being read.
+  useEffect(() => stopReading, [activeStep, quizQuestion, learnerTab, stopReading]);
 
   function toggleReadAloud() {
-    if (!('speechSynthesis' in window)) return;
-    if (readAloud) {
-      window.speechSynthesis.cancel();
-      setReadAloud(false);
-      return;
+    if (readAloud) return stopReading();
+    const language = document?.scene.default_language ?? 'en';
+    const words = (id?: string) =>
+      document?.translations.find((t) => t.annotation_id === id && t.language_code === language);
+    if (learnerTab === 'practice') {
+      const locate = currentQuestion?.question_type === 'locate';
+      pointVoice.speak(
+        locate
+          ? `Find this part on the model. ${words(currentQuestion?.annotation_id)?.title ?? ''}`
+          : 'Which part is highlighted? Look at the marked point on the model, then choose its name.',
+        locate ? language : 'en',
+      );
+    } else {
+      const point = words(ordered[activeStep]?.id);
+      pointVoice.speak(`${point?.title ?? ''}. ${point?.body ?? ''}`, language);
     }
-    const text =
-      learnerTab === 'practice'
-        ? currentQuestion?.question_type === 'locate'
-          ? `Find this part on the model. ${document?.translations.find((item) => item.annotation_id === currentQuestion?.annotation_id && item.language_code === document.scene.default_language)?.title ?? ''}`
-          : 'Which part is highlighted? Look at the marked point on the model, then choose its name.'
-        : `${document?.translations.find((item) => item.annotation_id === ordered[activeStep]?.id && item.language_code === document.scene.default_language)?.title ?? ''}. ${document?.translations.find((item) => item.annotation_id === ordered[activeStep]?.id && item.language_code === document.scene.default_language)?.body ?? ''}`;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.onend = () => setReadAloud(false);
-    utterance.onerror = () => setReadAloud(false);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-    setReadAloud(true);
   }
 
   function answerLocation(hit: SurfaceHit) {
@@ -2540,16 +2586,52 @@ export function AnnotationStudioNative({
 
   const focusRef = useRef<(id: string) => void>(() => undefined);
   focusRef.current = focusPoint;
+  // The running camera glide, so a new focus (or the author grabbing the model) can stop it.
+  const focusGlide = useRef<(() => void) | null>(null);
+  useEffect(() => () => focusGlide.current?.(), []);
   function focusPoint(id: string) {
     const point = document?.annotations.find((item) => item.id === id);
     const controls = orbitRef.current;
     if (!point || !controls) return;
+    focusGlide.current?.();
     const target = new THREE.Vector3(point.position.x, point.position.y, point.position.z);
     const offset = controls.object.position.clone().sub(controls.target);
     if (offset.length() < 0.1) offset.set(2.5, 1.8, 3);
-    controls.target.copy(target);
-    controls.object.position.copy(target).add(offset);
-    controls.update();
+    const fromTarget = controls.target.clone();
+    const fromPosition = controls.object.position.clone();
+    const toPosition = target.clone().add(offset);
+    const jump = () => {
+      controls.target.copy(target);
+      controls.object.position.copy(toPosition);
+      controls.update();
+    };
+    if (
+      fromTarget.distanceToSquared(target) < 1e-8 ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return jump();
+    // Pan camera and target together, so the view angle and distance stay the same.
+    const duration = 650;
+    const started = performance.now();
+    let frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      controls.removeEventListener('start', stop);
+      if (focusGlide.current === stop) focusGlide.current = null;
+    };
+    const step = (now: number) => {
+      const t = Math.min(1, (now - started) / duration);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      controls.target.lerpVectors(fromTarget, target, eased);
+      controls.object.position.lerpVectors(fromPosition, toPosition, eased);
+      controls.update();
+      if (t < 1) frame = requestAnimationFrame(step);
+      else stop();
+    };
+    // Grabbing the model hands the camera back to the author straight away.
+    controls.addEventListener('start', stop);
+    focusGlide.current = stop;
+    frame = requestAnimationFrame(step);
   }
 
   function selectLearnerPoint(id: string) {
@@ -2666,7 +2748,7 @@ export function AnnotationStudioNative({
     },
   ];
   const activeRailId = detailsOpen ? 'details' : activeTab === 'practice' ? 'quiz' : activeTab;
-  const saveLabel = saveStatus === 'saving' ? 'Saving changes…' : 'Saved to workspace';
+  const saveLabel = saveFailed ? 'Not saved' : saveStatus === 'saving' ? 'Saving changes…' : 'Saved to workspace';
 
   const tour = useMemo(() => loaded && getExperience(loaded.scene, loaded.animations), [loaded]);
   const [openTour, setOpenTour] = useState(false);
@@ -2711,6 +2793,7 @@ export function AnnotationStudioNative({
       {!learningMode ? (
         <header className="studio-topbar">
           <div className="studio-topbar-left">
+            {toolbarStart}
             {editingTitle && document ? (
               <input
                 type="text"
@@ -2770,7 +2853,7 @@ export function AnnotationStudioNative({
 
           <div className="studio-topbar-right">
             <span
-              className={`studio-save-dot${saveStatus === 'saving' ? ' is-saving' : ''}`}
+              className={`studio-save-dot${saveFailed ? ' is-failed' : saveStatus === 'saving' ? ' is-saving' : ''}`}
               title={saveLabel}
               aria-label={saveLabel}
             />
@@ -2821,6 +2904,7 @@ export function AnnotationStudioNative({
               <Play size={13} fill="currentColor" />
               <span>Play</span>
             </button>
+            {toolbarEnd}
           </div>
         </header>
       ) : (
@@ -2899,18 +2983,22 @@ export function AnnotationStudioNative({
             >
               <MapPin size={14} />
             </button>
-            {speechAvailable && (
-              <button
-                type="button"
-                className="annotation-toolbar-button"
-                title={readAloud ? 'Stop narration' : 'Read aloud'}
-                aria-label={readAloud ? 'Stop narration' : 'Read this point aloud'}
-                aria-pressed={readAloud}
-                onClick={toggleReadAloud}
-              >
-                {readAloud ? <Pause size={14} /> : <Volume2 size={14} />}
-              </button>
-            )}
+            <button
+              type="button"
+              className="annotation-toolbar-button"
+              title={readAloud ? 'Stop narration' : 'Read aloud'}
+              aria-label={readAloud ? 'Stop narration' : 'Read this point aloud'}
+              aria-pressed={readAloud}
+              onClick={toggleReadAloud}
+            >
+              {pointVoice.state === 'preparing' ? (
+                  <Loader2 size={14} className="studio-ai-spin" />
+                ) : readAloud ? (
+                  <Pause size={14} />
+                ) : (
+                  <Volume2 size={14} />
+                )}
+            </button>
             {(loaded?.animations.length ?? 0) > 0 && (
               <button
                 type="button"
@@ -2934,6 +3022,17 @@ export function AnnotationStudioNative({
               onClick={() => setPreviewMode(false)}
             >
               <ArrowLeft size={13} /> Back to editing
+            </button>
+          )}
+          {onAr && (
+            <button
+              type="button"
+              className="annotation-toolbar-button studio-ar-button"
+              aria-label="View in augmented reality"
+              title="View in augmented reality"
+              onClick={onAr}
+            >
+              <span aria-hidden="true">AR</span>
             </button>
           )}
           <button
@@ -3002,12 +3101,13 @@ export function AnnotationStudioNative({
       )}
 
       {loading && (
-        <div className="annotation-native-loading" role="status">
-          <span />
-          {modelUrl && !decoding ? 'Downloading the 3D model…' : 'Preparing the 3D model…'}
-          {modelCache && !decoding && received > 0 && (
-            <small aria-hidden="true">{(received / 1_000_000).toFixed(1)} MB</small>
-          )}
+        <div className="annotation-native-loading" aria-busy="true">
+          <div className="annotation-native-loading-card">
+            <LoadingState
+              variant="block"
+              label={modelUrl && !decoding ? 'Downloading the 3D model…' : 'Preparing the 3D model…'}
+            />
+          </div>
         </div>
       )}
       {error && (
@@ -3924,6 +4024,17 @@ export function AnnotationStudioNative({
                   >
                     <Upload size={14} />
                   </button>
+                  {onAr && (
+                    <button
+                      type="button"
+                      className="studio-hud-icon studio-ar-button"
+                      title="View in augmented reality"
+                      aria-label="View in augmented reality"
+                      onClick={onAr}
+                    >
+                      <span aria-hidden="true">AR</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="studio-hud-icon"
@@ -3973,6 +4084,7 @@ export function AnnotationStudioNative({
                     lightPosition={document.scene.light_position ?? { x: 4, y: 6, z: 5 }}
                     autoRotate={autoRotate}
                     cameraTargetKey={`${document.id}-${cameraResetTick}`}
+                    openingView={openingView}
                     pinRefs={pinRefs}
                     labelDisplayMode={labelDisplayMode}
                   />
@@ -4125,34 +4237,11 @@ export function AnnotationStudioNative({
                           </option>
                         ))}
                       </select>
-                      <button
-                        type="button"
-                        disabled={!speechAvailable}
-                        title={
-                          speechAvailable
-                            ? undefined
-                            : 'Read-aloud is not available in this browser'
-                        }
-                        aria-pressed={inspectorSpeaking}
-                        onClick={() => {
-                          if (!('speechSynthesis' in window)) return;
-                          window.speechSynthesis.cancel();
-                          if (inspectorSpeaking) {
-                            setInspectorSpeaking(false);
-                            return;
-                          }
-                          const utterance = new SpeechSynthesisUtterance(
-                            `${translation.title}. ${translation.body}`,
-                          );
-                          utterance.lang = selectedLanguage;
-                          utterance.onend = () => setInspectorSpeaking(false);
-                          utterance.onerror = () => setInspectorSpeaking(false);
-                          setInspectorSpeaking(true);
-                          window.speechSynthesis.speak(utterance);
-                        }}
-                      >
-                        {inspectorSpeaking ? 'Stop' : 'Listen'}
-                      </button>
+                      <ListenButton
+                        label
+                        text={`${translation.title}. ${translation.body}`}
+                        language={selectedLanguage}
+                      />
                     </div>
                     <label className="studio-field">
                       <span>HEADING</span>
@@ -4277,7 +4366,7 @@ export function AnnotationStudioNative({
             <footer className="studio-statusbar">
               <div className="studio-statusbar-left">
                 <span
-                  className={`studio-status-pill${saveStatus === 'saving' ? ' is-saving' : ''}`}
+                  className={`studio-status-pill${saveFailed ? ' is-failed' : saveStatus === 'saving' ? ' is-saving' : ''}`}
                 >
                   <i /> {saveLabel}
                 </span>
@@ -4351,6 +4440,7 @@ export function AnnotationStudioNative({
                   lightPosition={document.scene.light_position ?? { x: 4, y: 6, z: 5 }}
                   autoRotate={autoRotate}
                   cameraTargetKey={`${document.id}-${cameraResetTick}`}
+                  openingView={openingView}
                   pinRefs={pinRefs}
                   labelDisplayMode={labelDisplayMode}
                 />
@@ -4372,7 +4462,28 @@ export function AnnotationStudioNative({
                 concealNames={practiceConcealed}
               />
             </section>
-            <aside className="annotation-learning-panel">
+            {minimal && guideHidden && ordered.length > 0 && (
+              <button
+                type="button"
+                className="annotation-guide-show"
+                aria-expanded={false}
+                onClick={() => setGuideHidden(false)}
+              >
+                <Compass size={15} aria-hidden /> Guide · {activeStep + 1}/{ordered.length}
+              </button>
+            )}
+            <aside className={`annotation-learning-panel${minimal && guideHidden ? ' is-hidden' : ''}`}>
+              {minimal && (
+                <button
+                  type="button"
+                  className="annotation-guide-hide"
+                  aria-label="Hide the guide"
+                  title="Hide the guide"
+                  onClick={() => setGuideHidden(true)}
+                >
+                  <ChevronDown size={16} />
+                </button>
+              )}
               {learnerTab === 'explore' ? (
                 <>
                   {document.scene.description && (
