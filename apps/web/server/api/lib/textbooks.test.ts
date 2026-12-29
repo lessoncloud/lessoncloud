@@ -27,3 +27,13 @@ test('college and general lessons do not use school books', () => {
   for (const audience of ['1st year UG', '2nd year engineering', 'Learners aged 13+', 'Class 40'])
     assert.equal(textbookSearch({ ...lesson, audience }), undefined);
 });
+
+test('the teaching profile gives the board when the lesson names none', () => {
+  const teacher = { board: 'icse', country: 'IN' };
+  assert.equal(textbookSearch({ ...lesson, teacher })?.board, 'ICSE');
+  assert.equal(textbookSearch({ ...lesson, audience: 'Class 12', teacher })?.board, 'ISC');
+  assert.equal(textbookSearch({ ...lesson, request: 'Irrigation for CBSE Class 10', teacher })?.board, 'CBSE');
+  assert.equal(textbookSearch({ ...lesson, curriculum: { textbook: 'NCERT' }, teacher })?.board, 'CBSE');
+  const abroad = textbookSearch({ ...lesson, teacher: { board: 'national', country: 'MY' } });
+  assert.deepEqual([abroad?.board, abroad?.country], [undefined, 'Malaysia']);
+});

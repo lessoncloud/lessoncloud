@@ -47,6 +47,7 @@ The answer is in `choices[0].message.content`.
 | `reasoning_effort` | `none` answers at once. `low`, `medium` or `high` thinks first, which is slower |
 | `response_format` | `{"type": "json_object"}` for JSON |
 | `tools` | Functions the model may ask you to call |
+| `library` | Bases the answer on textbooks. See the next section |
 
 To ask about a picture, send `content` as a list:
 
@@ -56,6 +57,21 @@ To ask about a picture, send `content` as a list:
   {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0..."}}
 ]}]}
 ```
+
+## Textbooks
+
+Add `library` to a text request. The service finds passages in the books of that board and class and gives them to the model:
+
+```json
+{"messages": [...], "library": {"board": "CBSE", "class": 10, "subject": "Agriculture", "query": "irrigation methods", "limit": 5}}
+```
+
+- `board` uses only that board's books; a board without books gives no passages. Without it, send `country`.
+- The header `X-LessonCloud-Sources` lists the books and pages used, such as `[{"title":"Agriculture","pages":[41,42]}]`. It is `[]` when nothing fits, and the model then uses its own knowledge.
+- The key needs the permission **Embeddings**; without it the answer is 403.
+- `GET /v1/library` lists the boards, classes and subjects that have books.
+
+LessonCloud only retrieves. The books are prepared on the AI computer beforehand, and the platform saves nothing in the library. At search time only the search words are turned into a vector.
 
 ## Images
 

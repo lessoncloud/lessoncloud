@@ -13,7 +13,9 @@
     "./gateway-adapter": "./src/gateway-adapter.ts",
     "./mysql-migration": "./src/mysql-migration.ts",
     "./email-templates": "./src/email-templates.ts",
-    "./email-template-store": "./src/email-template-store.ts"
+    "./email-template-store": "./src/email-template-store.ts",
+    "./ai-prompts": "./src/ai-prompts.ts",
+    "./ai-prompt-store": "./src/ai-prompt-store.ts"
   },
   "scripts": {
     "generate": "prisma generate",

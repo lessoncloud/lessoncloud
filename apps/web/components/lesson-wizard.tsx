@@ -77,7 +77,6 @@ import {
   subscribeModelProgress,
 } from '../lib/annotation-studio';
 import { cn } from '../lib/cn';
-import { clearTrace, traceAt, traced, traceNote, traceTurn } from '../lib/harness-trace';
 import { buildSimulationPath, modelLabPath, simulationBuilderPath } from '../lib/studio-paths';
 import { createLessonPath } from '../lib/workspace-nav';
 import { BrandLogo } from './brand-logo';
@@ -605,7 +604,6 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       setSide(next.entries.some((e) => (e.kind === 'models' && e.open) || e.kind === 'outline' || e.kind === 'build') ? 'work' : 'chat');
       setPlan(null);
       setTalk([]);
-      clearTrace();
       setThreadId(saved.id);
       confirmKey.current = '';
     } catch (error) {
@@ -617,7 +615,6 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
   // carries over.
   const startPrompt = useRef(initialPrompt);
   useEffect(() => {
-    if (!sending.current) clearTrace();
     // A prompt from the workspace home: Leo reads it and answers here.
     if (startPrompt.current?.trim()) {
       const first = startPrompt.current.trim().slice(0, 2000);
@@ -727,7 +724,6 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     });
   }, []);
   const push = (...entries: Entry[]) => {
-    for (const e of entries) if (e.kind === 'user') traceTurn(e.text);
     update((s) => ({ ...s, entries: [...s.entries, ...entries] }));
   };
   const patch = (id: string, change: Partial<Entry>) =>
@@ -769,8 +765,6 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     setSide('chat');
     // Clear requests and greetings are recognised here, so nobody waits for an AI to read them.
     const quick = promptIntent(message);
-    traceTurn(message);
-    if (quick.sure) traceNote('router');
     if (quick.sure && quick.intent === 'lesson') return startLesson(message);
     const buildSimulation = () =>
       say('I can build that as an interactive 3D simulation. It opens in the Scene Builder, where you can change it by asking.', [
@@ -799,10 +793,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
         return startLesson(message, model.title);
       }
       // With something said before, the topic may be there; the AI reads the conversation.
-      if (!talk.length) {
-        traceNote('router');
-        return askTopic();
-      }
+      if (!talk.length) return askTopic();
     }
     if (quick.sure)
       return say(
@@ -815,11 +806,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     const at = epoch.current;
     let routed: { intent: string; topic: string | null; reply?: string | null } = { intent: quick.intent, topic: null };
     try {
-      routed = await traced(
-        'router',
-        () => apiFetch<typeof routed & { source: string }>('/learning/home/intent', { method: 'POST', body: { prompt: message, history } }),
-        (x) => x.source === 'rules',
-      );
+      routed = await apiFetch<typeof routed>('/learning/home/intent', { method: 'POST', body: { prompt: message, history } });
     } catch (error) {
       if (quick.intent !== 'lesson') routed = { intent: 'chat', topic: null, reply: `I couldn’t answer that: ${(error as Error).message}` };
     } finally {
@@ -848,7 +835,6 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
 
   /** Start working on a lesson straight away. Only a missing class is asked for. */
   function startLesson(message: string, topic?: string | null) {
-    traceTurn(message);
     const read = mergeBrief(undefined, message);
     // "Create a lesson for class 8", then "light": the class was in the first message.
     const first = wanted.current ? mergeBrief(undefined, wanted.current) : undefined;
@@ -966,12 +952,10 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     const reading = uid();
     push({ id: uid(), kind: 'user', text: message }, { id: reading, kind: 'activity', label: 'Thinking', done: false });
     try {
-      const turn = await traced('turn', () =>
-        apiFetch<LessonTurn>('/learning/lesson-wizard/turn', {
-          method: 'POST',
-          body: { message, stage, brief, context: turnContext(before) },
-        }),
-      );
+      const turn = await apiFetch<LessonTurn>('/learning/lesson-wizard/turn', {
+        method: 'POST',
+        body: { message, stage, brief, context: turnContext(before) },
+      });
       // Goals may have arrived while Leo was reading.
       const goal = turn.brief.goal ?? live.current.brief?.goal;
       const nextBrief: LessonBrief = { ...turn.brief, ...(goal ? { goal } : {}) };
@@ -1033,7 +1017,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
         const goal = live.current.brief?.goal;
         if (goal) brief = { ...brief, goal };
       }
-      const result = await traced('outline', () => apiFetch<{
+      const result = await apiFetch<{
         outline: LessonOutline;
         mode: 'ai' | 'template';
         sources?: { used: string[]; unread: string[] };
@@ -1043,6 +1027,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
           prompt: brief.topic.slice(0, 600),
           ...(brief.flow ? { flow: { ...brief.flow, band: flowBandFor(brief.audience) } } : {}),
           ...(brief.goal ? { goal: brief.goal } : {}),
+          ...(brief.curriculum ? { curriculum: brief.curriculum } : {}),
           format: brief.format ?? 'presentation',
           audience: brief.audience,
           minutes,
@@ -1054,7 +1039,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
           ...(s.sources.length ? { sourceIds: s.sources.map((source) => source.id) } : {}),
           ...(feedback && s.outline ? { feedback, previous: s.outline } : {}),
         },
-      }), (r) => r.mode === 'template');
+      });
       confirmKey.current = '';
       closeCards();
       patch(activity, {
@@ -1106,7 +1091,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
   async function revise(message: string) {
     const s = live.current;
     const thread = await agentThread();
-    const r = await traced('gate', () => apiFetch<{ taskId: string }>(`/learning/agent/threads/${thread.id}/messages`, {
+    const r = await apiFetch<{ taskId: string }>(`/learning/agent/threads/${thread.id}/messages`, {
       method: 'POST',
       body: {
         eventKey: crypto.randomUUID(),
@@ -1120,7 +1105,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
         ...(s.brief?.audience ? { audience: s.brief.audience } : {}),
         sourceIds: s.sources.map((source) => source.id),
       },
-    }));
+    });
     push({ id: uid(), kind: 'build', taskId: r.taskId, revision: true });
   }
 
@@ -1138,7 +1123,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       const primary = library[0]?.reference;
       const language = brief.language ?? 'en';
       confirmKey.current ||= crypto.randomUUID();
-      const r = await traced('gate', () => apiFetch<{ taskId: string }>(
+      const r = await apiFetch<{ taskId: string }>(
         `/learning/agent/threads/${thread.id}/messages`,
         {
           method: 'POST',
@@ -1178,7 +1163,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
             },
           },
         },
-      ));
+      );
       closeCards();
       patch(starting, { label: 'Started your lesson', done: true });
       push(
@@ -1290,7 +1275,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
         // Saved exactly as the 3D Playground saves one: the browser uploads the GLB to MSS in
         // parts, then the model's credit is stored with it. The download usually started when
         // the model was ticked, so only the upload is left here.
-        const stored = { id: await traced('models', () => saveSketchfabModel(uidPart, model.title)) };
+        const stored = { id: await saveSketchfabModel(uidPart, model.title) };
         update((s) => ({
           ...s,
           chosen: s.chosen.map((c) =>
@@ -1430,7 +1415,6 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     setBusy(false);
     sending.current = false;
     setSide('chat');
-    clearTrace();
     if (!guided) window.history.replaceState(null, '', createLessonPath);
     confirmKey.current = '';
     setSession(EMPTY);
@@ -1517,8 +1501,6 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
   const buildTask = session.entries.filter((e) => e.kind === 'build').at(-1)?.taskId ?? '';
   const task = useTask(buildTask);
   const running = !!buildTask && !['completed', 'failed', 'cancelled', 'expired'].includes(task.data?.task.status ?? '');
-  const step = buildTask ? 6 : planning || panel === 'outline' ? 5 : panel === 'models' ? 4 : session.brief ? 3 : 1;
-  useEffect(() => traceAt(step, buildTask), [step, buildTask]);
   // An old error has been dealt with; only the newest still needs an answer.
   const spoken = [...talk, ...session.entries].filter((e) => e.kind !== 'build' && !('open' in e));
   const said = spoken.filter((e) => e.kind !== 'error' || e === spoken.at(-1));
@@ -1557,7 +1539,6 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       onOutline={(outline) => update((s) => ({ ...s, outline }))}
       onBuild={() => {
         push({ id: uid(), kind: 'user', text: 'Build the lesson' });
-        traceTurn('Build the lesson');
         void build();
       }}
       onReopenOutline={() => patch(entry.id, { open: true })}
@@ -3166,10 +3147,10 @@ function useModelPlan(prompt: string, audience: string | undefined, max: number,
     staleTime: Infinity,
     retry: 0,
     queryFn: () =>
-      traced('modelplan', () => apiFetch<{ models: ModelNeed[]; source: 'ai' | 'rules' }>('/learning/lesson-wizard/model-plan', {
+      apiFetch<{ models: ModelNeed[]; source: 'ai' | 'rules' }>('/learning/lesson-wizard/model-plan', {
         method: 'POST',
         body: { prompt: prompt.slice(0, 4000), ...(audience ? { audience: audience.slice(0, 200) } : {}), max: Math.min(10, Math.max(1, max)) },
-      }), (r) => r.source === 'rules'),
+      }),
   });
 }
 
@@ -4172,7 +4153,7 @@ const focusQuery = (prompt: string, audience: string | undefined) => ({
   staleTime: Infinity,
   retry: 0,
   queryFn: () =>
-    traced('focus', () => apiFetch<{
+    apiFetch<{
       objectives: string[]; subjects: string[]; source: 'ai' | 'rules';
       topics: string[]; templateId: PresentationTemplateId; bloomLevels: BloomLevel[];
       classification?: LessonGoal['classification'];
@@ -4180,7 +4161,7 @@ const focusQuery = (prompt: string, audience: string | undefined) => ({
     }>('/learning/lesson-wizard/focus', {
       method: 'POST',
       body: { prompt: prompt.slice(0, 4000), ...(audience ? { audience: audience.slice(0, 200) } : {}) },
-    }), (r) => r.source === 'rules'),
+    }),
 });
 
 /**

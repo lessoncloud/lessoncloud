@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { after } from 'next/server';
 import { withTenant } from '@lessoncloud/db';
+import { keepBuiltIns, type PromptText } from '@lessoncloud/db/ai-prompt-store';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { ConflictError } from './errors';
 import type { TextbookSearch } from './textbooks';
@@ -206,6 +207,8 @@ export async function chat(
     library?: TextbookSearch;
     /** What the answer is for, recorded with its credit charge. */
     feature?: string;
+    /** The prompt versions the messages were made from, recorded with the call. */
+    prompts?: readonly PromptText[];
   } = {},
 ) {
   const left = ai.deadline ? ai.deadline - Date.now() : Infinity;
@@ -226,8 +229,9 @@ export async function chat(
       ...(options.maxTokens ? { maxTokens: options.maxTokens } : {}),
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
       ...(options.library ? { library: options.library } : {}),
+      ...(options.prompts ? { prompts: [...new Set(options.prompts.flatMap((p) => p.id.split('+')))].filter(Boolean) } : {}),
       timeoutSeconds: Math.ceil(timeoutMs / 1000),
-      // The worker ignores this; it says which build and step the call was for.
+      // The worker ignores this and `prompts`; it says which build and step the call was for.
       ...(ai.trace ? { trace: { ...ai.trace, run: ai.runId ?? ai.lessonPlanId } } : {}),
     },
     timeoutMs,
@@ -246,6 +250,7 @@ export async function chat(
     options.feature,
     allowed,
   );
+  afterwards(keepBuiltIns);
   const text = typeof result.text === 'string' ? result.text : '';
   if (!text.trim()) throw new AiError(502, 'The AI service returned an empty answer.');
   return text;

@@ -954,6 +954,8 @@ model PlatformPasskey {
   userId String @map("user_id") @db.Char(36)
   /// SHA-256 of platform_access.secret_cipher. Resetting or removing access ends every passkey.
   accessHash String @map("access_hash") @db.Char(64)
+  /// Host name of the portal it was made on, such as admin.lessoncloud.app. It works nowhere else.
+  site String @default("admin.lessoncloud.app") @db.VarChar(253)
   credentialId String @map("credential_id") @db.Text
   publicKey String @map("public_key") @db.Text
   counter BigInt @default(0)
@@ -1094,4 +1096,32 @@ model EmailTemplate {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
 
   @@map("email_templates")
+}
+
+/// Versions of the AI's prompts (migration 13); built-in texts live in packages/db/src/ai-prompts.ts.
+model AiPromptVersion {
+  id String @id @db.Char(36)
+  promptKey String @map("prompt_key") @db.VarChar(60)
+  version String @db.VarChar(40)
+  textHash String @map("text_hash") @db.Char(64)
+  body String @db.MediumText
+  source String @default("admin") @db.VarChar(10)
+  basedOn String? @map("based_on") @db.VarChar(40)
+  note String? @db.VarChar(400)
+  createdBy String? @map("created_by") @db.Char(36)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@unique([promptKey, textHash], map: "ai_prompt_versions_text")
+  @@index([promptKey, createdAt], map: "ai_prompt_versions_history")
+  @@map("ai_prompt_versions")
+}
+
+/// The version in use for each prompt. No row means the built-in text.
+model AiPromptActive {
+  promptKey String @id @map("prompt_key") @db.VarChar(60)
+  versionId String @map("version_id") @db.Char(36)
+  updatedBy String? @map("updated_by") @db.Char(36)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@map("ai_prompt_active")
 }

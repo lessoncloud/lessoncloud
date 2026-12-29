@@ -18,6 +18,8 @@ export type Permission =
   | 'pioneers.manage'
   | 'announcements.manage'
   | 'emails.manage'
+  | 'ai.read'
+  | 'prompts.manage'
   | 'audit.read'
   | 'team.manage'
   | 'system.read';

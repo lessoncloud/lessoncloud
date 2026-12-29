@@ -14,11 +14,13 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV | Yes | View only |
 | Announcements | Send to and withdraw from people's notifications | Yes | No |
 | AI jobs | Retry, cancel, close stale jobs | Yes | Yes |
+| How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No |
+| AI prompts | Read, compare, edit and roll back the AI's prompts | Yes | No |
 | System | Web app, AI worker and database health | Yes | No |
 | Audit log | Every admin change and workspace event, with CSV download | Yes | No |
 | Admin team | Roles, authenticator resets, removal | Yes | No |
 
-`lib/permissions.ts` is the list the code uses. Prompts, private files and private lessons are never shown.
+`lib/permissions.ts` is the list the code uses. What people ask the AI, private files and private lessons are never shown. *How Leo works* leaves out lesson titles, except for the administrator's own lessons. *AI prompts* shows LessonCloud's own instructions, not what people typed; saving and switching needs migration 13 and is recorded in the audit log.
 
 ## Run it locally
 
@@ -43,7 +45,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 4. Give the first administrator access, from a machine whose `DB_GATEWAY_*` points at that database:
    `npm run admin:bootstrap -- --email person@example.com`
    They need an existing LessonCloud account and have 72 hours to sign in and set up a passkey or authenticator. The command refuses once one administrator is set up.
-5. On a database created before 2026-12-26, run the `platform_passkeys` statement from `cpanel/database/upgrades.sql` as a user who may create tables (the gateway's own user may not). Until then the portal works with authenticator codes only.
+5. On a database without the `platform_passkeys` table, run `cpanel/database/migrations/02_db_migration_platform_passkeys.sql` as a user who may create tables (the gateway's own user may not). Until then the portal works with authenticator codes only, and **My access** says so.
 6. Add a second administrator from Accounts, so a lost phone cannot lock everyone out.
 7. Set `ADMIN_APP_ORIGIN` on the web app's project too. Its old `/workspace/platform` page then redirects here and its platform API is switched off.
 
@@ -64,7 +66,7 @@ Locally the cookie already reaches http://localhost:3001, because cookies ignore
 ## Security model
 
 - **Sign-in:** password or linked Google account, then always a passkey or an authenticator code. Codes and recovery codes work once. Five wrong tries lock that person from that address for 15 minutes.
-- **Passkeys:** one is enough to sign in, because the device also checks a fingerprint, face or PIN. They are tied to the portal's exact address (`ADMIN_APP_ORIGIN`), so changing that address ends them, and one made on localhost doesn't work in production. Resetting someone's authenticator or removing their access ends their passkeys too. The code is in `server/passkeys.ts`.
+- **Passkeys:** one is enough to sign in, because the device also checks a fingerprint, face or PIN. They are tied to the portal's exact address (`ADMIN_APP_ORIGIN`), so changing that address ends them, and one made on localhost doesn't work in production (`site` records where each was made). An authenticator set up on localhost doesn't either, because each portal has its own `ADMIN_AUTH_SECRET`. A recovery code works at both: use one to sign in at the other address, then add a passkey there. Resetting someone's authenticator or removing their access ends their passkeys too. The code is in `server/passkeys.ts`.
 - **Sessions:** end after 30 idle minutes or 8 hours, and at once when the password, Google link, authenticator or role changes. Only a hash is stored.
 - **Sensitive changes** ask for a passkey or a new code if the last one is over 10 minutes old.
 - **Every action** goes through `run()` in `server/run.ts`: origin, session, permission, recent code, validated input. A page checks access through `secured()` or `requireSession()`.

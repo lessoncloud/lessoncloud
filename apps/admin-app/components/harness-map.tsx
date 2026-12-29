@@ -1,11 +1,11 @@
 'use client';
-/** How the AI harness works, as a graph: real requests on it, or examples to play step by step. */
+/** How the AI works, as a graph: real requests on it, or examples to play step by step. */
 import Link from 'next/link';
-import { Wordmark } from './market-shell';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AI_LOOP,
+  BOOK_LOOP,
   HARNESS_EDGES,
   HARNESS_NODES,
   HARNESS_ROWS,
@@ -14,7 +14,11 @@ import {
   type HarnessKind,
   type HarnessNode,
 } from '../lib/harness-map';
+import { AI_PROMPTS } from '@lessoncloud/db/ai-prompts';
 import s from './harness-map.module.css';
+
+/** The version in use for each prompt; null when it isn't known. */
+export const PromptVersions = createContext<Record<string, string> | null>(null);
 
 const COL = 148;
 const ROW = 152;
@@ -59,6 +63,8 @@ function path(from: HarnessNode, to: HarnessNode) {
   const gap = (COL - W) / 2;
   const floor = ROW * 2;
   switch (`${from.id}-${to.id}`) {
+    case 'books-library':
+      return routed([[a.x + W / 2, a.y + H], [a.x + W / 2, a.y + H + 16], [b.x + W / 2, a.y + H + 16], [b.x + W / 2, b.y + H]]);
     case 'approve-gate':
       return routed([[a.x + W / 2 - 16, a.y + H], [a.x + W / 2 - 16, floor - 19], [b.x + W / 2 + 10, floor - 19], [b.x + W / 2 + 10, b.y]]);
     case 'turn-gate':
@@ -90,6 +96,8 @@ export interface Light {
   /** The state of each box of the AI call row, and what that row is doing. */
   loop: Map<string, NodeState>;
   loopNote: string;
+  /** What the textbook row is doing. */
+  bookNote: string;
   current: string;
 }
 
@@ -100,7 +108,7 @@ export type TaskReport = {
 };
 
 const NO_LIGHT: Light = {
-  nodes: new Map(), edges: new Set(), flow: '', loop: new Map(), loopNote: '', current: '',
+  nodes: new Map(), edges: new Set(), flow: '', loop: new Map(), loopNote: '', bookNote: '', current: '',
 };
 
 const RUNNING = ['queued', 'active'];
@@ -173,7 +181,7 @@ export function HarnessBoard({
           {HARNESS_ROWS.map((row, i) => (
             <div key={row.title} className={s.row} style={{ top: i * ROW, height: ROW }}>
               <strong>{row.title}</strong>
-              <span>{(i === 3 && light.loopNote) || row.note}</span>
+              <span>{(i === 3 && light.loopNote) || (i === 4 && light.bookNote) || row.note}</span>
             </div>
           ))}
           <svg width={WIDTH} height={HEIGHT} aria-hidden="true">
@@ -222,12 +230,27 @@ export function HarnessBoard({
 
 /** What one box does, and what happens when it fails. */
 export function NodeDetail({ node }: { node: HarnessNode }) {
+  const versions = useContext(PromptVersions);
+  const prompts = AI_PROMPTS.filter((p) => p.nodes.includes(node.id));
   return (
     <section className={s.detail} aria-label="Details">
       <div>
         <h2>{node.label}</h2>
         <p>{node.what}</p>
         {node.file && <code>{node.file}</code>}
+        {prompts.length > 0 && (
+          <div className={s.prompts}>
+            <h3>Prompts in use</h3>
+            <ul>
+              {prompts.map((p) => (
+                <li key={p.key}>
+                  {versions ? <Link href={`/prompts/${p.key}`} prefetch={false}>{p.name}</Link> : p.name}{' '}
+                  <span>v{versions?.[p.key] ?? p.version}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
       <dl>
         <dt>Takes</dt>
@@ -241,34 +264,8 @@ export function NodeDetail({ node }: { node: HarnessNode }) {
   );
 }
 
-export function HarnessMap({ requests }: { requests: ReactNode }) {
-  const [mode, setMode] = useState<'requests' | 'examples'>('requests');
-  return (
-    <div className={s.page}>
-      <header className={s.head}>
-        <div>
-          <Link href="/workspace" aria-label="LessonCloud home" className="mb-3 inline-block">
-            <Wordmark />
-          </Link>
-          <h1>How Leo works</h1>
-          <p>Every request, the way it went, and where its time was spent. Select any box for its details.</p>
-        </div>
-        <div className={s.modes} role="group" aria-label="What to show">
-          <button type="button" aria-pressed={mode === 'requests'} onClick={() => setMode('requests')}>
-            Your requests
-          </button>
-          <button type="button" aria-pressed={mode === 'examples'} onClick={() => setMode('examples')}>
-            Examples
-          </button>
-        </div>
-      </header>
-      {mode === 'requests' ? requests : <Examples />}
-    </div>
-  );
-}
-
 /** Written walk-throughs, played at a readable speed. */
-function Examples() {
+export function HarnessExamples() {
   const [storyId, setStoryId] = useState(HARNESS_STORIES[0]!.id);
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -305,9 +302,14 @@ function Examples() {
         step.ai === 'lost'
           ? [['call', 'now'], ['jobs', 'failed']]
           : step.ai
-            ? AI_LOOP.map((id) => [id, 'now'])
+            ? [
+                ...AI_LOOP.map((id) => [id, 'now'] as const),
+                // Nothing found: the search ends at the library, and the model gets no passages.
+                ...BOOK_LOOP.slice(0, step.books === 'found' ? 4 : step.books ? 3 : 0).map((id) => [id, 'now'] as const),
+              ]
             : [],
       ),
+      bookNote: step.books === 'found' ? 'Passages found and given to the model.' : step.books ? 'No passage fits, so the model gets none.' : '',
       loopNote: !step.ai
         ? ''
         : step.ai === 'lost'

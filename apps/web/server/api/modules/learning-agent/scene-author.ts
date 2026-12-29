@@ -7,7 +7,8 @@ import type { ApiEnv } from '../../env';
 import { AiError, aiConfig, chat, requireAi, type ChatMessage } from '../../lib/ai';
 import { ConflictError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
-import { SCENE_AUTHOR_VERSION, sceneAuthorSystemPrompt } from './scene-author-prompt';
+import { prompt as promptOf } from '@lessoncloud/db/ai-prompt-store';
+import { SCENE_AUTHOR_VERSION, sceneAuthorValues } from './scene-author-prompt';
 
 /**
  * POST /learning/scenes/author — the AI builds or changes a Scene Builder scene.
@@ -159,13 +160,14 @@ export function sceneAuthorRoutes(app: ApiApp, env: ApiEnv) {
           : 'LIBRARY: empty.',
       ].join('\n\n');
 
+      const system = await promptOf('scene.author', sceneAuthorValues());
       const messages: ChatMessage[] = [
-        { role: 'system', content: sceneAuthorSystemPrompt() },
+        { role: 'system', content: system.text },
         { role: 'user', content: user },
       ];
       const ask = async (list: ChatMessage[], temperature: number) => {
         try {
-          return await chat(ai, list, { maxTokens: 8000, temperature, timeoutMs: 230_000, feature: 'scene_author' });
+          return await chat(ai, list, { maxTokens: 8000, temperature, timeoutMs: 230_000, feature: 'scene_author', prompts: [system] });
         } catch (error) {
           if (error instanceof AiError)
             throw new ConflictError(

@@ -5,6 +5,7 @@ import type { ApiEnv } from '../../env';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { AiError, aiConfig, chat, parseJsonAnswer, requireAi } from '../../lib/ai';
 import { ConflictError } from '../../lib/errors';
+import { prompt as promptOf } from '@lessoncloud/db/ai-prompt-store';
 import { LABEL_FOCUSES, readSuggestion, suggestMessages, suggestRequest } from './studio-suggest';
 
 const language = z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/);
@@ -74,7 +75,7 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
       requirePrivateAuthor(request.principal!);
       const ai = requireAi(aiConfig(env, request.principal!));
       const input = suggestRequest.parse(request.body);
-      const messages = suggestMessages(input, meaningfulParts(input.parts), languageName(input.language));
+      const { messages, prompts } = await suggestMessages(input, meaningfulParts(input.parts), languageName(input.language));
       try {
         const text = await chat(ai, messages, {
           json: true,
@@ -82,6 +83,7 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
           temperature: 0.4,
           timeoutMs: 60_000,
           feature: 'studio_marker_ideas',
+          prompts,
         });
         const suggestion = readSuggestion(parseJsonAnswer(text), input.most);
         if (suggestion) return suggestion;
@@ -104,21 +106,7 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
       const input = labelRequest.parse(request.body);
       const parts = meaningfulParts(input.parts);
       const lang = languageName(input.language);
-      const system = [
-        'You write teaching labels (hotspots) for a 3D model used in a school, college or university lesson.',
-        'Match the depth and vocabulary to the audience: everyday words for young pupils, discipline terms for college and university students.',
-        'Each label points at one real feature of the model a learner should notice.',
-        'Reply with JSON only: {"labels":[{"label":"…","title":"…","body":"…","ask":"…","part":1}]}.',
-        '- label: 1-4 words, the name shown on the pin.',
-        '- title: a short heading for the explanation.',
-        '- body: 2-3 clear, factually correct sentences for the audience. No markdown.',
-        '- ask: one open question a teacher can ask the class at this point.',
-        parts.length
-          ? '- part: the NUMBER of the part in the numbered parts list that this label belongs on, or null if none fits.'
-          : '- part: null.',
-        `Write label, title, body and ask in ${lang}.`,
-        'Do not repeat labels that already exist.',
-      ].join('\n');
+      const system = await promptOf('labels.write', { language: lang, hasParts: parts.length > 0 });
       const user = [
         `Model: ${input.title}`,
         input.topic ? `Lesson topic: ${input.topic}` : null,
@@ -143,10 +131,10 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
           const text = await chat(
             ai,
             [
-              { role: 'system', content: system },
+              { role: 'system', content: system.text },
               { role: 'user', content: user },
             ],
-            { json: true, maxTokens: (input.count ?? MOST_LABELS) > 8 ? 3600 : 2400, temperature: attempt ? 0.2 : 0.5, timeoutMs: 80_000, feature: 'studio_markers' },
+            { json: true, maxTokens: (input.count ?? MOST_LABELS) > 8 ? 3600 : 2400, temperature: attempt ? 0.2 : 0.5, timeoutMs: 80_000, feature: 'studio_markers', prompts: [system] },
           );
           const parsed = labelAnswer.safeParse(parseJsonAnswer(text));
           if (parsed.success) answer = parsed.data;

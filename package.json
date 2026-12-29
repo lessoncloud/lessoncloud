@@ -22,6 +22,8 @@
     "typecheck": "npm run typecheck -w apps/web && npm run typecheck -w apps/admin-app && npm run typecheck -w packages/types && npm run typecheck -w packages/storage && npm run typecheck -w packages/db && tsc --noEmit",
     "admin:bootstrap": "tsx scripts/bootstrap-platform-admin.mts",
     "admin:test": "npm run test -w apps/admin-app",
+    "prompts:lock": "tsx scripts/lock-prompts.mts",
+    "prompts:test": "tsx --test packages/db/src/ai-prompts.test.ts",
     "db:generate": "npm run generate -w packages/db",
     "db:seed": "npm run seed -w packages/db",
     "db:gateway:check": "tsx scripts/check-db-gateway.mts",

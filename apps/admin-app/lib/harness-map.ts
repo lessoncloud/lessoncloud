@@ -1,6 +1,6 @@
 /**
  * The AI harness as a graph: what happens between a teacher's message and a finished lesson.
- * Drawn by components/harness-map.tsx at /harness, a demo page the product doesn't link to.
+ * Drawn by components/harness-map.tsx on the admin portal's AI steps page. The product never shows it.
  *
  * This is a description of the code, not the code itself. When a step moves, is added or falls back
  * differently, change it here in the same commit.
@@ -9,7 +9,7 @@ export type HarnessKind = 'teacher' | 'code' | 'ai' | 'store';
 
 export interface HarnessNode {
   readonly id: string;
-  /** Column and row on the 8 × 4 board. */
+  /** Column and row on the 8 × 5 board. */
   readonly at: readonly [number, number];
   readonly kind: HarnessKind;
   readonly label: string;
@@ -29,6 +29,7 @@ export const HARNESS_ROWS = [
   { title: 'Plan together', note: 'Leo proposes, the teacher decides.' },
   { title: 'Build', note: 'Leo works alone, in the background.' },
   { title: 'One AI call', note: 'Every step marked AI goes through this loop.' },
+  { title: 'Textbooks', note: 'Only for writing the outline and the lesson, Class 1 to 12. Books are read, nothing is added.' },
 ] as const;
 
 export const HARNESS_NODES: readonly HarnessNode[] = [
@@ -97,7 +98,7 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   {
     id: 'outline', at: [6, 1], kind: 'ai', label: 'Write the outline', hint: 'Timed sections',
     what: 'Rules set the sections and minutes. Leo writes only the titles and summaries. The result is checked against the class length and the models.',
-    takes: 'The brief, the chosen models and the words in attached files', gives: 'A timed outline',
+    takes: 'The brief, the chosen models, the words in attached files and passages from the class’s textbooks', gives: 'A timed outline',
     fails: 'A rule-based outline is used.', file: `${AGENT}/lesson-wizard.ts`,
   },
   {
@@ -124,7 +125,7 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   {
     id: 'write', at: [2, 2], kind: 'ai', label: 'Write the parts', hint: 'Up to 4 AI calls at once',
     what: 'Four calls run together: the summary and objectives, the text and teacher notes, four quiz questions, and the teach-back task. Each gets the parts of the attached files that matter most to the lesson; slides and the quiz check get their own short parts.',
-    takes: 'The outline, goals and class', gives: 'The words of the lesson',
+    takes: 'The outline, goals, class and passages from its textbooks', gives: 'The words of the lesson',
     fails: 'Usable parts of a faulty answer are kept. An unusable answer is asked for once more, then the outline’s own wording is kept.',
     file: `${AGENT}/lesson-writer.ts`,
   },
@@ -187,7 +188,7 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   {
     id: 'model', at: [3, 3], kind: 'ai', label: 'AI service', hint: 'The language model',
     what: 'The only place a model runs. It answers in JSON when asked to.',
-    takes: 'Messages', gives: 'Text and token counts', fails: 'Reported back as a failed job.',
+    takes: 'Messages, and textbook passages when the step asked for them', gives: 'Text, token counts and the book pages used', fails: 'Reported back as a failed job.',
     file: 'API.md',
   },
   {
@@ -203,6 +204,38 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
     takes: 'Raw text', gives: 'Checked data for the step that asked',
     fails: 'The step retries or uses its fallback.', file: 'apps/web/server/api/lib/ai.ts',
   },
+  // Textbooks: retrieval (RAG), inside one AI call
+  {
+    id: 'lookup', at: [0, 4], kind: 'code', label: 'Pick books', hint: 'By board and class',
+    what: 'Decides which textbooks fit this lesson. The board the teacher wrote comes first, then the board in their teaching profile. Without either, it is the books of their country. The topic, or the chapter title, is what is searched for.',
+    takes: 'The request, the lesson and the teaching profile', gives: 'A search sent along with the AI call',
+    fails: 'College and general lessons don’t search: the library has school books only.',
+    file: 'apps/web/server/api/lib/textbooks.ts',
+  },
+  {
+    id: 'question', at: [1, 4], kind: 'ai', label: 'Read the topic', hint: 'Meaning as numbers',
+    what: 'The AI service turns the few words of the topic into numbers that stand for their meaning, so “watering crops” finds “irrigation”. This is the only embedding made while teachers work. It covers the search words only and is not saved in the library.',
+    takes: 'The topic', gives: 'One list of numbers',
+    fails: 'The lesson is written without textbooks.', file: 'API.md',
+  },
+  {
+    id: 'library', at: [2, 4], kind: 'store', label: 'Find passages', hint: 'Qdrant, read only',
+    what: 'Finds the passages closest in meaning, but only in books of that board and class. A subject the library doesn’t know is ignored. Another board’s books are never used instead.',
+    takes: 'The numbers, board, class and subject', gives: 'Up to five passages with their book and pages',
+    fails: 'A board or class without books gives nothing, and so does a topic that isn’t close enough.', file: 'API.md',
+  },
+  {
+    id: 'passages', at: [3, 4], kind: 'code', label: 'Passages', hint: 'Added to the prompt',
+    what: 'The passages are put in front of the model as reference for facts, terms, examples and level. The model is told to ignore one that doesn’t fit, and not to mention pages in the lesson.',
+    takes: 'The passages found', gives: 'A prompt based on the class’s own books',
+    fails: 'With no passages the model writes from general knowledge, so the lesson is still made.', file: 'API.md',
+  },
+  {
+    id: 'books', at: [4, 4], kind: 'store', label: 'Prepared books', hint: 'Done beforehand',
+    what: 'The books were read, cut into passages and turned into numbers on the AI computer before any teacher used them. That happens there again only when books are added. The platform never adds a book, a lesson or anything a teacher writes.',
+    takes: 'Textbook PDFs', gives: 'A library ready to search',
+    fails: 'A book that couldn’t be read is left out.',
+  },
 ];
 
 export const HARNESS_EDGES: readonly (readonly [string, string])[] = [
@@ -212,17 +245,23 @@ export const HARNESS_EDGES: readonly (readonly [string, string])[] = [
   ['approve', 'gate'], ['gate', 'claim'], ['claim', 'write'], ['write', 'check'],
   ['check', 'slides'], ['slides', 'validate'], ['validate', 'save'], ['save', 'ready'],
   ['ready', 'turn'], ['turn', 'gate'],
+  ['lookup', 'call'], ['worker', 'question'], ['question', 'library'], ['library', 'passages'], ['passages', 'model'], ['books', 'library'],
   ['call', 'jobs'], ['jobs', 'worker'], ['worker', 'model'], ['model', 'charge'], ['charge', 'parse'],
 ];
 
 /** The nodes of one AI call, lit while a step waits for an answer. */
 export const AI_LOOP = ['call', 'jobs', 'worker', 'model', 'charge', 'parse'] as const;
 
+/** The nodes of the textbook search inside an AI call. */
+export const BOOK_LOOP = ['lookup', 'question', 'library', 'passages'] as const;
+
 export interface HarnessStep {
   readonly node: string;
   readonly says: string;
   /** The step makes an AI call: `true` when it is answered, `lost` when no worker picks it up. */
   readonly ai?: true | 'lost';
+  /** The AI call looks in the textbooks: passages are `found`, or `none` fit. */
+  readonly books?: 'found' | 'none';
 }
 
 export interface HarnessStory {
@@ -259,6 +298,37 @@ export const HARNESS_STORIES: readonly HarnessStory[] = [
       { node: 'slides', says: 'Each section becomes slides, and unproven facts are removed.', ai: true },
       ...FINISH,
       { node: 'ready', says: 'The lesson is ready to open.' },
+    ],
+  },
+  {
+    id: 'textbook', name: 'Use the textbooks', message: 'Teach irrigation methods to Class 10 Agriculture (CBSE), 40 minutes',
+    steps: [
+      { node: 'prompt', says: 'The teacher names the class, the subject and the board.' },
+      { node: 'router', says: 'Rules know it is a lesson, and keep the board: CBSE.' },
+      { node: 'focus', says: 'Leo suggests objectives.', ai: true },
+      { node: 'goals', says: 'The goals and the board go into the brief.' },
+      { node: 'modelplan', says: 'Leo looks for a model that shows irrigation.', ai: true },
+      { node: 'models', says: 'Your turn: choose your 3D models.' },
+      { node: 'outline', says: 'Leo reads passages from the CBSE Class 10 Agriculture book, then plans the lesson.', ai: true, books: 'found' },
+      { node: 'approve', says: 'Your turn: check the timings and press Build the lesson.' },
+      ...BUILD,
+      { node: 'write', says: 'The text, objectives, quiz and teach-back task are written from the same book.', ai: true, books: 'found' },
+      { node: 'check', says: 'The quiz is answered again without the books, so a wrong key still shows.', ai: true },
+      { node: 'slides', says: 'Slides are made from the text already written. The books are not searched again.', ai: true },
+      ...FINISH,
+      { node: 'ready', says: 'A lesson that follows the class’s own book.' },
+    ],
+  },
+  {
+    id: 'nobook', name: 'No book fits', message: 'Teach photosynthesis to Class 8, IGCSE, 40 minutes',
+    steps: [
+      { node: 'approve', says: 'The outline is approved. The library has no IGCSE books.' },
+      ...BUILD,
+      { node: 'write', says: 'The search finds nothing. Books of another board would mislead, so Leo writes from general knowledge.', ai: true, books: 'none' },
+      { node: 'check', says: 'The quiz is checked as usual.', ai: true },
+      { node: 'slides', says: 'The slides are designed.', ai: true },
+      ...FINISH,
+      { node: 'ready', says: 'The lesson is ready, without textbook facts behind it.' },
     ],
   },
   {

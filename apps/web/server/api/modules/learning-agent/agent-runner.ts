@@ -19,6 +19,7 @@ import {
 } from '@lessoncloud/types';
 import { aiConfig, type AiConfig } from '../../lib/ai';
 import { attachedSources } from '../../lib/source-text';
+import { teacherBoard } from '../../lib/teacher-board';
 import { tagLessonCharges } from '../../lib/credit-ledger';
 import type { ApiEnv } from '../../env';
 import { appOrigin, sendTemplateEmail } from '../../lib/emails';
@@ -251,7 +252,7 @@ export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: st
       ? await modelsFromPlan(p, previous.data)
       : []);
 
-    const attached = await attachedSources(p, context.sourceIds ?? []);
+    const [attached, teacher] = await Promise.all([attachedSources(p, context.sourceIds ?? []), teacherBoard(p)]);
     const files = attached.texts.length + attached.unread.length + attached.waiting.length + attached.failed.length;
     if (files) {
       for (const { title } of attached.texts) await progress('sources', 'Reading your material', 'working', { item: title });
@@ -299,6 +300,7 @@ export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: st
         },
         ai,
         attached.texts,
+        teacher,
       );
       outline = {
         ...drafted,
@@ -318,6 +320,7 @@ export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: st
         models,
         sourceIds: context.sourceIds ?? [],
         sources: attached.texts,
+        teacher,
         ...(previous?.success ? { previous: previous.data, feedback: context.message } : {}),
       },
       progress,

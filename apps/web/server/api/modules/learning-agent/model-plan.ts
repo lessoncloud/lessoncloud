@@ -3,6 +3,7 @@ import { modelSubjectsFromPrompt, topicFromPrompt } from '@lessoncloud/types';
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
 import { aiConfig, chat, parseJsonAnswer } from '../../lib/ai';
+import { prompt as promptOf } from '@lessoncloud/db/ai-prompt-store';
 
 /**
  * Which 3D models a lesson needs, so the wizard can find and add them one by one. Leo reads the
@@ -51,29 +52,14 @@ export function modelPlanRoutes(app: ApiApp, env: ApiEnv) {
       const ai = aiConfig(env, request_.principal!);
       if (!ai) return fallback;
       try {
+        const system = await promptOf('lesson.models', { max, named: named.join(', ') });
         const text = await chat(
           ai,
           [
-            {
-              role: 'system',
-              content: [
-                'You plan the 3D models for a school, college or university lesson in LessonCloud. Each model gets its own explore section with labelled parts.',
-                `Reply with JSON only: {"models":[{"name":"…","search":"…","why":"…"}]} with 1 to ${max} items, in teaching order.`,
-                '- name: the object, in two to four words a teacher would use ("Compound microscope", "Human heart").',
-                '- search: the words to search a 3D model library for it, plain English, two or three words, no "3D" or "model".',
-                '- why: one short sentence on what students learn from it.',
-                'Choose real, physical objects or structures that can be modelled in 3D and that students can explore part by part. ' +
-                  'Name a thing, never a process: "Cumulus cloud", not "Cloud formation". ' +
-                  'Never list abstract ideas, activities, diagrams or people.',
-                'The first item is the main subject of the lesson itself. Add another only when the lesson cannot be taught without it.',
-                named.length
-                  ? `The teacher named these models; keep all of them first, in this order: ${named.join(', ')}. Add others only if there is room and they clearly help.`
-                  : 'Pick the fewest models that teach the topic well; prefer one strong model to several weak ones.',
-              ].join('\n'),
-            },
+            { role: 'system', content: system.text },
             { role: 'user', content: `${audience ? `Class: ${audience}\n` : ''}${prompt}` },
           ],
-          { json: true, maxTokens: 500, temperature: 0, timeoutMs: 25_000, feature: 'model_plan' },
+          { json: true, maxTokens: 500, temperature: 0, timeoutMs: 25_000, feature: 'model_plan', prompts: [system] },
         );
         const parsed = answer.safeParse(parseJsonAnswer(text));
         if (!parsed.success) return fallback;
