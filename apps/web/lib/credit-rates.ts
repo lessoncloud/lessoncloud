@@ -1,3 +1,4 @@
+import { VOICE_CREDITS_PER_1K } from './voice-text';
 /**
  * What AI work costs in credits. One table for the server (which charges) and the UI (which shows
  * the prices). Change a rate here and both follow.
@@ -74,6 +75,7 @@ export const CREDIT_PRICE_LIST: readonly {
   { work: 'Create an illustration', credits: TASK_CREDITS.image_generate!, note: 'Leo adds up to two to a lesson, where a section has no 3D model' },
   { work: 'Cover picture for a lesson or simulation', credits: THUMBNAIL_CREDITS, note: 'Made once, when it is first saved' },
   { work: 'Suggest 3D markers for a model', credits: [60, 120], about: true },
+  { work: 'Read aloud with the AI voice', credits: VOICE_CREDITS_PER_1K, note: 'For 1,000 characters, about a minute of speech. Free when the same words were read before' },
   { work: 'Lesson outline draft', credits: [60, 90], about: true },
   { work: 'Build or change a simulation with AI', credits: SCENE_RANGE, about: true, note: 'Charged per AI answer; a fix-up pass may be added' },
   { work: 'Lesson focus, model plan or prompt check', credits: [5, 50], about: true },

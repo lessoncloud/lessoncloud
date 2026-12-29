@@ -3,6 +3,7 @@ import { sceneBuilderPath, experienceGalleryPath } from '../lib/studio-paths';
 import { SceneLabel } from './scene-label';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { buildExperience, type Experience } from '../lib/experience-playback';
 import { ExperiencePlayer } from './experience-player';
 import { MotionInspector, TeacherGuide, SceneTimeline } from './experience-teaching';
@@ -22,7 +23,6 @@ import {
   Box,
   Camera,
   Copy,
-  Download,
   Eye,
   EyeOff,
   Focus,
@@ -43,7 +43,7 @@ import {
 } from 'lucide-react';
 import { useSession } from '../lib/session';
 import { uploadStudioModel } from '../lib/annotation-studio';
-import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
+import { apiFetch, ApiRequestError, API_PUBLIC_BASE } from '../lib/api';
 import {
   empty,
   example,
@@ -71,8 +71,11 @@ import { SimPanel } from './sim/sim-panel';
 import { SceneAiBar, type AiAnswer, type Hero } from './sim/scene-ai-bar';
 import { SimJson } from './sim/sim-json';
 import { BrandLogo } from './brand-logo';
+import { ModelShareDialog, sharedModelUrl } from './model-ar';
+import { LeaveDialog, ListingDialog, SceneShareMenu } from './scene-share-menu';
 import css from './experience-studio.module.css';
 import { SceneThumb } from './scene-thumb';
+import { CardsSkeleton } from './skeletons';
 
 type Tool = 'translate' | 'rotate' | 'scale';
 const tools = [
@@ -164,6 +167,16 @@ function Object3D({
   );
 }
 
+/** Why a saved simulation didn't open, in words the person can act on. */
+function openProblem(error: unknown) {
+  const status = error instanceof ApiRequestError ? error.status : undefined;
+  if (status === 404)
+    return 'This simulation isn’t in the account you’re signed in to, or it was deleted. Sign in with the account that made it.';
+  if (status === 401) return 'Sign in with the account that made this simulation, then open it again.';
+  if (status) return 'The server couldn’t open the simulation just now. Try again in a moment.';
+  return 'Could not open the simulation. Check your connection and try again.';
+}
+
 export default function ExperienceStudio() {
   const { session } = useSession();
   const key = session ? session.tenant.id + '/' + session.user.id : '';
@@ -171,6 +184,7 @@ export default function ExperienceStudio() {
 }
 
 function Editor({ storageKey }: { storageKey: string }) {
+  const { session } = useSession();
   const [doc, setDoc] = useState(empty),
     [view, setView] = useState(home);
   const [selected, select] = useState(''),
@@ -186,9 +200,19 @@ function Editor({ storageKey }: { storageKey: string }) {
     dialog = useRef<HTMLDialogElement>(null);
   const [published, setPublished] = useState<{ id: string; project: Project }>();
   const saved = useRef(empty);
+  /** Where the person asked to go while changes were unsaved; the dialog asks what to do first. */
+  const [leaving, setLeaving] = useState('');
+  /** The question was answered, so the browser's own warning must not ask again. */
+  const leavingNow = useRef(false);
+  /** The simulation's public link code, or null while it is private. */
+  const [shareCode, setShareCode] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [listed, setListed] = useState(false);
+  const [listingOpen, setListingOpen] = useState(false);
+  const [stopping, setStopping] = useState(false);
   useEffect(() => {
     function warn(event: BeforeUnloadEvent) {
-      if (saved.current !== doc) {
+      if (saved.current !== doc && !leavingNow.current) {
         event.preventDefault();
         event.returnValue = true;
       }
@@ -241,11 +265,19 @@ function Editor({ storageKey }: { storageKey: string }) {
     return source
       .then(async (draft) => {
         if (!draft) return;
-        const models = await Promise.all(
-          Object.entries(draft.files).map(
-            async ([id, file]) => [id, await readModel(file)] as const,
-          ),
-        );
+        // One unreadable model must not keep the rest of the simulation from opening.
+        const models = (
+          await Promise.all(
+            Object.entries(draft.files).map(async ([id, file]) => {
+              try {
+                return [[id, await readModel(file)] as const];
+              } catch {
+                tell('A model in this simulation could not be read, so it is not shown.');
+                return [];
+              }
+            }),
+          )
+        ).flat();
         if (live.current) {
           assets.current = Object.fromEntries(models);
           files.current = draft.files;
@@ -259,8 +291,8 @@ function Editor({ storageKey }: { storageKey: string }) {
           go(draft.view);
         }
       })
-      .catch(() => {
-        if (live.current) tell('Could not open the simulation. Check your connection and try again.');
+      .catch((error: unknown) => {
+        if (live.current) tell(openProblem(error));
       })
       .finally(() => {
         if (live.current) setBusy('');
@@ -436,15 +468,15 @@ function Editor({ storageKey }: { storageKey: string }) {
       setBusy('');
     }
   }
-  async function save() {
-    setBusy('Saving draft…');
+  /** Keeps the scene on this device while the page goes to Sketchfab to connect and comes back. */
+  async function keepDraft() {
+    setBusy('Keeping your work…');
     try {
       const used = Object.fromEntries(
         doc.parts.flatMap((o) => (o.asset ? [[o.asset, files.current[o.asset]!]] : [])),
       );
       await localDraft(storageKey, { project: doc, files: used, view: current.current });
       saved.current = doc;
-      tell('Draft saved on this device.');
       return true;
     } catch {
       tell('Could not save. Check available browser storage.');
@@ -457,7 +489,7 @@ function Editor({ storageKey }: { storageKey: string }) {
    * Saves the scene as a description: each model goes to the library once (a model that is already
    * there is reused), and the scene stores only which models it uses and where they sit.
    */
-  async function publish() {
+  async function saveScene(): Promise<string | null> {
     const title = doc.title.trim() || 'Simulation';
     try {
       const pending = [
@@ -501,15 +533,94 @@ function Editor({ storageKey }: { storageKey: string }) {
       window.history.replaceState(null, '', url);
       tell(
         pending.length
-          ? 'Simulation saved to Library. Its models are stored once and reused.'
-          : 'Simulation saved to Library. Choose Use in lesson to teach with it.',
+          ? 'Saved to your Library. Its models are stored once and reused.'
+          : 'Saved to your Library. Choose Use in lesson to teach with it.',
       );
+      return saved_.id;
     } catch (error) {
       const reason = error instanceof Error && error.message ? ` ${error.message}` : '';
-      tell(`Could not save the scene to Library.${reason}`);
+      tell(`Could not save the simulation.${reason}`);
+      return null;
     } finally {
       setBusy('');
     }
+  }
+  // A saved simulation may already have a public link.
+  const sceneId = doc.sceneId;
+  useEffect(() => {
+    setShareCode(null);
+    setListed(false);
+    if (!sceneId) return;
+    let active = true;
+    apiFetch<{ code: string | null; listed: boolean }>(`/learning/library/${sceneId}/share`)
+      .then((r) => {
+        if (!active) return;
+        setShareCode(r.code);
+        setListed(r.listed);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [sceneId]);
+  /** Opens the public link, saving first so it shows what is on screen. */
+  async function sharePublicly() {
+    const id = doc.sceneId && saved.current === doc ? doc.sceneId : await saveScene();
+    if (!id) return;
+    setBusy('Making the link…');
+    try {
+      const { code } = await apiFetch<{ code: string }>(`/learning/library/${id}/share`, { method: 'POST' });
+      setShareCode(code);
+      setShareOpen(true);
+    } catch (error) {
+      tell(`Could not make the public link. ${(error as Error).message}`);
+    } finally {
+      setBusy('');
+    }
+  }
+  /** Shows the saved simulation in the public galleries, or takes it out. */
+  async function changeListing(next: boolean) {
+    setListingOpen(false);
+    const id = !next || (doc.sceneId && saved.current === doc) ? doc.sceneId : await saveScene();
+    if (!id) return;
+    setBusy(next ? 'Listing the simulation…' : 'Removing the listing…');
+    try {
+      const r = await apiFetch<{ code: string | null; listed: boolean }>(`/learning/library/${id}/listing`, {
+        method: 'PUT',
+        body: { listed: next },
+      });
+      setShareCode(r.code);
+      setListed(r.listed);
+      tell(next ? 'Listed. Everyone can now find it in the Experience Gallery and on Explore.' : 'Removed from the galleries.');
+    } catch (error) {
+      tell(`Could not change the public listing. ${(error as Error).message}`);
+    } finally {
+      setBusy('');
+    }
+  }
+  async function stopSharing() {
+    setStopping(true);
+    try {
+      await apiFetch(`/learning/library/${doc.sceneId}/share`, { method: 'DELETE' });
+      setShareCode(null);
+      tell(listed ? 'Public link turned off, and removed from the galleries.' : 'Public link turned off.');
+      setListed(false);
+    } catch (error) {
+      tell(`Could not turn off the link. ${(error as Error).message}`);
+    } finally {
+      setShareOpen(false);
+      setStopping(false);
+    }
+  }
+  function leave(href: string) {
+    leavingNow.current = true;
+    window.location.assign(href);
+  }
+  /** Header links ask about unsaved changes before leaving. */
+  function guard(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (saved.current === doc || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    setLeaving(event.currentTarget.getAttribute('href')!);
   }
   /** A saved scene: its description, with each model loaded from the library. */
   async function openScene(id: string): Promise<Draft> {
@@ -672,10 +783,10 @@ function Editor({ storageKey }: { storageKey: string }) {
   return (
     <div className={css.studio}>
       <header>
-        <a href={experienceGalleryPath} aria-label="Back to Experience Gallery">
+        <a href={experienceGalleryPath} aria-label="Back to Experience Gallery" onClick={guard}>
           <ArrowLeft size={18} />
         </a>
-        <a className={css.brand} href="/workspace" aria-label="LessonCloud home" title="LessonCloud">
+        <a className={css.brand} href="/workspace" aria-label="LessonCloud home" title="LessonCloud" onClick={guard}>
           <BrandLogo kind="icon" size={34} />
         </a>
         <div>
@@ -703,25 +814,24 @@ function Editor({ storageKey }: { storageKey: string }) {
             <button title="Redo" disabled={!redo.length} onClick={() => history(false)}>
               <Redo2 />
             </button>
-            <button onClick={save} title="Save one draft on this device">
+            <button
+              disabled={!hasContent || !!busy}
+              title="Save to your account, so you can open it on any device"
+              onClick={() => void saveScene()}
+            >
               <Save />
-              Save draft
+              Save
             </button>
-            <button
+            <SceneShareMenu
+              inLibrary={!!doc.sceneId}
+              isPublic={!!shareCode}
+              isListed={listed}
+              onListing={() => setListingOpen(true)}
               disabled={!hasContent || !!busy}
-              title="Pack the whole simulation into one GLB file, for offline use"
-              onClick={exportFile}
-            >
-              <Download />
-              Export .glb
-            </button>
-            <button
-              disabled={!hasContent || !!busy}
-              title="Save the simulation to your library. Each model is stored once; the simulation keeps where they sit, the camera, lights and tour."
-              onClick={publish}
-            >
-              {doc.sceneId ? 'Update in Library' : 'Save to Library'}
-            </button>
+              onLibrary={() => void saveScene()}
+              onLink={() => void sharePublicly()}
+              onExport={() => void exportFile()}
+            />
           </>
         )}
         <button
@@ -966,7 +1076,19 @@ function Editor({ storageKey }: { storageKey: string }) {
           )}
           {student && (
             <div className={css.student}>
-              <ExperiencePlayer experience={student} />
+              <ExperiencePlayer
+                experience={student}
+                handoffUrl={shareCode ? sharedModelUrl(shareCode) : undefined}
+                handoffNote={
+                  !doc.sceneId
+                    ? 'Save this simulation first. Until then the code opens an empty builder on the other device.'
+                    : saved.current !== doc
+                      ? 'The other device opens the last saved version. Save to include your latest changes.'
+                      : shareCode
+                        ? 'This simulation has a public link, so it opens without signing in.'
+                        : undefined
+                }
+              />
             </div>
           )}
           {credits.length > 0 && (
@@ -1237,6 +1359,31 @@ function Editor({ storageKey }: { storageKey: string }) {
           </aside>
         )}
       </main>
+      {shareOpen && shareCode && createPortal(
+        <ModelShareDialog
+          code={shareCode}
+          title={doc.title.trim() || 'Simulation'}
+          about="Anyone with this link can open the simulation and use its controls, without signing in. They can’t edit it, and they always see your latest saved version."
+          busy={stopping}
+          onStop={() => void stopSharing()}
+          onClose={() => setShareOpen(false)}
+        />,
+        // Outside the builder, whose own dialog styles would stretch it.
+        document.body,
+      )}
+      {leaving && !busy && (
+        <LeaveDialog
+          canSave={hasContent}
+          busy={!!busy}
+          onStay={() => setLeaving('')}
+          onDiscard={() => leave(leaving)}
+          onSave={() => {
+            const href = leaving;
+            setLeaving('');
+            void saveScene().then((id) => id && leave(href));
+          }}
+        />
+      )}
       {busy && <BusyCard label={busy} progress={progress} />}
       {message && (
         <button className={css.toast} onClick={() => tell('')}>
@@ -1302,7 +1449,7 @@ function Editor({ storageKey }: { storageKey: string }) {
           ) : source === 'Sketchfab' ? (
             <SketchfabModelPicker
               beforeConnect={async () => {
-                const ok = await save();
+                const ok = await keepDraft();
                 if (ok) sessionStorage.setItem(RESUME_KEY, '1');
                 return ok;
               }}
@@ -1315,6 +1462,15 @@ function Editor({ storageKey }: { storageKey: string }) {
           )}
         </div>
       </dialog>
+      {listingOpen && (
+        <ListingDialog
+          listed={listed}
+          author={session?.user.fullName || 'your name'}
+          busy={!!busy}
+          onChange={(next) => void changeListing(next)}
+          onClose={() => setListingOpen(false)}
+        />
+      )}
       <RecentScenes
         dialog={recentDialog}
         localCopy={localCopy}
@@ -1418,7 +1574,7 @@ function RecentScenes({
           </button>
         ))}
       </div>
-      {!scenes && !failed && <p className={css.recentLead}>Loading your simulations…</p>}
+      {!scenes && !failed && <CardsSkeleton label="Loading your simulations…" count={3} grid={css.recentGrid} />}
       {failed && <p className={css.recentLead}>Your saved simulations couldn’t load. You can still start an empty one.</p>}
       {scenes && !scenes.length && !localCopy && (
         <p className={css.recentLead}>No saved simulations yet. Simulations you save to Library appear here.</p>

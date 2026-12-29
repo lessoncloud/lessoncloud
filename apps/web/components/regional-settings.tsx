@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { defaults, regionalFormatter, useRegionalSettings } from '../lib/regional-settings';
 
 import { languages, regions } from '../lib/regional-options';
+import { RowsSkeleton } from './skeletons';
 
 function names(codes: string[], type: 'language' | 'region') {
   const labels = new Intl.DisplayNames('en', { type });
@@ -21,7 +22,7 @@ export function RegionalSettingsPanel() {
   if (failed) return (
     <p role="alert">Couldn’t load account preferences. <button type="button" onClick={retry}>Retry</button></p>
   );
-  if (loading || !formatter) return <p>Loading preferences…</p>;
+  if (loading || !formatter) return <RowsSkeleton label="Loading preferences…" count={3} compact />;
   const current = draft ?? settings;
   const zones = Intl.supportedValuesOf('timeZone')
     .map((zone) => zone === 'Asia/Calcutta' ? 'Asia/Kolkata' : zone)

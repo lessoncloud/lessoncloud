@@ -18,6 +18,50 @@ export const teachingLayouts = {
 } as const;
 export type TeachingLayout = keyof typeof teachingLayouts;
 
+/** What the class reads above a slide, at most 24 characters. `teachingLayouts` names the design for the teacher. */
+const learnerLabels: Record<TeachingLayout, string> = {
+  hero: 'First look',
+  annotated: 'Look closer',
+  diagram: 'How it fits together',
+  split: 'The key idea',
+  compare: 'Spot the difference',
+  cause: 'What causes what',
+  process: 'Step by step',
+  worked: 'Work it through',
+  misconception: 'Common mix-up',
+  evidence: 'What the evidence says',
+  retrieval: 'What do you remember?',
+  transfer: 'Try a new case',
+  summary: 'Putting it together',
+};
+
+/** Planning words saved on slides, and what the class sees instead. */
+const PLANNING_LABELS = new Map<string, string>([
+  ...(['hero', 'annotated', 'diagram', 'split', 'worked', 'misconception', 'retrieval', 'transfer'] as const)
+    .map((id) => [teachingLayouts[id].toLowerCase(), learnerLabels[id]] as const),
+  ['your reasoning', 'Explain it yourself'],
+  ['two details', 'Two things to notice'],
+  ['detail', 'Look closer'],
+  ['align', 'Line them up'],
+  ['infer', 'What it tells us'],
+  ['whole', 'The whole picture'],
+  ['mechanism', 'How it works'],
+  ['consequence', 'Why it matters'],
+  ['prepare', 'Get ready to teach'],
+  ['reconstruct', 'Rebuild it'],
+  ['justify', 'Give your reasons'],
+  ['limits', "What we can't tell"],
+]);
+
+/**
+ * The label to show for a slide. Lessons made before 2026-12-29, and the template decks, store
+ * planning words such as "Hero visual"; anything else is shown as written.
+ */
+export function slideLabel(step: string): string {
+  const key = step.trim().toLowerCase();
+  return PLANNING_LABELS.get(key) ?? (/^detail \d+$/.test(key) ? 'Look closer' : step);
+}
+
 export function teachingSlide(layout: TeachingLayout, title: string, body: string, labels: string[]): Slide {
   const subject = title.trim().slice(0, 85) || 'the topic';
   const facts = body.split(/\n+|(?<=[.!?])\s+/).map(s => s.replace(/^[-•*]\s*/, '').trim())
@@ -26,7 +70,7 @@ export function teachingSlide(layout: TeachingLayout, title: string, body: strin
   const reveal = (label: string): SlideBlock => ({ kind: 'reveal', label, answer: detail });
   const board = (left: string, right: string): SlideBlock => ({ kind: 'board', left, right });
   const make = (question: string, say: string, scene: Slide['scene'], blocks: SlideBlock[] = [], text = '') =>
-    slideSchema.parse({ step: teachingLayouts[layout], question, say, scene, blocks, text });
+    slideSchema.parse({ step: learnerLabels[layout], question, say, scene, blocks, text });
   switch (layout) {
     case 'hero':
       return make(subject, 'Pause for silent observation. Ask for one detail that raises a question.', 'stage', [], 'What catches your attention?');
@@ -98,8 +142,17 @@ export function guidedSlides(
     : layout === 'retrieval' ? 'Compare your reconstruction with a partner.'
     : layout === 'transfer' ? 'What stayed the same in the new case?'
     : 'Explain one connection in your own words.';
+  const label = stage.index === 6 ? 'On your own'
+    : prediction ? 'Test your prediction'
+    : opening ? 'What to find out'
+    : layout === 'compare' ? 'What matters most'
+    : layout === 'cause' ? 'Connect the steps'
+    : layout === 'evidence' ? 'Another explanation?'
+    : layout === 'retrieval' ? 'Compare with a partner'
+    : layout === 'transfer' ? 'What stayed the same'
+    : 'Explain it yourself';
   return [first, slideSchema.parse({
-    step: 'Your reasoning', question: response, scene: 'spotlight',
+    step: label, question: response, scene: 'spotlight',
     say: 'Accept a sketch or a spoken explanation. Ask what supports it before giving feedback.',
   })];
 }

@@ -17,6 +17,7 @@ import {
 } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { BrandLogo } from "../../../components/brand-logo";
+import { withSpecularGlossiness } from "../../../lib/gltf-specular";
 import {
   useXRKit,
   XRExportRoot,
@@ -52,6 +53,7 @@ import {
   X,
 } from "lucide-react";
 import { SceneLabel } from "../../../components/scene-label";
+import { ListenButton } from "../../../components/listen-button";
 
 type Pin = {
   label: string;
@@ -244,7 +246,7 @@ function Scene({
     GLTFLoader,
     url,
     (loader) => {
-      loader.setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
+      withSpecularGlossiness(loader).setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
     },
     (event) => {
       if (event.total > 0)
@@ -665,6 +667,12 @@ export default function Viewer({
               <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">
                 {copy(current)?.body}
               </p>
+              <ListenButton
+                label
+                className="mt-2"
+                text={`${copy(current)?.title || current.label}. ${copy(current)?.body ?? ""}`}
+                language={currentLang}
+              />
             </article>
           )}
           <div

@@ -1,6 +1,7 @@
 import { Wordmark } from '../../../components/market-shell';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { LoadingState } from '@/components/orbit-loader';
 import Catalog from './catalog';
 
 export const dynamic = 'force-dynamic';
@@ -29,9 +30,7 @@ export default function Page() {
       </header>
       <Suspense
         fallback={
-          <p role="status" className="p-20 text-center">
-            Loading Explore…
-          </p>
+          <LoadingState variant="page" label="Loading Explore…" />
         }
       >
         <Catalog />

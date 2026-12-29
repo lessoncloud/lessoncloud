@@ -26,3 +26,10 @@ test('questions inside a larger answer are used, not asked for again', () => {
   assert.equal(readAnswer(quizAnswer, { questions: [question] })?.questions.length, 1);
   assert.equal(readAnswer(quizAnswer, { lesson_plan: { title: 'Soil' } }), null);
 });
+
+test('a slide label that is too long is dropped, not cut', () => {
+  const parse = (label: unknown) => deckAnswer.parse({ slides: [{ question: 'Why do gears turn?', label }] }).slides[0]!.label;
+  assert.equal(parse('Meshing teeth'), 'Meshing teeth');
+  assert.equal(parse('A very long label that goes on and on'), undefined);
+  assert.equal(parse(3), undefined);
+});

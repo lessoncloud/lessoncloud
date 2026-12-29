@@ -673,14 +673,27 @@
 }
 
 /* Recent scenes, shown when the builder opens. */
-.studio dialog.recent[open] { width:min(820px, 95vw); height:auto; max-height:min(760px, 90dvh); overflow:auto; }
+.studio dialog.recent[open] { width:min(820px, 95vw); height:fit-content; max-height:min(760px, 90dvh); overflow:auto; }
 .recentLead { margin:0; color:#626773; font-size:14px; }
 .recentGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px; }
-.recentCard { display:grid; gap:6px; padding:10px; border:1px solid #e3e5ec; border-radius:14px; background:#fff; text-align:left; cursor:pointer; transition:border-color .15s ease, box-shadow .15s ease; }
-.recentCard:hover, .recentCard:focus-visible { border-color:var(--accent, #4f46e5); box-shadow:0 6px 18px #4f46e51f; }
-.recentCard strong { overflow:hidden; font-size:14px; text-overflow:ellipsis; white-space:nowrap; }
-.recentCard small { color:#6b6d78; font-size:12px; }
-.recentThumb { display:grid; place-items:center; aspect-ratio:4 / 3; overflow:hidden; border-radius:10px; background:#f3f4f8; color:#7a7d8c; }
+.studio .recentCard { display:grid; align-content:start; justify-content:stretch; gap:3px; padding:10px; border:1px solid #e3e5ec; border-radius:14px; background:#fff; text-align:left; cursor:pointer; transition:border-color .15s ease, box-shadow .15s ease; }
+.studio .recentCard:is(:hover, :focus-visible):not(:disabled) { background:#fff; color:inherit; border-color:var(--accent, #4f46e5); box-shadow:0 6px 18px #4f46e51f; }
+.recentCard strong { display:-webkit-box; overflow:hidden; font-size:14px; line-height:1.35; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.recentCard small { color:#6b6d78; font-size:12px; font-weight:400; }
+.recentThumb { display:grid; place-items:center; aspect-ratio:16 / 10; margin-bottom:7px; overflow:hidden; border-radius:10px; background:#f3f4f8; color:#7a7d8c; }
+.studio .recentThumb svg { width:26px; height:26px; }
 .recentThumb img { width:100%; height:100%; object-fit:cover; }
 .recentCard[data-empty] .recentThumb { border:1.5px dashed #c7c9d6; background:#fafbfd; color:var(--accent, #4f46e5); }
 
+
+/* Share menu and the unsaved-changes question. */
+.studio header .share { position:relative; display:block; margin:0; }
+.studio header .shareMenu { position:absolute; top:calc(100% + 8px); right:0; z-index:20; display:grid; gap:2px; width:300px; max-width:calc(100vw - 24px); margin:0; padding:6px; border:1px solid var(--edge); border-radius:14px; background:#fff; box-shadow:0 18px 44px -14px rgb(23 27 50 / 0.32); }
+.shareMenu button { justify-content:flex-start; gap:11px; padding:10px; background:none; text-align:left; }
+.shareMenu span { display:grid; gap:2px; }
+.shareMenu b { font-size:13.5px; font-weight:650; }
+.shareMenu small { color:#626880; font-size:12px; font-weight:400; line-height:1.4; }
+.studio dialog.leave[open] { width:min(440px, 94vw); height:fit-content; gap:10px; }
+.leave p { font-size:14px; }
+.leave > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:8px; }
+.leave > div button { padding:10px 14px; }

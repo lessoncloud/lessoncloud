@@ -5,6 +5,7 @@ import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
 import { sketchfabModelId, type LessonLicense, type LessonLicenseType } from '@lessoncloud/types';
 import { useLearningProfile } from '../lib/learning-profile';
 import { useSession } from '../lib/session';
+import { BrandLogo } from './brand-logo';
 import Link from 'next/link';
 import { LazyAnnotationFrame as AnnotationStudioFrame } from './lazy-annotation-frame';
 import dynamic from 'next/dynamic';
@@ -45,6 +46,8 @@ import { LessonActivity, type LessonAction } from './lesson-activity';
 import { LibraryCopy } from './lesson-section-visual';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
 import { PresentationDeck } from './presentation-deck';
+import { LessonSkeleton } from './skeletons';
+import { ListenButton } from './listen-button';
 
 const LessonSectionVisual = dynamic(
   () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
@@ -412,8 +415,8 @@ export function LessonPlanPlayer({ id }: { id: string }) {
           : 'Explore the material, practise and save your own learning progress.'
       }
     >
-      {q.isPending && tenant && <LoadingState variant="block" label="Loading lesson…" />}
-      {!tenant && <LoadingState variant="block" label="Loading lesson…" />}
+      {q.isPending && tenant && <LessonSkeleton label="Loading lesson…" />}
+      {!tenant && <LessonSkeleton label="Loading lesson…" />}
       {!def && !q.error && <h1 className="sr-only">Study lesson</h1>}
       {q.error && (
         <LoadFailure
@@ -468,6 +471,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
               <Link href={backHref} aria-label="Back">
                 <ArrowLeft size={18} />
               </Link>
+              <BrandLogo kind="icon" size={36} className="playground-brand" />
               <div>
                 <span className="playground-eyebrow">
                   {present ? 'Presenting lesson' : 'Study playground'}
@@ -591,6 +595,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                   <PresentationDeck
                     key={`deck:${s.id}:${deck.template}`}
                     deck={deck}
+                    language={def.language}
                     title={s.title}
                     parts={deckParts}
                     model={companionSection || s.activity ? renderInteraction() : undefined}
@@ -634,6 +639,14 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                         >
                           {s.body}
                         </p>
+                        {!present && (
+                          <ListenButton
+                            label
+                            className="mt-2"
+                            text={`${s.title}. ${s.body}`}
+                            language={def.language}
+                          />
+                        )}
                       </>
                     )}
 

@@ -26,6 +26,7 @@ import {
   Maximize2,
   MousePointer2,
   Move3D,
+  Loader2,
   Pause,
   Pencil,
   Play,
@@ -55,6 +56,9 @@ import {
 } from '@lessoncloud/types';
 import { ExperienceDetails } from './experience-details';
 import { BrandLogo } from './brand-logo';
+import { ListenButton } from './listen-button';
+import { useVoice } from '../lib/voice';
+import { withSpecularGlossiness } from '../lib/gltf-specular';
 import { LoadingState } from './orbit-loader';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -107,6 +111,7 @@ type StudioProps = {
   toolbarEnd?: ReactNode;
   /** Shows an AR button on the viewer; the caller opens its QR code. */
   onAr?: () => void;
+  saveFailed?: boolean;
 };
 
 function newId() {
@@ -277,7 +282,7 @@ async function parseModel(
     return { scene, animations };
   };
   if (type === 'glb' || type === 'gltf') {
-    const gltf = await new GLTFLoader(manager).parseAsync(data, basePath);
+    const gltf = await withSpecularGlossiness(new GLTFLoader(manager)).parseAsync(data, basePath);
     return finish(gltf.scene, gltf.animations);
   }
   if (type === 'obj') {
@@ -1177,6 +1182,7 @@ export function AnnotationStudioNative({
   toolbarStart,
   toolbarEnd,
   onAr,
+  saveFailed = false,
 }: StudioProps) {
   const [document, setDocument] = useState<StudioDocument | null>(initial ?? null);
   const [loaded, setLoaded] = useState<LoadedModel | null>(null);
@@ -1219,7 +1225,6 @@ export function AnnotationStudioNative({
   const [learnerTab, setLearnerTab] = useState<'explore' | 'practice'>('explore');
   /** The guide card over a slide's model: open by default, and the presenter can hide it. */
   const [guideHidden, setGuideHidden] = useState(false);
-  const [inspectorSpeaking, setInspectorSpeaking] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [quizQuestion, setQuizQuestion] = useState(0);
   const [quizSelection, setQuizSelection] = useState('');
@@ -1263,8 +1268,9 @@ export function AnnotationStudioNative({
   // Numbered pins only, as in 3DPlayground: a pin's label shows when it is selected or hovered.
   const labelDisplayMode: LabelDisplayMode = 'pins';
   const [autoRotate] = useState((initial?.scene.idle_rotate_seconds ?? 0) > 0);
-  const [readAloud, setReadAloud] = useState(false);
-  const [speechAvailable, setSpeechAvailable] = useState(false);
+  const pointVoice = useVoice();
+  const readAloud = pointVoice.active;
+  const stopReading = pointVoice.stop;
   const [selectedLanguage, setSelectedLanguage] = useState(initial?.scene.default_language ?? 'en');
   const [learnerPlaying, setLearnerPlaying] = useState(initial?.scene.autoplay_animation ?? false);
   const [undoState, setUndoState] = useState(0);
@@ -2503,29 +2509,26 @@ export function AnnotationStudioNative({
     if (practiceTargetId) selectLearnerPoint(practiceTargetId);
   }, [practiceTargetId, quizQuestion]);
 
-  useEffect(() => {
-    setSpeechAvailable(typeof window !== 'undefined' && 'speechSynthesis' in window);
-  }, []);
+  // Another point or question is on screen, so the last one stops being read.
+  useEffect(() => stopReading, [activeStep, quizQuestion, learnerTab, stopReading]);
 
   function toggleReadAloud() {
-    if (!('speechSynthesis' in window)) return;
-    if (readAloud) {
-      window.speechSynthesis.cancel();
-      setReadAloud(false);
-      return;
+    if (readAloud) return stopReading();
+    const language = document?.scene.default_language ?? 'en';
+    const words = (id?: string) =>
+      document?.translations.find((t) => t.annotation_id === id && t.language_code === language);
+    if (learnerTab === 'practice') {
+      const locate = currentQuestion?.question_type === 'locate';
+      pointVoice.speak(
+        locate
+          ? `Find this part on the model. ${words(currentQuestion?.annotation_id)?.title ?? ''}`
+          : 'Which part is highlighted? Look at the marked point on the model, then choose its name.',
+        locate ? language : 'en',
+      );
+    } else {
+      const point = words(ordered[activeStep]?.id);
+      pointVoice.speak(`${point?.title ?? ''}. ${point?.body ?? ''}`, language);
     }
-    const text =
-      learnerTab === 'practice'
-        ? currentQuestion?.question_type === 'locate'
-          ? `Find this part on the model. ${document?.translations.find((item) => item.annotation_id === currentQuestion?.annotation_id && item.language_code === document.scene.default_language)?.title ?? ''}`
-          : 'Which part is highlighted? Look at the marked point on the model, then choose its name.'
-        : `${document?.translations.find((item) => item.annotation_id === ordered[activeStep]?.id && item.language_code === document.scene.default_language)?.title ?? ''}. ${document?.translations.find((item) => item.annotation_id === ordered[activeStep]?.id && item.language_code === document.scene.default_language)?.body ?? ''}`;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.onend = () => setReadAloud(false);
-    utterance.onerror = () => setReadAloud(false);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-    setReadAloud(true);
   }
 
   function answerLocation(hit: SurfaceHit) {
@@ -2745,7 +2748,7 @@ export function AnnotationStudioNative({
     },
   ];
   const activeRailId = detailsOpen ? 'details' : activeTab === 'practice' ? 'quiz' : activeTab;
-  const saveLabel = saveStatus === 'saving' ? 'Saving changes…' : 'Saved to workspace';
+  const saveLabel = saveFailed ? 'Not saved' : saveStatus === 'saving' ? 'Saving changes…' : 'Saved to workspace';
 
   const tour = useMemo(() => loaded && getExperience(loaded.scene, loaded.animations), [loaded]);
   const [openTour, setOpenTour] = useState(false);
@@ -2850,7 +2853,7 @@ export function AnnotationStudioNative({
 
           <div className="studio-topbar-right">
             <span
-              className={`studio-save-dot${saveStatus === 'saving' ? ' is-saving' : ''}`}
+              className={`studio-save-dot${saveFailed ? ' is-failed' : saveStatus === 'saving' ? ' is-saving' : ''}`}
               title={saveLabel}
               aria-label={saveLabel}
             />
@@ -2980,18 +2983,22 @@ export function AnnotationStudioNative({
             >
               <MapPin size={14} />
             </button>
-            {speechAvailable && (
-              <button
-                type="button"
-                className="annotation-toolbar-button"
-                title={readAloud ? 'Stop narration' : 'Read aloud'}
-                aria-label={readAloud ? 'Stop narration' : 'Read this point aloud'}
-                aria-pressed={readAloud}
-                onClick={toggleReadAloud}
-              >
-                {readAloud ? <Pause size={14} /> : <Volume2 size={14} />}
-              </button>
-            )}
+            <button
+              type="button"
+              className="annotation-toolbar-button"
+              title={readAloud ? 'Stop narration' : 'Read aloud'}
+              aria-label={readAloud ? 'Stop narration' : 'Read this point aloud'}
+              aria-pressed={readAloud}
+              onClick={toggleReadAloud}
+            >
+              {pointVoice.state === 'preparing' ? (
+                  <Loader2 size={14} className="studio-ai-spin" />
+                ) : readAloud ? (
+                  <Pause size={14} />
+                ) : (
+                  <Volume2 size={14} />
+                )}
+            </button>
             {(loaded?.animations.length ?? 0) > 0 && (
               <button
                 type="button"
@@ -4230,34 +4237,11 @@ export function AnnotationStudioNative({
                           </option>
                         ))}
                       </select>
-                      <button
-                        type="button"
-                        disabled={!speechAvailable}
-                        title={
-                          speechAvailable
-                            ? undefined
-                            : 'Read-aloud is not available in this browser'
-                        }
-                        aria-pressed={inspectorSpeaking}
-                        onClick={() => {
-                          if (!('speechSynthesis' in window)) return;
-                          window.speechSynthesis.cancel();
-                          if (inspectorSpeaking) {
-                            setInspectorSpeaking(false);
-                            return;
-                          }
-                          const utterance = new SpeechSynthesisUtterance(
-                            `${translation.title}. ${translation.body}`,
-                          );
-                          utterance.lang = selectedLanguage;
-                          utterance.onend = () => setInspectorSpeaking(false);
-                          utterance.onerror = () => setInspectorSpeaking(false);
-                          setInspectorSpeaking(true);
-                          window.speechSynthesis.speak(utterance);
-                        }}
-                      >
-                        {inspectorSpeaking ? 'Stop' : 'Listen'}
-                      </button>
+                      <ListenButton
+                        label
+                        text={`${translation.title}. ${translation.body}`}
+                        language={selectedLanguage}
+                      />
                     </div>
                     <label className="studio-field">
                       <span>HEADING</span>
@@ -4382,7 +4366,7 @@ export function AnnotationStudioNative({
             <footer className="studio-statusbar">
               <div className="studio-statusbar-left">
                 <span
-                  className={`studio-status-pill${saveStatus === 'saving' ? ' is-saving' : ''}`}
+                  className={`studio-status-pill${saveFailed ? ' is-failed' : saveStatus === 'saving' ? ' is-saving' : ''}`}
                 >
                   <i /> {saveLabel}
                 </span>

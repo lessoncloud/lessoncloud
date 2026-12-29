@@ -22,6 +22,7 @@ import { parseBody } from '../../lib/http';
 import { createMailer } from '../../lib/mail';
 import { releaseDueRefills } from '../../lib/lesson-refill';
 import { pioneerUpkeep } from '../pioneers/routes';
+import { sweepVoiceClips } from '../voice/routes';
 import { sweepAbandonedTasks } from '../learning-hub/tasks';
 
 const BATCH = 40;
@@ -84,6 +85,8 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
       console.warn('[pioneers] daily upkeep failed', e.message);
       return null;
     });
+
+    await sweepVoiceClips().catch((e: Error) => console.warn('[voice] old recordings were not removed', e.message));
 
     // Cross-workspace by design: this job runs for the platform, not for one signed-in user.
     const [found] = await gatewayQuery([

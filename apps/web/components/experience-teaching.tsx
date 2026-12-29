@@ -126,7 +126,7 @@ const guide = [
   ],
   [
     'Use in a lesson',
-    'Save draft keeps one editable simulation in this browser. Save to Library stores a student copy with visible objects, animations and the tour. Choose Use in lesson to start a lesson with that copy.',
+    'Save keeps the simulation in your Library, so you can open it on any device. Choose Use in lesson to start a lesson with it, or Share for a public link or a GLB file.',
   ],
 ];
 export function TeacherGuide({

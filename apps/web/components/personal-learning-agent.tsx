@@ -22,7 +22,6 @@ import {
   Layers,
   X,
 } from 'lucide-react';
-import { LoadingState, OrbitMark } from './orbit-loader';
 import { useSession } from '../lib/session';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { AgentActivity, type AgentActivityStep } from './agent-activity';
@@ -36,6 +35,9 @@ import {
 } from '../lib/agent-stream';
 import { AgentFolderPicker, MaterialFolders, useMaterialFolders } from './material-folders';
 import { folderLabel, orderFolders } from '../lib/material-folders';
+import { OrbitMark } from './orbit-loader';
+import { RowsSkeleton } from './skeletons';
+import { ListenButton } from './listen-button';
 interface Result {
   message?: string;
   scope?: 'learning' | 'platform' | 'out_of_scope';
@@ -888,7 +890,7 @@ export function PersonalLearningAgent() {
             </button>
           )}
           {(list.isPending || (historyTab === 'activity' && activity.isPending)) && (
-            <LoadingState label="Loading saved history…" />
+            <RowsSkeleton label="Loading saved history…" count={4} compact />
           )}
           {(list.error || activity.error) && (
             <div role="alert">
@@ -951,7 +953,10 @@ export function PersonalLearningAgent() {
                   </span>
                   {m.role === 'assistant' ? (
                     !m.result?.planning && !m.result?.planId ? (
-                      <AgentResponse content={m.content} sources={m.result?.sources} />
+                      <>
+                        <AgentResponse content={m.content} sources={m.result?.sources} />
+                        <ListenButton text={m.content} className="mt-1 -ml-2" />
+                      </>
                     ) : null
                   ) : m.content.includes('These answers complete my planning brief.') ? (
                     <details className="ai-answer-receipt">

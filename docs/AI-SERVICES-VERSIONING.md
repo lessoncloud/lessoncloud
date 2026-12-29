@@ -23,7 +23,7 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.9.0` | `1.9.0` | `LessonPlan` output `4` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.10.0` | `1.10.0` | `LessonPlan` output `4` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
 | `lesson.outline` | `1.3.0` | `1.4.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
@@ -32,10 +32,12 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 | Prompt interpretation (rules) | Unversioned | Unversioned | Intent | Deterministic parsing of class, length, language and format. |
 | Image generation and 3D processing | Worker-owned; not reliably recorded in this repo | Worker-owned | Asset/media schemas | Queued to Leo/Mig. Version worker prompts, model revisions, preprocessing and postprocessing in the worker registry, then return provenance with outputs. |
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
-| `worker.media` (image + speech job types) | `1.0.0` | None (caller supplies the prompt or text) | `{ mime, base64, bytes, size \| voice }` | `cpanel/gateway/worker/worker.php` job types `image` (`/v1/images/generations`, PNG, sizes 256–2048) and `speech` (`/v1/audio/speech`, WAV, optional voice). Files return inline, capped at 3 MB base64 to fit jobs.php's 4 MB limit. No app feature queues them yet; the model revision is the AI service's and is not yet returned. Existing `chat` jobs are unchanged. |
+| `worker.media` (image + speech job types) | `1.0.0` | None (caller supplies the prompt or text) | `{ mime, base64, bytes, size \| voice }` | `cpanel/gateway/worker/worker.php` job types `image` (`/v1/images/generations`, PNG, sizes 256–2048) and `speech` (`/v1/audio/speech`, WAV, optional voice). Files return inline, capped at 3 MB base64 to fit jobs.php's 4 MB limit. `voice.read` queues `speech`; pictures and covers queue `image`. The model revision is the AI service's and is not yet returned. Existing `chat` jobs are unchanged. |
 | `worker.chat` usage (chat job result) | `1.1.0` | Unchanged | `{ text, usage?: { input, output } }` | `cpanel/gateway/worker/worker.php` `runChat` now also returns the AI service's token counts when it reports them. The app (`apps/web/server/api/lib/ai.ts`) charges credits from them, and estimates from the text when they are absent, so older workers keep working. Prompts, routing and answers are unchanged. |
 | `scene.author` | `1.3.0` | `1.4.0` | Scene changes over sim format `1` | `apps/web/server/api/modules/learning-agent/scene-author.ts` (route `POST /learning/scenes/author`) and `scene-author-prompt.ts` (`SCENE_AUTHOR_VERSION`). Builds or changes a Scene Builder scene: the AI answers with a list of changes (`packages/types/src/scene/ops.ts`), never code. The server applies them to a copy, checks the result (`reviewSceneAnswer`, `checkSim`) and asks once for a fix. Each AI edit stamps `project.sim.provenance`. The simulation format (`SIM_FORMAT_VERSION`, `packages/types/src/scene/schema.ts`) is an editor/content format, versioned separately. |
 | `thumbnail.cover` | `1.1.0` | `1.1.0` | One 1024×576 WebP picture, no text | `apps/web/server/api/lib/thumbnails.ts` (`THUMBNAIL_PROMPT_VERSION`), routes `GET /thumbnails/:type/:id` and `POST /thumbnails/:type/:id/regenerate`. Cover pictures for lessons and simulations, drawn by the AI worker's image job (`qwen-image-2.1-turbo`) from the title, audience, subject and summary (lessons) or the objects and first caption (simulations). Compressed with `sharp` to WebP, highest quality under 1 MB (typically 20–60 KB), stored in `content_thumbnails` with provenance (`service`, `promptVersion`, `quality`, `createdAt`). Made once when a lesson or simulation is first saved, charged `THUMBNAIL_CREDITS` after it is saved. |
+| `voice.read` | `1.0.0` | None (the text is read as it is) | `{ mime, audio }`, WAV | `apps/web/server/api/modules/voice/routes.ts` (`VOICE_VERSION`, route `POST /voice`), voices in `apps/web/lib/voice-text.ts`. Reads lesson text, labels, simulation notes and Leo's replies aloud with the worker's `speech` job. |
+| `studio.labels` | `1.1.0` | `1.1.0` | Label ideas (`summary`, three `ideas`) and labels | `apps/web/server/api/modules/learning-agent/studio-suggest.ts` (`STUDIO_LABELS_VERSION`, route `POST /learning/studio/labels/suggest`) and `studio-ai.ts` (`POST /learning/studio/labels`). Leo looks at a small picture of the model, its name and part names, suggests what its labels could teach, then writes them. |
 
 `presentationEditorVersion` is an editor-format marker. It is intentionally independent from `generationProvenance`; changing the slide editor does not claim that the model generated the content again.
 
@@ -88,6 +90,23 @@ The worker must echo the resolved provider/model revision and the exact contract
 
 ## Current change recorded
 
+### Slide labels: `lesson.content` 1.10.0 (2026-12-29)
+
+- **Why:** the small label above a slide showed planning words such as "Hero visual" and "Your reasoning".
+- **Prompt and output:** when Leo rewords a deck, each slide may carry a `label`: a two to four word topic label in the lesson language, at most 24 characters. It is saved as the slide's `step`. A missing or overlong label, or one that repeats the heading or section title, is ignored and the built-in label stays. The extras step still gets each slide's original purpose, so guess slides keep their no-spoilers rule.
+- **Built-in labels:** new slides from the layouts say "First look", "The key idea", "Try a new case" and so on.
+- **Compatibility:** output schema unchanged. Older lessons are not rewritten: `slideLabel()` (`packages/types/src/dto/slide-layouts.ts`) swaps saved planning words for learner wording on screen. Labels a teacher typed are shown as typed unless they are exactly one of those words.
+
+### Model labels: `studio.labels` 1.1.0 (2026-12-29)
+
+- **Label ideas (new call):** when the label dialog opens, the browser draws the model as a 448 px JPEG and Leo answers with one sentence on what it shows and three ideas: name the parts, how it works, in real life. Each has a topic, one to three audiences and a number of labels. The levels in the teaching profile are preferred. The first idea fills the form; everything stays editable. It is one `chat` job with an `image_url` part, at most 700 output tokens, charged by tokens under `studio_marker_ideas`. The answer is kept while the model is open, so reopening the dialog asks nothing. If it fails, the form works as before.
+- **Label writer:** takes an optional `focus` (`parts`, `process`, `real_life`) and several audiences, separated by commas. `count` is optional: without it Leo chooses from 2 to 12 (it used to default to 6). The dialog shows no number until Leo suggests one, and the teacher can change it.
+- **Compatibility:** additive. Labels are saved as before.
+
+### Quickstart pictures (2026-12-29)
+
+The 50 pictures on Home's Quickstarts were drawn once with the `thumbnail.cover` style text and hand-written descriptions (`apps/web/scripts/draw-quickstarts.mts`), then saved as files in `apps/web/public/quickstarts`. Nothing is drawn while the app runs.
+
 ### Cover pictures: `thumbnail.cover` 1.1.0 (2026-12-28)
 
 Lesson covers drew schoolchildren instead of the topic: lesson summaries are written for teachers ("introduces Class 6 students to…"), and the image model followed those words, while "do not draw children" made it worse. Lessons now take two steps: the text model first writes one concrete picture description (objects, materials, living things, places, processes; no people unless the topic is about people, history or the body; no classes, lessons or text), then the image model draws that. The description is stored in the cover's provenance (`brief`). Simulation prompts describe a tabletop model made of its objects, unlabelled, with no mention of people. Still one cover price. `backfill-thumbnails.mts --redraw` redraws covers from an older prompt version.
@@ -106,7 +125,7 @@ Sections without a 3D model can now show a picture drawn by the image model.
 - **Cost:** 400 credits for each saved picture (`TASK_CREDITS.image_generate`), and nothing for a failed one.
 - **Changes to a lesson:** pictures it already has are kept. A lesson without any gets them only when the teacher asks.
 - **Compatibility:** older lessons are unchanged. An app version from before this change can't read a lesson that has a picture, so deploy before building lessons for the live site.
-- **Speech:** not used. In a test the speech model took 36 seconds, including any wait in the queue, for 11 seconds of audio. Read aloud keeps the browser's voice, now in the lesson's language.
+- **Speech:** not used. In a test the speech model took 36 seconds, including any wait in the queue, for 11 seconds of audio. Read aloud kept the browser's voice then; since 2026-12-29 it uses the AI voice (`voice.read`).
 
 ### Lessons without a 3D model: `lesson.outline` 1.3.0 / 1.4.0 and `lesson.content` 1.9.0 (2026-12-28)
 
@@ -234,6 +253,14 @@ New service: AI builds and changes 3D scenes and simulations in the Scene Builde
 - **Model and cost:** one or two `chat` calls on the `ai_enrichment` queue, `maxTokens` 8000, 150 s timeout, `feature: 'scene_author'`, charged per token to the teacher.
 - **Persistence:** applied changes are one undo step in the editor. `project.sim` is saved with the scene (validated by `simLayer` on save) and carried into exported GLB extras and the player (`tour.sim`). No database migration: it lives in the scene's JSON.
 - **Compatibility:** scenes without `sim` are unchanged. Model pieces keep their original names in `userData.sourceName` when the player renames nodes, so piece targets work in playback.
+
+### `voice.read` 1.0.0 (2026-12-29)
+
+- **What:** one voice for the whole site. The browser cuts a text into pieces of up to 220 characters (the first up to 110), asks for each with `POST /voice` and fetches the next while one plays. The worker's existing `speech` job makes the audio, so the worker needs no change.
+- **Voices:** every voice the AI service has for 14 languages (`VOICES`, from `API.md`); the first is the default. A person's own choice (Settings > Voice, `GET`/`PUT /voice/settings`) is in `users.learning_profile.voices`. Trying a voice reads a fixed sample and is free. Malay and Indonesian have none in the AI service and use the device's voice.
+- **Fallback:** the device's voice reads when the person is signed out, out of credits, the queue is busy or a piece takes over 20 seconds. The AI voice is tried again after two minutes.
+- **Storage:** recordings are halved to 22 kHz and kept in `voice_clips` (migration 12) for 120 days, keyed by `VOICE_VERSION`, voice and text. Bump `VOICE_VERSION` when the model or a voice changes. Without the table the voice still works, but nothing is reused.
+- **Cost:** 20 credits per 1,000 characters for a new recording, charged to the person who asked; a stored one is free.
 
 ## Change workflow
 

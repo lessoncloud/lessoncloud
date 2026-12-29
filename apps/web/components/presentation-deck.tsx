@@ -30,13 +30,16 @@ import {
   StickyNote,
   ThumbsDown,
   ThumbsUp,
+  Timer,
   Trophy,
 } from 'lucide-react';
+import { ListenButton } from './listen-button';
 import {
   ENRICHMENT_KINDS,
   PRESENTATION_TEMPLATES,
   presentationTemplate,
   sceneFor,
+  slideLabel,
   type PresentationTemplateId,
   type PresentationDeck as Deck,
   type SlideBlock,
@@ -95,6 +98,24 @@ function InPlace({
   );
 }
 
+/** The slide's label. It shows the class's wording until the teacher types, then exactly what they type. */
+function LabelInPlace({ step, onChange }: { step: string; onChange: (value: string) => void }) {
+  const [typed, setTyped] = useState(false);
+  return (
+    <InPlace
+      single
+      label="Slide label"
+      placeholder="Label"
+      max={24}
+      value={typed ? step : slideLabel(step)}
+      onChange={(value) => {
+        setTyped(true);
+        onChange(value);
+      }}
+    />
+  );
+}
+
 /** What each card is called in the editor. */
 export const BLOCK_NAMES: Record<SlideBlock['kind'], string> = {
   timer: 'Timer',
@@ -132,6 +153,30 @@ function orderOf(b: SlideBlock) {
   return 3;
 }
 
+/** What the class can already see of a block, as it is read aloud. Hidden answers stay hidden. */
+function spokenOf(b: SlideBlock, upTo: number): string[] {
+  switch (b.kind) {
+    case 'list':
+    case 'steps':
+      return b.items.slice(0, upTo);
+    case 'truefalse':
+      return b.items.slice(0, upTo).map((x) => x.text);
+    case 'fact':
+    case 'analogy':
+    case 'example':
+    case 'mystery':
+      return [b.text];
+    case 'myth':
+      return [b.myth];
+    case 'bignumber':
+      return [`${b.value} ${b.label}`];
+    case 'vote':
+      return b.options;
+    default:
+      return [];
+  }
+}
+
 type Team = { name: string; score: number };
 const TEAM_KEY = 'lc-deck-teams';
 const BUILD_KEY = 'lc-deck-builds';
@@ -166,10 +211,13 @@ export function PresentationDeck({
   onTemplate,
   edit,
   thumb = false,
+  language,
 }: {
   deck: Deck;
   parts?: DeckPart[];
   model?: ReactNode;
+  /** The lesson's language, for reading a slide aloud. */
+  language?: string;
   /** The section title, shown small above the question. */
   title?: string;
   /** Lets the teacher switch this section to another template. */
@@ -309,7 +357,8 @@ export function PresentationDeck({
               setClock(mine && clock!.left > 0 ? { ...clock!, on: !clock!.on } : { key, left: b.seconds, on: true })
             }
           >
-            {mine && clock!.on ? <Pause size={18} /> : <Play size={18} />}
+            {mine && clock!.on ? <Pause size={18} /> : mine && left > 0 ? <Play size={18} /> : <Timer size={19} />}
+            {!mine && 'Start timer'}
             <span>{left > 0 ? fmt(left) : 'Time!'}</span>
           </button>
         );
@@ -647,6 +696,13 @@ export function PresentationDeck({
   };
   const shownExtras = extras.filter((u) => visible(u) > 0);
   const more = !showAll && built < plan.total;
+  const spoken = [
+    slide.question,
+    slide.text,
+    ...plan.units.flatMap((u) => (visible(u) > 0 ? spokenOf(u.b, visible(u)) : [])),
+  ]
+    .filter((x) => x.trim())
+    .join('\n');
 
   return (
     <div
@@ -709,14 +765,7 @@ export function PresentationDeck({
           {edit ? (
             <>
               <p className="deck-kicker deck-kicker-edit">
-                <InPlace
-                  single
-                  label="Slide label"
-                  placeholder="Label"
-                  max={24}
-                  value={slide.step}
-                  onChange={(v) => edit.onText('step', v)}
-                />
+                <LabelInPlace step={slide.step} onChange={(v) => edit.onText('step', v)} />
                 {title ? <span> · {title}</span> : null}
               </p>
               <h2 className="deck-question">
@@ -741,11 +790,20 @@ export function PresentationDeck({
           ) : (
             <>
               <p className="deck-kicker">
-                {slide.step}
+                {slideLabel(slide.step)}
                 {title ? ` · ${title}` : ''}
               </p>
               <h2 className="deck-question">{slide.question}</h2>
               {slide.text && <p className="deck-text">{slide.text}</p>}
+              {!still && (
+                <ListenButton
+                  label
+                  centered={shownScene === 'spotlight' || slide.alignment === 'center'}
+                  className="deck-listen"
+                  text={spoken}
+                  language={language}
+                />
+              )}
             </>
           )}
           {lead.length > 0 && <div className="deck-blocks">{lead.map(draw)}</div>}
@@ -776,7 +834,7 @@ export function PresentationDeck({
           {deck.slides.map((x, i) => (
             <li key={i}>
               <button type="button" aria-current={i === si ? 'step' : undefined} onClick={() => go(i)}>
-                {x.step}
+                {slideLabel(x.step)}
               </button>
             </li>
           ))}

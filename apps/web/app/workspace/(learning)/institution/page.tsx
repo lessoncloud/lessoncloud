@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../../../../lib/api';
 import { useSession } from '../../../../lib/session';
 import { LearningLayout, Panel, Notice, action, control } from '../../../../components/learning-ui';
-import { LoadingState } from '@/components/orbit-loader';
+import { PanelsSkeleton } from '@/components/skeletons';
 export default function Page() {
   const client = useQueryClient();
   const { can, session } = useSession(),
@@ -48,7 +48,7 @@ export default function Page() {
     >
       {error && <Notice error>{error}</Notice>}
       {q.error && <Notice error>{q.error.message}</Notice>}
-      {q.isPending && <LoadingState variant="block" label="Opening your institution…" />}
+      {q.isPending && <PanelsSkeleton label="Opening your institution…" />}
       {q.data &&
         (q.data.workspace.kind === 'personal' ? (
           <Panel>

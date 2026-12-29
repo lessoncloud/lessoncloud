@@ -20,7 +20,7 @@ type Who = { tenantId: string; userId: string };
 
 // No audience words ("Class 6", "students"): they made the model draw schoolchildren instead of
 // the topic. No quoted titles or object lists: they invited drawn labels.
-const STYLE =
+export const STYLE =
   'Detailed, bright educational illustration with soft lighting on a simple light background, ' +
   '16:9 composition with one clear focal subject. Absolutely no text, words, letters, numbers, ' +
   'labels, captions, signs or watermarks anywhere in the image.';

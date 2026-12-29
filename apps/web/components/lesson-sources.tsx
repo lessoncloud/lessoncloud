@@ -7,7 +7,7 @@ import { useListQuery } from '../lib/use-list-query';
 import { MaterialFileBrowser } from './material-file-browser';
 import { Notice, action, control, primaryAction } from './learning-ui';
 import { FileFolders, useMaterialFolders, fileInFolders } from './material-folders';
-import { LoadingState } from './orbit-loader';
+import { RowsSkeleton } from './skeletons';
 interface Source {
   id: string;
   title: string;
@@ -444,7 +444,7 @@ export function LessonSources({
                 placeholder="Find notes, documents or images…"
               />
             </label>
-            {q.isPending && <LoadingState label="Loading your material…" />}
+            {q.isPending && <RowsSkeleton label="Loading your material…" />}
             {!q.error && q.data?.sources.length === 0 && (
               <div className="source-library-empty">
                 <UploadCloud size={28} aria-hidden="true" />

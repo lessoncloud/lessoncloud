@@ -50,7 +50,7 @@ const guides = [
     steps: [
       'On Home, type what you want to see, for example “Simulate a pendulum with a length slider”. AI builds it in the Scene Builder.',
       'Or open Build Simulation to arrange models into a guided experience yourself.',
-      'Select Save to Library, then Use in lesson. Visit Experience Gallery to explore ready-made examples.',
+      'Select Save, then Use in lesson. Share gives you a public link or a GLB file. Visit Experience Gallery to explore ready-made examples.',
     ],
     href: sceneBuilderPath,
     link: 'Open Build Simulation',

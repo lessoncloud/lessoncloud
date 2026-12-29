@@ -1,12 +1,13 @@
 'use client';
 
-import { modelLabPath } from '../lib/studio-paths';
+import { importModelPath } from '../lib/studio-paths';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { LoadingState } from './orbit-loader';
 import { useEffect, useState } from 'react';
 import { Box, LoaderCircle, Search } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { downloadSketchfabModel, type Credit } from '../lib/annotation-studio';
+import { CardsSkeleton } from './skeletons';
 
 /** A model chosen from a catalog, ready to open in the studio like an uploaded file. */
 export type PickedModel = { file: File; title: string; credit: Credit | null };
@@ -212,7 +213,7 @@ export function LibraryModelPicker({
       </label>
       {error && <p className="studio-picker-error">{error}</p>}
       {catalog.isPending ? (
-        <LoadingState variant="block" label={search ? `Searching for “${search}”…` : 'Loading the model library…'} />
+        <CardsSkeleton label={search ? `Searching for “${search}”…` : 'Loading the model library…'} count={3} />
       ) : catalog.error ? (
         <p className="studio-picker-error">{catalog.error.message}</p>
       ) : cards.length ? (
@@ -243,7 +244,7 @@ export function SketchfabModelPicker({
   onPick,
   onProgress,
   beforeConnect,
-  returnTo = modelLabPath,
+  returnTo = importModelPath,
 }: {
   onPick: (model: PickedModel) => void;
   onProgress?: PickProgressHandler;
@@ -360,7 +361,7 @@ export function SketchfabModelPicker({
           .
         </p>
       ) : results.isPending ? (
-        <LoadingState variant="block" label="Searching…" />
+        <CardsSkeleton label="Searching…" count={3} />
       ) : results.error ? (
         <p className="studio-picker-error">{results.error.message}</p>
       ) : cards.length ? (

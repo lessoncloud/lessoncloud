@@ -4,10 +4,11 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '../lib/session';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, CheckCheck, BookOpen, Users, Box, ArrowUpRight } from 'lucide-react';
+import { BellOff, CheckCheck, BookOpen, Users, Box, ArrowUpRight } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useRegionalSettings } from '../lib/regional-settings';
 import { LearningLayout, Notice } from './learning-ui';
+import { RowsSkeleton } from './skeletons';
 interface Item {
   id: string;
   type: string;
@@ -84,10 +85,7 @@ export function LearningNotifications() {
         </Notice>
       )}
       {q.isPending && (
-        <div className="learning-empty" role="status">
-          <Bell size={32} />
-          <p>Loading your updates…</p>
-        </div>
+        <RowsSkeleton label="Loading your updates…" count={6} />
       )}
       {q.data && !q.error && !items.length && (
         <div className="learning-empty">

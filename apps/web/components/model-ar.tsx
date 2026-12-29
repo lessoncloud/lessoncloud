@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Copy, ExternalLink, Smartphone, X } from 'lucide-react';
+import { brandQr } from '../lib/brand-qr';
 import { action } from './learning-ui';
 
 export type ArPlatform = 'ios' | 'android' | null;
@@ -35,11 +36,12 @@ export async function launchAr(glbUrl: string, title: string) {
     return;
   }
   if (platform === 'ios') {
-    const [{ GLTFLoader }, { USDZExporter }] = await Promise.all([
+    const [{ GLTFLoader }, { USDZExporter }, { withSpecularGlossiness }] = await Promise.all([
       import('three/examples/jsm/loaders/GLTFLoader.js'),
       import('three/examples/jsm/exporters/USDZExporter.js'),
+      import('../lib/gltf-specular'),
     ]);
-    const gltf = await new GLTFLoader().loadAsync(url);
+    const gltf = await withSpecularGlossiness(new GLTFLoader()).loadAsync(url);
     const usdz = await new USDZExporter().parseAsync(gltf.scene);
     const blob = new Blob([usdz as Uint8Array<ArrayBuffer>], { type: 'model/vnd.usdz+zip' });
     const link = document.createElement('a');
@@ -68,8 +70,7 @@ export function ArQrDialog({
     [copied, setCopied] = useState(false);
   useEffect(() => {
     let active = true;
-    void import('qrcode')
-      .then((QR) => QR.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }))
+    void brandQr(url)
       .then((svg) => active && setQr(svg))
       .catch(() => active && setQr(''));
     return () => {
@@ -140,12 +141,15 @@ export function sharedModelUrl(code: string, ar = false) {
 export function ModelShareDialog({
   code,
   title,
+  about,
   busy,
   onStop,
   onClose,
 }: {
   code: string;
   title: string;
+  /** What people with the link can do; the default describes a labelled model. */
+  about?: string;
   busy?: boolean;
   onStop: () => void;
   onClose: () => void;
@@ -155,8 +159,7 @@ export function ModelShareDialog({
     [copied, setCopied] = useState(false);
   useEffect(() => {
     let active = true;
-    void import('qrcode')
-      .then((QR) => QR.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }))
+    void brandQr(url)
       .then((svg) => active && setQr(svg))
       .catch(() => active && setQr(''));
     return () => {
@@ -183,8 +186,8 @@ export function ModelShareDialog({
         </button>
       </header>
       <p>
-        Anyone with this link can explore the model and its labels, without signing in. They
-        can&apos;t edit it, and they always see your latest saved labels.
+        {about ??
+          'Anyone with this link can explore the model and its labels, without signing in. They can’t edit it, and they always see your latest saved labels.'}
       </p>
       {qr ? (
         <div className="model-share-qr" aria-hidden dangerouslySetInnerHTML={{ __html: qr }} />

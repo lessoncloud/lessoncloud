@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { asNumber, fillTemplate, type SimLayer } from '@lessoncloud/types/scene';
 import type { SimStore } from '../../lib/sim/runtime';
+import { ListenButton } from '../listen-button';
 import css from './sim.module.css';
 
 /**
@@ -184,6 +185,7 @@ export function SimPanel({
           </h3>
           <p>{note.note}</p>
           {note.ask && <p className={css.ask}>Ask the class: {note.ask}</p>}
+          <ListenButton label text={`${note.title}. ${note.note} ${note.ask ?? ''}`} />
         </div>
       )}
     </>

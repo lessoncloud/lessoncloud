@@ -1,5 +1,7 @@
 'use client';
 /** How the AI harness works, as a graph: real requests on it, or examples to play step by step. */
+import Link from 'next/link';
+import { Wordmark } from './market-shell';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -245,6 +247,9 @@ export function HarnessMap({ requests }: { requests: ReactNode }) {
     <div className={s.page}>
       <header className={s.head}>
         <div>
+          <Link href="/workspace" aria-label="LessonCloud home" className="mb-3 inline-block">
+            <Wordmark />
+          </Link>
           <h1>How Leo works</h1>
           <p>Every request, the way it went, and where its time was spent. Select any box for its details.</p>
         </div>

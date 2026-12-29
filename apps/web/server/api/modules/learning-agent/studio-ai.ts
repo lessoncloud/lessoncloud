@@ -5,15 +5,20 @@ import type { ApiEnv } from '../../env';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { AiError, aiConfig, chat, parseJsonAnswer, requireAi } from '../../lib/ai';
 import { ConflictError } from '../../lib/errors';
+import { LABEL_FOCUSES, readSuggestion, suggestMessages, suggestRequest } from './studio-suggest';
 
 const language = z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/);
+const MOST_LABELS = 12;
 const labelRequest = z
   .object({
     title: z.string().trim().min(1).max(300),
     topic: z.string().trim().max(500).optional(),
     audience: z.string().trim().max(200).optional(),
+    /** What the labels are about: the model's parts, how it works, or where it matters. */
+    focus: z.enum(LABEL_FOCUSES).optional(),
     language: language.default('en'),
-    count: z.number().int().min(1).max(12).default(6),
+    /** Left out when Leo should decide how many the model needs. */
+    count: z.number().int().min(1).max(MOST_LABELS).optional(),
     /** Names of the model's parts, read in the browser, so labels can sit on real parts. */
     parts: z.array(z.string().trim().min(1).max(200)).max(150).default([]),
     /** Labels already on the model, so the AI does not repeat them. */
@@ -54,7 +59,42 @@ function meaningfulParts(parts: string[]) {
   );
 }
 
+const FOCUS_BRIEF = {
+  parts: 'Focus: name the main parts and what each one is.',
+  process: 'Focus: how it works. Let the labels follow the process in order, each at the place where that step happens.',
+  real_life: 'Focus: real life. Tie each label to health, industry, nature, history or everyday use.',
+};
+
 export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
+  // Leo looks at the model first and suggests what its labels could teach, and to whom.
+  app.post(
+    '/learning/studio/labels/suggest',
+    { preHandler: app.authenticate, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (request) => {
+      requirePrivateAuthor(request.principal!);
+      const ai = requireAi(aiConfig(env, request.principal!));
+      const input = suggestRequest.parse(request.body);
+      const messages = suggestMessages(input, meaningfulParts(input.parts), languageName(input.language));
+      try {
+        const text = await chat(ai, messages, {
+          json: true,
+          maxTokens: 700,
+          temperature: 0.4,
+          timeoutMs: 60_000,
+          feature: 'studio_marker_ideas',
+        });
+        const suggestion = readSuggestion(parseJsonAnswer(text), input.most);
+        if (suggestion) return suggestion;
+      } catch (error) {
+        if (!(error instanceof AiError)) throw error;
+        throw new ConflictError(
+          error.status === 503 ? error.message : 'Leo couldn’t look at the model just now.',
+          'AI_UNAVAILABLE',
+        );
+      }
+      throw new ConflictError('Leo couldn’t make sense of this model.', 'AI_BAD_ANSWER');
+    },
+  );
   app.post(
     '/learning/studio/labels',
     { preHandler: app.authenticate, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
@@ -82,8 +122,11 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
       const user = [
         `Model: ${input.title}`,
         input.topic ? `Lesson topic: ${input.topic}` : null,
+        input.focus ? FOCUS_BRIEF[input.focus] : null,
         `Audience: ${input.audience || 'students'}`,
-        `Number of labels: ${input.count}`,
+        input.count
+          ? `Number of labels: ${input.count}`
+          : `Number of labels: you decide, from 2 to ${MOST_LABELS}. One for each feature worth pointing out; a simple or single-piece model needs few.`,
         parts.length
           ? `Parts of the model:\n${parts
               .slice(0, 120)
@@ -103,7 +146,7 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
               { role: 'system', content: system },
               { role: 'user', content: user },
             ],
-            { json: true, maxTokens: 2400, temperature: attempt ? 0.2 : 0.5, timeoutMs: 80_000, feature: 'studio_markers' },
+            { json: true, maxTokens: (input.count ?? MOST_LABELS) > 8 ? 3600 : 2400, temperature: attempt ? 0.2 : 0.5, timeoutMs: 80_000, feature: 'studio_markers' },
           );
           const parsed = labelAnswer.safeParse(parseJsonAnswer(text));
           if (parsed.success) answer = parsed.data;
@@ -144,7 +187,7 @@ export function studioAiRoutes(app: ApiApp, env: ApiEnv) {
       const taken = new Set(input.existing.map((item) => item.toLowerCase()));
       const labels = answer.labels
         .filter((item) => !taken.has(item.label.toLowerCase()))
-        .slice(0, input.count)
+        .slice(0, input.count ?? MOST_LABELS)
         .map((item) => ({
           label: item.label,
           title: item.title,

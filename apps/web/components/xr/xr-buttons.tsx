@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { brandQr } from '../../lib/brand-qr';
 import type { XRKit } from './xr-kit';
 import { ARCubeIcon, VRARIcon, VRHeadsetIcon } from './xr-icons';
 import s from './xr.module.css';
@@ -29,10 +30,16 @@ export function XRButtons({
   kit,
   className,
   compact,
+  handoffNote,
+  handoffUrl,
 }: {
   kit: XRKit;
   className?: string;
   compact?: boolean;
+  /** Shown with the QR code when this page won't open as it is on another device. */
+  handoffNote?: string;
+  /** What the QR code opens, when it isn't this page. */
+  handoffUrl?: string;
 }) {
   const [qr, setQr] = useState(false);
   const { support, mode } = kit;
@@ -71,7 +78,7 @@ export function XRButtons({
           </button>
         )}
       </div>
-      {qr && <HandoffDialog onClose={() => setQr(false)} />}
+      {qr && <HandoffDialog note={handoffNote} link={handoffUrl} onClose={() => setQr(false)} />}
     </>
   );
 }
@@ -146,13 +153,12 @@ export function XROverlay({ kit, children }: { kit: XRKit; children?: ReactNode 
 }
 
 /** A QR code for this page, to open it on a phone or headset. */
-function HandoffDialog({ onClose }: { onClose: () => void }) {
+function HandoffDialog({ note, link, onClose }: { note?: string; link?: string; onClose: () => void }) {
   const [svg, setSvg] = useState('');
-  const url = typeof window === 'undefined' ? '' : window.location.href;
+  const url = link ?? (typeof window === 'undefined' ? '' : window.location.href);
   useEffect(() => {
     let alive = true;
-    void import('qrcode')
-      .then((QR) => QR.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }))
+    void brandQr(url)
       .then((out) => alive && setSvg(out))
       .catch(() => undefined);
     return () => {
@@ -278,8 +284,9 @@ function HandoffDialog({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <footer className={s.dialogFoot}>
-        <Lock size={13} aria-hidden /> Private lessons and scenes ask you to sign in on the other
-        device.
+        <Lock size={13} aria-hidden />
+        {note ??
+          'Private lessons and simulations don’t need publishing. Sign in on the other device with this same account.'}
       </footer>
     </dialog>,
     document.body,

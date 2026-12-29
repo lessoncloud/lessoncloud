@@ -3,5 +3,5 @@ import { AnnotationStudioWorkspace } from '@/components/annotation-studio-worksp
 export const metadata = { title: 'Model Lab — LessonCloud' };
 
 export default function Page() {
-  return <AnnotationStudioWorkspace createExperience />;
+  return <AnnotationStudioWorkspace />;
 }

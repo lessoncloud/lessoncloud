@@ -20,6 +20,7 @@ export function SceneThumb({
   className?: string;
 }) {
   const [step, setStep] = useState<'cover' | 'screenshot' | 'none'>('cover');
+  const [loaded, setLoaded] = useState(false);
   const src =
     step === 'cover'
       ? `/api/v1/thumbnails/scene/${sceneId}${version ? `?v=${version}` : ''}`
@@ -34,6 +35,9 @@ export function SceneThumb({
       alt=""
       loading="lazy"
       decoding="async"
+      // Fades in over the card's tint instead of appearing in strips.
+      style={{ opacity: loaded ? 1 : 0, transition: 'opacity 0.25s ease-out' }}
+      onLoad={() => setLoaded(true)}
       onError={() => setStep(step === 'cover' ? 'screenshot' : 'none')}
     />
   );

@@ -1,10 +1,11 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { withTenant, isLearningStoragePath, type Prisma } from '@lessoncloud/db';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
 import { sendPrivateFile } from '../../lib/private-files';
-import { ConflictError, NotFoundError } from '../../lib/errors';
+import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
+import { shareCode, shareSecret } from '../../lib/share-code';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { redirectModel } from './model-storage';
 import { isScene, sendScene } from './scenes';
@@ -15,19 +16,21 @@ import { isScene, sendScene } from './scenes';
  * A link is `<tenant>.<model>.<secret>`. The secret is derived from a random nonce kept in the
  * model's metadata (`shareNonce`), so the owner can show the same link again, and removing the
  * nonce turns every copy of the link off. No table is needed.
+ *
+ * A simulation can also be listed publicly (`listed`: when). It then shows in the galleries, opening
+ * through its link, so turning the link off takes it out of them too.
  */
 const params = z.object({ id: z.string().uuid() });
 const codeParams = z.object({ code: z.string().max(200) });
 const uuid = z.string().uuid();
 const mime = 'model/gltf-binary';
 
-const secretFor = (key: string, modelId: string, nonce: string) =>
-  createHmac('sha256', key).update(`model-share:${modelId}:${nonce}`).digest('hex').slice(0, 40);
-
 function nonceOf(metadata: unknown) {
   const nonce = (metadata as { shareNonce?: unknown } | null)?.shareNonce;
   return typeof nonce === 'string' && nonce ? nonce : null;
 }
+
+const isListed = (metadata: unknown) => !!(metadata as { listed?: unknown } | null)?.listed;
 
 /** Finds the model a link points at, or throws NotFound for a wrong, old or stopped link. */
 async function sharedModel(env: ApiEnv, code: string) {
@@ -39,7 +42,7 @@ async function sharedModel(env: ApiEnv, code: string) {
   );
   const nonce = nonceOf(model?.metadata);
   if (!model || !nonce) throw new NotFoundError('Shared model');
-  const expected = Buffer.from(secretFor(env.JWT_REFRESH_SECRET, model.id, nonce));
+  const expected = Buffer.from(shareSecret(env.JWT_REFRESH_SECRET, model.id, nonce));
   const given = Buffer.from(secret);
   if (given.length !== expected.length || !timingSafeEqual(given, expected))
     throw new NotFoundError('Shared model');
@@ -53,18 +56,31 @@ export function modelShareRoutes(app: ApiApp, env: ApiEnv) {
       db.learningSource.findFirst({ where: { id, ownerId: userId, mime, status: 'ready' } }),
     );
   const linkFor = (tenantId: string, id: string, nonce: string | null) =>
-    nonce ? `${tenantId}.${id}.${secretFor(env.JWT_REFRESH_SECRET, id, nonce)}` : null;
-  /** Sets or clears the share nonce, failing if the model changed in between. */
-  async function setNonce(tenantId: string, userId: string, id: string, nonce: string | null) {
+    nonce ? shareCode(env.JWT_REFRESH_SECRET, tenantId, id, nonce) : null;
+  /** Sets or clears the share nonce and public listing, failing if the model changed in between. */
+  async function setSharing(
+    tenantId: string,
+    userId: string,
+    id: string,
+    nonce: string | null,
+    listed: string | null = null,
+  ) {
     return withTenant(tenantId, async (db) => {
       const model = await db.learningSource.findFirst({
         where: { id, ownerId: userId, mime, status: 'ready' },
       });
       if (!model) throw new NotFoundError('Private model');
-      const { shareNonce: _old, ...rest } = (model.metadata ?? {}) as Record<string, unknown>;
+      const { shareNonce: _old, listed: _listed, ...rest } = (model.metadata ?? {}) as Record<string, unknown>;
       const saved = await db.learningSource.updateMany({
-        where: { id, ownerId: userId, metadata: { equals: model.metadata as Prisma.InputJsonValue } },
-        data: { metadata: (nonce ? { ...rest, shareNonce: nonce } : rest) as Prisma.InputJsonValue },
+        // The tenant must be named: the gateway refuses scene writes without it.
+        where: { id, tenantId, ownerId: userId, metadata: { equals: model.metadata as Prisma.InputJsonValue } },
+        data: {
+          metadata: {
+            ...rest,
+            ...(nonce ? { shareNonce: nonce } : {}),
+            ...(nonce && listed ? { listed } : {}),
+          } as Prisma.InputJsonValue,
+        },
       });
       if (!saved.count) throw new ConflictError('The model changed. Try again.');
     });
@@ -75,7 +91,7 @@ export function modelShareRoutes(app: ApiApp, env: ApiEnv) {
       p = request.principal!;
     const model = await owned(p.tenantId, p.userId, id);
     if (!model) throw new NotFoundError('Private model');
-    return { code: linkFor(p.tenantId, id, nonceOf(model.metadata)) };
+    return { code: linkFor(p.tenantId, id, nonceOf(model.metadata)), listed: isListed(model.metadata) };
   });
   app.post('/learning/library/:id/share', auth, async (request) => {
     const { id } = params.parse(request.params),
@@ -86,7 +102,7 @@ export function modelShareRoutes(app: ApiApp, env: ApiEnv) {
     let nonce = nonceOf(model.metadata);
     if (!nonce) {
       nonce = randomUUID();
-      await setNonce(p.tenantId, p.userId, id, nonce);
+      await setSharing(p.tenantId, p.userId, id, nonce);
     }
     return { code: linkFor(p.tenantId, id, nonce) };
   });
@@ -94,8 +110,22 @@ export function modelShareRoutes(app: ApiApp, env: ApiEnv) {
     const { id } = params.parse(request.params),
       p = request.principal!;
     requirePrivateAuthor(p);
-    await setNonce(p.tenantId, p.userId, id, null);
+    await setSharing(p.tenantId, p.userId, id, null);
     return { code: null };
+  });
+  /** Lists a simulation in the public galleries, or takes it out. Its link stays on either way. */
+  app.put('/learning/library/:id/listing', auth, async (request) => {
+    const { id } = params.parse(request.params),
+      { listed } = z.object({ listed: z.boolean() }).strict().parse(request.body),
+      p = request.principal!;
+    requirePrivateAuthor(p);
+    const model = await owned(p.tenantId, p.userId, id);
+    if (!model) throw new NotFoundError('Own simulation');
+    if (listed && !isScene(model)) throw new ValidationError('Only a simulation can be listed publicly.');
+    const nonce = nonceOf(model.metadata) ?? (listed ? randomUUID() : null);
+    if (listed !== isListed(model.metadata))
+      await setSharing(p.tenantId, p.userId, id, nonce, listed ? new Date().toISOString() : null);
+    return { code: linkFor(p.tenantId, id, nonce), listed };
   });
 
   /** Public: the model's title and saved markers, for the read-only viewer. */

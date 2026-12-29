@@ -70,6 +70,7 @@ import { SketchfabWorkbench } from './sketchfab-workbench';
 import { LessonActivity } from './lesson-activity';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
 import { CoverPicture } from './cover-picture';
+import { LessonSkeleton } from './skeletons';
 const LessonAnnotationStudio = dynamic(
   () => import('./lesson-annotation-studio').then((m) => m.LessonAnnotationStudio),
   {
@@ -1097,7 +1098,7 @@ export function LessonEditor({ id }: { id?: string }) {
         <Notice error>Unable to refresh this draft. Your edits are still visible.</Notice>
       )}
       {id && q.isPending && (
-        <LoadingState variant="page" className="!min-h-[calc(100dvh-140px)]" label="Loading lesson draft…" />
+        <LessonSkeleton label="Loading lesson draft…" />
       )}
       {!draft && !id && (
         <Panel>

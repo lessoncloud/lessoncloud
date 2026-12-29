@@ -1,4 +1,4 @@
-import { modelLabPath, sceneBuilderPath, experienceGalleryPath } from '../../../../lib/studio-paths';
+import { importModelPath, modelLabPath, sceneBuilderPath, experienceGalleryPath } from '../../../../lib/studio-paths';
 import { modelClient, importModel } from '../learning-agent/model-storage';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { savePrivateLibraryModel } from '../learning-agent/library';
@@ -25,6 +25,7 @@ const sessionSchema = z.object({ actor: z.string(), token: z.string(), expires: 
 const RETURN_PAGES = [
   experienceGalleryPath,
   modelLabPath,
+  importModelPath,
   sceneBuilderPath,
   '/workspace/settings',
 ] as const;

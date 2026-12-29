@@ -1,17 +1,22 @@
 'use client';
-import { savedModelsPath, savedModelPath } from '../lib/studio-paths';
+import { importModelPath, modelLabPath, savedModelPath } from '../lib/studio-paths';
 import Link from 'next/link';
+import { useToast } from './toast';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Box, Boxes, GraduationCap, Save, Share2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, Download, GraduationCap, History, Save, Share2, Upload } from 'lucide-react';
 import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { apiFetch, ApiRequestError, API_PUBLIC_BASE } from '../lib/api';
 import { uploadStudioModel } from '../lib/annotation-studio';
-import { LoadFailure, Notice, action } from './learning-ui';
+import { LoadFailure, Notice } from './learning-ui';
+import { ModelLabIcon } from './studio-tools';
+import { BrandLogo } from './brand-logo';
 import { ArQrDialog, ModelShareDialog, arPlatform, launchAr, sharedModelUrl } from './model-ar';
+import { LibraryModelPreview } from './library-model-preview';
 import { LoadingState } from './orbit-loader';
+import { CardsSkeleton } from './skeletons';
 type Saved = {
   canShare?: boolean;
   shared?: boolean;
@@ -25,12 +30,18 @@ export function AnnotationStudioWorkspace({
   modelId?: string;
   createExperience?: boolean;
 }) {
+  const creating = createExperience;
   const [shared, setShared] = useState(false);
+  const toast = useToast();
   const router = useRouter(),
     [status, setStatus] = useState('Your studio is private'),
     [error, setError] = useState(''),
+    /** The saved copy is newer than the one open here. */
+    [conflict, setConflict] = useState(false),
+    [openingLatest, setOpeningLatest] = useState(false),
+    [latestProblem, setLatestProblem] = useState(''),
+    [opened, setOpened] = useState(0),
     [savedId, setSavedId] = useState(modelId ?? ''),
-    [creating, setCreating] = useState(createExperience),
     [saving, setSaving] = useState(false),
     [shareCode, setShareCode] = useState<string | null>(null),
     [shareOpen, setShareOpen] = useState(false),
@@ -84,9 +95,12 @@ export function AnnotationStudioWorkspace({
         models: {
           id: string;
           title: string;
-          metadata: { studioRevision?: number };
+          hasPicture?: boolean;
+          metadata: { studioRevision?: number; kind?: string };
         }[];
       }>('/learning/library'),
+    // Simulations share this library, but only the Scene Builder can open them.
+    select: (d) => d.models.filter((m) => m.metadata.kind !== 'scene'),
   });
   async function save(document: AnnotationStudioDocument, model: Blob, newModel: boolean) {
     pendingSave.current = { document, model, newModel };
@@ -142,26 +156,70 @@ export function AnnotationStudioWorkspace({
       } catch (e) {
         blocked.current = true;
         setStatus('Not saved');
+        const newer = e instanceof ApiRequestError && e.status === 409;
+        setConflict(newer);
         setError(
-          (e as Error).message +
-            ' Download the lesson inside the studio to keep a backup, then reopen before editing further.',
+          newer
+            ? 'A newer version of this model was saved somewhere else.'
+            : (e as Error).message +
+                ' Download the lesson inside the studio to keep a backup, then reopen before editing further.',
         );
       }
     });
     await queue.current;
   }
+  function forgetSave() {
+    blocked.current = false;
+    lastSave.current = '';
+    outstanding.current = 0;
+    unsaved.current = false;
+    pendingSave.current = null;
+    revisions.current.clear();
+    setConflict(false);
+    setError('');
+  }
+  /** After a conflict: replaces what is open here with the newer saved version. */
+  async function openLatest() {
+    setOpeningLatest(true);
+    setLatestProblem('');
+    try {
+      if (modelId) {
+        const latest = await studio.refetch();
+        if (latest.error) {
+          setLatestProblem(`The newer version didn’t open. ${latest.error.message}`);
+          return;
+        }
+        forgetSave();
+        setOpened((n) => n + 1);
+        setStatus('Newest version opened');
+        toast.success('Newest version opened');
+      } else {
+        forgetSave();
+        router.push(savedModelPath(savedId));
+      }
+    } finally {
+      setOpeningLatest(false);
+    }
+  }
   /** Saves now: waits for the automatic save, or retries one that failed. */
   async function saveNow() {
     setSaving(true);
     try {
+      // The editor hands over an edit 0.3 s after it is made; wait so the last one is included.
+      await new Promise((done) => setTimeout(done, 400));
       const pending = pendingSave.current;
-      if (blocked.current && pending) {
+      if (blocked.current && pending && !conflict) {
         blocked.current = false;
         lastSave.current = '';
         outstanding.current = 0;
         await save(pending.document, pending.model, pending.newModel);
       } else await queue.current;
-      if (!blocked.current) setStatus('Saved to your private workspace');
+      if (blocked.current && conflict) return;
+      if (blocked.current) toast.failure('Not saved', 'The message at the top says why.');
+      else {
+        setStatus(shared ? 'Shared hotspots saved' : 'Saved to your private workspace');
+        toast.success(shared ? 'Shared hotspots saved' : 'Saved to your workspace');
+      }
     } finally {
       setSaving(false);
     }
@@ -237,9 +295,14 @@ export function AnnotationStudioWorkspace({
     }
   }
   const toolbarStart = (
-    <Link href={savedModelsPath} className="studio-top-back" aria-label="Back to saved models" title="Saved models">
-      <ArrowLeft size={16} />
-    </Link>
+    <>
+      <Link href={modelLabPath} className="studio-top-back" aria-label="Back to Model Lab" title="Model Lab">
+        <ArrowLeft size={16} />
+      </Link>
+      <Link href="/workspace" className="studio-brand-mark" aria-label="LessonCloud home" title="LessonCloud">
+        <BrandLogo size={28} />
+      </Link>
+    </>
   );
   const toolbarEnd = (
     <>
@@ -290,9 +353,9 @@ export function AnnotationStudioWorkspace({
       </span>
       {!editing && (
         <header className="studio-workspace-header">
-          <Link href={createExperience ? savedModelsPath : '/workspace/library'}>
+          <Link href="/workspace/library">
             <ArrowLeft size={16} />
-            {createExperience ? 'Saved models' : 'Model library'}
+            Model library
           </Link>
         </header>
       )}
@@ -312,7 +375,14 @@ export function AnnotationStudioWorkspace({
           onClose={() => setArOpen(false)}
         />
       )}
-      {error && (
+      {conflict && (
+        <ConflictDialog
+          busy={openingLatest}
+          problem={latestProblem}
+          onOpen={() => void openLatest()}
+        />
+      )}
+      {error && !conflict && (
         <Notice error>
           {error}
           {pendingSave.current && (
@@ -334,6 +404,9 @@ export function AnnotationStudioWorkspace({
       {!modelId && !creating ? (
         <section className="studio-home">
           <header>
+            <span className="studio-home-mark" aria-hidden>
+              <ModelLabIcon size={34} strokeWidth={1.5} />
+            </span>
             <div>
               <h1>Make a 3D model teachable</h1>
               <p>
@@ -341,9 +414,12 @@ export function AnnotationStudioWorkspace({
                 annotated model to a lesson so learners can explore it in Study and Present.
               </p>
             </div>
-            <button className={action} onClick={() => setCreating(true)}>
+            <Link className="studio-import" href={importModelPath}>
+              <span aria-hidden>
+                <Upload size={18} strokeWidth={2.2} />
+              </span>
               Import a 3D model
-            </button>
+            </Link>
           </header>
           <ol className="studio-workflow" aria-label="How annotation works">
             <li>
@@ -373,32 +449,33 @@ export function AnnotationStudioWorkspace({
             <p>Choose a model to add or update its annotations.</p>
           </div>
           {models.isPending ? (
-            <LoadingState label="Loading your models…" />
+            <CardsSkeleton label="Loading your models…" />
           ) : models.error ? (
             <Notice error>{models.error.message}</Notice>
-          ) : !models.data?.models.length ? (
+          ) : !models.data?.length ? (
             <div className="studio-empty">
               <Boxes size={22} aria-hidden="true" />
               <strong>No 3D models yet</strong>
               <p>Import a model to add interactive labels and explanations for a lesson.</p>
-              <button className={action} onClick={() => setCreating(true)}>
+              <Link className="studio-import" href={importModelPath}>
+                <span aria-hidden>
+                  <Upload size={18} strokeWidth={2.2} />
+                </span>
                 Import your first model
-              </button>
+              </Link>
             </div>
           ) : (
             <div className="studio-model-grid">
-              {models.data.models.map((m) => (
+              {models.data.map((m) => (
                 <Link key={m.id} href={savedModelPath(m.id)}>
                   <span className="studio-model-preview">
-                    <img
-                      src={`${API_PUBLIC_BASE}/learning/library/${m.id}/thumbnail`}
-                      alt=""
-                      loading="lazy"
-                      onError={(e) => {
-                        e.currentTarget.hidden = true;
-                      }}
+                    <LibraryModelPreview
+                      title={m.title}
+                      src={
+                        m.hasPicture ? `${API_PUBLIC_BASE}/learning/library/${m.id}/thumbnail` : null
+                      }
+                      modelUrl={`${API_PUBLIC_BASE}/learning/library/${m.id}/file`}
                     />
-                    <Box size={30} strokeWidth={1.25} aria-hidden="true" />
                   </span>
                   <strong>{m.title}</strong>
                   <span>
@@ -417,8 +494,8 @@ export function AnnotationStudioWorkspace({
           resource="this studio"
           pending={studio.isFetching}
           retry={() => void studio.refetch()}
-          href={savedModelsPath}
-          back="Saved models"
+          href={modelLabPath}
+          back="Model Lab"
         />
       ) : modelId && studio.isPending ? (
         <>
@@ -427,22 +504,78 @@ export function AnnotationStudioWorkspace({
         </>
       ) : (
         <AnnotationStudioFrame
-          key={String(shared)}
+          key={`${shared}:${opened}`}
           title={studio.data?.document?.scene.title ?? modelInfo.data?.item.title ?? '3D Model'}
           document={studio.data?.document}
           modelUrl={modelId ? `${API_PUBLIC_BASE}/learning/library/${modelId}/file` : undefined}
           onChange={(...args) => void save(...args)}
           toolbarStart={toolbarStart}
           toolbarEnd={toolbarEnd}
+          saveFailed={status === 'Not saved'}
           onAr={savedId ? () => void openAr() : undefined}
           onClose={() => {
-            if (!unsaved.current && creating && !createExperience) setCreating(false);
-            else if (!unsaved.current) router.push(savedModelsPath);
+            if (!unsaved.current) router.push(modelLabPath);
             else setError('Wait for the workspace save, or download a backup before leaving.');
           }}
         />
       )}
     </div>
+  );
+}
+
+/** Blocks the editor when a newer version was saved elsewhere: nothing more made here could be saved. */
+function ConflictDialog({
+  busy,
+  problem,
+  onOpen,
+}: {
+  busy: boolean;
+  problem: string;
+  onOpen: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <dialog
+      className="studio-conflict"
+      aria-labelledby="studio-conflict-title"
+      aria-describedby="studio-conflict-text"
+      ref={(d) => {
+        if (d && !d.open) d.showModal();
+      }}
+      // The editor behind it can't save, so Escape doesn't close this.
+      onKeyDown={(e) => e.key === 'Escape' && e.preventDefault()}
+      onCancel={(e) => e.preventDefault()}
+      onClose={(e) => e.currentTarget.showModal()}
+    >
+      <span className="studio-conflict-mark" aria-hidden>
+        <History size={24} />
+      </span>
+      <h2 id="studio-conflict-title">A newer version was saved</h2>
+      <p id="studio-conflict-text">
+        This model was changed somewhere else, such as another tab. Your latest changes here
+        aren’t saved, and opening the newer version replaces them.
+      </p>
+      {problem && <p role="alert">{problem}</p>}
+      <button type="button" className="studio-open-latest" disabled={busy} onClick={onOpen}>
+        {busy ? 'Opening…' : 'Open the newer version'}
+        <ArrowRight size={16} aria-hidden />
+      </button>
+      <button
+        type="button"
+        className="studio-conflict-copy"
+        disabled={busy}
+        onClick={() => {
+          // The editor's own Download lesson button makes the file.
+          document
+            .querySelector<HTMLButtonElement>('.studio-workspace [data-guide-target="download"]')
+            ?.click();
+          setCopied(true);
+        }}
+      >
+        <Download size={15} aria-hidden />
+        {copied ? 'Download my copy again' : 'Download my copy first'}
+      </button>
+    </dialog>
   );
 }
 

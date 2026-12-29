@@ -30,11 +30,12 @@ import { useSession } from '../../lib/session';
 import { usePioneer } from '../../lib/use-pioneer';
 import { TeachingProfileForm } from './teaching-profile-form';
 import styles from './pioneers.module.css';
+import { PanelsSkeleton } from '../skeletons';
 
 /** /workspace/pioneers: the Pioneer Circle for members, the way in for everyone else. */
 export function PioneersPage() {
   const q = usePioneer();
-  if (q.isPending) return <p role="status" className={styles.loading}>Loading…</p>;
+  if (q.isPending) return <PanelsSkeleton label="Loading…" />;
   if (!q.data) return <p role="alert" className={styles.loading}>The Pioneers page could not be loaded. Refresh to try again.</p>;
   return q.data.status === 'approved' ? <PioneerCircle me={q.data} /> : <PioneerJoin me={q.data} />;
 }
@@ -42,7 +43,7 @@ export function PioneersPage() {
 /** /workspace/pioneers/profile: edit the teaching profile on its own. */
 export function TeachingProfilePage() {
   const q = usePioneer();
-  if (!q.data) return <p role="status" className={styles.loading}>Loading…</p>;
+  if (!q.data) return <PanelsSkeleton label="Loading…" />;
   return (
     <div className={styles.page}>
       <header className={styles.simpleHead}>

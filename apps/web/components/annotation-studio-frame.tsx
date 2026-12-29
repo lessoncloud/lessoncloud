@@ -22,6 +22,7 @@ export function AnnotationStudioFrame({
   toolbarStart,
   toolbarEnd,
   onAr,
+  saveFailed,
 }: {
   document?: AnnotationStudioDocument | null;
   modelUrl?: string;
@@ -39,6 +40,8 @@ export function AnnotationStudioFrame({
   toolbarStart?: ReactNode;
   toolbarEnd?: ReactNode;
   onAr?: () => void;
+  /** The page around the editor could not store the last change. */
+  saveFailed?: boolean;
 }) {
   const sceneDocument = useMemo(
     () =>
@@ -64,6 +67,7 @@ export function AnnotationStudioFrame({
         toolbarStart={toolbarStart}
         toolbarEnd={toolbarEnd}
         onAr={onAr}
+        saveFailed={saveFailed}
       />
     </div>
   );

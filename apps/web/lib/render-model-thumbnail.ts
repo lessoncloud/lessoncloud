@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { withSpecularGlossiness } from './gltf-specular';
 
 // Serialize renders so a long library never exhausts the browser's WebGL contexts.
 let queue: Promise<unknown> = Promise.resolve();
@@ -8,7 +9,7 @@ export function renderModelThumbnail(url: string): Promise<string> {
   const cached = previews.get(url);
   if (cached) return cached;
   const result = queue.then(async () => {
-    const loader = new GLTFLoader();
+    const loader = withSpecularGlossiness(new GLTFLoader());
     loader.setWithCredentials(true);
     const gltf = await loader.loadAsync(url);
     let renderer: THREE.WebGLRenderer | undefined;

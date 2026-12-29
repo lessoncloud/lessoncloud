@@ -19,6 +19,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import type { Permission, Role } from '@lessoncloud/types';
 
 import { apiFetch, refreshSession } from './api';
+import { reshuffleQuickstarts } from './quickstarts';
 import type { Membership, SessionTenant, SessionView } from './session-types';
 
 export type { Membership, SessionTenant, SessionView };
@@ -55,6 +56,7 @@ const SESSION_CACHE_KEY = 'lc-session-cache';
 const PERSONAL_CACHE_KEYS = [SESSION_CACHE_KEY, 'lc-pioneer-cache'];
 
 export function forgetCachedSession(): void {
+  reshuffleQuickstarts();
   try {
     for (const key of PERSONAL_CACHE_KEYS) localStorage.removeItem(key);
   } catch {

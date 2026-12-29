@@ -987,6 +987,19 @@ CREATE TABLE IF NOT EXISTS content_thumbnails (
   CONSTRAINT content_thumbnails_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Recordings of the AI voice, shared by everyone who asks for the same words (migration 12).
+CREATE TABLE IF NOT EXISTS voice_clips (
+  clip_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  language VARCHAR(10) NOT NULL,
+  voice VARCHAR(40) NOT NULL,
+  mime VARCHAR(40) NOT NULL DEFAULT 'audio/wav',
+  bytes INT UNSIGNED NOT NULL,
+  audio MEDIUMTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (clip_key),
+  INDEX voice_clips_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Admin edits to email templates (migration 11). A missing row means the default wording.
 CREATE TABLE IF NOT EXISTS email_templates (
   template_key VARCHAR(60) NOT NULL,

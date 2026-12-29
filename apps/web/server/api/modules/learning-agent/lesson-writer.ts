@@ -559,7 +559,8 @@ export async function writeLesson(
         }
         const worded = (await rewordDeck(at('slides', section.title), system, sectionContext, section.title, base)) ??
           { ...base, slides: withNoteFacts(base.slides) };
-        const deck = await enrichSlides(at('slides', `Extras: ${section.title}`), system, sectionContext, section, worded);
+        const deck = await enrichSlides(at('slides', `Extras: ${section.title}`), system, sectionContext, section, worded,
+          base.slides.map((slide) => slide.step));
         return finish(deck);
       })())),
     );
@@ -726,7 +727,9 @@ async function rewordDeck(
       'sentences: what to say, ask or do, including any explanation; "options" are short vote choices (keep exactly one correct one if the ' +
       'slide checks a fact); "items" are short prompts; "reveal" is the hidden answer, one or two ' +
       'sentences; "board" names the two columns the teacher fills in. Keep every slide, its order ' +
-      'and its purpose (its "step"), and return "question" plus only the fields each slide already has, without "purpose". Make it ' +
+      'and its purpose (its "step"), and return "question", "label" and only the other fields each slide already has, without "purpose". ' +
+      '"label" is a two to four word topic label in the lesson language, at most 24 characters, shown small above the heading: ' +
+      'say what this slide is about, never a teaching phase or a design term, never the heading again, and never the answer to a question on the slide. Make it ' +
       `specific to this topic.\nSlides: ${JSON.stringify(shown)}\n` +
       `Answer {"slides": [...]} with exactly ${shown.length} items, without "step".`;
   const same = (a: string, b: string) =>
@@ -757,6 +760,7 @@ async function rewordDeck(
       if (slide.blocks.some(b => b.kind === 'vote' && keyed.has(b.id))) return slide;
       return {
         ...slide,
+        step: a.label && !same(a.label, a.question) && !same(a.label, title) ? a.label : slide.step,
         question: a.question,
         text: a.text ?? slide.text,
         say: a.say ?? slide.say,
@@ -859,15 +863,17 @@ async function enrichSlides(
   context: string,
   section: { title: string; body: string },
   deck: PresentationDeck,
+  /** Each slide's job in the template: its label may have been rewritten for the topic. */
+  purposes: string[],
 ): Promise<PresentationDeck> {
   if (deck.slides.every(slide => slide.blocks.some(b =>
     ['vote', 'board', 'reveal', 'steps'].includes(b.kind)))) return deck;
   const t = presentationTemplate(deck.template);
   const shown = deck.slides.map((slide, i) => ({
     n: i + 1,
-    step: slide.step,
+    step: purposes[i] ?? slide.step,
     question: slide.question,
-    ...(GUESS_STEPS.has(slide.step) || slide.blocks.some((b) => b.kind === 'vote' && b.answer === undefined)
+    ...(GUESS_STEPS.has(purposes[i] ?? slide.step) || slide.blocks.some((b) => b.kind === 'vote' && b.answer === undefined)
       ? { noSpoilers: true }
       : {}),
     has: slide.blocks.map((b) => b.kind),

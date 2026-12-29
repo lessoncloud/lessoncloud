@@ -12,21 +12,16 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import {
   ArrowUp,
-  Atom,
-  Dna,
-  Cog,
-  Globe2,
   GraduationCap,
-  HeartPulse,
-  Leaf,
   Loader2,
-  Mountain,
   Plus,
   Search,
   Sparkles,
 } from 'lucide-react';
 import { createLessonPath } from '../lib/workspace-nav';
 import { promptIntent, simulationRequest } from '@lessoncloud/types';
+import { orderQuickstarts, quickstartLevels, type QuickstartLevel } from '../lib/quickstarts';
+import { CardsSkeleton } from './skeletons';
 import { useSession } from '../lib/session';
 import { usePioneer } from '../lib/use-pioneer';
 import { PIONEER_PLUS_DAYS, PIONEER_WELCOME, type PioneerMe } from '../lib/pioneers';
@@ -142,26 +137,17 @@ function pioneerBanner(me: PioneerMe | undefined): Banner | null {
   };
 }
 
-const QUICKSTARTS: {
-  title: string;
-  detail: string;
-  subject: string;
-  icon: Icon;
-  tone: string;
-  prompt?: string;
-  href?: string;
-}[] = [
-  { title: 'Photosynthesis', detail: 'Class 7 · 40 min', subject: 'Biology', icon: Leaf, tone: 'green', prompt: 'Photosynthesis for Class 7, 40 minutes' },
-  { title: 'The human heart', detail: 'Grade 9 · 45 min', subject: 'Biology', icon: HeartPulse, tone: 'rose', prompt: 'Teach the human heart and how blood flows through it to Grade 9, 45 minutes' },
-  { title: 'Gear trains', detail: '2nd-year engineering · 60 min', subject: 'Engineering', icon: Cog, tone: 'slate', prompt: 'Gear trains for 2nd year mechanical engineering, 60 minutes' },
-  { title: 'Simulate a pendulum', detail: 'Built with AI · length slider', subject: '3D Studio', icon: Globe2, tone: 'teal', prompt: 'Build a simulation of a pendulum with a length slider that shows how the period changes' },
-  { title: 'Volcanoes', detail: 'Class 8 · 40 min', subject: 'Geography', icon: Mountain, tone: 'amber', prompt: 'How volcanoes form and erupt, for Class 8, 40 minutes' },
-  { title: 'Atoms and molecules', detail: 'Class 9 · 40 min', subject: 'Chemistry', icon: Atom, tone: 'indigo', prompt: 'Atoms and molecules for Class 9, 40 minutes' },
-  { title: 'The solar system', detail: 'Class 6 · 30 min', subject: 'Physics', icon: Globe2, tone: 'sky', prompt: 'The solar system for Class 6, 30 minutes' },
-  { title: 'The cardiac cycle', detail: '1st year MBBS · 60 min', subject: 'Medicine', icon: HeartPulse, tone: 'rose', prompt: 'The cardiac cycle and heart valves for 1st year MBBS students, 60 minutes' },
-  { title: 'DNA replication', detail: 'B.Sc year 2 · 50 min', subject: 'Biology', icon: Dna, tone: 'indigo', prompt: 'DNA replication for 2nd year B.Sc biology, 50 minutes' },
-  { title: 'Label a 3D model with AI', detail: 'Pins, notes and questions', subject: '3D Studio', icon: ModelLabIcon, tone: 'violet', href: modelLabPath },
-  { title: 'Browse 3D experiences', detail: 'Ready-made models', subject: '3D Studio', icon: ExperienceGalleryIcon, tone: 'teal', href: experienceGalleryPath },
+/** The two studio tools, kept at the end of the templates. */
+const STUDIO_CARDS: { title: string; detail: string; icon: Icon; tone: string; href: string }[] = [
+  { title: 'Label a 3D model with AI', detail: 'Pins, notes and questions', icon: ModelLabIcon, tone: 'violet', href: modelLabPath },
+  { title: 'Browse 3D experiences', detail: 'Ready-made models', icon: ExperienceGalleryIcon, tone: 'teal', href: experienceGalleryPath },
+];
+const QUICKSTART_BATCH = 12;
+type QuickstartGroup = 'you' | 'school' | 'higher';
+const QUICKSTART_GROUPS: { value: QuickstartGroup; label: string; levels: QuickstartLevel[] | null }[] = [
+  { value: 'you', label: 'For you', levels: null },
+  { value: 'school', label: 'School', levels: ['middle', 'upper'] },
+  { value: 'higher', label: 'College and university', levels: ['higher'] },
 ];
 
 export function WorkspaceHome() {
@@ -179,6 +165,8 @@ export function WorkspaceHome() {
   const banners = pioneerSlide ? [pioneerSlide, ...BANNERS] : BANNERS;
   const [paused, setPaused] = useState(false);
   const [filter, setFilter] = useState('');
+  const [group, setGroup] = useState<QuickstartGroup>('you');
+  const [quickLimit, setQuickLimit] = useState(QUICKSTART_BATCH);
   const box = useRef<HTMLTextAreaElement>(null);
   // The top bar's Chat history button opens the drawer here.
   const historyOpen = useSearchParams().get('history') === '1';
@@ -229,12 +217,21 @@ export function WorkspaceHome() {
     if (text.trim().length >= 2 && !busy) startLesson(text);
   }
 
-  const quickstarts = useMemo(() => {
-    const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return QUICKSTARTS.filter((item) =>
-      words.every((word) => `${item.title} ${item.detail} ${item.subject}`.toLowerCase().includes(word)),
-    );
-  }, [filter]);
+  // "For you" follows the teaching profile; a search looks through every level.
+  const profile = pioneer.data?.profile;
+  const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (text: string) => words.every((word) => text.toLowerCase().includes(word));
+  const templates = useMemo(() => {
+    const own = quickstartLevels(profile);
+    const levels = group === 'you' ? own : QUICKSTART_GROUPS.find((g) => g.value === group)!.levels;
+    const first = orderQuickstarts(levels, profile?.subjects);
+    return { first, all: [...first, ...orderQuickstarts(null, profile?.subjects).filter((t) => !first.includes(t))] };
+  }, [group, profile]);
+  const found = words.length
+    ? templates.all.filter((t) => matches(`${t.title} ${t.detail} ${t.subject} ${t.prompt}`))
+    : templates.first;
+  const quickstarts = found.slice(0, quickLimit);
+  const studioCards = STUDIO_CARDS.filter((card) => matches(`${card.title} ${card.detail} 3D Studio`));
 
   const banner = banners[slide % banners.length]!;
   const quickActions: { label: string; detail: string; icon: Icon; onClick?: () => void; href?: string }[] = [
@@ -423,47 +420,81 @@ export function WorkspaceHome() {
       </section>
 
       <section className="home-quick" aria-labelledby="quickstarts-title">
-        <h2 id="quickstarts-title">Quickstarts</h2>
+        <header>
+          <h2 id="quickstarts-title">Quickstarts</h2>
+          <div role="group" aria-label="Level">
+            {QUICKSTART_GROUPS.map((g) => (
+              <button
+                key={g.value}
+                type="button"
+                aria-pressed={group === g.value}
+                onClick={() => {
+                  setGroup(g.value);
+                  setQuickLimit(QUICKSTART_BATCH);
+                }}
+              >
+                {g.label}
+              </button>
+            ))}
+          </div>
+        </header>
         <label className="home-quick-search">
           <Search size={16} aria-hidden />
           <input
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            placeholder="Search quickstarts…"
-            aria-label="Search quickstarts"
+            onChange={(event) => {
+              setFilter(event.target.value);
+              setQuickLimit(QUICKSTART_BATCH);
+            }}
+            placeholder="Search all quickstarts…"
+            aria-label="Search all quickstarts"
           />
         </label>
-        <div className="home-quick-grid">
-          {quickstarts.map((item) => {
-            const body = (
-              <>
-                <span className={`home-quick-art tone-${item.tone}`}>
-                  <item.icon size={30} strokeWidth={1.4} />
+        {pioneer.isPending ? (
+          // The profile decides which templates fit, so wait for it rather than swap the cards.
+          <CardsSkeleton label="Loading quickstarts…" count={8} grid="home-quick-grid" />
+        ) : (
+          <div className="home-quick-grid">
+            {quickstarts.map((item) => (
+              <button
+                key={item.slug}
+                type="button"
+                className="home-quick-card"
+                onClick={() => startLesson(item.prompt)}
+              >
+                <span className="home-quick-art">
+                  <img src={`/quickstarts/${item.slug}.webp`} alt="" width={640} height={360} loading="lazy" decoding="async" />
                 </span>
                 <span className="home-quick-text">
                   <small>{item.subject}</small>
                   <strong>{item.title}</strong>
                   <span>{item.detail}</span>
                 </span>
-              </>
-            );
-            return item.href ? (
-              <Link key={item.title} href={item.href} className="home-quick-card">
-                {body}
-              </Link>
-            ) : (
-              <button
-                key={item.title}
-                type="button"
-                className="home-quick-card"
-                onClick={() => startLesson(item.prompt!)}
-              >
-                {body}
               </button>
-            );
-          })}
-          {!quickstarts.length && <p className="home-quick-empty">No quickstarts match “{filter}”.</p>}
-        </div>
+            ))}
+            {quickstarts.length === found.length &&
+              studioCards.map((card) => (
+                <Link key={card.title} href={card.href} className="home-quick-card">
+                  <span className={`home-quick-art tone-${card.tone}`}>
+                    <card.icon size={30} strokeWidth={1.4} />
+                  </span>
+                  <span className="home-quick-text">
+                    <small>3D Studio</small>
+                    <strong>{card.title}</strong>
+                    <span>{card.detail}</span>
+                  </span>
+                </Link>
+              ))}
+            {!found.length && !studioCards.length && (
+              <p className="home-quick-empty">No quickstarts match “{filter}”.</p>
+            )}
+          </div>
+        )}
+        {!pioneer.isPending && quickstarts.length < found.length && (
+          <button type="button" className="home-quick-more" onClick={() => setQuickLimit(quickLimit + QUICKSTART_BATCH)}>
+            Show more
+          </button>
+        )}
       </section>
     </div>
   );

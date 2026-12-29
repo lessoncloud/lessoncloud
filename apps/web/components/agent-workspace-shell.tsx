@@ -108,7 +108,15 @@ export function AgentWorkspaceShell({
     [open, setOpen] = useState(false),
     [error, setError] = useState('');
   const router = useRouter();
-  const [collapsed, setCollapsed] = useState(false);
+  const [narrow, setNarrow] = useState(false);
+  // The 3D tools need the room: each opens with the narrow rail, whatever the person's own setting,
+  // and gives it back on leaving. Expanding it there lasts until they open something else.
+  const tool = Object.values(studioTools).find((t) =>
+    pathname === t.href || pathname.startsWith(`${t.href}/`),
+  )?.href;
+  const [expandedIn, setExpandedIn] = useState<string | null>(null);
+  useEffect(() => setExpandedIn(null), [tool]);
+  const collapsed = tool ? expandedIn !== tool : narrow;
   const [tip, setTip] = useState<{
     label: string;
     group?: string;
@@ -135,7 +143,7 @@ export function AgentWorkspaceShell({
   const [searching, setSearching] = useState(false);
   const [inviteHidden, setInviteHidden] = useState(true);
   useEffect(() => {
-    setCollapsed(localStorage.getItem('lc-sidebar-collapsed') === '1');
+    setNarrow(localStorage.getItem('lc-sidebar-collapsed') === '1');
     setInviteHidden(localStorage.getItem('lc-invite-card-hidden') === '1');
   }, []);
   function toggleSidebar() {
@@ -143,7 +151,11 @@ export function AgentWorkspaceShell({
       setOpen(true);
       return;
     }
-    setCollapsed((value) => {
+    if (tool) {
+      setExpandedIn(collapsed ? tool : null);
+      return;
+    }
+    setNarrow((value) => {
       localStorage.setItem('lc-sidebar-collapsed', value ? '0' : '1');
       return !value;
     });

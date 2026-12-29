@@ -30,7 +30,7 @@ import { useMaterialFolders } from './material-folders';
 import { LibraryModelPreview } from './library-model-preview';
 import { LessonThumb } from './lesson-cover';
 import { SceneThumb } from './scene-thumb';
-import { LoadingState } from './orbit-loader';
+import { RowsSkeleton } from './skeletons';
 export interface MaterialFile {
   id: string;
   title: string;
@@ -254,7 +254,7 @@ export function MaterialFileBrowser({
         <div className="file-navigation-label">
           <span>Folders</span>
         </div>
-        {view.isPending && <LoadingState label="Loading folders…" />}
+        {view.isPending && <RowsSkeleton label="Loading folders…" count={4} compact />}
         {folders.map((f) => (
           <div
             className="file-folder-navigation-row"
@@ -418,9 +418,7 @@ export function MaterialFileBrowser({
           </div>
         )}
         {data.isPending && (
-          <p className="file-empty" role="status">
-            Loading files…
-          </p>
+          <RowsSkeleton label="Loading files…" />
         )}
         {!data.isPending && !data.error && files.length === 0 && (
           <div className="file-empty">

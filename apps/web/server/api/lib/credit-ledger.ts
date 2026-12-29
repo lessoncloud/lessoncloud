@@ -133,6 +133,8 @@ const FEATURE_LABEL: Record<string, string> = {
   model_plan: 'Model plan',
   home_intent: 'Prompt check',
   studio_markers: '3D marker suggestions',
+  studio_marker_ideas: '3D marker suggestions',
+  voice: 'Read aloud',
   lesson_picture: 'Lesson picture',
   chat: 'AI answer',
 };

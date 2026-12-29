@@ -1,5 +1,6 @@
 export const modelLabPath = '/workspace/model-lab';
-export const savedModelsPath = `${modelLabPath}/saved`;
+/** Model Lab's import screen. Model Lab itself opens the list of the person's models. */
+export const importModelPath = `${modelLabPath}/new`;
 export const sceneBuilderPath = '/workspace/scene-builder';
 /** Scene Builder opened for an AI-built simulation (same editor, same saved scene). */
 export const simulationBuilderPath = `${sceneBuilderPath}?mode=simulation`;
@@ -8,5 +9,5 @@ export const buildSimulationPath = (prompt: string) => `${simulationBuilderPath}
 export const experienceGalleryPath = '/workspace/experience-gallery';
 
 export function savedModelPath(id: string) {
-  return `${savedModelsPath}/${encodeURIComponent(id)}`;
+  return `${modelLabPath}/saved/${encodeURIComponent(id)}`;
 }

@@ -7,6 +7,7 @@ import { apiFetch, CREDITS_CHANGED } from '../lib/api';
 import { useSession } from '../lib/session';
 import { type Balance } from '../lib/free-credits';
 import { CreditPriceTable, CreditRateNote, useCreditFormat } from './credit-prices';
+import { RowsSkeleton } from './skeletons';
 
 export function CreditBalance({ billing = false }: { billing?: boolean }) {
   const { session } = useSession();
@@ -124,7 +125,7 @@ function CreditUsage() {
             </button>
           </p>
         ) : !history.data ? (
-          <p>Loading…</p>
+          <RowsSkeleton label="Loading your activity…" count={4} compact />
         ) : !history.data.entries.length ? (
           <p>No credit activity yet.</p>
         ) : (

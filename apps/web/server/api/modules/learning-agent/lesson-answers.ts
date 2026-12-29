@@ -71,6 +71,8 @@ export const deckAnswer = z.object({
   slides: z.array(
     z.object({
       question: slideText(120, 3),
+      // Too long for its place, it is dropped rather than cut in the middle of a phrase.
+      label: z.string().trim().min(2).max(24).optional().catch(undefined),
       // The slide keeps its own wording for any part that comes back unusable.
       text: slideText(220).optional().catch(undefined),
       say: slideText(400).optional().catch(undefined),

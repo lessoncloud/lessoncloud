@@ -8,8 +8,8 @@ import { z } from 'zod';
  */
 export const LESSON_CONTENT_GENERATION_VERSION = {
   serviceId: 'lesson.content',
-  serviceVersion: '1.9.0',
-  promptSetVersion: '1.9.0',
+  serviceVersion: '1.10.0',
+  promptSetVersion: '1.10.0',
   outputSchemaVersion: 4,
 } as const;
 

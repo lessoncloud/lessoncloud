@@ -2,13 +2,14 @@
 import { StorageUsage } from './storage-usage';
 import { CreditBalance } from './credit-balance';
 import { RegionalSettingsPanel } from './regional-settings';
+import { VoiceSettingsPanel } from './voice-settings';
 import { PasswordSettings } from './password-settings';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   Accessibility, Bell, Box, CircleHelp, CreditCard, Database,
-  FolderLock, Globe, LogOut, Palette, ShieldCheck, UserRound,
+  FolderLock, Globe, LogOut, Palette, ShieldCheck, UserRound, Volume2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { apiFetch } from '../lib/api';
@@ -25,6 +26,7 @@ const sections = [
   { id: 'notifications', title: 'Notifications', icon: Bell, href: '/workspace/notifications' },
   { id: 'appearance', title: 'Appearance', icon: Palette, disabled: true },
   { id: 'language', title: 'Language & region', icon: Globe },
+  { id: 'voice', title: 'Voice', icon: Volume2 },
   { id: 'accessibility', title: 'Accessibility', icon: Accessibility, disabled: true },
   { id: 'apps', title: 'Connected apps', icon: Box },
   { id: 'library', title: 'Your private library', icon: FolderLock, href: '/workspace/library' },
@@ -95,6 +97,7 @@ export function LearningSettings() {
           )}
           {active.id === 'apps' && <SketchfabConnector onError={setError} />}
           {active.id === 'language' && <RegionalSettingsPanel key={session?.user.id} />}
+          {active.id === 'voice' && <VoiceSettingsPanel />}
           {error && <ErrorNote message={error} />}
         </section>
       </div>

@@ -120,7 +120,7 @@ when it stops being true. Never put secrets here.
   (`simulationRequest` in `lesson-wizard.ts` types) opens the Scene Builder, which builds it at once
   (`buildSimulationPath`). Lesson sections without a 3D model get up to two AI pictures
   (`learning-agent/pictures.ts`, visual kind `picture`, 400 credits each), stored as small WebPs in
-  `learning_sources`. AI speech was slower than playback when tested, so lessons use the browser's voice.
+  `learning_sources`. Read aloud uses the AI voice since 2026-12-29 (see Voice).
 - **Harness map (since 2026-12-28):** `/harness` is a separate page; the user wants it kept out of the
   product, so nothing links to it. It lists the person's real requests of the last day, each with its
   path on the graph and a timeline (`lib/harness-requests.ts`, from `GET /learning/harness/requests`).
@@ -171,3 +171,28 @@ when it stops being true. Never put secrets here.
   `sendTemplateEmail` in `apps/web/server/api/lib/emails.ts`, admin through `apps/admin-app/server/mail.ts`
   (needs the `Microsoft_Graph_API_*` settings in the admin Vercel project). A new email = a new
   template there plus its trigger; codes are `required` and can't be switched off.
+- **Old Sketchfab textures (since 2026-12-29):** some GLBs use `KHR_materials_pbrSpecularGlossiness`, which three.js
+  dropped, so they showed without colour. Every `GLTFLoader` must go through `withSpecularGlossiness`, and
+  every drei `useGLTF` takes `extendDreiLoader` as its fourth argument (`apps/web/lib/gltf-specular.ts`).
+- **Simulation builder saving and sharing (since 2026-12-29):** Save writes to the database; leaving with unsaved
+  changes asks first. Share holds Public link, Public listing, Library and Export. A public listing is
+  `metadata.listed` on the scene and always has a link (`shareNonce`); turning the link off removes it too.
+  Listed simulations show on `/learn/discover` and the Experience Gallery
+  (`apps/web/server/api/lib/public-simulations.ts`).
+- **Loading placeholders (since 2026-12-29):** the user wants skeletons (`apps/web/components/skeletons.tsx`) only for
+  server content inside a page, never for the sidebar, top bar or page frame. Sections must not appear
+  late and push the page down.
+- **Quickstarts (since 2026-12-29):** 50 templates in `apps/web/lib/quickstarts.ts`, chosen by the teaching profile
+  (lecturers don't get school lessons) and shuffled on each load and sign-in. Prompts must start at once
+  (`quickstarts.test.ts`); pictures come from `apps/web/scripts/draw-quickstarts.mts`.
+- **AI labels (since 2026-12-29):** Leo looks at a picture of the model first and fills in topic, audiences (several
+  allowed) and number of labels, with three ideas to choose from (`studio.labels`).
+- **Voice (since 2026-12-29):** every Read aloud goes through `useVoice()` / `<ListenButton>` (`apps/web/lib/voice.tsx`): AI voice
+  through `POST /voice` (the AI worker's `speech` job), the device's voice as fallback. Never call `speechSynthesis` elsewhere. Shared
+  recordings are in `voice_clips` (migration 12). There is no speech-to-text service, so the site can't listen. People pick a voice for each language in Settings > Voice
+  (`users.learning_profile.voices`); it is the listener's choice, not the lesson's.
+- **Slide labels (since 2026-12-29):** show a slide's `step` only through `slideLabel()`; learners must never see layout or
+  planning names ("Hero visual"). Leo writes a topic label for each new slide.
+- **Model Lab (since 2026-12-29):** `/workspace/model-lab` is the list of the person's models; importing is `/workspace/model-lab/new`.
+- **3D tools hide the sidebar (since 2026-12-29):** Model Lab, Build Simulation and Experience Gallery open with the sidebar
+  collapsed to its icon rail; the person's own setting returns on leaving (`agent-workspace-shell.tsx`).

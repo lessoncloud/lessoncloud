@@ -11,6 +11,7 @@ import { simLayer, type SimLayer as Sim } from '@lessoncloud/types/scene';
 import { SimStore } from '../lib/sim/runtime';
 import { SimLayer } from './sim/sim-layer';
 import { SimPanel } from './sim/sim-panel';
+import { ListenButton } from './listen-button';
 import { useXRKit, XRExportRoot, XRStage, type XRPanelExtra } from './xr/xr-kit';
 import { XRButtons, XROverlay } from './xr/xr-buttons';
 import { useXRMode } from './xr/xr-context';
@@ -168,8 +169,13 @@ function Playback({
 export function ExperiencePlayer({
   experience,
   onClose,
+  handoffNote,
+  handoffUrl,
 }: {
   experience: Experience;
+  handoffNote?: string;
+  /** What the QR code opens, when it isn't this page (a public link, for example). */
+  handoffUrl?: string;
   onClose?: () => void;
 }) {
   const { tour, animations } = experience;
@@ -302,7 +308,7 @@ export function ExperiencePlayer({
             {labels ? 'Hide' : 'Show'} labels
           </button>
         )}
-        <XRButtons kit={kit} />
+        <XRButtons kit={kit} handoffNote={handoffNote} handoffUrl={handoffUrl} />
         {onClose && <button onClick={onClose}>Close</button>}
       </div>
       <div className={css.panel}>
@@ -375,6 +381,7 @@ export function ExperiencePlayer({
               <div key={index} aria-live="polite">
                 <strong>{step.title}</strong>
                 <p>{step.note}</p>
+                <ListenButton text={`${step.title}. ${step.note ?? ''}`} />
                 {step.question && (
                   <>
                     <b>{step.question}</b>{' '}

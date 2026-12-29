@@ -8,6 +8,7 @@ import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import type { TeamList, TeachingTeam } from '@/lib/teaching-teams';
 import { LearningLayout, Panel, Notice, action, primaryAction, control } from '@/components/learning-ui';
+import { CardsSkeleton } from '@/components/skeletons';
 
 export default function TeamsPage() {
   const { session } = useSession();
@@ -31,7 +32,7 @@ export default function TeamsPage() {
   return (
     <LearningLayout title="Teaching teams" description="Create and share lesson outlines with colleagues.">
       {list.error && <Notice error>{list.error.message}</Notice>}
-      {list.isPending && <Notice>Loading teams…</Notice>}
+      {list.isPending && <CardsSkeleton label="Loading teams…" count={3} />}
       {data && !data.ready && <Notice>Teaching teams are awaiting platform setup.</Notice>}
       {change.error && <Notice error>{change.error.message}</Notice>}
       {!list.isPending && !data?.teams.length && (

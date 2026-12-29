@@ -1,10 +1,13 @@
 'use client';
 
 import { AiNote } from './ai-note';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { Check, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Check, Loader2, Plus, RefreshCw, Shapes, Sparkles, Sprout, Workflow, X } from 'lucide-react';
 import { ApiRequestError, apiFetch } from '../lib/api';
+import { snapshotModel } from '../lib/model-snapshot';
+import { GRADES } from '../lib/pioneers';
+import { usePioneer } from '../lib/use-pioneer';
 
 export type AiLabelHit = {
   position: THREE.Vector3;
@@ -151,6 +154,41 @@ export function placeAiLabels(
   return placed;
 }
 
+const MOST_LABELS = 12;
+type Focus = 'parts' | 'process' | 'real_life';
+type Suggestion = {
+  summary: string;
+  ideas: { focus: Focus; topic: string; audiences: string[]; count: number }[];
+};
+const FOCUSES: Record<Focus, { label: string; icon: typeof Shapes }> = {
+  parts: { label: 'Name the parts', icon: Shapes },
+  process: { label: 'How it works', icon: Workflow },
+  real_life: { label: 'In real life', icon: Sprout },
+};
+const LEVELS = [
+  ...Array.from({ length: 7 }, (_, i) => `Class ${i + 6}`),
+  'Diploma',
+  'Undergraduate',
+  'Postgraduate',
+];
+/** Where the example pins sit on the picture, as percentages. */
+const PIN_SPOTS = [[50, 42], [33, 55], [66, 60], [40, 28], [63, 30], [50, 70], [27, 38], [75, 45], [36, 72], [64, 75], [50, 18], [22, 62]];
+
+// Leo looks at each model once: opening the dialog again shows the same ideas and costs nothing.
+const studied = new WeakMap<THREE.Object3D, Map<string, Promise<Suggestion>>>();
+function study(scene: THREE.Object3D, body: Record<string, unknown>, again: boolean) {
+  const answers = studied.get(scene) ?? new Map<string, Promise<Suggestion>>();
+  studied.set(scene, answers);
+  const key = `${body.title}|${body.language}`;
+  const known = answers.get(key);
+  if (known && !again) return known;
+  const asked = apiFetch<Suggestion>('/learning/studio/labels/suggest', { method: 'POST', body });
+  answers.set(key, asked);
+  asked.catch(() => answers.get(key) === asked && answers.delete(key));
+  return asked;
+}
+const listOf = (text: string) => text.split(',').map((item) => item.trim()).filter(Boolean);
+
 type Props = {
   scene: THREE.Object3D;
   modelTitle: string;
@@ -183,11 +221,20 @@ export function StudioAiLabels({
 }: Props) {
   const parts = useMemo(() => modelPartNames(scene), [scene]);
   const [topic, setTopic] = useState(presetTopic);
-  const [audience, setAudience] = useState(presetAudience);
-  // A scan or a single-piece model has no parts to point at, so a few well-placed labels beat many
-  // guessed ones. Models with named parts get one label per part, up to 6.
-  const maxCount = parts.length >= 4 ? 12 : 5;
-  const [count, setCount] = useState(() => (parts.length >= 4 ? Math.min(parts.length, 6) : 3));
+  const [audiences, setAudiences] = useState(() => listOf(presetAudience));
+  const [customLevel, setCustomLevel] = useState('');
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [picture, setPicture] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  // True from the first moment, so nothing can be sent before Leo's suggestions are in.
+  const [studying, setStudying] = useState(!autoStart);
+  const [studyError, setStudyError] = useState('');
+  // Once the teacher types or picks something, Leo's ideas wait to be chosen instead of filling in.
+  const touched = useRef(!!(presetTopic || presetAudience));
+  const teaching = usePioneer();
+  // Leo says how many labels suit the model; null until then, or until the teacher sets a number.
+  const [count, setCount] = useState<number | null>(null);
+  const countTouched = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [labels, setLabels] = useState<AiLabel[] | null>(null);
@@ -204,6 +251,76 @@ export function StudioAiLabels({
     // Runs once, when the panel opens.
   }, []);
 
+  // Leo looks at the model as the dialog opens, once the teacher's own levels are known.
+  const profileReady = !teaching.isPending;
+  useEffect(() => {
+    if (autoStart || !profileReady) return;
+    let active = true;
+    void lookAtModel(false, () => active);
+    return () => {
+      active = false;
+    };
+  }, [profileReady]);
+
+  async function lookAtModel(again: boolean, wanted: () => boolean = () => true) {
+    setStudying(true);
+    setStudyError('');
+    // Let the dialog appear before the picture is drawn.
+    await new Promise((done) => setTimeout(done, 60));
+    if (!wanted()) return;
+    const image = picture ?? snapshotModel(scene);
+    setPicture(image);
+    try {
+      const grades = teaching.data?.profile?.grades ?? [];
+      const found = await study(
+        scene,
+        {
+          title: modelTitle.trim().slice(0, 300) || '3D model',
+          language,
+          parts,
+          most: MOST_LABELS,
+          teaches: GRADES.filter((grade) => grades.includes(grade.value)).map((grade) => grade.label),
+          ...(image ? { picture: image } : {}),
+        },
+        again,
+      );
+      if (!wanted()) return;
+      setSuggestion(found);
+      if (!touched.current && found.ideas[0]) choose(found.ideas[0]);
+      else if (!countTouched.current && found.ideas[0]) setCount(found.ideas[0].count);
+    } catch (cause) {
+      if (wanted())
+        setStudyError(cause instanceof ApiRequestError ? cause.message : 'Leo couldn’t look at the model just now.');
+    } finally {
+      if (wanted()) setStudying(false);
+    }
+  }
+
+  function choose(idea: Suggestion['ideas'][number]) {
+    setFocus(idea.focus);
+    setTopic(idea.topic);
+    setAudiences(idea.audiences);
+    setCount(idea.count);
+    countTouched.current = false;
+  }
+  const chosenIdea = suggestion?.ideas.find((idea) => idea.topic === topic && idea.focus === focus);
+  const suggestedCount = (chosenIdea ?? suggestion?.ideas[0])?.count ?? null;
+  function toggleLevel(level: string) {
+    touched.current = true;
+    setAudiences((now) => (now.includes(level) ? now.filter((item) => item !== level) : [...now, level]));
+  }
+  function addLevel() {
+    const added = listOf(customLevel);
+    if (!added.length) return;
+    touched.current = true;
+    setAudiences((now) => [...new Set([...now, ...added])]);
+    setCustomLevel('');
+  }
+  /** Leo's levels and the teacher's own first, then the usual ones. */
+  const levels = [
+    ...new Set([...(suggestion?.ideas.flatMap((idea) => idea.audiences) ?? []), ...listOf(presetAudience), ...audiences, ...LEVELS]),
+  ].sort((a, b) => levelRank(a) - levelRank(b));
+
   async function generate() {
     setBusy(true);
     setError('');
@@ -213,9 +330,11 @@ export function StudioAiLabels({
         body: {
           title: modelTitle.trim().slice(0, 300) || '3D model',
           ...(topic.trim() ? { topic: topic.trim() } : {}),
-          ...(audience.trim() ? { audience: audience.trim() } : {}),
+          ...(audiences.length ? { audience: audiences.join(', ').slice(0, 200) } : {}),
+          ...(focus ? { focus } : {}),
           language,
-          count,
+          // Without a number, Leo decides while writing.
+          ...(count ? { count } : {}),
           parts,
           existing: existing.map((item) => item.label).slice(0, 100),
         },
@@ -279,42 +398,153 @@ export function StudioAiLabels({
           </div>
         ) : !labels ? (
           <div className="studio-ai-form">
-            <p>
-              The AI writes labels for <strong>{modelTitle || 'this model'}</strong> and places each one on
-              the part it describes. You can drag any pin afterwards.
-            </p>
+            <div className="studio-ai-look" data-studying={studying || undefined}>
+              <div className="studio-ai-picture" aria-hidden>
+                {picture && <img src={picture} alt="" />}
+                {studying && <i className="studio-ai-scan" />}
+                {!studying &&
+                  PIN_SPOTS.slice(0, count ?? 0).map(([left, top], index) => (
+                    <b key={index} style={{ left: `${left}%`, top: `${top}%`, '--n': index } as CSSProperties}>
+                      {index + 1}
+                    </b>
+                  ))}
+              </div>
+              <div role="status">
+                <small>{studying ? 'Leo is looking at' : suggestion ? 'Leo sees' : 'Your model'}</small>
+                <strong>{suggestion && !studying ? suggestion.summary : modelTitle || 'this model'}</strong>
+                {studying ? (
+                  <span>Working out what it can teach, and to whom…</span>
+                ) : studyError ? (
+                  <span>{studyError} You can fill this in yourself.</span>
+                ) : null}
+                {!studying && (suggestion || studyError) && (
+                  <button type="button" onClick={() => void lookAtModel(true)} disabled={busy}>
+                    <RefreshCw size={12} /> {suggestion ? 'New ideas' : 'Try again'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {(studying || suggestion) && (
+              <div className="studio-ai-ideas" role="group" aria-label="Ideas from Leo">
+                {studying
+                  ? Object.values(FOCUSES).map((item) => (
+                      <div key={item.label} className="studio-ai-idea" data-waiting aria-hidden>
+                        <small>
+                          <item.icon size={13} /> {item.label}
+                        </small>
+                        <i />
+                        <i />
+                      </div>
+                    ))
+                  : suggestion!.ideas.map((idea, index) => {
+                      const { label, icon: IdeaIcon } = FOCUSES[idea.focus];
+                      const chosen = topic === idea.topic && focus === idea.focus;
+                      return (
+                        <button
+                          key={index}
+                          type="button"
+                          className="studio-ai-idea"
+                          aria-pressed={chosen}
+                          disabled={busy}
+                          onClick={() => {
+                            touched.current = true;
+                            choose(idea);
+                          }}
+                        >
+                          <small>
+                            <IdeaIcon size={13} /> {label}
+                          </small>
+                          <strong>{idea.topic}</strong>
+                          <span>
+                            {[...idea.audiences, `${idea.count} labels`].join(' · ')}
+                          </span>
+                        </button>
+                      );
+                    })}
+              </div>
+            )}
+
             <label>
-              Lesson topic <small>optional</small>
+              Lesson topic
               <input
                 value={topic}
                 maxLength={500}
-                placeholder="e.g. How a microscope magnifies"
-                onChange={(event) => setTopic(event.target.value)}
+                placeholder={studying ? 'Leo is thinking of one…' : 'e.g. How a microscope magnifies'}
+                onChange={(event) => {
+                  touched.current = true;
+                  setTopic(event.target.value);
+                }}
               />
             </label>
-            <label>
-              Class or audience <small>optional</small>
-              <input
-                value={audience}
-                maxLength={200}
-                placeholder="e.g. Class 8"
-                onChange={(event) => setAudience(event.target.value)}
-              />
-            </label>
-            <label>
-              How many labels
-              <div className="studio-ai-count">
+            <fieldset className="studio-ai-levels">
+              <legend>
+                Class or audience <small>choose any that apply</small>
+              </legend>
+              {levels.map((level) => (
+                <button key={level} type="button" aria-pressed={audiences.includes(level)} onClick={() => toggleLevel(level)}>
+                  {audiences.includes(level) && <Check size={12} />}
+                  {level}
+                </button>
+              ))}
+              <span>
                 <input
+                  value={customLevel}
+                  maxLength={60}
+                  placeholder="Add another"
+                  aria-label="Add another class or audience"
+                  onChange={(event) => setCustomLevel(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return;
+                    event.preventDefault();
+                    addLevel();
+                  }}
+                  onBlur={addLevel}
+                />
+                <Plus size={13} aria-hidden />
+              </span>
+            </fieldset>
+            <div className="studio-ai-amount">
+              <span>
+                <label htmlFor="studio-ai-amount">How many labels</label>
+                <small role="status">
+                  {studying && !countTouched.current
+                    ? 'Leo is counting what’s worth pointing out…'
+                    : suggestedCount === null
+                      ? count === null && 'Leo decides, unless you set a number'
+                      : count === suggestedCount
+                        ? `Leo suggests ${suggestedCount} for this model`
+                        : null}
+                </small>
+                {!studying && suggestedCount !== null && count !== suggestedCount && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      countTouched.current = false;
+                      setCount(suggestedCount);
+                    }}
+                  >
+                    Use Leo’s {suggestedCount}
+                  </button>
+                )}
+              </span>
+              <div className="studio-ai-count" data-auto={count === null || undefined}>
+                <input
+                  id="studio-ai-amount"
                   type="range"
                   className="studio-range"
                   min={1}
-                  max={maxCount}
-                  value={count}
-                  onChange={(event) => setCount(Number(event.target.value))}
+                  max={MOST_LABELS}
+                  value={count ?? 1}
+                  aria-valuetext={count === null ? 'Leo decides' : undefined}
+                  onChange={(event) => {
+                    countTouched.current = true;
+                    setCount(Number(event.target.value));
+                  }}
                 />
-                <b>{count}</b>
+                <b>{count ?? '–'}</b>
               </div>
-            </label>
+            </div>
           </div>
         ) : (
           <ol className="studio-ai-results">
@@ -341,14 +571,18 @@ export function StudioAiLabels({
 
         <footer>
           {!labels ? (
-            <button type="button" className="studio-btn-primary studio-btn-block" onClick={generate} disabled={busy}>
+            <button type="button" className="studio-btn-primary studio-btn-block" onClick={generate} disabled={busy || studying}>
               {busy ? (
                 <>
                   <Loader2 size={14} className="studio-ai-spin" /> Writing labels…
                 </>
+              ) : studying ? (
+                <>
+                  <Loader2 size={14} className="studio-ai-spin" /> Leo is getting ready…
+                </>
               ) : (
                 <>
-                  <Sparkles size={14} /> Write {count} labels
+                  <Sparkles size={14} /> {count === null ? 'Write labels' : `Write ${count} ${count === 1 ? 'label' : 'labels'}`}
                 </>
               )}
             </button>
@@ -370,6 +604,15 @@ export function StudioAiLabels({
         </footer>
     </Wrapper>
   );
+}
+
+/** School classes in order, then college and university. */
+function levelRank(level: string) {
+  const grade = /^(?:class|grade)\s*(\d+)/i.exec(level);
+  if (grade) return Number(grade[1]);
+  if (/diploma/i.test(level)) return 20;
+  if (/post|master|m\.?sc|ph\.?d/i.test(level)) return 40;
+  return 30;
 }
 
 function DialogShell({ busy, onClose, children }: { busy: boolean; onClose: () => void; children: ReactNode }) {

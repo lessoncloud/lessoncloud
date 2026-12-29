@@ -7,7 +7,7 @@ import { Box, Check, Search, X, ArrowUpRight } from 'lucide-react';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { action } from './learning-ui';
 import { LibraryModelPreview } from './library-model-preview';
-import { LoadingState } from './orbit-loader';
+import { CardsSkeleton } from './skeletons';
 interface Item {
   thumbnailUrl?: string | null;
   modelUrl?: string;
@@ -152,7 +152,7 @@ export function ModelPicker({
             The previous model is unavailable in this workspace. Choose another or remove it.
           </p>
         )}
-        {models.isPending && <LoadingState label="Finding your models…" />}
+        {models.isPending && <CardsSkeleton label="Finding your models…" count={3} />}
         {models.error && (
           <p role="alert">
             Models could not load.{' '}

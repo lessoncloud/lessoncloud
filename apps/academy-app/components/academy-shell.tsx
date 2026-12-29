@@ -44,7 +44,10 @@ export function AcademyShell({ children }: { children: ReactNode }) {
       <footer className="border-t border-hairline">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-ink-dim">
           <Link href="/profile">My Academy profile</Link>
-          <span>3D in Every Classroom</span>
+          <span className="flex items-center gap-2">
+            <img src="/logo/lessoncloud-wordmark.svg" alt="LessonCloud" height={18} className="h-[18px] w-auto" />
+            3D in Every Classroom
+          </span>
         </div>
       </footer>
     </div>

@@ -80,6 +80,8 @@ import { cn } from '../lib/cn';
 import { clearTrace, traceAt, traced, traceNote, traceTurn } from '../lib/harness-trace';
 import { buildSimulationPath, modelLabPath, simulationBuilderPath } from '../lib/studio-paths';
 import { createLessonPath } from '../lib/workspace-nav';
+import { BrandLogo } from './brand-logo';
+import { ListenButton } from './listen-button';
 import st from './lesson-studio.module.css';
 import type { AgentActivityStep } from './agent-activity';
 import { Button } from './ui/button';
@@ -1617,6 +1619,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
         disabled={busy || writing}
         start={attachButton}
       />
+      <AiNote className={st.note} />
     </div>
   );
 
@@ -1667,8 +1670,10 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
   return (
     <div className={st.studio}>
       <header className={st.bar}>
-        <Link href="/workspace" className={st.quiet} aria-label="Back to Home">
-          <ChevronLeft size={18} aria-hidden /> <span>Home</span>
+        <Link href="/workspace" className={st.brand} aria-label="LessonCloud, back to Home" title="Back to Home">
+          <ChevronLeft size={18} aria-hidden />
+          <BrandLogo kind="mark" size={32} />
+          <span>LessonCloud</span>
         </Link>
         <p className={st.topic}>{session.outline?.title ?? session.brief?.topic ?? ''}</p>
         {!empty && (
@@ -1695,6 +1700,9 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
         <section className={st.chat} ref={messages} aria-label="Chat with Leo" data-empty={empty || undefined}>
           {empty ? (
             <div className={st.welcome}>
+              <div className={st.welcomeMark} aria-hidden>
+                <OrbitMark size={84} tempo="wait" />
+              </div>
               <h1>What do you want to teach?</h1>
               {loadError && (
                 <ErrorNote
@@ -1717,7 +1725,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
               <div className={st.messages} aria-live="polite">
                 {loadError && <ErrorNote message={loadError} />}
                 {said.map((entry) => (
-                  <div key={entry.id} className={st.said}>
+                  <div key={entry.id} className={st.said} data-leo={entry.kind === 'agent' || undefined}>
                     {viewEntry(entry.kind === 'activity' ? { ...entry, plan: undefined } : entry)}
                     {entry.kind === 'agent' && entry.links && (entry === newest || entry.links.some((l) => l.href)) && (
                       <div className={st.choices}>
@@ -2154,6 +2162,7 @@ function GuidedSteps({
                   placeholder="Ask for a change…"
                   disabled={busy}
                 />
+                <AiNote className={st.note} />
               </div>
             )}
           </div>
@@ -2779,7 +2788,12 @@ function EntryView({
         </div>
       );
     case 'agent':
-      return <p className="text-[15px] leading-relaxed text-ink">{entry.text}</p>;
+      return (
+        <>
+          <p className="text-[15px] leading-relaxed text-ink">{entry.text}</p>
+          <ListenButton text={entry.text} className="mt-1 -ml-2" />
+        </>
+      );
     case 'activity':
       if (entry.plan && !entry.done && !entry.failed) return <PlanningCard {...entry.plan} />;
       return (

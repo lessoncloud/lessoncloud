@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { ShieldCheck, KeyRound, Users, Building2, LockKeyhole } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
 import { LearningLayout, Notice, Panel, control, action } from '../../../components/learning-ui';
-import { LoadingState } from '@/components/orbit-loader';
+import { PanelsSkeleton, RowsSkeleton } from '@/components/skeletons';
 interface Access {
   granted: boolean;
   role: string | null;
@@ -106,7 +106,7 @@ export default function PlatformPage() {
       title="Admin Panel"
       description="Manage institutions and individual accounts. This authority is separate from workspace membership."
     >
-      {access.isPending && <LoadingState label="Checking platform access…" />}
+      {access.isPending && <PanelsSkeleton label="Checking platform access…" />}
       {(error || access.error || overview.error) && (
         <Notice error>{error || access.error?.message || overview.error?.message}</Notice>
       )}
@@ -336,7 +336,7 @@ export default function PlatformPage() {
                   placeholder="Name or sign-in email"
                 />
               </label>
-              {people.isPending && <LoadingState label="Loading accounts…" />}
+              {people.isPending && <RowsSkeleton label="Loading accounts…" />}
               {people.error && <Notice error>{people.error.message}</Notice>}
               <div className="platform-workspaces">
                 {people.data?.pages

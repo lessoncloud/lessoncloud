@@ -14,7 +14,7 @@ import Link from 'next/link';
 
 import { MarketFooter, MarketHeader } from '../components/market-shell';
 import { buttonVariants } from '../components/ui/button';
-import { CubeIcon } from '../components/ui/icons';
+import { OrbitMark } from '../components/orbit-loader';
 
 export default function NotFound() {
   return (
@@ -54,15 +54,14 @@ export default function NotFound() {
               </div>
             </div>
 
-            {/* A single large mark, bled off the right edge. A 404 has no content to offer, so the
-                composition carries the weight instead of a wall of apology. */}
-            <CubeIcon
+            {/* 404 with the logo's planet as the zero, its moon still going round. */}
+            <div
               aria-hidden
-              className="pointer-events-none absolute -right-16 top-1/2 hidden -translate-y-1/2 text-brand opacity-[0.07] lg:block"
-              width={420}
-              height={420}
-              strokeWidth={0.4}
-            />
+              className="pointer-events-none absolute right-6 top-1/2 hidden -translate-y-1/2 items-center text-[190px] font-bold leading-none tracking-[-0.05em] text-ink lg:flex"
+            >
+              4
+              <OrbitMark size={230} tempo="wait" className="mx-1" />4
+            </div>
           </div>
         </div>
       </main>

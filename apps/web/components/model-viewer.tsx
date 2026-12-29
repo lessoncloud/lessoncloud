@@ -31,6 +31,7 @@ import type { CaptureLearningViews, LearningModelView } from '../lib/model-learn
  * browser decoded from the bytes in the gateway. Those are different claims and the difference is
  * the point.
  */
+import { extendDreiLoader } from '../lib/gltf-specular';
 import { hotspotAnchor } from '../lib/model-hotspots';
 import { SceneLabel } from './scene-label';
 import { useXRKit, XRExportRoot, XRStage } from './xr/xr-kit';
@@ -842,7 +843,7 @@ function GlbModel(props: FormatModelProps) {
 }
 
 function GlbFileModel({ url, onExperience, ...rest }: FormatModelProps) {
-  const { scene, animations, parser } = useGLTF(url);
+  const { scene, animations, parser } = useGLTF(url, true, true, extendDreiLoader);
   useEffect(() => {
     if (!onExperience) return;
     const experience = getExperience(scene, animations);

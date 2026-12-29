@@ -1068,6 +1068,19 @@ model ContentThumbnail {
   @@map("content_thumbnails")
 }
 
+/// Recordings of the AI voice (migration 12), read and written by apps/web/server/api/modules/voice.
+model VoiceClip {
+  clipKey String @id @map("clip_key") @db.Char(64)
+  language String @db.VarChar(10)
+  voice String @db.VarChar(40)
+  mime String @default("audio/wav") @db.VarChar(40)
+  bytes Int @db.UnsignedInt
+  audio String @db.MediumText
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  @@index([createdAt],map:"voice_clips_created")
+  @@map("voice_clips")
+}
+
 /// Admin edits to email templates (migration 11); defaults live in packages/db/src/email-templates.ts.
 model EmailTemplate {
   templateKey String @id @map("template_key") @db.VarChar(60)

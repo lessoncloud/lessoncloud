@@ -150,11 +150,18 @@ export async function privateLibraryRoutes(app: ApiApp, { env }: { env: ApiEnv }
         }),
       )
     ).map(({ metadata, ...model }) => {
-      const { annotationStudio: _studio, scene: _scene, ...lightweight } = (metadata ?? {}) as Record<
+      const { annotationStudio, scene: _scene, ...lightweight } = (metadata ?? {}) as Record<
         string,
         unknown
       >;
-      return { ...model, metadata: lightweight };
+      // So pages don't ask for a picture that was never saved.
+      const hasPicture = !!(
+        (annotationStudio as { thumbnail?: string } | null | undefined)?.thumbnail ||
+        lightweight.thumbnailLink ||
+        lightweight.viewsSourceId ||
+        lightweight.thumbnail
+      );
+      return { ...model, hasPicture, metadata: lightweight };
     }),
   }));
   app.post('/learning/library/upload-intent', auth, async (request, reply) => {

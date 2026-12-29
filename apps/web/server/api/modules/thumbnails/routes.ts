@@ -19,7 +19,7 @@ const params = z.object({ type: z.enum(['lesson', 'scene']), id: z.string().uuid
 /**
  * Cover pictures. A lesson's picture is found by its lesson or any of its releases (Discover and
  * the lesson lists use release ids); anyone may see it once the lesson is public on Discover,
- * otherwise only its workspace. A simulation's picture is for its workspace only.
+ * otherwise only its workspace. A simulation's picture is public while it is listed publicly.
  */
 export async function thumbnailRoutes(app: ApiApp): Promise<void> {
   const auth = { preHandler: app.authenticate };
@@ -38,8 +38,11 @@ export async function thumbnailRoutes(app: ApiApp): Promise<void> {
             params: [id, id],
           }
         : {
-            sql: `SELECT image, mime, tenant_id, CAST(UNIX_TIMESTAMP(updated_at) * 1000 AS UNSIGNED), 0
-              FROM content_thumbnails WHERE target_type = 'scene' AND target_id = ?`,
+            sql: `SELECT c.image, c.mime, c.tenant_id, CAST(UNIX_TIMESTAMP(c.updated_at) * 1000 AS UNSIGNED),
+                EXISTS (SELECT 1 FROM learning_sources s
+                  WHERE s.id = c.target_id AND JSON_EXTRACT(s.metadata, '$.listed') IS NOT NULL
+                    AND JSON_EXTRACT(s.metadata, '$.shareNonce') IS NOT NULL)
+              FROM content_thumbnails c WHERE c.target_type = 'scene' AND c.target_id = ?`,
             params: [id],
           },
     ]);

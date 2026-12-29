@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { withSpecularGlossiness } from './gltf-specular';
 import type { Credit } from './annotation-studio';
 import type { SimLayer } from '@lessoncloud/types/scene';
 
@@ -131,7 +132,7 @@ export async function readModel(file: Blob) {
     if (!/^(blob:|data:)/.test(url)) throw new Error('Use a GLB with embedded textures.');
     return url;
   });
-  const { scene, animations } = await new GLTFLoader(manager).parseAsync(
+  const { scene, animations } = await withSpecularGlossiness(new GLTFLoader(manager)).parseAsync(
     await file.arrayBuffer(),
     '',
   );

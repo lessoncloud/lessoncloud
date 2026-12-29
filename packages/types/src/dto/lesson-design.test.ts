@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LESSON_CATEGORIES, classifyTopic, classificationSchema, bloomLevels, inferBloom, sectionBloom } from './lesson-design';
-import { guidedSlides, teachingLayouts, teachingSlide, type TeachingLayout } from './slide-layouts';
+import { guidedSlides, slideLabel, teachingLayouts, teachingSlide, type TeachingLayout } from './slide-layouts';
 import { lessonGoalSchema, fallbackOutline, confirmedOutlineSchema } from './lesson-wizard';
 import { lessonPlanSchema, lessonPlanRequestSchema } from './lesson-plan';
 import { lessonTemplate } from './lesson-template';
@@ -84,4 +84,16 @@ test('purpose overrides subject and prediction checks keep the key and hide enri
   const votes = deck.slides.flatMap(s => s.blocks.filter(b => b.kind === 'vote'));
   assert.equal(votes[0]?.answer,undefined);
   assert.equal(votes[1]?.answer,1);
+});
+
+test('slides never show planning words to the class', () => {
+  for (const id of Object.keys(teachingLayouts) as TeachingLayout[]) {
+    const { step } = teachingSlide(id, 'Plant growth', 'A fact.', []);
+    assert.notEqual(step, teachingLayouts[id]);
+    assert.equal(slideLabel(step), step);
+  }
+  assert.equal(slideLabel('Hero visual'), 'First look');
+  assert.equal(slideLabel('Your reasoning'), 'Explain it yourself');
+  assert.equal(slideLabel('Detail 2'), 'Look closer');
+  assert.equal(slideLabel('Counting Planets'), 'Counting Planets');
 });

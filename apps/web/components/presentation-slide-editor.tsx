@@ -25,6 +25,7 @@ import {
   scaffoldDeck,
   slideScenes,
   sceneFor,
+  slideLabel,
   teachingLayouts,
   teachingSlide,
   type TeachingLayout,
@@ -308,7 +309,7 @@ export function PresentationSlideEditor({
               tabIndex={0}
               className="presentation-slide-thumb"
               aria-current={index === slideIndex ? 'true' : undefined}
-              aria-label={`Slide ${index + 1}: ${item.step || item.question}`}
+              aria-label={`Slide ${index + 1}: ${slideLabel(item.step) || item.question}`}
               onClick={() => setSlideIndex(index)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
@@ -326,7 +327,7 @@ export function PresentationSlideEditor({
                   model={hasModel ? <span className="deck-thumb-model" aria-hidden>{isPicture ? <ImageIcon size={96} /> : <Box size={96} />}</span> : undefined}
                 />
               </ScaledSlide>
-              <span className="presentation-slide-thumb-caption"><b>{index + 1}</b>{item.step || `Slide ${index + 1}`}</span>
+              <span className="presentation-slide-thumb-caption"><b>{index + 1}</b>{slideLabel(item.step) || `Slide ${index + 1}`}</span>
             </div>
           ))}
           <button type="button" className="presentation-add-thumb" onClick={addSlide} disabled={deck.slides.length >= 6}>

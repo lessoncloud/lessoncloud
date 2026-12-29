@@ -41,6 +41,7 @@ import { learningAssetPickerRoutes } from './modules/learning/model-picker';
 import { lessonPlanRoutes } from './modules/lesson-plans/routes';
 import { learningHubRoutes } from './modules/learning-hub/routes';
 import { analyticsRoutes } from './modules/analytics/routes';
+import { voiceRoutes } from './modules/voice/routes';
 import { configureCookieDomain } from './lib/cookies';
 
 const API_VERSION = '2.0.0';
@@ -283,6 +284,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(feedbackRoutes, { prefix: '/api/v1' });
   await app.register(pioneerRoutes, { prefix: '/api/v1' });
   await app.register(thumbnailRoutes, { prefix: '/api/v1' });
+  await app.register(voiceRoutes, { prefix: '/api/v1', env });
   await app.register(academyRoutes, { prefix: '/api/v1', env });
   // FR-6.5 — polling for any long-running operation, and FR-12.3 — API key management.
   await app.register(jobRoutes, { prefix: '/api/v1' });

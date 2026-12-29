@@ -15,6 +15,7 @@ import {
 import { useTrace } from '../lib/harness-trace';
 import { HarnessBoard, lightFromTask, NodeDetail, type Light, type NodeState } from './harness-map';
 import s from './harness-requests.module.css';
+import { PanelsSkeleton } from './skeletons';
 
 const byId = new Map(HARNESS_NODES.map((n) => [n.id, n]));
 const OUTCOME = { working: 'Running', done: 'Done', rules: 'No AI needed', failed: 'Failed' } as const;
@@ -131,12 +132,11 @@ export function HarnessRequests() {
   const request = requests.find((r) => r.id === chosen) ?? requests[0];
   const node = picked ? byId.get(picked) : undefined;
 
+  if (!request && data.isLoading) return <PanelsSkeleton label="Loading your requests…" />;
   if (!request)
     return (
       <p className={s.empty} role="status">
-        {data.isLoading
-          ? 'Loading your requests…'
-          : data.isError
+        {data.isError
             ? `Your requests couldn’t be loaded. ${(data.error as Error).message}`
             : 'No requests in the last day. Ask Leo something in another tab, and it appears here.'}
       </p>

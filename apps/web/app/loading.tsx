@@ -1,5 +1,5 @@
-import { LoadingState } from '@/components/orbit-loader';
+import { Splash } from '@/components/skeletons';
 
 export default function Loading() {
-  return <LoadingState className="!min-h-dvh !gap-0" variant="page" label="Opening LessonCloud…" />;
+  return <Splash />;
 }
