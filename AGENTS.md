@@ -226,5 +226,12 @@ when it stops being true. Never put secrets here.
   closed and reopened through `apps/web/lib/editor-panels.ts` and `<PanelHandle>`, and remembered in the browser; Focus closes them all.
   The slide gets the most room. Children of the scrolling middle column need `flex-shrink: 0`, or they are squashed and cut off with
   no scrollbar. On phones the whole editor is one scrolling page.
+- **Sources and learning pictures (since 2026-12-29):** a lesson must say what it is made from: `definition.references` (textbook pages from the
+  AI worker's `books`; 3D model credits filled in by `validatePlan` on each save), shown by `<LessonReferences>` in the editor, Study and the
+  public lesson. My sources lists everything used (`GET /learning/used-assets`, `collectUsed` in `packages/types`). The user wants AI pictures
+  to teach, not decorate: `parts`, `steps` or `compare`, with names as page text, never drawn. Vision answers can't be trusted on their own:
+  told the name, the model agrees with a wrong point, so keep the blind check (`pictures.verify`). All pictures are shown at 16:9.
+- **JSON in raw queries (since 2026-12-29):** MySQL returns `JSON_EXTRACT`/`JSON_ARRAYAGG` values from `$queryRaw` already read; `JSON.parse`
+  on them throws. Only parse when `typeof value === 'string'`, or select `CAST(... AS CHAR)`.
 - **`npm install` and Prisma (since 2026-12-29):** `packages/db/scripts/generate-client.mjs` generates the client only when the schema or the
   Prisma version changed. If it says a program has the client open, stop the dev servers and run it again. Use Node 20 to 24.

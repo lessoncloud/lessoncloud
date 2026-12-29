@@ -672,14 +672,18 @@ async function drawPictures(
     .slice(0, max - kept);
   if (!wanted.length) return drawn;
   await progress('pictures', 'Drawing pictures', 'working');
-  await Promise.all(
-    wanted.map(async ({ section, picture: plan }) => {
+  // Two at a time: a few workers serve everyone, and the slides are being written meanwhile.
+  const waiting = [...wanted];
+  const drawNext = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const { section, picture: plan } = next;
       const picture = await drawPicture(at('slides', `Picture: ${section.title}`), plan, briefing.audience);
-      if (!picture) return;
+      if (!picture) continue;
       drawn.set(section.id, picture);
       await progress('pictures', 'Drawing pictures', 'working', { item: `${section.title}: ${picture.title}`.slice(0, 200) });
-    }),
-  );
+    }
+  };
+  await Promise.all([drawNext(), drawNext()]);
   await progress('pictures', 'Drawing pictures', 'complete', {
     detail: drawn.size > kept ? `${drawn.size - kept} drawn and checked` : 'none was good enough to teach with',
   });

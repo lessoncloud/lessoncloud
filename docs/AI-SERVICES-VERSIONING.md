@@ -33,8 +33,9 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.11.0` | `1.10.0` | `LessonPlan` output `4` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.12.0` | `1.11.0` | `LessonPlan` output `5` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
+| `lesson.picture` | `1.0.1` | `1.0.1` | Picture visual with `form`, `labels`, `caption` | `LEARNING_PICTURE_VERSION`. `apps/web/server/api/modules/learning-agent/pictures.ts`: plan, draw, check, find and verify a section's learning picture, for the lesson writer and for the editor (`POST /learning/pictures`). Provenance is kept with the picture's row. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
 | `lesson.outline` | `1.4.0` | `1.4.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
 | `lesson.chat` | `1.0.0` | `1.0.0` | Reading 1 (`{ kind, reply }`) | `LESSON_CHAT_VERSION`. `converse` in `apps/web/server/api/modules/learning-agent/lesson-wizard.ts` (route `POST /learning/lesson-wizard/turn`). Leo reads whether a message is a question, a change or a model search, and answers questions. Nothing it writes is saved in a lesson. |
@@ -100,6 +101,18 @@ The worker must echo the resolved provider/model revision and the exact contract
 
 ## Current change recorded
 
+### Learning pictures and cited sources: `lesson.picture` 1.0.1, `lesson.content` 1.12.0 (2026-12-29)
+
+- **Why:** pictures decorated a section instead of explaining it, and a lesson didn't say which textbook pages it was written from.
+- **Plan (`pictures.plan` 2.0.0):** Leo picks the sections whose idea can be seen and one of three forms: `parts` (an object with named parts), `steps` (2 to 4 stages, side by side) or `compare` (2 or 3 cases). It writes the scene, the labels with a short note each, and the idea to take away. At most two for each lesson, or four when it has no 3D model.
+- **Draw (`pictures.style` 1.0.1):** 1280x720, still without any writing. The page adds the names as text, so they are exact, in the lesson's language and editable.
+- **Check (`pictures.check` 1.0.1):** Leo looks at the drawing. A wrong one is drawn once more with the problem described, and left out if it is still wrong.
+- **Labels (`pictures.find`, `pictures.verify` 1.0.1):** one call points at the parts. A second call sees only letters on the picture and says what each is on. A label is kept only when both agree, because a check that was told the names agreed with wrong points. Unconfirmed parts get one more try. A `parts` picture with fewer than two confirmed labels is drawn once more, and left out when it has none.
+- **When the check can't run:** the picture is kept with its caption, and with whatever labels were confirmed.
+- **Output schema 5:** the picture visual gains optional `form`, `labels` (`name`, `note`, `x`, `y`) and `caption`; the lesson gains optional `references`. Textbook references come from the `books` each writing call reports, merged by book, and are kept when the lesson is changed. Model references (title, author, licence, link) are filled in by the server on every save.
+- **Cost:** 400 credits for each kept picture, once even when it was drawn twice, plus the tokens of the planning and checking calls.
+- **Compatibility:** older lessons and pictures are unchanged and no migration is needed. An app version from before this change can't read a lesson that has the new fields, so deploy before building lessons for the live site. Without the current `worker.php`, no books are reported and none are cited.
+
 ### Prompt registry (2026-12-29)
 
 - **Moved, not changed:** all prompts went from inline code to the registry. Old and new code were run side by side on 93 cases (lessons, outlines, chat, goals, models, labels, simulations) and sent the same 899 messages, character for character. No prompt set version changes.
@@ -112,7 +125,7 @@ The worker must echo the resolved provider/model revision and the exact contract
 - **Input:** lessons for Classes 1 to 12 send a `library` search (`apps/web/server/api/lib/textbooks.ts`): topic, class, subject, and the board, or the country when no board is known. The board comes from the request, then the lesson being changed, then the teaching profile (`teacher-board.ts`). The outline request may carry `curriculum`. The AI service finds up to five passages in its textbook library and gives them to the model. College and general lessons send none.
 - **Calls:** the outline, and the summary, sections, quiz and teach-back calls, including their retry. The quiz check, slides and pictures don't use it. Attached material is still sent as before.
 - **Fallback:** if the AI service refuses the search (HTTP 400 or 403), the worker asks again without it.
-- **Result:** the worker returns `books`: the titles and pages used, `[]` when nothing fitted, or `"refused"`. The admin portal shows it. It is not saved in the lesson.
+- **Result:** the worker returns `books`: the titles and pages used, `[]` when nothing fitted, or `"refused"`. The admin portal shows it. Since `lesson.content` 1.12.0 the lesson keeps and shows it as its sources.
 - **Retrieval only:** the books' embeddings are made beforehand on the AI computer. At run time only the search words are embedded, and nothing is added to the library.
 - **Cost:** charged on the tokens the AI service reports. The balance check before the call doesn't count the passages.
 - **Compatibility:** additive. Our prompt sets, output schemas and stored lessons are unchanged. An older worker ignores `library`, so replace the running workers to turn textbooks on.

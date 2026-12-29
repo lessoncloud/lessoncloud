@@ -138,9 +138,9 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   },
   {
     id: 'slides', at: [4, 2], kind: 'ai', label: 'Design slides', hint: 'All sections at once',
-    what: 'Code picks a template and builds the deck. Leo rewrites the words for the topic, may add a fact, myth or key term, and a separate strict pass removes any claim it cannot confirm. As soon as the section texts are written, Leo plans up to two pictures for sections without a 3D model, and the image model draws them (about 20 seconds each). Documents get pictures but no slides.',
+    what: 'Code picks a template and builds the deck. Leo rewrites the words for the topic, may add a fact, myth or key term, and a separate strict pass removes any claim it cannot confirm. As soon as the section texts are written, Leo plans learning pictures for sections without a 3D model: up to two, or four when the lesson has no 3D model at all. Each is an object with named parts, the stages of a process, or a comparison. The image model draws it without any writing (about 15 seconds), then Leo looks at it: is it right, where is each part, and, without being told the names, what is under each point? Documents get pictures but no slides.',
     takes: 'Each section and its 3D labels', gives: 'A slide deck per section, with a model or a picture',
-    fails: 'The template deck is kept, with facts from the teacher notes. The same happens when time runs out. A picture that fails is left out and not charged.',
+    fails: 'The template deck is kept, with facts from the teacher notes. The same happens when time runs out. A wrong picture is drawn once more, then left out; only a kept picture is charged for drawing. A label whose point is on something else is left out.',
     file: `${AGENT}/lesson-writer.ts`,
   },
   {

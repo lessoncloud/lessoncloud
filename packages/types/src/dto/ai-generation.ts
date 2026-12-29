@@ -32,7 +32,7 @@ export type AiGenerationProvenance = z.infer<typeof aiGenerationProvenanceSchema
 
 /** A picture that explains a section: planned, drawn, checked and labelled. */
 export const LEARNING_PICTURE_VERSION = {
-  serviceId: 'lesson.picture', serviceVersion: '1.0.0', promptSetVersion: '1.0.0', outputSchemaVersion: 1,
+  serviceId: 'lesson.picture', serviceVersion: '1.0.1', promptSetVersion: '1.0.1', outputSchemaVersion: 1,
 } as const;
 export const LESSON_FOCUS_VERSION = {
   serviceId: 'lesson.focus', serviceVersion: '1.1.0', promptSetVersion: '1.1.0', outputSchemaVersion: 2,

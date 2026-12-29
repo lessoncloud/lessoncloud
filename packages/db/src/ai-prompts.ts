@@ -293,43 +293,43 @@ Sections: {{sections}}
 Answer {"pictures": [{"n": 1, "kind": "parts", "scene": "...", "labels": [{"name": "...", "note": "...", "look": "..."}], "caption": "...", "alt": "..."}]}, or {"pictures": []}.`,
   },
   {
-    key: 'pictures.style', group: 'Slides and pictures', name: 'Style of a learning picture', kind: 'task', version: '1.0.0',
+    key: 'pictures.style', group: 'Slides and pictures', name: 'Style of a learning picture', kind: 'task', version: '1.0.1',
     about: 'Added to the scene when a learning picture is drawn. The names of the parts are never drawn: the page adds them as real text.',
     file: `${AGENT}/pictures.ts`, nodes: ['slides'], values: { scene: 'What the picture shows', panels: 'How many panels it has', fix: 'What was wrong with the first drawing' },
     keep: [],
     text: `{{scene}}{{#panels}} Exactly {{panels}} equal panels side by side, left to right, separated by thin grey lines.{{/panels}}{{#fix}} Important: {{fix}}{{/fix}}
-Clear, scientifically accurate textbook diagram illustration, crisp outlines, distinct flat colours for different parts, plain white background, everything fully in frame. No text, letters, numbers, labels, captions, logos or watermarks anywhere.`,
+Clear, scientifically accurate textbook diagram illustration, crisp outlines, distinct flat colours for different parts, the subject large and filling the frame, plain white background, nothing cut off. No text, letters, numbers, labels, captions, logos or watermarks anywhere.`,
   },
   {
-    key: 'pictures.check', group: 'Slides and pictures', name: 'Check a picture', kind: 'task', version: '1.0.0',
+    key: 'pictures.check', group: 'Slides and pictures', name: 'Check a picture', kind: 'task', version: '1.0.1',
     about: 'Leo looks at the finished picture: does it show the idea correctly? A wrong picture is drawn once more, then left out.',
     file: `${AGENT}/pictures.ts`, nodes: ['slides'],
     values: { audience: 'The class', scene: 'What was asked for', panels: 'What each panel stands for' },
     keep: ['"correct"', '"problem"'],
     text: `This picture was drawn for a lesson for {{audience}}. It should show: {{scene}}
 {{#panels}}Its panels, left to right, stand for: {{panels}}
-{{/panels}}Look carefully at what is really there. "correct" is false when the subject is missing or wrong in a way that would teach students something false, when panels are missing, in the wrong order or look the same, or when words or numbers are written in it. Small differences in style, colour or position don't matter. "problem" says in one English sentence what to draw differently, or is empty.
+{{/panels}}Look carefully at what is really there. "correct" is false when the subject is missing or wrong in a way that would teach students something false, when panels are missing, in the wrong order or look the same, or when words or numbers are written in it. Judge what a student would learn from it, not whether it matches the description word for word: differences in style, colour, angle or position that change no fact don't matter. "problem" says in one English sentence what to draw differently, or is empty.
 Answer {"correct": true, "problem": ""}.`,
   },
   {
-    key: 'pictures.find', group: 'Slides and pictures', name: 'Find the parts in a picture', kind: 'task', version: '1.0.0',
+    key: 'pictures.find', group: 'Slides and pictures', name: 'Find the parts in a picture', kind: 'task', version: '1.0.1',
     about: 'Points at each named part, so its number can be put on it.',
     file: `${AGENT}/pictures.ts`, nodes: ['slides'], values: { parts: 'The parts to find' },
     switches: { retry: 'Set when an earlier point was not on its part' }, keep: ['"points"', '"n"', '"point_2d"', '1000'],
     text: `Point to each of these in the picture:
 {{parts}}
-Give one point for each, well inside the thing itself and not on anything in front of it.{{#retry}} An earlier point was not on the right thing, so choose a spot where nothing else is close.{{/retry}} Leave out any that is not visible.
-Answer {"points": [{"n": 1, "point_2d": [x, y]}, {"n": 2, "point_2d": [x, y]}]} with coordinates from 0 to 1000.`,
+Give one point for each, on the solid material of the thing itself: not in a hole or gap in it, and not on anything in front of it.{{#retry}} An earlier point was not on the right thing, so choose a spot where nothing else is close.{{/retry}} Leave out any that is not visible.
+Answer {"points": [{"n": 1, "point_2d": [x, y]}, {"n": 2, "point_2d": [x, y]}]} with coordinates from 0 to 1000. "n" is the number from the list.`,
   },
   {
-    key: 'pictures.verify', group: 'Slides and pictures', name: 'Check the points without the names', kind: 'task', version: '1.0.0',
+    key: 'pictures.verify', group: 'Slides and pictures', name: 'Check the points without the names', kind: 'task', version: '1.0.1',
     about: 'Leo says what is under each marked point without being told what it should be. A label whose point is on something else is left out.',
-    file: `${AGENT}/pictures.ts`, nodes: ['slides'], values: { parts: 'The parts a point can be on' },
+    file: `${AGENT}/pictures.ts`, nodes: ['slides'], values: { parts: 'The parts a point can be on', letters: 'The letters on the picture', count: 'How many letters there are' },
     keep: ['"marks"', '"letter"', '"on"'],
-    text: `Red circles mark points on this picture, each with a letter. For each letter, look at exactly what is inside its circle and say what it is on:
+    text: `Red circles mark {{count}} points on this picture, with the letters {{letters}}. For each letter, look at exactly what is inside its circle and say what it is on:
 {{parts}}
 0. something else, or the background
-Two letters can be on the same thing. Answer for every letter you see: {"marks": [{"letter": "A", "inside": "what is inside the circle, in a few words", "on": 2}, {"letter": "B", "inside": "...", "on": 0}]}.`,
+Two letters can be on the same thing. Answer with one entry for each of {{letters}}, so {{count}} entries, each like this: {"marks": [{"letter": "A", "inside": "what is inside the circle, in a few words", "on": 0}, ...]}.`,
   },
   {
     key: 'cover.brief', group: 'Slides and pictures', name: 'Describe a cover picture', kind: 'system', version: '1.1.0',

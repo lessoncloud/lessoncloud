@@ -86,6 +86,8 @@ const FEATURE: Record<string, { node: string; label: string }> = {
   lesson_writer: { node: 'write', label: 'Write the lesson' },
   scene_author: { node: 'elsewhere', label: 'Build a simulation' },
   lesson_picture: { node: 'slides', label: 'Draw a picture' },
+  picture_plan: { node: 'slides', label: 'Plan a picture' },
+  picture_check: { node: 'slides', label: 'Check a picture' },
   studio_marker_ideas: { node: 'elsewhere', label: 'Look at a 3D model' },
   studio_markers: { node: 'elsewhere', label: 'Write labels for a model' },
   voice: { node: 'elsewhere', label: 'Read aloud' },
@@ -201,7 +203,7 @@ export function harnessRequests(
     const mine = take(
       calls.filter(
         (c) =>
-          c.person === build.person && (c.feature === 'lesson_writer' || c.feature === 'lesson_picture') &&
+          c.person === build.person && ['lesson_writer', 'lesson_picture', 'picture_check'].includes(c.feature) &&
           // Older calls don't name their build; the time tells.
           (c.run ? c.run === build.id : Date.parse(c.createdAt) >= from && Date.parse(c.createdAt) <= to),
       ),

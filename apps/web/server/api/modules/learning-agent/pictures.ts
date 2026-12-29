@@ -166,16 +166,21 @@ async function marked(jpeg: Buffer, points: readonly PartPoint[]) {
  */
 async function findParts(ai: AiConfig, plan: PicturePlan, jpeg: Buffer): Promise<PartPoint[]> {
   const parts = plan.labels.map((l, i) => `${i + 1}. ${l.name}: ${l.look || l.note}`);
-  const verify = await promptOf('pictures.verify', { parts: parts.join('\n') });
   let found: PartPoint[] = [];
   for (const retry of [undefined, true]) {
-    const missing = parts.filter((_, i) => !found.some((p) => p.n === i + 1));
+    const asked = parts.map((_, i) => i + 1).filter((n) => !found.some((p) => p.n === n));
+    const missing = asked.map((n) => parts[n - 1]!);
     if (!missing.length || timeLeft(ai) < 20_000) break;
     try {
       const task = await promptOf('pictures.find', { parts: missing.join('\n'), retry });
-      const points = distinctPoints(plan, await look(ai, jpeg, task, partPointsSchema, retry ? 0.4 : 0), found);
-      if (points.length)
-        found = [...found, ...confirmedPoints(points, await look(ai, await marked(jpeg, points), verify, pictureMarksSchema))];
+      const points = distinctPoints(plan, await look(ai, jpeg, task, partPointsSchema(plan.labels.map((l) => l.name), asked), retry ? 0.4 : 0), found);
+      if (!points.length) continue;
+      const verify = await promptOf('pictures.verify', {
+        parts: parts.join('\n'),
+        letters: letteredPoints(points).map((m) => m.letter).join(', '),
+        count: points.length,
+      });
+      found = [...found, ...confirmedPoints(points, await look(ai, await marked(jpeg, points), verify, pictureMarksSchema))];
     } catch {
       // Keep the parts found so far.
     }
@@ -225,8 +230,8 @@ export async function drawPicture(ai: AiConfig, plan: PicturePlan, audience: str
         }
       }
     }
-    // Without two parts to point at, a picture is decoration.
-    if (seen.wrong || (seen.checked && !seen.teaches)) return null;
+    // With nothing to point at, a picture is decoration.
+    if (seen.wrong || (seen.checked && !seen.labels.length)) return null;
     const { default: sharp } = await import('sharp');
     const bytes = await sharp(png).webp({ quality: 84 }).toBuffer();
     const title = (plan.alt || plan.caption || plan.labels.map((l) => l.name).join(', ')).slice(0, 200);

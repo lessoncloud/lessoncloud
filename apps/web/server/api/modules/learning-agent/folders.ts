@@ -261,7 +261,7 @@ export async function learningFolderRoutes(app: ApiApp) {
           mime: string;
           status: string;
           modifiedAt: Date;
-          folderIds: string | null;
+          folderIds: string | string[] | null;
           publication: 'draft' | 'published' | null;
           audience: 'private' | 'link' | 'institution' | 'public' | null;
           outdated: number | bigint | boolean | null;
@@ -277,7 +277,8 @@ export async function learningFolderRoutes(app: ApiApp) {
             ? { audience, outdated: Number(outdated ?? 0) > 0, createdAt: new Date(createdAt).toISOString() }
             : {}),
           modifiedAt: new Date(row.modifiedAt).toISOString(),
-          folderIds: row.folderIds ? (JSON.parse(row.folderIds) as string[]) : [],
+          // MySQL returns JSON already read; MariaDB returned its text.
+          folderIds: typeof row.folderIds === 'string' ? (JSON.parse(row.folderIds) as string[]) : (row.folderIds ?? []),
         })),
         total: Number(counted?.total ?? 0),
         page: q.page,

@@ -55,9 +55,14 @@ const pointAt = z.union([
   z.object({ n: number, x: number, y: number }),
 ]);
 /** Where the vision model says each part is (0–1000 on each side), as points from 0 to 1. */
-export const partPointsSchema = z.object({ points: z.array(z.unknown()) }).transform(({ points }) =>
-  points.flatMap((value): PartPoint[] => {
-    const p = pointAt.safeParse(value);
+export const partPointsSchema = (names: readonly string[], asked: readonly number[]) => z.object({ points: z.array(z.unknown()) }).transform(({ points }) =>
+  points.flatMap((raw, i): PartPoint[] => {
+    // Bare points can only be matched when there is one for each part, in order.
+    const value = !Array.isArray(raw) ? raw : points.length === asked.length ? { n: asked[i], point_2d: raw } : null;
+    // Some answers name the part instead of giving its number.
+    const given = (value as { n?: unknown } | null)?.n;
+    const named = typeof given === 'string' ? names.findIndex((name) => name.toLowerCase() === given.trim().toLowerCase()) : -1;
+    const p = pointAt.safeParse(named >= 0 ? { ...(value as object), n: named + 1 } : value);
     if (!p.success || !Number.isInteger(p.data.n)) return [];
     const { n, x, y } = p.data;
     return x < 0 || y < 0 || x > 1000 || y > 1000 ? [] : [{ n, x: Math.round(x) / 1000, y: Math.round(y) / 1000 }];

@@ -14032,11 +14032,25 @@ body:has(.agent-shell-v2) {
     height: auto;
     max-height: none;
   }
-  .present-dock .lesson-presentation-controls {
-    flex-wrap: wrap;
-  }
+  /* First the section buttons, then the time and options on a second row. */
+  .present-dock .lesson-presentation-controls,
   .present-dock .presentation-navigation {
-    flex-wrap: nowrap;
+    flex: 1;
+    min-width: 0;
+  }
+  .present-dock .presentation-navigation > label {
+    flex: 1 1 100px;
+  }
+  .present-dock .presentation-navigation select {
+    max-width: none;
+  }
+  .present-dock .presentation-navigation > button:nth-child(3) {
+    order: 0;
+    margin-left: 0;
+  }
+  .present-dock .presentation-navigation output {
+    order: 1;
+    margin-left: 0;
   }
   /* The full-screen button sits in the corner of this strip. */
   .lesson-experience.is-presenting .playground-header {

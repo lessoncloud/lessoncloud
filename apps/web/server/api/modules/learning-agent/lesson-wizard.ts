@@ -372,7 +372,7 @@ export function lessonWizardRoutes(app: ApiApp, env: ApiEnv) {
             title: string;
             updated_at: Date;
             has_session: number | boolean;
-            brief: string | null;
+            brief: unknown;
             plan_id: string | null;
             has_outline: number | boolean | null;
             building: number | boolean | null;
@@ -406,9 +406,10 @@ export function lessonWizardRoutes(app: ApiApp, env: ApiEnv) {
       const stopped =
         ['failed', 'expired', 'cancelled'].includes(row.task_status ?? '') ||
         (row.task_status === 'active' && Number(row.task_idle) * 1000 > ABANDONED_TURN_MS);
+      // MySQL returns JSON already read; MariaDB returned its text.
       const brief = lessonBriefSchema
         .nullable()
-        .safeParse(row.brief ? JSON.parse(row.brief) : null);
+        .safeParse(typeof row.brief === 'string' ? JSON.parse(row.brief) : (row.brief ?? null));
       const audience = brief.success ? brief.data?.audience : null;
       const minutes = brief.success ? brief.data?.minutes : null;
       return {

@@ -9,8 +9,10 @@ const plan = picturePlanSchema.parse({
 });
 
 test('a part keeps its label only when a blind look finds it under its own point', () => {
-  const { points } = { points: partPointsSchema.parse({ points: [
-    { n: 1, point_2d: [86, 359] }, { n: '2', x: 197, y: 468 }, { n: 3, point_2d: [352, 608] }, { n: 4, point_2d: [353, 609] },
+  const names = plan.labels.map((l) => l.name);
+  assert.deepEqual(partPointsSchema(names, [3, 5]).parse({ points: [[10, 20], [30, 40]] }), [{ n: 3, x: 0.01, y: 0.02 }, { n: 5, x: 0.03, y: 0.04 }]);
+  const { points } = { points: partPointsSchema(names, [1, 2, 3, 4, 5]).parse({ points: [
+    { n: 'tank', point_2d: [86, 359] }, { n: '2', x: 197, y: 468 }, { n: 3, point_2d: [352, 608] }, { n: 4, point_2d: [353, 609] },
     { n: 5, point_2d: [1700, 5] }, [1, 2], { n: 9, x: 5, y: 5 }] }) };
   const distinct = distinctPoints(plan, points);
   assert.deepEqual(distinct.map((p) => p.n), [1, 2, 3]);
