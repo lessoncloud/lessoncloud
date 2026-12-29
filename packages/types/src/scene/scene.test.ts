@@ -5,6 +5,7 @@ import { applySceneOps, type ProjectLike } from './ops';
 import { checkSim } from './validate';
 import { lowerFormulas } from './formula-fields';
 import { CIRCUIT_EXAMPLE, PENDULUM_EXAMPLE, WATER_EXAMPLE } from './examples';
+import { sceneProgress } from './progress';
 
 const scope = (vars: Record<string, number | boolean>) => (n: string) => vars[n];
 const blank = (): ProjectLike => ({
@@ -245,4 +246,19 @@ test('a formula written as a size or position keeps working when its value chang
   // A formula that can't work is left alone, for the checker to report.
   const bad = lowerFormulas([{ op: 'add', kind: 'entity', item: { id: 'x', kind: 'sphere', radius: 'nope' } }], blank());
   assert.equal(bad.length, 1);
+});
+
+test('progress is read from a half-written answer', () => {
+  const lines = [{ title: 'Simple pendulum', summary: 's' }, ...PENDULUM_EXAMPLE].map((x) => JSON.stringify(x));
+  assert.deepEqual(sceneProgress(''), { stage: 'understand', values: 0, objects: [], motions: 0, controls: 0, notes: 0 });
+  assert.equal(sceneProgress(lines[0]!).title, 'Simple pendulum');
+  const half = sceneProgress(lines.slice(0, 6).join('\n') + '\n{"op":"add","kind":"entity","item":{"id":"st');
+  assert.equal(half.stage, 'models');
+  assert.equal(half.values, 4);
+  assert.deepEqual(half.objects, ['Stand', 'Beam']);
+  const whole = sceneProgress(lines.join('\n'));
+  assert.equal(whole.stage, 'controls');
+  assert.equal(whole.controls, 2);
+  assert.equal(whole.motions, 1);
+  assert.ok(whole.notes >= 2);
 });

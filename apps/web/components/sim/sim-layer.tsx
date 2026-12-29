@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
+import { TransformControls } from '@react-three/drei';
 import * as T from 'three';
-import { fillTemplate, type SimBehaviour, type SimEntity, type SimLayer as Sim } from '@lessoncloud/types/scene';
+import { fillTemplate, type SceneOp, type SimBehaviour, type SimEntity, type SimLayer as Sim } from '@lessoncloud/types/scene';
 import { axisIndex, DEG, Effects, pathCurve, resolveTarget, type SimStore } from '../../lib/sim/runtime';
 import { SceneLabel, type SceneLabelXR } from '../scene-label';
 import { EmitterParticles, FlowParticles } from './particles';
@@ -13,8 +14,9 @@ import css from './sim.module.css';
  * Draws a scene's simulation layer inside a react-three-fiber Canvas and runs it: entities,
  * components, behaviours, model edits, hotspot pins and clicks. `root` is the object holding the
  * scene's own parts (models and shapes), so `part:<id>` and `part:<id>#<piece>` can be found.
+ * `edit` is the Scene Builder's: objects can then be picked in the scene and moved, turned or resized.
  */
-export function SimLayer({ sim, store, root }: { sim: Sim; store: SimStore; root: () => T.Object3D | null }) {
+export function SimLayer({ sim, store, root, edit }: { sim: Sim; store: SimStore; root: () => T.Object3D | null; edit?: SimEdit }) {
   const entities = useRef(new Map<string, T.Object3D>());
   // Only the open note: lets VR/AR pins show which one is open without redrawing every frame.
   const openId = useSyncExternalStore(store.subscribe, () => store.openHotspot, () => null);
@@ -28,7 +30,23 @@ export function SimLayer({ sim, store, root }: { sim: Sim; store: SimStore; root
     }
     return map;
   }, [sim.entities, ids]);
-  const ctx = useMemo<Ctx>(() => ({ store, entities: entities.current, children, curves, root }), [store, children, curves, root]);
+  const effects = useMemo(() => new Effects(), []);
+  const select = useRef(edit?.select);
+  select.current = edit?.select;
+  const editable = !!edit;
+  const ctx = useMemo<Ctx>(
+    () => ({
+      store,
+      entities: entities.current,
+      children,
+      curves,
+      root,
+      effects,
+      pick: editable ? (id) => select.current?.(id) : undefined,
+    }),
+    [store, children, curves, root, effects, editable],
+  );
+  const selected = edit && sim.entities.find((e) => e.id === edit.selected);
   const attached = [...children.keys()].filter((k) => k.startsWith('part:'));
   return (
     <group name="Simulation">
@@ -77,9 +95,19 @@ export function SimLayer({ sim, store, root }: { sim: Sim; store: SimStore; root
           </Pin>
         ))}
       <Clicks sim={sim} ctx={ctx} />
+      {edit && selected && <EntityGizmo key={selected.id} e={selected} sim={sim} ctx={ctx} edit={edit} />}
     </group>
   );
 }
+
+export type SimEdit = {
+  selected: string;
+  select: (id: string) => void;
+  tool: 'translate' | 'rotate' | 'scale';
+  snap: boolean;
+  /** Saves the change as one undo step; false when the scene refused it. */
+  apply: (ops: SceneOp[]) => boolean;
+};
 
 type Ctx = {
   store: SimStore;
@@ -87,7 +115,76 @@ type Ctx = {
   children: Map<string, SimEntity[]>;
   curves: Map<string, T.Curve<T.Vector3>>;
   root: () => T.Object3D | null;
+  effects: Effects;
+  pick?: (id: string) => void;
 };
+
+/** The behaviours that decide where an object is, so the editor can change the right thing. */
+export function placedBy(sim: Sim, id: string) {
+  const own = sim.behaviours.filter((b) => 'target' in b && b.target === id);
+  return {
+    orbit: own.find((b) => b.type === 'orbit'),
+    path: own.find((b) => b.type === 'followPath'),
+  };
+}
+
+const round = (n: number, places = 3) => Number(n.toFixed(places)) || 0;
+
+/** The move, turn and resize handles on the selected object. */
+function EntityGizmo({ e, sim, ctx, edit }: { e: SimEntity; sim: Sim; ctx: Ctx; edit: SimEdit }) {
+  const [object, setObject] = useState<T.Object3D | null>(null);
+  useFrame(() => {
+    const o = ctx.entities.get(e.id) ?? null;
+    if (o !== object) setObject(o);
+  });
+  const { effects } = ctx;
+  useEffect(() => () => void effects.release(), [effects]);
+  const { orbit, path } = placedBy(sim, e.id);
+  // An object that follows a path goes where the path is, so there is nothing to drag.
+  if (!object || (path && (edit.tool === 'translate' || (path.align && edit.tool === 'rotate')))) return null;
+  const drop = () => {
+    const before = { position: e.position ?? [0, 0, 0], rotation: e.rotation ?? [0, 0, 0] };
+    const pose = effects.release();
+    if (!pose) return;
+    let op: SceneOp;
+    if (edit.tool === 'translate') {
+      const { x, y, z } = pose.moved;
+      if (!x && !y && !z) return;
+      op = orbit
+        ? { op: 'update', kind: 'behaviour', id: orbit.id, set: { center: [round(orbit.center[0] + x), round(orbit.center[1] + y), round(orbit.center[2] + z)] } }
+        : { op: 'update', kind: 'entity', id: e.id, set: { position: pose.position.toArray().map((n) => round(n)) } };
+    } else if (edit.tool === 'rotate') {
+      const r = new T.Euler().setFromQuaternion(pose.quaternion);
+      op = { op: 'update', kind: 'entity', id: e.id, set: { rotation: [r.x, r.y, r.z].map((n) => round(n / DEG, 2)) } };
+    } else op = { op: 'update', kind: 'entity', id: e.id, set: { scale: pose.scale.toArray().map((n) => Math.max(0.01, round(Math.abs(n)))) } };
+    if (edit.apply([op])) return;
+    // Refused (too far away, for example): back to where the scene has it.
+    const scale = e.scale ?? 1;
+    effects.place(object, {
+      position: new T.Vector3(...before.position),
+      quaternion: new T.Quaternion().setFromEuler(new T.Euler(...(before.rotation.map((d) => d * DEG) as [number, number, number]))),
+      scale: typeof scale === 'number' ? new T.Vector3(scale, scale, scale) : new T.Vector3(...scale),
+    });
+  };
+  return (
+    <TransformControls
+      object={object}
+      mode={edit.tool}
+      size={0.8}
+      translationSnap={edit.snap ? 0.25 : null}
+      rotationSnap={edit.snap ? Math.PI / 12 : null}
+      scaleSnap={edit.snap ? 0.1 : null}
+      onMouseDown={() => effects.grab(object)}
+      onMouseUp={drop}
+    />
+  );
+}
+
+/** Hidden objects are still hit by three.js rays. */
+function shown(o: T.Object3D | null) {
+  for (; o; o = o.parent) if (!o.visible) return false;
+  return true;
+}
 
 const find = (ref: string, ctx: Ctx) => resolveTarget(ref, ctx.entities, ctx.root());
 
@@ -176,6 +273,15 @@ function EntityNode({ e, ctx }: { e: SimEntity; ctx: Ctx }) {
       rotation={rotation}
       scale={scale as [number, number, number]}
       userData={{ simId: e.id }}
+      onClick={
+        ctx.pick
+          ? (ev) => {
+              if (ev.delta >= 4 || !shown(ev.object)) return;
+              ev.stopPropagation();
+              ctx.pick?.(e.id);
+            }
+          : undefined
+      }
     >
       <EntityContent e={e} ctx={ctx} />
       {e.label && <LiveText position={[0, labelHeight(e), 0]} text={() => fillTemplate(e.label!, ctx.store.scope())} store={ctx.store} />}
@@ -340,7 +446,7 @@ function Arrow({ e, store }: { e: SimEntity; store: SimStore }) {
 /* ---------- behaviours and model edits, every frame ---------- */
 
 function Runner({ sim, ctx }: { sim: Sim; ctx: Ctx }) {
-  const effects = useMemo(() => new Effects(), []);
+  const { effects } = ctx;
   const acc = useRef(new Map<string, number>());
   const lights = useRef(new Map<string, T.PointLight>());
   const explode = useRef(new Map<string, { target: T.Object3D; items: { o: T.Object3D; dir: T.Vector3 }[] }>());

@@ -450,6 +450,8 @@ export async function writeLesson(
     },
     ...(outline.format === 'document' ? {} : { presentationEditorVersion: 2 as const }),
     language: outline.language,
+    // The teacher's choice, not Leo's: a rewrite keeps it.
+    ...(briefing.previous?.voice ? { voice: briefing.previous.voice } : {}),
     ...(primary?.visual.kind === 'private' ? { privateModelId: primary.visual.sourceId } : {}),
     ...(primary?.visual.kind === 'asset'
       ? { assetId: primary.visual.assetId, assetVersionId: primary.visual.media.versionId }

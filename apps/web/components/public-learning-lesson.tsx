@@ -22,6 +22,7 @@ import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { Notice, action } from './learning-ui';
 import { BrandLogo } from './brand-logo';
 import { ListenButton } from './listen-button';
+import { LessonVoice } from '../lib/voice';
 import { PresentationDeck } from './presentation-deck';
 import { LessonSkeleton } from './skeletons';
 
@@ -98,6 +99,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
   const language = LESSON_LANGUAGES.find((l) => l.code === d?.language)?.label;
 
   return (
+    <LessonVoice.Provider value={d?.voice}>
     <main id="main" className="pub-lesson">
       <header className="pub-bar">
         <Link href="/" className="pub-brand" aria-label="LessonCloud home">
@@ -282,6 +284,7 @@ export function PublicLearningLesson({ id }: { id: string }) {
         </>
       )}
     </main>
+    </LessonVoice.Provider>
   );
 }
 

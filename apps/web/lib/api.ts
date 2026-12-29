@@ -24,6 +24,7 @@ interface RequestOptions {
   readonly signal?: AbortSignal;
   readonly method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   readonly body?: unknown;
+  readonly accept?: string;
   /** Absolute URL used by server components; defaults to the proxied browser path. */
   readonly baseUrl?: string;
   readonly cookieHeader?: string;
@@ -213,6 +214,35 @@ function noteCreditChange(path: string, method: string, result: unknown) {
   if (changed) window.dispatchEvent(new Event(CREDITS_CHANGED));
 }
 
+/**
+ * A request whose answer arrives as one JSON object per line: progress first, then a last line
+ * `{ status, result }`. Returns that result, or throws it as an error like `apiFetch` does.
+ */
+export async function apiStream<T, Event>(path: string, body: unknown, onEvent: (event: Event) => void): Promise<T> {
+  const options: RequestOptions = { method: 'POST', body, accept: 'application/x-ndjson' };
+  let response = await send(path, options);
+  if (response.status === 401 && (await refreshSession())) response = await send(path, options);
+  if (!response.ok || !response.body) return parse<T>(response, path);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffered = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffered += value;
+    let end: number;
+    while ((end = buffered.indexOf('\n')) >= 0) {
+      const line = JSON.parse(buffered.slice(0, end)) as { status?: number; result?: unknown };
+      buffered = buffered.slice(end + 1);
+      if (line.status === undefined) onEvent(line as Event);
+      else if (line.status < 400) {
+        noteCreditChange(path, 'POST', line.result);
+        return line.result as T;
+      } else throw new ApiRequestError(line.status, line.result as Partial<ApiError>, `Request failed (${line.status})`);
+    }
+  }
+  throw new ApiRequestError(502, {}, 'The connection closed before the work was finished. Try again.');
+}
+
 /** Issues one request; kept separate so `apiFetch` can retry it verbatim after a refresh. */
 async function send(path: string, options: RequestOptions): Promise<Response> {
   const base = options.baseUrl ?? API_PUBLIC_BASE;
@@ -222,7 +252,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     method: options.method ?? 'GET',
     signal: options.signal,
     headers: {
-      accept: 'application/json',
+      accept: options.accept ?? 'application/json',
       ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
       ...(options.cookieHeader ? { cookie: options.cookieHeader } : {}),
     },

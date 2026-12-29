@@ -105,6 +105,12 @@ function afterwards(work: () => Promise<unknown>) {
 }
 
 /**
+ * Told at each check while a call is waiting: whether a worker has started it, and the part of the
+ * answer written so far. The text stays empty when the worker on the PC doesn't stream yet.
+ */
+export type JobUpdate = (update: { started: boolean; text: string }) => void;
+
+/**
  * Queue one AI request and wait for the worker's answer. `payload.type` tells the worker what to
  * do (see cpanel/gateway/worker/worker.php); the result is whatever the worker posts.
  */
@@ -116,6 +122,7 @@ export async function runAiJob<T = Record<string, unknown>>(
   feature = 'chat',
   /** Checked while the job is being queued; if it refuses, the job is closed and the call fails. */
   allowed?: Promise<unknown>,
+  onUpdate?: JobUpdate,
 ): Promise<T> {
   const id = randomUUID();
   const close = (error: string) =>
@@ -174,6 +181,10 @@ export async function runAiJob<T = Record<string, unknown>>(
           : job.error || 'The AI request failed.',
       );
     }
+    if (onUpdate) {
+      const partial = (job.result as { partial?: unknown } | null)?.partial;
+      onUpdate({ started: job.status === 'active', text: typeof partial === 'string' ? partial : '' });
+    }
     const waited = Date.now() - started;
     const patience = ai.deadline ? UNCLAIMED_IN_RUN_MS : UNCLAIMED_MS;
     const late = !!ai.deadline && Date.now() > ai.deadline;
@@ -203,6 +214,8 @@ export async function chat(
     timeoutMs?: number;
     /** What the answer is for, recorded with its credit charge. */
     feature?: string;
+    /** Asks the worker to pass the answer on while it is written. */
+    onUpdate?: JobUpdate;
   } = {},
 ) {
   const left = ai.deadline ? ai.deadline - Date.now() : Infinity;
@@ -223,6 +236,7 @@ export async function chat(
       ...(options.maxTokens ? { maxTokens: options.maxTokens } : {}),
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
       timeoutSeconds: Math.ceil(timeoutMs / 1000),
+      ...(options.onUpdate ? { progress: true } : {}),
       // The worker ignores this; it says which build and step the call was for.
       ...(ai.trace ? { trace: { ...ai.trace, run: ai.runId ?? ai.lessonPlanId } } : {}),
     },
@@ -241,6 +255,7 @@ export async function chat(
     },
     options.feature,
     allowed,
+    options.onUpdate,
   );
   const text = typeof result.text === 'string' ? result.text : '';
   if (!text.trim()) throw new AiError(502, 'The AI service returned an empty answer.');

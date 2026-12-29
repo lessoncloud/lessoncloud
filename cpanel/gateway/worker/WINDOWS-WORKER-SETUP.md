@@ -121,5 +121,17 @@ Tell the user:
 - To try "Generate with AI" in the 3D editor or plan a lesson from Home; a line starting `done`
   should appear in one of the logs within a few seconds.
 
+## Updating the worker later
+
+1. Copy the repository's `cpanel/gateway/public/jobs.php` over `D:\lessoncloud-gateway\public\jobs.php`, and
+   `cpanel/gateway/worker/worker.php` over `D:\lessoncloud-gateway\worker\worker.php`. Keep a copy of each old file outside
+   `public`.
+2. Check both with `D:\xampp\php\php.exe -l <file>`.
+3. Restart the workers, because a running one keeps the old code. Choose a moment when nobody is building a lesson:
+   `Get-ScheduledTask -TaskName "LessonCloud AI worker*" | Stop-ScheduledTask`, then
+   `Get-CimInstance Win32_Process -Filter "Name='php.exe'" | Where-Object CommandLine -like '*worker.php*' | ForEach-Object { Stop-Process -Id $_.ProcessId }`,
+   then `Get-ScheduledTask -TaskName "LessonCloud AI worker*" | Start-ScheduledTask`.
+4. Run the check from Step 4 again.
+
 To stop the workers later: `Stop-ScheduledTask` and `Disable-ScheduledTask` on the three
 "LessonCloud AI worker" tasks.

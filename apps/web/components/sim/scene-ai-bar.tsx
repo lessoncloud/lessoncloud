@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, Check, ChevronDown, Loader2, Sparkles, Undo2, X } from 'lucide-react';
 import type * as T from 'three';
-import type { SceneOp } from '@lessoncloud/types/scene';
-import { apiFetch, ApiRequestError } from '../../lib/api';
+import type { SceneBuildEvent, SceneOp } from '@lessoncloud/types/scene';
+import { apiStream, ApiRequestError } from '../../lib/api';
 import type { Project } from '../../lib/experience-scene';
 import { sceneOutline } from '../../lib/sim/outline';
+import { BUILD_START, BuildSteps, nextBuildState } from './build-steps';
 import css from './scene-ai-bar.module.css';
 
 export type AiAnswer = {
@@ -56,6 +57,7 @@ export function SceneAiBar({
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [build, setBuild] = useState(BUILD_START);
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ summary: string; changes: string[]; notes: string[] } | null>(null);
   const [open, setOpen] = useState(false);
@@ -74,14 +76,15 @@ export function SceneAiBar({
     const ask = request.trim();
     if (!ask || busy) return;
     setBusy(true);
+    setBuild(BUILD_START);
     setError('');
     setResult(null);
     try {
       const { parts, pieceNames } = sceneOutline(doc, scene.current, assets.current ?? {});
       const { sceneId: _drop, ...project } = doc;
-      const answer = await apiFetch<AiAnswer>('/learning/scenes/author', {
-        method: 'POST',
-        body: {
+      const answer = await apiStream<AiAnswer, SceneBuildEvent>(
+        '/learning/scenes/author',
+        {
           request: ask.slice(0, 2000),
           project: {
             ...project,
@@ -90,7 +93,9 @@ export function SceneAiBar({
           outline: parts,
           pieces: pieceNames,
         },
-      });
+        (event) => setBuild((state) => nextBuildState(state, event)),
+      );
+      setBuild((state) => ({ ...state, at: 'open', problems: undefined }));
       const { changes, errors } = await apply(answer);
       if (!changes.length) setError('The AI did not change anything. Try saying it another way.');
       else {
@@ -116,7 +121,7 @@ export function SceneAiBar({
   }, [first]);
 
   return (
-    <div className={hero ? css.hero : css.bar}>
+    <div className={hero ? css.hero : css.bar} data-busy={busy || undefined}>
       {hero && (
         <div className={css.heroHead}>
           <span className={css.badge} aria-hidden>
@@ -157,14 +162,7 @@ export function SceneAiBar({
           {busy ? <Loader2 size={16} className={css.spin} /> : <ArrowUp size={16} />}
         </button>
       </form>
-      {busy && (
-        <div className={css.status} role="status">
-          <span>
-            Building your simulation · {seconds}s{seconds > 20 ? '. Bigger simulations can take a few minutes.' : ''}
-          </span>
-          <i className={css.progress} aria-hidden />
-        </div>
-      )}
+      {busy && <BuildSteps state={build} seconds={seconds} compact={!hero} />}
       {hero && !busy && (
         <>
           <div className={css.examples} aria-label="Ideas">

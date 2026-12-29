@@ -22,6 +22,8 @@
  *             -> { "ok": true, "job": null }  or  { "ok": true, "job": { id, queue, ..., "task": {...} } }
  *   progress  { "id", "progress"?: {...}, "events"?: [{...}] }
  *             -> { "ok": true, "cancelled": false }   (true: the teacher stopped it; drop the work)
+ *             For an `ai_enrichment` job, `progress` is { "partial": "the answer so far" }. It is kept in
+ *             `jobs.result` until the job completes, for the web app to show.
  *   complete  { "id", "result": {...} }
  *   fail      { "id", "error": "text", "retry"?: true }
  *             -> { "ok": true, "status": "queued" | "failed" }
@@ -299,6 +301,13 @@ try {
             $pdo->beginTransaction();
             // Touching updated_at keeps the job and task from being expired as abandoned.
             run($pdo, 'UPDATE `jobs` SET `updated_at` = UTC_TIMESTAMP(3) WHERE `id` = ?', [$job['id']]);
+            if ($job['entity_type'] === 'ai_call' && is_string($progress['partial'] ?? null)) {
+                run(
+                    $pdo,
+                    "UPDATE `jobs` SET `result` = ? WHERE `id` = ? AND `status` = 'active'",
+                    [jsonText(['partial' => $progress['partial']]), $job['id']]
+                );
+            }
             $cancelled = false;
             if ($job['entity_type'] === 'learning_task' && $job['entity_id']) {
                 $task = taskOf($pdo, $job);
@@ -351,13 +360,13 @@ try {
                 // Back in the queue; the task stays active so the browser keeps waiting.
                 run(
                     $pdo,
-                    "UPDATE `jobs` SET `status` = 'queued', `error` = ?, `started_at` = NULL, `updated_at` = UTC_TIMESTAMP(3) WHERE `id` = ?",
+                    "UPDATE `jobs` SET `status` = 'queued', `result` = NULL, `error` = ?, `started_at` = NULL, `updated_at` = UTC_TIMESTAMP(3) WHERE `id` = ?",
                     [$error, $job['id']]
                 );
             } else {
                 run(
                     $pdo,
-                    "UPDATE `jobs` SET `status` = 'failed', `error` = ?, `finished_at` = UTC_TIMESTAMP(3), `updated_at` = UTC_TIMESTAMP(3) WHERE `id` = ?",
+                    "UPDATE `jobs` SET `status` = 'failed', `result` = NULL, `error` = ?, `finished_at` = UTC_TIMESTAMP(3), `updated_at` = UTC_TIMESTAMP(3) WHERE `id` = ?",
                     [$error, $job['id']]
                 );
                 finishTask($pdo, $job, 'failed', null, $error);

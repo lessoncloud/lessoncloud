@@ -70,6 +70,7 @@ import { SimLayer } from './sim/sim-layer';
 import { SimPanel } from './sim/sim-panel';
 import { SceneAiBar, type AiAnswer, type Hero } from './sim/scene-ai-bar';
 import { SimJson } from './sim/sim-json';
+import { ColourField, EntityInspector, VecFields } from './sim/entity-inspector';
 import { BrandLogo } from './brand-logo';
 import { ModelShareDialog, sharedModelUrl } from './model-ar';
 import { LeaveDialog, ListingDialog, SceneShareMenu } from './scene-share-menu';
@@ -237,8 +238,16 @@ function Editor({ storageKey }: { storageKey: string }) {
   const scene = useRef<T.Group>(null);
   const current = useRef(home);
   const item = doc.parts.find((o) => o.id === selected);
+  /** A selected simulation object is kept as `sim:<id>`, so its id can't be mistaken for a part's. */
+  const simItem = doc.sim?.entities.find((e) => 'sim:' + e.id === selected);
+  /** The colour given to an imported model, if any. */
+  const tint = item && doc.sim?.modelEdits.find((m) => m.target === 'part:' + item.id && m.color);
   const simStore = useMemo(() => new SimStore(), []);
-  useEffect(() => simStore.load(doc.sim), [doc.sim, simStore]);
+  // Moving or recolouring an object must not put the sliders back; only new values or formulas do.
+  const simValues = JSON.stringify([doc.sim?.state, doc.sim?.derived]);
+  const latestSim = useRef(doc.sim);
+  latestSim.current = doc.sim;
+  useEffect(() => simStore.load(latestSim.current), [simValues, simStore]);
   /** A scene can be only a simulation, with no models or shapes. */
   const hasContent = doc.parts.some((o) => o.visible) || !!doc.sim;
   const activeShot = doc.shots[shot];
@@ -381,6 +390,30 @@ function Editor({ storageKey }: { storageKey: string }) {
       await loadLibraryModels(project);
     }
     return result;
+  }
+  /** One change the teacher made by hand to the simulation; false when it doesn't fit the scene. */
+  function simEdit(ops: SceneOp[]) {
+    const { project, errors } = applySceneOps(doc, ops);
+    if (errors.length) {
+      tell('That change is outside what this scene allows, so it was not made.');
+      return false;
+    }
+    edit(project);
+    return true;
+  }
+  /** Colours a whole imported model, or gives it back its own colours. */
+  function tintModel(o: Part, color: string | null) {
+    const target = 'part:' + o.id;
+    const at = doc.sim?.modelEdits.find((m) => m.target === target);
+    if (at) {
+      const bare = !Object.keys(at).some((k) => !['id', 'target', 'color'].includes(k));
+      simEdit([
+        !color && bare
+          ? { op: 'remove', kind: 'modelEdit', id: at.id }
+          : { op: 'update', kind: 'modelEdit', id: at.id, set: { color } },
+      ]);
+    } else if (color)
+      simEdit([{ op: 'add', kind: 'modelEdit', item: { id: 'tint_' + crypto.randomUUID().slice(0, 8), target, color } }]);
   }
   /** Library models the AI added: fetch each once and show it. */
   async function loadLibraryModels(project: Project) {
@@ -883,9 +916,9 @@ function Editor({ storageKey }: { storageKey: string }) {
                 </button>
               </div>
             ))}
-            {doc.sim && (
+            {doc.sim && (doc.sim.entities.length > 0 || doc.sim.behaviours.length > 0) && (
               <>
-                <div className={css.simHead} title="Built by AI. Change it by asking, or edit the JSON in the right panel.">
+                <div className={css.simHead} title="Choose an object here or in the scene to move, turn, resize or recolour it.">
                   <Sparkles />
                   <span>
                     Simulation · {doc.sim.entities.length} {doc.sim.entities.length === 1 ? 'object' : 'objects'}
@@ -893,10 +926,10 @@ function Editor({ storageKey }: { storageKey: string }) {
                   </span>
                 </div>
                 {simRows(doc.sim.entities).map(({ e, depth }) => (
-                  <div key={e.id} className={css.row} style={{ paddingLeft: depth * 14 }} data-hidden={e.hidden || undefined}>
-                    <span className={css.simName} title={e.id}>
-                      {e.name || simKindName(e)}
-                    </span>
+                  <div key={e.id} className={css.row} style={{ paddingLeft: depth * 14 }} data-hidden={e.hidden || undefined} data-active={e === simItem}>
+                    <button className={css.simName} aria-pressed={e === simItem} onClick={() => select('sim:' + e.id)}>
+                      <span>{e.name || simKindName(e)}</span>
+                    </button>
                     <button
                       title={e.hidden ? 'Show' : 'Hide'}
                       aria-label={`${e.hidden ? 'Show' : 'Hide'} ${e.name || e.id}`}
@@ -1012,7 +1045,20 @@ function Editor({ storageKey }: { storageKey: string }) {
                 />
               ))}
             </group>
-            {doc.sim && !preview && <SimLayer sim={doc.sim} store={simStore} root={() => scene.current} />}
+            {doc.sim && !preview && (
+              <SimLayer
+                sim={doc.sim}
+                store={simStore}
+                root={() => scene.current}
+                edit={{
+                  selected: simItem?.id ?? '',
+                  select: (id) => select('sim:' + id),
+                  tool,
+                  snap,
+                  apply: simEdit,
+                }}
+              />
+            )}
           </Canvas>
           {doc.sim && !preview && <SimPanel sim={doc.sim} store={simStore} />}
           {!preview && (
@@ -1251,56 +1297,41 @@ function Editor({ storageKey }: { storageKey: string }) {
                     />
                   )}
                   {(['position', 'rotation', 'scale'] as const).map((prop) => (
-                    <div key={prop}>
-                      {prop}
-                      {prop === 'rotation' ? ' (°)' : ''}
-                      <div className={css.xyz}>
-                        {item[prop].map((n, i) => {
-                          const factor = prop === 'rotation' ? 180 / Math.PI : 1;
-                          return (
-                            <label key={i}>
-                              {'XYZ'[i]}
-                              <input
-                                type="number"
-                                step={prop === 'rotation' ? 5 : 0.1}
-                                key={item.id + ':' + n}
-                                defaultValue={Number((n * factor).toFixed(3))}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') e.currentTarget.blur();
-                                }}
-                                onBlur={(e) => {
-                                  const value = e.target.valueAsNumber;
-                                  if (
-                                    !Number.isFinite(value) ||
-                                    Math.abs(value) > 10000 ||
-                                    (prop === 'scale' && value <= 0)
-                                  ) {
-                                    e.target.value = String(n * factor);
-                                    return;
-                                  }
-                                  const next = [...item[prop]];
-                                  next[i] = value / factor;
-                                  change(item.id, { [prop]: next });
-                                }}
-                              />
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <VecFields
+                      key={prop}
+                      id={item.id}
+                      name={prop === 'rotation' ? 'rotation (°)' : prop}
+                      value={item[prop]}
+                      factor={prop === 'rotation' ? 180 / Math.PI : 1}
+                      step={prop === 'rotation' ? 5 : 0.1}
+                      max={10000}
+                      positive={prop === 'scale'}
+                      onChange={(next) => change(item.id, { [prop]: next })}
+                    />
                   ))}
-                  {!item.asset && (
-                    <label>
-                      Colour
-                      <input
-                        type="color"
-                        value={item.color}
-                        onChange={(e) => change(item.id, { color: e.target.value })}
-                      />
-                    </label>
+                  {item.shape !== 'Model' && !item.asset ? (
+                    <ColourField value={item.color} onChange={(color) => change(item.id, { color })} />
+                  ) : (
+                    <>
+                      <ColourField value={tint?.color ?? '#ffffff'} onChange={(color) => tintModel(item, color)} />
+                      {tint && <button onClick={() => tintModel(item, null)}>Use original colours</button>}
+                    </>
                   )}
                 </fieldset>
               </>
+            )}
+            {simItem && doc.sim && (
+              <EntityInspector
+                key={simItem.id}
+                e={simItem}
+                sim={doc.sim}
+                kindName={simKindName(simItem)}
+                apply={simEdit}
+                remove={() => {
+                  simEdit([{ op: 'remove', kind: 'entity', id: simItem.id }]);
+                  select('');
+                }}
+              />
             )}
             <SimJson doc={doc} onApply={(sim) => edit({ sim })} />
             <h3>Camera</h3>

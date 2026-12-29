@@ -18,7 +18,7 @@ import {
  */
 export const SCENE_AUTHOR_VERSION = {
   service: 'scene.author',
-  contractVersion: '1.3.0',
+  contractVersion: '1.4.0',
   promptSetVersion: '1.4.0',
   formatVersion: SIM_FORMAT_VERSION,
 } as const;

@@ -48,6 +48,7 @@ import { LoadingState, MODEL_HINTS } from './orbit-loader';
 import { PresentationDeck } from './presentation-deck';
 import { LessonSkeleton } from './skeletons';
 import { ListenButton } from './listen-button';
+import { LessonVoice } from '../lib/voice';
 
 const LessonSectionVisual = dynamic(
   () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
@@ -406,6 +407,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
   })();
 
   return (
+    <LessonVoice.Provider value={def?.voice}>
     <LearningLayout
       playground={true}
       title={def?.title ?? 'Open lesson'}
@@ -1070,5 +1072,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
         </div>
       )}
     </LearningLayout>
+    </LessonVoice.Provider>
   );
 }
