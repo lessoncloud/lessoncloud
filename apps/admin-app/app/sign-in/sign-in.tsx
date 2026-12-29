@@ -11,7 +11,7 @@ import type { Result } from '@/server/run';
 
 type Stage = 'credentials' | 'enroll' | 'verify' | 'expired' | 'done';
 
-export function SignIn({ stage, email, google, passkeys, authenticator, note, shared, webOrigin }: {
+export function SignIn({ stage, email, google, passkeys, authenticator, note, shared, localHost, webOrigin }: {
   stage: Stage;
   email: string;
   google: boolean;
@@ -21,6 +21,8 @@ export function SignIn({ stage, email, google, passkeys, authenticator, note, sh
   note: string;
   /** Email of the admin signed in on lessoncloud.app (shared cookie), or ''. */
   shared: string;
+  /** The host name while developing, or ''. What is set up there doesn't work on the live portal. */
+  localHost: string;
   /** lessoncloud.app, when the shared session is set up; used to renew an expired cookie. */
   webOrigin: string;
 }) {
@@ -140,6 +142,7 @@ export function SignIn({ stage, email, google, passkeys, authenticator, note, sh
       )}
       {stage === 'enroll' && !setup && (
         <>
+          {localHost && <p role="note" className="rounded-control bg-warn-tint px-3 py-2 text-warn">This is {localHost}. A passkey or authenticator set up here won’t work on the live portal; there you’d need one of your recovery codes. Set it up on the live portal if that’s the one you use.</p>}
           <p>Admin access needs more than a password. {passkeys && supported ? 'Choose how you’ll prove it’s you.' : 'Use an authenticator app such as Google Authenticator, Microsoft Authenticator or 1Password.'}</p>
           {passkeys && supported && (
             <div className="grid gap-1.5">

@@ -399,9 +399,9 @@ export const passkeyOnlyCipher = () => box('mfa').seal({ passkey: randomUUID() }
 
 /** Uses up a code: each authenticator step and each recovery code works once. */
 async function consumeCode(userId: string, cipher: string, code: string): Promise<'code' | 'recovery' | null> {
+  // Null when it was set up at another address of the portal, such as localhost, which has its own key.
   const opened = openCipher(cipher);
-  if (!opened) throw new AuthError('This authenticator can’t be read any more. Ask an administrator to reset it.');
-  const step = opened.secret ? totpStep(opened.secret, code.replace(/\s/g, '')) : null;
+  const step = opened?.secret ? totpStep(opened.secret, code.replace(/\s/g, '')) : null;
   if (step !== null) {
     const [result] = await transaction([
       sql(
@@ -421,7 +421,10 @@ async function consumeCode(userId: string, cipher: string, code: string): Promis
       [hash, userId, cipher, hash],
     ),
   ]);
-  return result?.affectedRows ? 'recovery' : null;
+  if (result?.affectedRows) return 'recovery';
+  if (!opened)
+    throw new AuthError('Your sign-in was set up at another address of this portal. Use a recovery code here, or sign in there.');
+  return null;
 }
 
 export async function finishSignIn(code: string): Promise<{ recoveryCodes: string[] }> {

@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS `platform_passkeys` (
     `id` CHAR(64) NOT NULL,
     `user_id` CHAR(36) NOT NULL,
     `access_hash` CHAR(64) NOT NULL,
+    `site` VARCHAR(253) NOT NULL DEFAULT 'admin.lessoncloud.app',
     `credential_id` TEXT NOT NULL,
     `public_key` TEXT NOT NULL,
     `counter` BIGINT NOT NULL DEFAULT 0,

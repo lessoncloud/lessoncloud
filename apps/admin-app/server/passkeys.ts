@@ -36,7 +36,8 @@ import { env } from './env';
  * to this portal's own address, so a look-alike site cannot use it.
  *
  * A passkey belongs to the setup it was added under (`access_hash`), so resetting someone's second
- * step or removing their access also ends their passkeys.
+ * step or removing their access also ends their passkeys. It also belongs to one address (`site`):
+ * localhost and the live portal can share a database, but never a passkey.
  */
 const CHALLENGE_MS = 5 * 60_000;
 const LIMIT = 10;
@@ -55,13 +56,13 @@ export const passkeyAnswer = z
   .passthrough();
 export type PasskeyAnswer = z.infer<typeof passkeyAnswer>;
 
-/** False until `cpanel/database/upgrades.sql` has been applied; the portal then works without passkeys. */
+/** False until database migration 02 has been run; the portal then works without passkeys. */
 let known: { ready: boolean; until: number } | undefined;
 export async function passkeysReady(): Promise<boolean> {
   if (known && known.until > Date.now()) return known.ready;
   const [[row]] = await read(
     sql(
-      "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'platform_passkeys'",
+      "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'platform_passkeys' AND column_name = 'site'",
     ),
   );
   const ready = num(row?.n) === 1;
@@ -105,15 +106,15 @@ async function takeChallenge(purpose: Purpose) {
 
 // ----------------------------------------------------------- using a passkey
 
-/** Someone's passkeys that still work. */
+/** Someone's passkeys that work at this address. */
 async function passkeysOf(userId: string): Promise<Row[]> {
   if (!(await passkeysReady())) return [];
   const [rows] = await read(
     sql(
       `SELECT p.id, p.credential_id, p.transports, p.name, p.backed_up, p.created_at, p.last_used_at, p.access_hash, a.secret_cipher
          FROM platform_passkeys p JOIN platform_access a ON a.user_id = p.user_id
-        WHERE p.user_id = ? AND a.revoked_at IS NULL ORDER BY p.created_at`,
-      [userId],
+        WHERE p.user_id = ? AND p.site = ? AND a.revoked_at IS NULL ORDER BY p.created_at`,
+      [userId, site().id],
     ),
   );
   return rows.filter((row) => row.secret_cipher && row.access_hash === digest(str(row.secret_cipher)));
@@ -247,12 +248,13 @@ async function checkNewPasskey(purpose: Purpose, userId: string, answer: Passkey
     name,
     store: (cipher: string, when = '1 = 1', params: string[] = []) =>
       sql(
-        `INSERT INTO platform_passkeys (id, user_id, access_hash, credential_id, public_key, counter, transports, name, backed_up, last_challenge_ms, created_at)
-         SELECT ?, a.user_id, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3) FROM platform_access a
+        `INSERT INTO platform_passkeys (id, user_id, access_hash, site, credential_id, public_key, counter, transports, name, backed_up, last_challenge_ms, created_at)
+         SELECT ?, a.user_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3) FROM platform_access a
           WHERE a.user_id = ? AND a.secret_cipher = ? AND a.revoked_at IS NULL AND ${when}`,
         [
           digest(credential.id),
           digest(cipher),
+          site().id,
           credential.id,
           Buffer.from(credential.publicKey).toString('base64url'),
           credential.counter,
@@ -323,8 +325,8 @@ export async function finishAdd(me: AdminSession, answer: PasskeyAnswer): Promis
     {
       from: 'platform_access a',
       where: `a.user_id = ? AND a.secret_cipher = ? AND a.revoked_at IS NULL
-        AND (SELECT COUNT(*) FROM platform_passkeys p WHERE p.user_id = a.user_id AND p.access_hash = ?) < ${LIMIT}`,
-      params: [me.userId, cipher, digest(cipher)],
+        AND (SELECT COUNT(*) FROM platform_passkeys p WHERE p.user_id = a.user_id AND p.access_hash = ? AND p.site = ?) < ${LIMIT}`,
+      params: [me.userId, cipher, digest(cipher), site().id],
     },
     (event) => [passkey.store(cipher, APPLIED, [event])],
   );
@@ -344,8 +346,8 @@ export async function deletePasskey(me: AdminSession, id: string): Promise<void>
     {
       from: 'platform_passkeys k',
       // Without an authenticator app, the last passkey stays: nothing else could confirm changes.
-      where: `k.id = ? AND k.user_id = ? AND (SELECT COUNT(*) FROM platform_passkeys p WHERE p.user_id = ? AND p.access_hash = ?) > ?`,
-      params: [id, me.userId, me.userId, digest(cipher), hasAuthenticator(cipher) ? 0 : 1],
+      where: `k.id = ? AND k.user_id = ? AND (SELECT COUNT(*) FROM platform_passkeys p WHERE p.user_id = ? AND p.access_hash = ? AND p.site = ?) > ?`,
+      params: [id, me.userId, me.userId, digest(cipher), site().id, hasAuthenticator(cipher) ? 0 : 1],
     },
     (event) => [
       sql(`DELETE FROM platform_passkeys WHERE id = ? AND user_id = ? AND ${APPLIED}`, [id, me.userId, event]),

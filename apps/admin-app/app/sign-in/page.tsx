@@ -38,6 +38,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
           authenticator={hasAuthenticator(verifying?.secretCipher ?? null)}
           note={REASONS[param(search, 'reason')] ?? ''}
           shared={shared?.email ?? ''}
+          localHost={env().secure ? '' : new URL(env().origin).hostname}
           webOrigin={env().lessoncloudSecret ? env().webOrigin : ''}
         />
       </div>
