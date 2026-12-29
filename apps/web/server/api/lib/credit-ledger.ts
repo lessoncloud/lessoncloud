@@ -181,6 +181,10 @@ export async function creditHistory({ userId, tenantId }: Who, limit = 30) {
                   ? 'Welcome to LessonCloud Pioneers'
               : prefix === 'refill'
                 ? `Publish & Refill · ${title ?? 'lesson on Discover'}`
+                : prefix === 'admin-grant'
+                  ? 'Added by the LessonCloud team'
+                : prefix === 'admin-remove'
+                  ? 'Removed by the LessonCloud team'
                 : prefix === 'takeback'
                   ? `Refill taken back · ${title ?? 'lesson left Discover'}`
                   : type === 'renewal'

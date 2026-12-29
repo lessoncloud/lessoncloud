@@ -563,8 +563,29 @@
   .hint {
     display: none;
   }
-  .studio header div {
-    width: 80%;
+  /* Two rows: back, title and Preview; then the editing tools. */
+  .studio header > div:has(> input) {
+    flex: 1 1 calc(100% - 210px);
+    min-width: 0;
+  }
+  .studio header input {
+    width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+  .studio header > * {
+    order: 2;
+  }
+  .studio header > div:not(:has(> input)) {
+    margin-right: 0;
+  }
+  .studio header > :is(a:not([href*='lesson-builder']), div:has(> input), .primary) {
+    order: 1;
+  }
+  /* An empty scene is mostly its start card, so the card gets the room and the page scrolls. */
+  .studio main:not(.full):has([data-hero]) {
+    grid-template-rows: min(560px, 86%) auto;
+    overflow-y: auto;
   }
 }
 .guide {

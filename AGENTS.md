@@ -215,3 +215,16 @@ when it stops being true. Never put secrets here.
   (`apps/web/lib/sim/runtime.ts`) keeps its animation out of the saved position. Moving an orbiting object moves the orbit's
   centre; one that follows a path can't be moved. Colours are in `components/sim/entity-inspector.tsx`; an imported model's
   colour is a `modelEdits` entry. Hand edits must not reset the sliders (`simValues` in `experience-studio.tsx`).
+- **Layout rules (since 2026-12-29):** cards stacked on a page get one gap from their container (`gap`), never margins on some of them.
+  Don't put `overscroll-behavior: contain` on a scroll area inside a page: with a short list it stops the page scrolling. It is for
+  dialogs and drawers. Check pages at 1280x640 and 390 px wide. Main buttons use `primaryAction` from `learning-ui.tsx`: `action` plus
+  `bg-brand` gives white text on white. An AI error sits next to the prompt, says what is safe and offers Try again.
+- **Admin account controls (since 2026-12-29):** the Accounts list has Add credits and Suspend/Restore on each row; the account page adds Remove
+  credits, Message and the credit history. Ledger keys are `admin-grant:<eventId>` and `admin-remove:<eventId>`, written by
+  `apps/admin-app/server/credits.ts`, which repeats the plan allowances of `apps/web/lib/free-credits.ts`: change both together.
+- **Lesson editor panels (since 2026-12-29):** the user wants this editor flexible. The outline, slide list, slide options and assistant are resized,
+  closed and reopened through `apps/web/lib/editor-panels.ts` and `<PanelHandle>`, and remembered in the browser; Focus closes them all.
+  The slide gets the most room. Children of the scrolling middle column need `flex-shrink: 0`, or they are squashed and cut off with
+  no scrollbar. On phones the whole editor is one scrolling page.
+- **`npm install` and Prisma (since 2026-12-29):** `packages/db/scripts/generate-client.mjs` generates the client only when the schema or the
+  Prisma version changed. If it says a program has the client open, stop the dev servers and run it again. Use Node 20 to 24.

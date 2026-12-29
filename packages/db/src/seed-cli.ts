@@ -9,12 +9,8 @@ import { loadRootEnv } from './env';
 
 loadRootEnv();
 
-const { runSeed, printSummary } = await import('./seed');
-
-runSeed()
-  .then((summary) => {
-    printSummary(summary);
-  })
+import('./seed')
+  .then(async ({ runSeed, printSummary }) => printSummary(await runSeed()))
   .catch((error: unknown) => {
     console.error('[seed] failed:', error);
     process.exitCode = 1;

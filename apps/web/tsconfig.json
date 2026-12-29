@@ -38,10 +38,11 @@
     "**/*.mts",
     "**/*.ts",
     "**/*.tsx",
+    ".next-dev3100/types/**/*.ts",
     ".next-verify/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-dev3100/types/**/*.ts"
+    ".next-ui/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

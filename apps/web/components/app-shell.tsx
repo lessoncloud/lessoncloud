@@ -30,12 +30,14 @@ function Shell({ children, initialPath }: ShellProps) {
               : 'Check your connection and try again.'
           }
         />
-        <button type="button" className="agent-pill" onClick={() => window.location.reload()}>
-          Try again
-        </button>
-        <a href="/login" className="agent-pill">
-          Go to sign in
-        </a>
+        <div className="flex flex-wrap justify-center gap-3">
+          <button type="button" className="agent-pill" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+          <a href="/login" className="agent-pill">
+            Go to sign in
+          </a>
+        </div>
       </main>
     );
   return (

@@ -1,3 +1,5 @@
+import { pictureTeachingFields } from './learning-picture';
+import { lessonReferenceSchema } from './lesson-references';
 import { bloomLevels, designFields } from './lesson-design';
 import { z } from 'zod';
 import { annotationStudioDocumentSchema } from './annotation-studio';
@@ -58,6 +60,8 @@ export const lessonPlanSchema = z
       .regex(/^https:\/\/(www\.)?sketchfab\.com\/3d-models\/[a-zA-Z0-9_-]+\/?$/)
       .optional(),
     attribution: z.string().max(1500).default(''),
+    /** The textbook pages and 3D models the lesson is made from. */
+    references: z.array(lessonReferenceSchema).max(40).optional(),
     /** How the teacher uses it: projected slides, or a document for reading and flipped class. */
     format: z.enum(['presentation', 'document']).optional(),
     /** Editor schema adopted after an explicit migration or new generation. */
@@ -128,6 +132,7 @@ export const lessonPlanSchema = z
                     sourceId: z.string().uuid(),
                     /** What the picture shows, also read out by screen readers. */
                     title: z.string().trim().min(1).max(200),
+                    ...pictureTeachingFields,
                   })
                   .strict(),
               ])

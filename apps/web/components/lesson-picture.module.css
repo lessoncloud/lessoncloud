@@ -1,4 +1,24 @@
-/* The picture keeps its own shape and sits in the middle, with its label right under it. */
-.picture { display: flex; flex-direction: column; justify-content: center; width: 100%; height: 100%; min-height: 0; margin: 0; }
-.picture img { display: block; width: 100%; min-height: 0; border-radius: 14px; object-fit: contain; }
-.picture figcaption { flex: none; margin-top: 8px; color: #5f6070; font-size: 13px; }
+/* The picture keeps its own shape and gives up room before its words do. */
+.picture { display: flex; flex-direction: column; justify-content: safe center; gap: 12px; width: 100%; max-height: 100%; min-height: 0; margin: 0; overflow-y: auto; container-type: inline-size; color: #24283a; }
+.fit { flex: 0 1 auto; width: 100%; min-height: 140px; aspect-ratio: 16 / 9; container-type: size; }
+.frame { position: relative; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden; border-radius: 14px; background: #fff; }
+.frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.frame[data-placing] { cursor: crosshair; }
+.point, .number { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #4338ca; color: #fff; font-size: 14px; font-weight: 700; line-height: 1; }
+.point { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 2.5px #fff, 0 2px 6px rgb(20 20 50 / .35); pointer-events: none; }
+.key, .panels { display: grid; gap: 10px 20px; margin: 0; padding: 0; list-style: none; }
+.key { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.panels { gap: 12px; }
+.picture li { display: flex; align-items: flex-start; gap: 9px; min-width: 0; margin: 0; font-size: 15px; line-height: 1.4; }
+.picture li > div { min-width: 0; overflow-wrap: anywhere; }
+.picture li strong { display: block; font-weight: 700; }
+.picture li strong + span { color: #4b4d5e; }
+.number { flex: none; width: 22px; height: 22px; font-size: 12px; }
+.picture figcaption { flex: none; margin: 0; color: #5f6070; font-size: 13px; line-height: 1.45; }
+.picture figcaption strong { display: block; color: #24283a; font-size: 16px; font-weight: 600; }
+
+/* Panels too narrow to hold their words: the numbers link the list to the picture. */
+@container (max-width: 520px) {
+  .panels { grid-template-columns: minmax(0, 1fr) !important; }
+  .point { width: 21px; height: 21px; font-size: 12px; }
+}

@@ -173,7 +173,9 @@ export function ActionProvider({ children }: { children: ReactNode }) {
 export interface Field {
   name: string;
   label: string;
-  type?: 'text' | 'email' | 'textarea' | 'select';
+  type?: 'text' | 'email' | 'number' | 'textarea' | 'select';
+  optional?: boolean;
+  max?: number;
   options?: { value: string; label: string }[];
   value?: string;
   hint?: string;
@@ -183,7 +185,7 @@ export interface Field {
 
 /** A button that opens a dialog saying what will happen, collects what is needed, then acts. */
 export function ActionButton({
-  label, title, text, confirm, action, input, fields = [], tone = 'plain', linkResult, disabled,
+  label, title, text, confirm, action, input, fields = [], tone = 'plain', linkResult, disabled, name, small,
 }: {
   label: ReactNode;
   title: string;
@@ -196,6 +198,9 @@ export function ActionButton({
   /** Shows the one-time link the action returns. */
   linkResult?: string;
   disabled?: boolean;
+  /** Read out instead of the label, where several buttons share one. */
+  name?: string;
+  small?: boolean;
 }) {
   const { perform } = useActions();
   const [open, setOpen] = useState(false);
@@ -222,7 +227,7 @@ export function ActionButton({
   }
   return (
     <>
-      <button type="button" className={`btn btn-${tone === 'danger' ? 'plain text-bad' : tone}`} onClick={() => setOpen(true)} disabled={disabled}>
+      <button type="button" aria-label={name} className={`btn btn-${tone === 'danger' ? 'plain text-bad' : tone}${small ? ' !min-h-8 !px-2.5 !text-xs' : ''}`} onClick={() => setOpen(true)} disabled={disabled}>
         {label}
       </button>
       <Modal open={open} onClose={close} title={link ? 'Copy the invitation link' : title}>
@@ -254,7 +259,7 @@ export const REASON: Field = {
 export function FormField({ field }: { field: Field }) {
   const hint = useId();
   const props = {
-    name: field.name, className: 'field font-normal', required: true, defaultValue: field.value,
+    name: field.name, className: 'field font-normal', required: !field.optional, defaultValue: field.value,
     'aria-describedby': field.hint ? hint : undefined,
   };
   return (
@@ -265,7 +270,7 @@ export function FormField({ field }: { field: Field }) {
       ) : field.type === 'textarea' ? (
         <textarea {...props} rows={3} minLength={field.minLength} maxLength={field.maxLength} />
       ) : (
-        <input {...props} type={field.type ?? 'text'} minLength={field.minLength} maxLength={field.maxLength} autoComplete="off" />
+        <input {...props} type={field.type ?? 'text'} {...(field.type === 'number' ? { min: 1, max: field.max, step: 1, inputMode: 'numeric' as const } : {})} minLength={field.minLength} maxLength={field.maxLength} autoComplete="off" />
       )}
       {field.hint && <span id={hint} className="text-xs font-normal text-ink-dim">{field.hint}</span>}
     </label>

@@ -39,6 +39,7 @@ import { LessonSectionVisualPicker } from './lesson-section-visual';
 import { LessonModelView } from './lesson-model-view';
 import { PresentationDeck, type DeckPart } from './presentation-deck';
 import { PresentationBlockInspector } from './presentation-block-inspector';
+import { PanelHandle } from './panel-handle';
 
 /**
  * The size Present mode draws a slide at on this screen. The editor draws the slide at that size
@@ -268,7 +269,7 @@ export function PresentationSlideEditor({
             <ListPlus size={15} aria-hidden /> Bullet list
           </button>
           <button type="button" className="presentation-tool-button" onClick={openModelPicker}>
-            <Box size={15} aria-hidden /> Add 3D model
+            <Box size={15} aria-hidden /> Model or picture
           </button>
         </div>
         <div className="presentation-editor-tool-group">
@@ -334,6 +335,7 @@ export function PresentationSlideEditor({
             <Plus size={16} aria-hidden /> Add slide
           </button>
         </nav>
+        <PanelHandle panel="slides" label="slide list" />
 
         <div className="presentation-slide-workarea">
           <div className="presentation-slide-workarea-heading">
@@ -347,20 +349,25 @@ export function PresentationSlideEditor({
           </div>
 
           <div className="presentation-slide-stage-row">
+            <div className="presentation-slide-main">
             <ScaledSlide width={stage.width} height={stage.height} className="presentation-slide-stage">
               <PresentationDeck
                 deck={deck}
                 title={section.title}
                 parts={parts}
+                visualName={isPicture ? 'picture' : 'model'}
                 model={
                   hasModel ? (
                     <div className="presentation-deck-model">
                       <LessonModelView section={section} minimal />
-                      {!isPicture && (
-                        <button type="button" aria-label="Edit 3D model" className="presentation-deck-model-edit" onClick={onEditModel}>
-                          <Pencil size={18} aria-hidden /> Edit
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        aria-label={isPicture ? 'Edit picture' : 'Edit 3D model'}
+                        className="presentation-deck-model-edit"
+                        onClick={isPicture ? openModelPicker : onEditModel}
+                      >
+                        <Pencil size={18} aria-hidden /> Edit
+                      </button>
                     </div>
                   ) : undefined
                 }
@@ -372,18 +379,10 @@ export function PresentationSlideEditor({
                 }}
               />
             </ScaledSlide>
-            <PresentationBlockInspector
-              deck={deck}
-              slide={slide}
-              selected={selectedBlock}
-              onSelect={setSelectedBlock}
-              onSlide={updateSlide}
-            />
-          </div>
           {!hasModel && (
             <p className="presentation-slide-model-hint">
-              <Box size={15} aria-hidden /> No 3D model in this section yet.{' '}
-              <button type="button" onClick={openModelPicker}>Choose a model</button>
+              <Box size={15} aria-hidden /> Nothing to look at in this section yet.{' '}
+              <button type="button" onClick={openModelPicker}>Choose a model or draw a picture</button>
             </p>
           )}
 
@@ -400,9 +399,19 @@ export function PresentationSlideEditor({
             </label>
             <p>Keep on-slide text brief. Put explanations and delivery cues in speaker notes.</p>
           </div>
+            </div>
+            <PanelHandle panel="inspector" label="slide options" after />
+            <PresentationBlockInspector
+              deck={deck}
+              slide={slide}
+              selected={selectedBlock}
+              onSelect={setSelectedBlock}
+              onSlide={updateSlide}
+            />
+          </div>
 
           <details id="slide-model-picker" className="presentation-model-picker">
-            <summary><Box size={16} aria-hidden /> 3D model for this section <span>{section.visual && section.visual.kind !== 'none' ? 'Change model' : 'Add model'}</span></summary>
+            <summary><Box size={16} aria-hidden /> Model or picture for this section <span>{hasModel ? 'Change' : 'Add'}</span></summary>
             <LessonSectionVisualPicker section={section} onChange={onChange} />
           </details>
         </div>

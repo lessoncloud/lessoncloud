@@ -3,6 +3,7 @@ import { withTenant, type Prisma, type TenantClient } from '@lessoncloud/db';
 import { lessonPlanSchema, type AuthPrincipal, type LessonPlan } from '@lessoncloud/types';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
 import { PICTURE_MIME } from '../learning-agent/pictures';
+import { lessonReferences } from './references';
 export const json = (value: unknown) => value as Prisma.InputJsonValue;
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export async function ownedPlan(db: TenantClient, p: AuthPrincipal, id: string) {
@@ -35,6 +36,7 @@ export async function lessonAsset(
     throw new ForbiddenError('Choose a reviewed model from your workspace library.');
   return local;
 }
+/** Refuses a lesson that can't be saved, and fills in the credits of its models (`references`). */
 export async function validatePlan(p: AuthPrincipal, plan: LessonPlan, publication = false) {
   const asset = plan.assetId ? await lessonAsset(p, plan.assetId) : null;
   const privateModel = plan.privateModelId
@@ -205,6 +207,7 @@ export async function validatePlan(p: AuthPrincipal, plan: LessonPlan, publicati
           'Choose a ready private image included in the lesson source list.',
         );
     }
+  plan.references = await lessonReferences(p, plan);
   return excerpts;
 }
 /** Cross-tenant access is an explicit lesson grant, never an email-based identity match. */

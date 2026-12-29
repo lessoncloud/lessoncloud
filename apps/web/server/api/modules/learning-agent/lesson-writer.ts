@@ -19,6 +19,8 @@ import {
   withNoteFacts,
   withoutVisualStage,
   besidePicture,
+  textbookReferences,
+  usablePlan,
   enrichDeck,
   lessonLanguageName,
   LESSON_CONTENT_GENERATION_VERSION,
@@ -38,7 +40,7 @@ import { z } from 'zod';
 import { chat, parseJsonAnswer, type AiConfig } from '../../lib/ai';
 import { prompt as promptOf, type PromptText } from '@lessoncloud/db/ai-prompt-store';
 import { textbookSearch, type TeacherBoard, type TextbookSearch } from '../../lib/textbooks';
-import { drawPicture } from './pictures';
+import { drawPicture, picturesAnswer, PICTURE_PLANNER } from './pictures';
 import { sourcePrompt, type SourceText } from '../../lib/source-excerpt';
 
 
@@ -107,13 +109,16 @@ const joined = (a: PromptText, b: PromptText, between = ''): PromptText =>
 /** Words that belong to the data, not to a prompt with versions. */
 const plain = (text: string): PromptText => ({ text, id: '' });
 
+/** A textbook search, and where the books it used are noted for the lesson's sources. */
+type BookSearch = { search: TextbookSearch; onBooks: (books: unknown) => void };
+
 async function ask<T>(
   ai: AiConfig,
   schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   system: PromptText,
   prompt: PromptText,
   temperature = 0.4,
-  library?: TextbookSearch,
+  library?: BookSearch,
 ): Promise<T | null> {
   // One retry: a job that no worker picked up in time, or an answer in the wrong shape, would
   // otherwise leave a placeholder in the lesson.
@@ -126,7 +131,7 @@ async function askOnce<T>(
   system: PromptText,
   prompt: PromptText,
   temperature: number,
-  library?: TextbookSearch,
+  library?: BookSearch,
 ) {
   try {
     return readAnswer(
@@ -138,7 +143,7 @@ async function askOnce<T>(
             { role: 'system', content: system.text },
             { role: 'user', content: prompt.text },
           ],
-          { json: true, maxTokens: 3500, temperature, timeoutMs: 90_000, feature: 'lesson_writer', library, prompts: [system, prompt] },
+          { json: true, maxTokens: 3500, temperature, timeoutMs: 90_000, feature: 'lesson_writer', library: library?.search, onBooks: library?.onBooks, prompts: [system, prompt] },
         ),
       ),
     );
@@ -198,7 +203,7 @@ export async function writeLesson(
     )),
   );
   // The facts come from the class's own textbooks, where the library has them.
-  const library = textbookSearch({
+  const search = textbookSearch({
     // What it teaches. A catchy title ("Water Wisdom in Indian Fields") finds other pages.
     topic: topicName,
     request: briefing.request,
@@ -209,6 +214,11 @@ export async function writeLesson(
     curriculum: outline.curriculum ?? briefing.previous?.curriculum,
     teacher: briefing.teacher,
   });
+  const used: { books: unknown; board?: string; class?: string }[] = [];
+  const library = search && {
+    search,
+    onBooks: (books: unknown) => void used.push({ books, board: search.board, class: search.class }),
+  };
   const plan = outline.sections.map((s, i) => ({
     n: i + 1,
     role: s.role,
@@ -458,6 +468,8 @@ export async function writeLesson(
     objectives: objectiveList.map(o => o.label),
     sourceIds: briefing.sourceIds,
     attribution: briefing.previous?.attribution ?? '',
+    // Every answer that searched the books is in by now. A changed lesson keeps its earlier books.
+    references: textbookReferences(used, briefing.previous?.references),
     format: outline.format,
     generationProvenance: {
       ...LESSON_CONTENT_GENERATION_VERSION,
@@ -603,19 +615,16 @@ export async function writeLesson(
   return parsed.data;
 }
 
-const picturesAnswer = z.object({
-  pictures: z.array(
-    z.object({ n: z.number().int(), scene: z.string().trim().max(1500), alt: z.string().trim().max(400) }),
-  ),
-});
-/** More would mostly decorate, and each one costs credits. */
+/** Beside 3D models. Each one costs credits. */
 const MAX_PICTURES = 2;
+/** Without any 3D model the pictures do the explaining, so more sections get one. */
+const MAX_PICTURES_NO_MODEL = 4;
 /** A section as the pictures see it; `open` when it has no 3D model and isn't the quiz. */
 type PictureSection = { id: string; title: string; body: string; open: boolean };
 
 /**
- * Pictures for the sections without a 3D model. Leo first says what each should show, and leaves
- * out any that would not help. A changed lesson keeps the pictures it already had.
+ * Pictures for the sections without a 3D model. Leo first plans what each should teach, and
+ * leaves out any that would not help. Each is checked before it goes in (`drawPicture`). A changed lesson keeps the pictures it already had.
  */
 async function drawPictures(
   ai: AiConfig,
@@ -639,16 +648,17 @@ async function drawPictures(
   // A teacher who took the pictures out of a finished lesson does not get new ones with each change,
   // unless they ask.
   const asked = /\b(pictures?|images?|illustrations?|photos?|draw)\b/i.test(briefing.feedback ?? '');
-  if (!open.length || kept >= MAX_PICTURES || (briefing.previous && !kept && !asked)) return drawn;
+  const max = briefing.outline.sections.some((s) => modelOf(briefing, s.modelReference)) ? MAX_PICTURES : MAX_PICTURES_NO_MODEL;
+  if (!open.length || kept >= max || (briefing.previous && !kept && !asked)) return drawn;
   const answer = await askOnce(
     at('slides', 'Plan the pictures'),
     picturesAnswer,
-    plain('You plan pictures for lessons in schools, colleges and universities. Answer with one JSON object only.'),
+    plain(PICTURE_PLANNER),
     await promptOf('pictures.plan', {
       topic,
       audience: briefing.audience,
-      sections: JSON.stringify(open.map(({ n, section }) => ({ n, title: section.title, text: section.body.slice(0, 500) }))),
-      max: MAX_PICTURES - kept,
+      sections: JSON.stringify(open.map(({ n, section }) => ({ n, title: section.title, text: section.body.slice(0, 900) }))),
+      max: max - kept,
       language: lessonLanguageName(briefing.outline.language),
     }),
     0.4,
@@ -656,22 +666,22 @@ async function drawPictures(
   const wanted = (answer?.pictures ?? [])
     .flatMap((picture) => {
       const target = open.find((o) => o.n === picture.n);
-      return target && picture.scene.length > 20 && picture.alt ? [{ ...picture, section: target.section }] : [];
+      return target && usablePlan(picture) ? [{ picture, section: target.section }] : [];
     })
-    .filter((x, i, all) => all.findIndex((y) => y.n === x.n) === i)
-    .slice(0, MAX_PICTURES - kept);
+    .filter((x, i, all) => all.findIndex((y) => y.section.id === x.section.id) === i)
+    .slice(0, max - kept);
   if (!wanted.length) return drawn;
   await progress('pictures', 'Drawing pictures', 'working');
   await Promise.all(
-    wanted.map(async ({ section, scene, alt }) => {
-      const picture = await drawPicture(at('slides', `Picture: ${section.title}`), scene, alt);
+    wanted.map(async ({ section, picture: plan }) => {
+      const picture = await drawPicture(at('slides', `Picture: ${section.title}`), plan, briefing.audience);
       if (!picture) return;
       drawn.set(section.id, picture);
-      await progress('pictures', 'Drawing pictures', 'working', { item: `${section.title}: ${alt}`.slice(0, 200) });
+      await progress('pictures', 'Drawing pictures', 'working', { item: `${section.title}: ${picture.title}`.slice(0, 200) });
     }),
   );
   await progress('pictures', 'Drawing pictures', 'complete', {
-    detail: drawn.size > kept ? `${drawn.size - kept} drawn` : 'skipped, the AI was busy',
+    detail: drawn.size > kept ? `${drawn.size - kept} drawn and checked` : 'none was good enough to teach with',
   });
   return drawn;
 }

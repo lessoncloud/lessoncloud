@@ -18,8 +18,8 @@
     "./ai-prompt-store": "./src/ai-prompt-store.ts"
   },
   "scripts": {
-    "generate": "prisma generate",
-    "postinstall": "prisma generate",
+    "generate": "node scripts/generate-client.mjs",
+    "postinstall": "node scripts/generate-client.mjs",
     "seed": "tsx src/seed-cli.ts",
     "demo:glb": "tsx src/glb-cli.ts",
     "typecheck": "tsc --noEmit"

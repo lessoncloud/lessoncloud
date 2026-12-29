@@ -1,4 +1,5 @@
 import { storageUsage } from './storage-usage';
+import { usedAssets } from './used-assets';
 import { redirectModel } from '../learning-agent/model-storage';
 import { isScene, sendScene } from '../learning-agent/scenes';
 import { PICTURE_MIME } from '../learning-agent/pictures';
@@ -46,6 +47,7 @@ export async function learningHubRoutes(
     reply.header('Cache-Control', 'private, no-store');
     return storageUsage(request.principal!, env);
   });
+  app.get('/learning/used-assets', auth, async (request) => usedAssets(request.principal!));
   app.get('/learning/sources', auth, async (request) => ({
     sources: await withTenant(request.principal!.tenantId, (db) =>
       db.learningSource.findMany({

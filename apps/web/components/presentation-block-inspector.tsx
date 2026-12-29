@@ -1,11 +1,11 @@
 'use client';
-import { useEffect, useState } from 'react';
 /**
  * The slide editor's side panel: edits the card selected on the slide, or adds a new one. Every
  * card Present mode can show is here, with the same limits as the saved lesson.
  */
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import type { PresentationDeck, Slide, SlideBlock } from '@lessoncloud/types';
+import { panels, usePanels } from '../lib/editor-panels';
 import { BLOCK_NAMES } from './presentation-deck';
 
 type Block = SlideBlock;
@@ -13,7 +13,6 @@ type Kind = Block['kind'];
 
 const MAX_BLOCKS = 6;
 
-const ADD_OPEN_KEY = 'lc:slide-add-open';
 
 /** What each card does, for the "Add to slide" list. */
 const ADDABLE: { kind: Kind; hint: string }[] = [
@@ -478,16 +477,8 @@ export function PresentationBlockInspector({
   const block = selected !== null ? slide.blocks[selected] : undefined;
   const full = slide.blocks.length >= MAX_BLOCKS;
   // The "Add to slide" list folds into a slim bar (the default), so the slide gets the room.
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (window.localStorage.getItem(ADD_OPEN_KEY) === '1') setOpen(true);
-  }, []);
-  const toggle = (next: boolean) => {
-    setOpen(next);
-    try {
-      window.localStorage.setItem(ADD_OPEN_KEY, next ? '1' : '0');
-    } catch {}
-  };
+  const open = usePanels().open.inspector;
+  const toggle = (next: boolean) => panels.show('inspector', next);
 
   if (block && selected !== null) {
     const move = (delta: -1 | 1) => {

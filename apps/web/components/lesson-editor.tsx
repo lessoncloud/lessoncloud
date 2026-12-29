@@ -2,6 +2,8 @@
 import { bloomLevels, inferBloom, LESSON_CATEGORY_MAP } from '@lessoncloud/types';
 import { AiNote } from './ai-note';
 import { LessonSectionVisualPicker } from './lesson-section-visual';
+import { LessonReferences } from './lesson-references';
+import { PictureWorkProvider } from './picture-editor';
 import { lessonVisualSection, type AnnotationStudioDocument } from '@lessoncloud/types';
 import { LessonModelView, hasLessonModel } from './lesson-model-view';
 import dynamic from 'next/dynamic';
@@ -40,6 +42,10 @@ import {
   Pencil,
   Sparkles,
   BarChart3,
+  Focus,
+  GalleryVerticalEnd,
+  PanelLeft,
+  PanelRight,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -61,7 +67,7 @@ import { REFILL_HOLD_DAYS } from '../lib/free-credits';
 import { usePioneer } from '../lib/use-pioneer';
 import { useRegionalSettings } from '../lib/regional-settings';
 import { useSession } from '../lib/session';
-import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './learning-ui';
+import { LoadFailure, LearningLayout, Panel, Notice, control, action, primaryAction } from './learning-ui';
 import { AgentActivity, type AgentActivityStep } from './agent-activity';
 import { LessonSources } from './lesson-sources';
 import { LessonVoiceField } from './lesson-voice-field';
@@ -73,6 +79,8 @@ import { LessonActivity } from './lesson-activity';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
 import { CoverPicture } from './cover-picture';
 import { LessonSkeleton } from './skeletons';
+import { PanelHandle } from './panel-handle';
+import { PANEL_SIZES, panels, usePanels, type PanelName } from '../lib/editor-panels';
 const LessonAnnotationStudio = dynamic(
   () => import('./lesson-annotation-studio').then((m) => m.LessonAnnotationStudio),
   {
@@ -311,6 +319,16 @@ export function LessonEditor({ id }: { id?: string }) {
       active = false;
     };
   }, [assetId]);
+  const layout = usePanels();
+  const stageScroll = useRef<HTMLDivElement>(null);
+  // Another section starts at its top, not where the last one was scrolled to.
+  useEffect(() => {
+    stageScroll.current?.scrollTo({ top: 0 });
+  }, [sectionId]);
+  const openAssistant = () => {
+    setMobilePanel('assistant');
+    if (!layout.open.assistant) panels.show('assistant');
+  };
   async function work(fn: () => Promise<void>) {
     setBusy(true);
     setError('');
@@ -319,7 +337,6 @@ export function LessonEditor({ id }: { id?: string }) {
       await fn();
     } catch (e) {
       setError((e as Error).message);
-      if (draft) setMobilePanel('assistant');
     } finally {
       setBusy(false);
     }
@@ -630,7 +647,7 @@ export function LessonEditor({ id }: { id?: string }) {
     setOnlySection(true);
     setPreview(false);
     setShowProposal(false);
-    setMobilePanel('assistant');
+    openAssistant();
     await work(async () => {
       const current = dirty ? await save() : { id, revision };
       const result = await apiFetch<{ task: Task }>(`/learning/lesson-plans/${id}/revise`, {
@@ -651,7 +668,7 @@ export function LessonEditor({ id }: { id?: string }) {
     setOnlySection(false);
     setPreview(false);
     setShowProposal(false);
-    setMobilePanel('assistant');
+    openAssistant();
     await work(async () => {
       const current = dirty ? await save() : { id, revision };
       const result = await apiFetch<{ task: Task }>(`/learning/lesson-plans/${id}/update-presentation`, {
@@ -673,6 +690,9 @@ export function LessonEditor({ id }: { id?: string }) {
             <h2>Lesson assistant</h2>
             <p>Make a change. Keep your place.</p>
           </div>
+          <button type="button" className="panel-close" aria-label="Close assistant" onClick={() => panels.show('assistant', false)}>
+            <X size={16} aria-hidden />
+          </button>
         </header>
         <div className="playground-quick-actions" aria-label="Lesson AI actions">
           {[
@@ -897,7 +917,7 @@ export function LessonEditor({ id }: { id?: string }) {
                 <X size={18} />
               </button>
             </div>
-            <div className="lesson-publish-body grid gap-3">
+            <div className="lesson-publish-body grid grid-cols-[minmax(0,1fr)] gap-4">
               {message && <Notice>{message}</Notice>}
               {published && status.state === 'link' && shareCode && <LessonShareLink code={shareCode} large />}
               {release && <PublicLink release={release} />}
@@ -1079,6 +1099,7 @@ export function LessonEditor({ id }: { id?: string }) {
   ) : null;
 
   return (
+    <PictureWorkProvider lesson={{ id, plan: draft }} onChange={change}>
     <LearningLayout
       playground={!!id || !!draft}
       title={draft?.title ?? 'Create a lesson'}
@@ -1101,6 +1122,11 @@ export function LessonEditor({ id }: { id?: string }) {
       )}
       {id && q.isPending && (
         <LessonSkeleton label="Loading lesson draft…" />
+      )}
+      {!draft && !id && (
+        <Link className="order-first inline-flex min-h-9 items-center gap-2 self-start text-sm font-semibold text-ink-dim hover:text-brand" href="/workspace/lessons">
+          <ArrowLeft size={16} aria-hidden /> My lessons
+        </Link>
       )}
       {!draft && !id && (
         <Panel>
@@ -1184,7 +1210,7 @@ export function LessonEditor({ id }: { id?: string }) {
           </details>
           {!assetId && !sketchfab.trim() && (
             <p role="status">
-              Choose a 3D model under lesson resources before asking the agent to build this lesson.
+              Add a 3D model under More options before asking the agent to build this lesson.
             </p>
           )}
           <Notice>
@@ -1193,7 +1219,7 @@ export function LessonEditor({ id }: { id?: string }) {
           </Notice>
           <div className="flex flex-wrap gap-3">
             <button
-              className={action + ' bg-brand text-white'}
+              className={primaryAction}
               disabled={
                 busy ||
                 (!!assetId && !asset) ||
@@ -1241,6 +1267,10 @@ export function LessonEditor({ id }: { id?: string }) {
         <div
           className="lesson-playground lesson-authoring"
           data-panel={mobilePanel}
+          data-closed={(Object.keys(PANEL_SIZES) as PanelName[]).filter((name) => !layout.open[name]).join(' ')}
+          style={Object.fromEntries(
+            Object.entries(layout.width).map(([name, width]) => [`--panel-${name}`, `${width}px`]),
+          )}
         >
           <header className="playground-header">
             <div className="playground-title">
@@ -1253,7 +1283,7 @@ export function LessonEditor({ id }: { id?: string }) {
                   Lesson playground
                   <PublicationBadge release={release} outdated={published && !upToDate} />
                 </span>
-                <h1>{draft.title}</h1>
+                <h1 title={draft.title}>{draft.title}</h1>
               </div>
             </div>
             <div className="playground-header-actions">
@@ -1272,29 +1302,31 @@ export function LessonEditor({ id }: { id?: string }) {
                 }
               >
                 <Save size={15} aria-hidden />
-                {busy ? 'Working…' : 'Save draft'}
+                <span>{busy ? 'Working…' : 'Save draft'}</span>
               </button>
             </div>
             <nav aria-label="Lesson modes" className="playground-modes">
-              <button aria-current="page">
+              <button aria-current="page" aria-label="Create" title="Create">
                 <FilePenLine size={15} />
-                Create
+                <span>Create</span>
               </button>
               <button
                 aria-label="Study privately"
+                title="Study privately"
                 disabled={busy}
                 onClick={() => void openPlayground()}
               >
                 <BookOpen size={15} />
-                Study
+                <span>Study</span>
               </button>
               <button
                 aria-label="Present draft"
+                title="Present draft"
                 disabled={busy}
                 onClick={() => void openPlayground(true)}
               >
                 <Clapperboard size={15} />
-                Present
+                <span>Present</span>
               </button>
             </nav>
             {published && impact.data && (impact.data.opened > 0 || shareable) ? (
@@ -1387,20 +1419,36 @@ export function LessonEditor({ id }: { id?: string }) {
                   sections={draft.sections}
                   currentId={selected?.id ?? ''}
                   author
+                  onClose={() => panels.show('outline', false)}
                   onNavigate={(next) => {
                     setSectionId(next);
                     setMobilePanel('lesson');
                   }}
                 />
               </aside>
-              <div className="playground-stage">
-                <div className="playground-stage-heading">
-                  <span>
-                    {showProposal && proposal ? 'Proposal preview' : 'Current draft'} ·{' '}
-                    {stageSection?.kind}
-                  </span>
-                  <span>{stageSection?.minutes} min</span>
-                </div>
+              <PanelHandle panel="outline" label="outline" />
+              <div className="author-main">
+              <div className="author-viewbar" role="toolbar" aria-label="Panels">
+                <button type="button" aria-pressed={layout.open.outline} title="Lesson outline" onClick={() => panels.toggle('outline')}>
+                  <PanelLeft size={16} aria-hidden /> <span>Outline</span>
+                </button>
+                {isModernPresentation && (
+                  <button type="button" aria-pressed={layout.open.slides} title="Slide list" onClick={() => panels.toggle('slides')}>
+                    <GalleryVerticalEnd size={16} aria-hidden /> <span>Slides</span>
+                  </button>
+                )}
+                <p>
+                  {showProposal && proposal ? 'Proposal preview' : 'Current draft'} · {stageSection?.kind} ·{' '}
+                  {stageSection?.minutes} min
+                </p>
+                <button type="button" aria-pressed={!!layout.before} title={layout.before ? 'Bring the panels back' : 'Close every panel'} onClick={panels.focus}>
+                  <Focus size={16} aria-hidden /> <span>Focus</span>
+                </button>
+                <button type="button" aria-pressed={layout.open.assistant} title="Lesson assistant" onClick={() => panels.toggle('assistant')}>
+                  <PanelRight size={16} aria-hidden /> <span>Assistant{proposal ? ' · Proposal ready' : ''}</span>
+                </button>
+              </div>
+              <div className="playground-stage" ref={stageScroll}>
                 {showProposal && proposal && (
                   <Notice>
                     Previewing proposed changes. Your saved lesson has not changed.{' '}
@@ -1453,7 +1501,7 @@ export function LessonEditor({ id }: { id?: string }) {
                         <SketchfabWorkbench compact initialLink={draft.sketchfabUrl} />
                       )}
                     <details className="section-model-options">
-                      <summary>Change this section’s model</summary>
+                      <summary>Change this section’s model or picture</summary>
                       <LessonSectionVisualPicker
                         key={stageSection.id}
                         section={stageSection}
@@ -1564,13 +1612,13 @@ export function LessonEditor({ id }: { id?: string }) {
                                 current writer to see generation progress here.
                               </p>
                             )}
-                            <button
-                              className={`${action} mt-3`}
+                            <div className="mt-3"><button
+                              className={action}
                               disabled={busy || (task.data?.task.kind === 'agent_turn' && ['queued', 'active'].includes(task.data.task.status))}
                               onClick={() => void updatePreviousPresentation()}
                             >
                               <RefreshCw size={16} /> {legacyUpdatePending ? 'Restart with current writer' : 'Update presentation content'}
-                            </button>
+                            </button></div>
                           </Notice>
                         )}
                         {selected.visual?.kind === 'picture' && (
@@ -1701,7 +1749,8 @@ export function LessonEditor({ id }: { id?: string }) {
                       </div>
                     </details>
                     <details className="lesson-options">
-                      <summary>Source materials</summary>{' '}
+                      <summary>Sources</summary>{' '}
+                      <LessonReferences plan={draft} />
                       <LessonSources
                         selected={sourceIds}
                         onChange={(ids) => {
@@ -1713,7 +1762,9 @@ export function LessonEditor({ id }: { id?: string }) {
                   </>
                 )}
               </div>
+              </div>
             </section>
+            <PanelHandle panel="assistant" label="assistant" after />
             <aside className="playground-assistant" aria-label="Lesson assistant">
               {assistantPanel}
             </aside>
@@ -1721,6 +1772,7 @@ export function LessonEditor({ id }: { id?: string }) {
         </div>
       )}
     </LearningLayout>
+    </PictureWorkProvider>
   );
 }
 

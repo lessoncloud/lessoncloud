@@ -198,6 +198,14 @@ export function besidePicture(slides: Slide[]): Slide[] {
   return slides.map((slide, i) => (sceneFor(slide, i) === 'stage' ? { ...slide, scene: 'split' } : slide));
 }
 
+/** A picture added later must be seen on at least one slide, also in a deck made without a visual. */
+export function showPicture(slides: Slide[]): Slide[] {
+  const beside = besidePicture(slides);
+  return beside.some((slide, i) => sceneFor(slide, i) === 'split')
+    ? beside
+    : beside.map((slide, i) => (i === 0 ? { ...slide, scene: 'split' } : slide));
+}
+
 /** A section without a model or picture: its slides use the text layout instead of an empty stage. */
 export function withoutVisualStage(slides: Slide[]): Slide[] {
   return slides.map((slide) => (slide.scene === 'stage' ? { ...slide, scene: 'spotlight' } : slide));

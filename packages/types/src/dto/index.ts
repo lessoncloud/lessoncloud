@@ -11,6 +11,9 @@ export * from './experience';
 export * from './learning-activity';
 
 export * from './lesson-plan';
+export * from './lesson-references';
+export * from './learning-picture';
+export * from './used-assets';
 export * from './ai-generation';
 export * from './lesson-template';
 export * from './learning-evaluation';

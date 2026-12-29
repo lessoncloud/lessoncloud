@@ -277,14 +277,59 @@ Statements: {{statements}}
 Answer {"verdicts": [{"id": 1, "accurate": true}, ...]} with one verdict per statement.`,
   },
   {
-    key: 'pictures.plan', group: 'Slides and pictures', name: 'Plan the pictures', kind: 'task', version: '1.10.0',
-    about: 'Chooses which sections without a 3D model get a picture, and describes each one.',
+    key: 'pictures.plan', group: 'Slides and pictures', name: 'Plan the learning pictures', kind: 'task', version: '2.0.0',
+    about: 'Chooses which sections without a 3D model get a picture that explains their idea, and plans its scene, its named parts and its caption.',
     file: WRITER, nodes: ['slides'],
-    values: { topic: 'The topic', audience: 'The class', sections: 'Sections without a model', max: 'The most pictures allowed', language: 'The lesson language' },
-    keep: ['"pictures"', '"n"', '"scene"', '"alt"'],
+    values: { topic: 'The topic', audience: 'The class', sections: 'Sections without a model', max: 'The most pictures allowed', language: 'The lesson language', request: 'What the teacher asked the picture to show' },
+    keep: ['"pictures"', '"n"', '"kind"', '"scene"', '"labels"', '"name"', '"note"', '"look"', '"caption"', '"alt"', 'parts', 'steps', 'compare'],
     text: `Topic: {{topic}}. Class: {{audience}}.
 Sections: {{sections}}
-Choose at most {{max}} sections where one picture helps students see the idea: a real object, place, process or everyday situation. Leave out a section when a picture would only decorate, or when it needs exact labels, formulas, maps or data to be right. "scene" describes, in English and in 30 to 60 words, exactly what is visible and where, with nothing written in the picture. "alt" says in one short {{language}} sentence what it shows. Answer {"pictures": [{"n": 1, "scene": "...", "alt": "..."}]}, or {"pictures": []}.`,
+{{#request}}The teacher asks for this picture: {{request}}
+{{/request}}Plan at most {{max}} learning pictures, each for a different section, the most useful first. A learning picture teaches: a student who sees only the picture, its labels and its caption understands the idea of the section. Prefer sections that explain how something is built, how it works, how it changes or how two things differ. Never plan a picture that only decorates or sets a mood, and leave out a section whose idea can't be seen, such as a formula or a date.
+"kind": "parts" = one object or cutaway, large in the middle, whose parts get names. "steps" = 2 to 4 equal panels side by side, left to right, with one stage of a process in each. "compare" = 2 or 3 equal panels side by side, the same view and size in each, so that only the difference shows.
+"scene" says in English, in 50 to 100 words, exactly what is visible, where it is, and its shape and colour, true to the facts of the section. For panels, describe each panel in order. Nothing is written in the picture. No people, unless the idea is about the body or what people do.
+"labels": for parts, 3 to 6 different parts that are clearly visible in the scene and far enough apart to point at; for panels, exactly one for each panel, in order. "name" has 1 to 4 {{language}} words. "note" is one short {{language}} sentence on what the part does or what happens in the panel. "look" says in English how to recognise it in the picture.
+"caption" says in one {{language}} sentence the idea to take away. "alt" says in one short {{language}} sentence what the picture shows.
+Answer {"pictures": [{"n": 1, "kind": "parts", "scene": "...", "labels": [{"name": "...", "note": "...", "look": "..."}], "caption": "...", "alt": "..."}]}, or {"pictures": []}.`,
+  },
+  {
+    key: 'pictures.style', group: 'Slides and pictures', name: 'Style of a learning picture', kind: 'task', version: '1.0.0',
+    about: 'Added to the scene when a learning picture is drawn. The names of the parts are never drawn: the page adds them as real text.',
+    file: `${AGENT}/pictures.ts`, nodes: ['slides'], values: { scene: 'What the picture shows', panels: 'How many panels it has', fix: 'What was wrong with the first drawing' },
+    keep: [],
+    text: `{{scene}}{{#panels}} Exactly {{panels}} equal panels side by side, left to right, separated by thin grey lines.{{/panels}}{{#fix}} Important: {{fix}}{{/fix}}
+Clear, scientifically accurate textbook diagram illustration, crisp outlines, distinct flat colours for different parts, plain white background, everything fully in frame. No text, letters, numbers, labels, captions, logos or watermarks anywhere.`,
+  },
+  {
+    key: 'pictures.check', group: 'Slides and pictures', name: 'Check a picture', kind: 'task', version: '1.0.0',
+    about: 'Leo looks at the finished picture: does it show the idea correctly? A wrong picture is drawn once more, then left out.',
+    file: `${AGENT}/pictures.ts`, nodes: ['slides'],
+    values: { audience: 'The class', scene: 'What was asked for', panels: 'What each panel stands for' },
+    keep: ['"correct"', '"problem"'],
+    text: `This picture was drawn for a lesson for {{audience}}. It should show: {{scene}}
+{{#panels}}Its panels, left to right, stand for: {{panels}}
+{{/panels}}Look carefully at what is really there. "correct" is false when the subject is missing or wrong in a way that would teach students something false, when panels are missing, in the wrong order or look the same, or when words or numbers are written in it. Small differences in style, colour or position don't matter. "problem" says in one English sentence what to draw differently, or is empty.
+Answer {"correct": true, "problem": ""}.`,
+  },
+  {
+    key: 'pictures.find', group: 'Slides and pictures', name: 'Find the parts in a picture', kind: 'task', version: '1.0.0',
+    about: 'Points at each named part, so its number can be put on it.',
+    file: `${AGENT}/pictures.ts`, nodes: ['slides'], values: { parts: 'The parts to find' },
+    switches: { retry: 'Set when an earlier point was not on its part' }, keep: ['"points"', '"n"', '"point_2d"', '1000'],
+    text: `Point to each of these in the picture:
+{{parts}}
+Give one point for each, well inside the thing itself and not on anything in front of it.{{#retry}} An earlier point was not on the right thing, so choose a spot where nothing else is close.{{/retry}} Leave out any that is not visible.
+Answer {"points": [{"n": 1, "point_2d": [x, y]}, {"n": 2, "point_2d": [x, y]}]} with coordinates from 0 to 1000.`,
+  },
+  {
+    key: 'pictures.verify', group: 'Slides and pictures', name: 'Check the points without the names', kind: 'task', version: '1.0.0',
+    about: 'Leo says what is under each marked point without being told what it should be. A label whose point is on something else is left out.',
+    file: `${AGENT}/pictures.ts`, nodes: ['slides'], values: { parts: 'The parts a point can be on' },
+    keep: ['"marks"', '"letter"', '"on"'],
+    text: `Red circles mark points on this picture, each with a letter. For each letter, look at exactly what is inside its circle and say what it is on:
+{{parts}}
+0. something else, or the background
+Two letters can be on the same thing. Answer for every letter you see: {"marks": [{"letter": "A", "inside": "what is inside the circle, in a few words", "on": 2}, {"letter": "B", "inside": "...", "on": 0}]}.`,
   },
   {
     key: 'cover.brief', group: 'Slides and pictures', name: 'Describe a cover picture', kind: 'system', version: '1.1.0',

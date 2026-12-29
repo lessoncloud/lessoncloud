@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, ChevronUp, Sparkles, X } from 'lucide-react';
 
 export type AnnotationGuideStep = {
@@ -27,6 +27,10 @@ export function AnnotationStudioGuide({
   onHide: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  // On a phone the open guide covers the model, so it starts folded there.
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 760px)').matches) setCollapsed(true);
+  }, []);
   const [showAll, setShowAll] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const skipped = useMemo(() => new Set(skippedKeys), [skippedKeys]);

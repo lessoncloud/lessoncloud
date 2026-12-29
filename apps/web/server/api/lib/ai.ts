@@ -216,6 +216,8 @@ export async function chat(
     timeoutMs?: number;
     /** Give the model passages from the textbooks of this board and class. */
     library?: TextbookSearch;
+    /** Told which books and pages the AI service used; not called when the worker doesn't report them. */
+    onBooks?: (books: unknown) => void;
     /** What the answer is for, recorded with its credit charge. */
     feature?: string;
     /** The prompt versions the messages were made from, recorded with the call. */
@@ -233,7 +235,7 @@ export async function chat(
     : undefined;
   // Short answers are queued while the balance is checked. Anything longer waits for the check.
   if ((options.maxTokens ?? Infinity) > 1000) await allowed;
-  const result = await runAiJob<{ text?: string; usage?: { input?: unknown; output?: unknown } }>(
+  const result = await runAiJob<{ text?: string; books?: unknown; usage?: { input?: unknown; output?: unknown } }>(
     ai,
     {
       type: 'chat',
@@ -266,6 +268,7 @@ export async function chat(
     options.onUpdate,
   );
   afterwards(keepBuiltIns);
+  if (options.library && result.books) options.onBooks?.(result.books);
   const text = typeof result.text === 'string' ? result.text : '';
   if (!text.trim()) throw new AiError(502, 'The AI service returned an empty answer.');
   return text;

@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useListQuery } from '../../../../lib/use-list-query';
 import { Sparkles, ArrowUpRight, LockKeyhole } from 'lucide-react';
+import { UsedInLessons } from '../../../../components/used-in-lessons';
 import { LessonSources } from '../../../../components/lesson-sources';
 import { LearningLayout } from '../../../../components/learning-ui';
 export default function Page() {
@@ -32,6 +33,7 @@ export default function Page() {
         )}
       </div>
       <LessonSources standalone selected={ids} onChange={setIds} />
+      <UsedInLessons />
     </LearningLayout>
   );
 }

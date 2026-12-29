@@ -25,6 +25,7 @@ import { ListenButton } from './listen-button';
 import { LessonVoice } from '../lib/voice';
 import { PresentationDeck } from './presentation-deck';
 import { LessonSkeleton } from './skeletons';
+import { LessonReferences } from './lesson-references';
 
 const Visual = dynamic(() => import('./learning-visual'), { ssr: false });
 const LessonSectionVisual = dynamic(() => import('./lesson-section-visual').then((m) => m.LessonSectionVisual), { ssr: false });
@@ -256,11 +257,14 @@ export function PublicLearningLesson({ id }: { id: string }) {
             </article>
           </section>
 
+          <div className="pub-sources">
+            <LessonReferences plan={d} />
+          </div>
+
           <footer className="pub-foot">
             <details>
-              <summary>Licence and credits</summary>
+              <summary>Licence</summary>
               <LessonLicenseStatus license={q.data?.licensing} />
-              {d.attribution ? <p>{d.attribution}</p> : null}
             </details>
             <span>
               Made with{' '}
@@ -344,7 +348,7 @@ function PresentMode({
       />
       <div className="pub-present-stage" key={s.id}>
         {s.slides ? (
-          <PresentationDeck deck={s.slides} language={language} title={s.title} model={visual ?? undefined} />
+          <PresentationDeck deck={s.slides} language={language} title={s.title} model={visual ?? undefined} visualName={s.visual?.kind === 'picture' ? 'picture' : 'model'} />
         ) : (
           <div className={`pub-slide${visual ? ' has-model' : ''}`}>
             <div className="pub-slide-text">

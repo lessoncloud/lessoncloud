@@ -628,7 +628,12 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       throw new ForbiddenError('This workspace has been suspended', 'TENANT_SUSPENDED');
     }
     if (chosen.status !== 'active') {
-      throw new ForbiddenError('Account is not active', 'ACCOUNT_INACTIVE');
+      throw new ForbiddenError(
+        chosen.status === 'suspended'
+          ? 'This account is suspended. Contact LessonCloud support if you think this is a mistake.'
+          : 'Account is not active',
+        'ACCOUNT_INACTIVE',
+      );
     }
 
     await withTenant(chosen.tenantId, async (db) => {

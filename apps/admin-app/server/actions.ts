@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { hashRecoveryCode, newRecoveryCodes } from '@/lib/crypto';
 import { plural } from '@/lib/format';
 import { can, PLATFORM_ROLES, ROLE_LABEL } from '@/lib/permissions';
+import { BALANCE, creditStatements, MAX_CREDITS } from './credits';
 import { APPLIED, commit, eventStatement, maybe, read, sql, stamp, str, transaction, workspaceAudit } from './db';
 import { env } from './env';
 import { deletePasskey } from './passkeys';
@@ -625,6 +626,93 @@ export async function changePlan(input: unknown): Promise<Result> {
     );
     if (!done) throw new Refused('Check that the account is active, manually managed and on a different plan.');
     return { message: 'Plan changed. The next balance check will apply the monthly allowance.' };
+  });
+}
+
+const creditChange = z
+  .object({
+    id,
+    amount: z.coerce
+      .number({ invalid_type_error: 'Enter how many credits.' })
+      .int('Enter a whole number of credits.')
+      .min(1, 'Enter at least 1 credit.')
+      .max(MAX_CREDITS, `Enter at most ${MAX_CREDITS.toLocaleString('en-US')} credits at a time.`),
+    reason,
+    note: z.string().trim().max(300).optional().default(''),
+  })
+  .strict();
+
+/** Tells one person about something the team did, in their LessonCloud notifications. */
+const tell = (userId: string, type: string, payload: Record<string, unknown>, eventId: string) =>
+  sql(
+    `INSERT INTO notifications (id, tenant_id, user_id, type, payload, created_at)
+     SELECT UUID(), u.tenant_id, u.id, ?, ?, UTC_TIMESTAMP(3) FROM users u WHERE u.id = ? AND ${APPLIED}`,
+    [type, JSON.stringify(payload), userId, eventId],
+  );
+
+export async function addCredits(input: unknown): Promise<Result> {
+  return run({ permission: 'accounts.manage', sensitive: true, schema: creditChange }, input, async (me, data) => {
+    if (data.id === me.userId) throw new Refused('Another administrator must change your credits.');
+    const credits = data.amount.toLocaleString('en-US');
+    const done = await commit(
+      {
+        actorId: me.userId,
+        action: 'platform.user.credits_added',
+        targetId: data.id,
+        details: { credits: data.amount, reason: data.reason, note: data.note || null },
+      },
+      { from: 'users u', where: "u.id = ? AND u.status = 'active'", params: [data.id] },
+      (event) => [
+        ...creditStatements(data.id, data.amount, event),
+        tell(data.id, 'credits.added', {
+          title: `You received ${credits} credits`,
+          body: data.note || 'The LessonCloud team added them to your account.',
+          href: '/workspace/settings?section=billing',
+        }, event),
+      ],
+    );
+    if (!done) throw new Refused('Nothing changed. Credits can only be added to an active account.');
+    await sendTemplateEmail('credits_added', { userId: data.id }, { credits, note: data.note });
+    return { message: `${credits} credits added.` };
+  });
+}
+
+export async function removeCredits(input: unknown): Promise<Result> {
+  const schema = creditChange.omit({ note: true });
+  return run({ permission: 'accounts.manage', sensitive: true, schema }, input, async (me, data) => {
+    if (data.id === me.userId) throw new Refused('Another administrator must change your credits.');
+    const done = await commit(
+      {
+        actorId: me.userId,
+        action: 'platform.user.credits_removed',
+        targetId: data.id,
+        details: { credits: data.amount, reason: data.reason },
+      },
+      { from: 'users u', where: `u.id = ? AND u.status = 'active' AND ${BALANCE} > 0`, params: [data.id] },
+      (event) => creditStatements(data.id, -data.amount, event),
+    );
+    if (!done) throw new Refused('Nothing changed. The balance is already zero, or the account isn’t active.');
+    return { message: 'Credits removed.' };
+  });
+}
+
+export async function messageAccount(input: unknown): Promise<Result> {
+  const schema = z
+    .object({
+      id,
+      title: z.string().trim().min(3, 'Write a title of at least 3 characters.').max(120),
+      body: z.string().trim().min(5, 'Write a message of at least 5 characters.').max(1000),
+    })
+    .strict();
+  return run({ permission: 'accounts.manage', sensitive: true, schema }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.user.messaged', targetId: data.id, details: { title: data.title, body: data.body } },
+      { from: 'users', where: "id = ? AND status = 'active'", params: [data.id] },
+      (event) => [tell(data.id, 'platform.message', { title: data.title, body: data.body }, event)],
+    );
+    if (!done) throw new Refused('Only active accounts can receive messages.');
+    const emailed = await sendTemplateEmail('team_message', { userId: data.id }, { title: data.title, message: data.body });
+    return { message: emailed ? 'Message sent, in LessonCloud and by email.' : 'Message sent to their LessonCloud notifications.' };
   });
 }
 

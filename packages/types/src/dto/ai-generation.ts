@@ -8,9 +8,9 @@ import { z } from 'zod';
  */
 export const LESSON_CONTENT_GENERATION_VERSION = {
   serviceId: 'lesson.content',
-  serviceVersion: '1.11.0',
-  promptSetVersion: '1.10.0',
-  outputSchemaVersion: 4,
+  serviceVersion: '1.12.0',
+  promptSetVersion: '1.11.0',
+  outputSchemaVersion: 5,
 } as const;
 
 const version = z.string().regex(/^\d+\.\d+\.\d+$/);
@@ -30,6 +30,10 @@ export const aiGenerationProvenanceSchema = z
 
 export type AiGenerationProvenance = z.infer<typeof aiGenerationProvenanceSchema>;
 
+/** A picture that explains a section: planned, drawn, checked and labelled. */
+export const LEARNING_PICTURE_VERSION = {
+  serviceId: 'lesson.picture', serviceVersion: '1.0.0', promptSetVersion: '1.0.0', outputSchemaVersion: 1,
+} as const;
 export const LESSON_FOCUS_VERSION = {
   serviceId: 'lesson.focus', serviceVersion: '1.1.0', promptSetVersion: '1.1.0', outputSchemaVersion: 2,
 } as const;

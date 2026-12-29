@@ -1,4 +1,5 @@
 'use client';
+import { LessonReferences } from './lesson-references';
 import { useLessonModels } from '../lib/use-lesson-models';
 import { returnPath } from '../lib/return-path';
 import { LessonLicenseStatus, LessonLicenseTerms } from './lesson-license';
@@ -600,6 +601,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                     language={def.language}
                     title={s.title}
                     parts={deckParts}
+                    visualName={companionSection?.visual?.kind === 'picture' ? 'picture' : 'model'}
                     model={companionSection || s.activity ? renderInteraction() : undefined}
                     onTemplate={(template) =>
                       setDeckTemplate((all) => ({ ...all, [s.id]: template }))
@@ -731,6 +733,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                   </p>
                 </Panel>
               )}
+              {!present && <LessonReferences plan={def} />}
               <details className="lesson-options playback-admin" open={!present && done}>
                 <summary>Export and sharing</summary>
                 <div className="space-y-4 pt-4">
@@ -951,11 +954,6 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                           </button>
                         ))}
                     </div>
-                  )}
-                  {def.attribution && (
-                    <p className="whitespace-pre-wrap text-sm text-ink-dim">
-                      Attribution: {def.attribution}
-                    </p>
                   )}
                 </div>
               </details>

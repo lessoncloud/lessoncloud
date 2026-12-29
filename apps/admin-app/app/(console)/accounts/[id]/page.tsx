@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { AddCredits, RemoveCredits, SuspendOrRestore } from '@/components/account-actions';
 import { ActionButton, REASON } from '@/components/actions';
 import { Badge, Facts, PageHead, Section, Status, roleName } from '@/components/ui';
 import { device } from '@/lib/device';
-import { actionLabel, ago, count, dateOnly } from '@/lib/format';
+import { actionLabel, ago, count, dateOnly, dateTime } from '@/lib/format';
 import { ROLE_LABEL, type PlatformRole } from '@/lib/permissions';
-import { changePlan, changeMemberRole, grantAccess, restoreAccount, signOutAccount, suspendAccount } from '@/server/actions';
+import { changePlan, changeMemberRole, grantAccess, messageAccount, signOutAccount } from '@/server/actions';
 import { secured } from '@/server/auth';
 import { getAccount } from '@/server/queries';
 
@@ -37,15 +38,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             fields={[{ name: 'plan', label: 'Monthly plan', type: 'select', options:
               ['free','plus','pro'].filter(value => value !== a.plan).map(value => ({value, label:value})) }, REASON]} />
         )}
+        {a.status === 'active' && (
+          <ActionButton label="Message" title={`Message ${a.name}`} confirm="Send message" action={messageAccount} input={{ id }}
+            text="Goes to their LessonCloud notifications and their email."
+            fields={[{ name: 'title', label: 'Title', minLength: 3, maxLength: 120 }, { name: 'body', label: 'Message', type: 'textarea', minLength: 5, maxLength: 1000 }]} />
+        )}
         {a.sessions.length > 0 && (
           <ActionButton label="Sign out everywhere" title={`Sign ${a.name} out everywhere?`} confirm="Sign out" action={signOutAccount} input={{ id }} text="Use this if a device was lost or someone else may be using the account. Pages already open stop working within 15 minutes." />
         )}
-        {!self && a.status === 'active' && !a.platformRole && (
-          <ActionButton label="Suspend" tone="danger" title={`Suspend ${a.name}?`} confirm="Suspend account" action={suspendAccount} input={{ id }} fields={[REASON]} text={`They’re signed out now and can’t use ${a.workspace}. Their lessons and files are kept. Other accounts with the same email aren’t affected.`} />
-        )}
-        {a.status === 'suspended' && (
-          <ActionButton label="Restore" tone="primary" title={`Restore ${a.name}?`} confirm="Restore account" action={restoreAccount} input={{ id }} fields={[REASON]} text="They can sign in again straight away." />
-        )}
+        {!self && <SuspendOrRestore account={a} />}
       </PageHead>
       <div className="grid gap-5">
         <Section title="Details">
@@ -63,6 +64,27 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               ['ID', <code key="id" className="select-all text-xs font-normal">{a.id}</code>],
             ]}
           />
+        </Section>
+        <Section title="Credits" aside={!self && a.status === 'active' && <div className="flex flex-wrap gap-2"><AddCredits account={a} /><RemoveCredits account={a} /></div>}>
+          <p className="mb-4"><strong className="text-2xl tabular-nums">{count(a.credits)}</strong> <span className="text-ink-dim">available · {count(a.creditsUsed)} used in the last 30 days</span></p>
+          {self && <p className="mb-4 text-ink-dim">Another administrator must change your own credits.</p>}
+          {a.ledger.length ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>What</th><th className="text-right">Change</th><th className="text-right">Balance</th><th>When</th></tr></thead>
+                <tbody>
+                  {a.ledger.map((c) => (
+                    <tr key={c.id}>
+                      <td>{c.label}{c.actor && ` · ${c.actor}`}{c.reason && <p className="break-words text-ink-dim">{c.reason}</p>}</td>
+                      <td className={`whitespace-nowrap text-right tabular-nums ${c.delta < 0 ? '' : 'text-good'}`}>{c.delta > 0 && '+'}{count(c.delta)}</td>
+                      <td className="text-right tabular-nums">{count(c.balance)}</td>
+                      <td className="whitespace-nowrap text-ink-dim"><time dateTime={c.at} title={dateTime(c.at)}>{ago(c.at)}</time></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="text-ink-dim">No credit history yet.</p>}
         </Section>
         {a.others.length > 0 && (
           <Section title="Other accounts with this email">

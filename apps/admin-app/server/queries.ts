@@ -1,6 +1,7 @@
 import 'server-only';
 import type { GatewayParam } from '@lessoncloud/db/db-gateway';
 import { iso, isoOf, json, like, maybe, num, read, sql, str, type Row } from './db';
+import { BALANCE, creditLabel } from './credits';
 import { env } from './env';
 
 export const PAGE_SIZE = 25;
@@ -317,11 +318,13 @@ export interface AccountRow {
   workspaceId: string;
   workspace: string;
   platformRole: string | null;
+  plan: string | null;
+  credits: number;
   lastLoginAt: string | null;
   createdAt: string;
 }
 const ACCOUNT_SELECT = `u.id, u.full_name, u.email, u.status, u.last_login_at, u.created_at, u.tenant_id, t.name AS workspace,
-  r.name AS role, a.role AS platform_role`;
+  r.name AS role, a.role AS platform_role, (SELECT s.plan_code FROM subscriptions s WHERE s.user_id = u.id) AS plan_code, ${BALANCE} AS credits`;
 const ACCOUNT_FROM = `users u JOIN tenants t ON t.id = u.tenant_id
   LEFT JOIN user_roles ur ON ur.user_id = u.id AND ur.tenant_id = u.tenant_id LEFT JOIN roles r ON r.id = ur.role_id
   LEFT JOIN platform_access a ON a.user_id = u.id AND a.revoked_at IS NULL`;
@@ -334,6 +337,8 @@ const toAccount = (row: Row): AccountRow => ({
   workspaceId: str(row.tenant_id),
   workspace: str(row.workspace),
   platformRole: maybe(row.platform_role),
+  plan: maybe(row.plan_code),
+  credits: num(row.credits),
   lastLoginAt: iso(row.last_login_at),
   createdAt: isoOf(row.created_at),
 });
@@ -346,6 +351,8 @@ export function listAccounts(search: Search) {
   if (status) where.add('u.status = ?', status);
   const role = oneOf(param(search, 'role'), ['TenantAdmin', 'Creator', 'Assessor', 'Developer', 'Viewer', 'Learner', 'SuperAdmin']);
   if (role) where.add('r.name = ?', role);
+  const plan = oneOf(param(search, 'plan'), ['free', 'plus', 'pro']);
+  if (plan) where.add('EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.plan_code = ?)', plan);
   return paged<AccountRow>(
     { select: ACCOUNT_SELECT, from: ACCOUNT_FROM, where, order: 'u.created_at DESC, u.id', page: pageOf(search) },
     toAccount,
@@ -354,9 +361,9 @@ export function listAccounts(search: Search) {
 
 export async function getAccount(id: string) {
   if (!isId(id)) return null;
-  const [[row], others, sessions, [usage], activity] = await read(
+  const [[row], others, sessions, [usage], activity, ledger, [spent]] = await read(
     sql(
-      `SELECT ${ACCOUNT_SELECT}, (SELECT plan_code FROM subscriptions WHERE user_id=u.id) AS plan_code, t.kind AS workspace_kind, t.status AS workspace_status, u.password_hash IS NOT NULL AS has_password,
+      `SELECT ${ACCOUNT_SELECT}, t.kind AS workspace_kind, t.status AS workspace_status, u.password_hash IS NOT NULL AS has_password,
               u.google_id IS NOT NULL AS has_google, a.secret_cipher IS NOT NULL AS enrolled FROM ${ACCOUNT_FROM} WHERE u.id = ?`,
       [id],
     ),
@@ -377,11 +384,32 @@ export async function getAccount(id: string) {
       [id, id, id],
     ),
     sql(`SELECT ${ACTIVITY_SELECT} FROM ${ACTIVITY_FROM} WHERE a.actor_id = ? ORDER BY a.created_at DESC LIMIT 12`, [id]),
+    sql(
+      `SELECT c.id, c.event_key, c.delta, c.balance_after, c.created_at, p.full_name AS actor, JSON_UNQUOTE(JSON_EXTRACT(e.details, '$.reason')) AS reason
+         FROM credit_transactions c LEFT JOIN platform_events e ON c.event_key IN (CONCAT('admin-grant:', e.id), CONCAT('admin-remove:', e.id))
+           AND e.target_id = c.user_id
+         LEFT JOIN users p ON p.id = e.actor_id WHERE c.user_id = ? ORDER BY c.id DESC LIMIT 20`,
+      [id],
+    ),
+    sql(
+      `SELECT CAST(COALESCE(-SUM(delta), 0) AS SIGNED) AS n FROM credit_transactions
+        WHERE user_id = ? AND event_type = 'usage' AND created_at > UTC_TIMESTAMP(3) - INTERVAL 30 DAY`,
+      [id],
+    ),
   );
   if (!row) return null;
   return {
     ...toAccount(row),
-    plan: maybe(row.plan_code),
+    creditsUsed: num(spent?.n),
+    ledger: ledger!.map((c) => ({
+      id: str(c.id),
+      label: creditLabel(str(c.event_key)),
+      delta: num(c.delta),
+      balance: num(c.balance_after),
+      actor: maybe(c.actor),
+      reason: maybe(c.reason),
+      at: isoOf(c.created_at),
+    })),
     workspaceKind: str(row.workspace_kind),
     workspaceStatus: str(row.workspace_status),
     hasPassword: num(row.has_password) === 1,

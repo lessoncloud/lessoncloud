@@ -34,6 +34,8 @@
 .perk {
   display: grid; align-content: start; gap: 4px; padding: 16px; border: 1px solid var(--vs-line); border-radius: 16px; background: #fff;
 }
+/* A last card on its own row fills it. */
+.perk:last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
 .perk > svg { color: var(--pi-violet); margin-bottom: 4px; }
 .perk > span { color: var(--vs-fg-dim); font-size: 13.5px; line-height: 1.45; }
 
@@ -153,6 +155,8 @@ textarea.input { resize: vertical; }
   .joinHero { grid-template-columns: 1fr; }
   .joinCopy { padding: 28px 24px 0; }
   .perks, .statGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .perk:last-child:nth-child(even) { grid-column: auto; }
+  .perk:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .twoCol, .grid2 { grid-template-columns: 1fr; }
   .passport { grid-template-columns: auto 1fr; margin-top: -30px; }
   .passportActions { grid-column: 1 / -1; justify-content: flex-start; }

@@ -32,6 +32,7 @@ import {
   type AuthPrincipal,
   type ExperienceState,
   lessonTemplate,
+  textbookReferences,
 } from '@lessoncloud/types';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
@@ -630,6 +631,9 @@ export async function lessonPlanRoutes(
     if (!result || result.planId !== id || result.baseRevision !== input.revision)
       throw new ValidationError('This proposal does not apply to the current draft.');
     const def = parsePlan(result.definition);
+    // A proposal made without the textbooks still builds on a lesson that used them.
+    const kept = parsePlan((await owned(p, id)).definition).references;
+    def.references = textbookReferences([], [...(def.references ?? []), ...(kept ?? [])]);
     await validatePlan(p, def);
     return withTenant(p.tenantId, async (db) => {
       const plan = await ownedPlan(db, p, id);
@@ -956,6 +960,9 @@ export async function lessonPlanRoutes(
           state: json(freshState(def.sections[0]!.id)),
         },
         update: {},
+      }).catch((error: { code?: string }) => {
+        // Another tab or device made it at the same moment. It is read below.
+        if (error.code !== 'P2002') throw error;
       });
       const study = await db.lessonStudy.findUniqueOrThrow({
           where: { releaseId_ownerId: { releaseId: id, ownerId: p.userId } },

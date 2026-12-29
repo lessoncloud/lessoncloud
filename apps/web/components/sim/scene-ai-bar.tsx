@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, Check, ChevronDown, Loader2, Sparkles, Undo2, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, Loader2, RotateCw, Sparkles, Undo2, X } from 'lucide-react';
 import type * as T from 'three';
 import type { SceneBuildEvent, SceneOp } from '@lessoncloud/types/scene';
 import { apiStream, ApiRequestError } from '../../lib/api';
@@ -62,6 +62,8 @@ export function SceneAiBar({
   const [result, setResult] = useState<{ summary: string; changes: string[]; notes: string[] } | null>(null);
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  /** The last request, so a failed one can be sent again even when it came from an example. */
+  const asked = useRef('');
   useEffect(() => {
     if (autoFocus) input.current?.focus();
   }, [autoFocus]);
@@ -75,6 +77,7 @@ export function SceneAiBar({
   async function send(request = text) {
     const ask = request.trim();
     if (!ask || busy) return;
+    asked.current = ask;
     setBusy(true);
     setBuild(BUILD_START);
     setError('');
@@ -103,7 +106,7 @@ export function SceneAiBar({
         setText('');
       }
     } catch (cause) {
-      setError(cause instanceof ApiRequestError ? cause.message : 'The simulation could not be changed. Try again.');
+      setError(cause instanceof ApiRequestError ? cause.message : 'The simulation could not be changed.');
     } finally {
       setBusy(false);
     }
@@ -121,7 +124,7 @@ export function SceneAiBar({
   }, [first]);
 
   return (
-    <div className={hero ? css.hero : css.bar} data-busy={busy || undefined}>
+    <div className={hero ? css.hero : css.bar} data-busy={busy || undefined} data-hero={hero ? '' : undefined}>
       {hero && (
         <div className={css.heroHead}>
           <span className={css.badge} aria-hidden>
@@ -162,6 +165,19 @@ export function SceneAiBar({
           {busy ? <Loader2 size={16} className={css.spin} /> : <ArrowUp size={16} />}
         </button>
       </form>
+      {error && (
+        <div className={css.error} role="alert">
+          <p>
+            {error} <span>Your scene is unchanged.</span>
+          </p>
+          <button type="button" className={css.retry} disabled={busy} onClick={() => void send(asked.current)}>
+            <RotateCw size={14} aria-hidden /> Try again
+          </button>
+          <button type="button" aria-label="Dismiss" onClick={() => setError('')}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
       {busy && <BuildSteps state={build} seconds={seconds} compact={!hero} />}
       {hero && !busy && (
         <>
@@ -184,14 +200,6 @@ export function SceneAiBar({
             ))}
           </div>
         </>
-      )}
-      {error && (
-        <p className={css.error} role="alert">
-          {error}
-          <button type="button" aria-label="Dismiss" onClick={() => setError('')}>
-            <X size={14} />
-          </button>
-        </p>
       )}
       {result && (
         <div className={css.result} role="status">

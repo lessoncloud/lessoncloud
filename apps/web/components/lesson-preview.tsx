@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Box, CircleCheck, CircleHelp, Image as ImageIcon, MonitorPlay } from 'lucide-react';
-import type { LessonPlan } from '@lessoncloud/types';
+import { ArrowRight, BookOpen, Box, CircleCheck, CircleHelp, Image as ImageIcon, MonitorPlay } from 'lucide-react';
+import { pageList, type LessonPlan } from '@lessoncloud/types';
 import { API_PUBLIC_BASE, apiFetch } from '../lib/api';
+import { lessonSources } from './lesson-references';
 import { LibraryModelPreview } from './library-model-preview';
 import { Button } from './ui/button';
 import { Skeleton } from './ui/feedback';
@@ -46,6 +47,18 @@ function Cover({ plan }: { plan: LessonPlan }) {
     <div className={st.cover} data-plain="">
       <span>{plan.title}</span>
     </div>
+  );
+}
+
+/** The textbook pages it was written from. All sources are in the lesson itself. */
+function Books({ plan }: { plan: LessonPlan }) {
+  const { books } = lessonSources(plan);
+  if (!books.length) return null;
+  return (
+    <p className={st.meta}>
+      <BookOpen size={14} aria-hidden className="mr-1 inline" /> From {books.slice(0, 2).map((b) => `${b.title}${b.pages.length ? `, ${b.pages.length === 1 ? 'page' : 'pages'} ${pageList(b.pages)}` : ''}`).join('; ')}
+      {books.length > 2 ? ` and ${books.length - 2} more` : ''}
+    </p>
   );
 }
 
@@ -111,6 +124,7 @@ export function LessonPreview({
         <h3>{plan?.title ?? title}</h3>
         <p className={st.meta}>{meta}</p>
         {plan ? <p className={st.summary}>{plan.summary}</p> : null}
+        {plan ? <Books plan={plan} /> : null}
         <div className={st.actions}>
           <Button variant="primary" onClick={onOpen}>
             Open lesson <ArrowRight size={16} aria-hidden />

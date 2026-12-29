@@ -207,6 +207,7 @@ export function PresentationDeck({
   deck,
   parts = [],
   model,
+  visualName = 'model',
   title,
   onTemplate,
   edit,
@@ -216,6 +217,8 @@ export function PresentationDeck({
   deck: Deck;
   parts?: DeckPart[];
   model?: ReactNode;
+  /** What `model` is called on its button. */
+  visualName?: 'model' | 'picture';
   /** The lesson's language, for reading a slide aloud. */
   language?: string;
   /** The section title, shown small above the question. */
@@ -859,7 +862,7 @@ export function PresentationDeck({
         {model && scene !== 'stage' && scene !== 'split' && (
           <button type="button" className="deck-note-btn" aria-pressed={modelBig} onClick={() => setModelBig(!modelBig)}>
             <Box size={15} />
-            {modelBig ? 'Back to the slide' : 'Show the model'}
+            {modelBig ? 'Back to the slide' : `Show the ${visualName}`}
           </button>
         )}
         <button

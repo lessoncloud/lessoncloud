@@ -246,6 +246,34 @@ A student has just completed **{{lessonTitle}}** — the first one to do so. Ope
     button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace' },
     offByDefault: true,
   },
+  {
+    key: 'credits_added',
+    group: 'Account',
+    name: 'Credits added by the team',
+    trigger: 'An administrator adds credits to an account.',
+    variables: [NAME, CREDITS, { key: 'note', label: 'Note from the team', sample: 'Thank you for testing the new editor.' }, APP],
+    subject: 'You received {{credits}} credits',
+    heading: 'Credits added',
+    body: `Hi {{firstName}},
+
+The LessonCloud team added **{{credits}} credits** to your account.
+
+{{note}}`,
+    button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace' },
+  },
+  {
+    key: 'team_message',
+    group: 'Account',
+    name: 'Message from the team',
+    trigger: 'An administrator writes to one person from their account page.',
+    variables: [NAME, { key: 'title', label: 'Title', sample: 'About your lesson' }, { key: 'message', label: 'Message', sample: 'We fixed the problem you told us about.' }, APP],
+    subject: '{{title}}',
+    heading: '{{title}}',
+    body: `Hi {{firstName}},
+
+{{message}}`,
+    button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace/notifications' },
+  },
   // ------------------------------------------------------------------ pioneers
   {
     key: 'pioneer_applied',

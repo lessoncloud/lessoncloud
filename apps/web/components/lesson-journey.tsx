@@ -1,6 +1,6 @@
 'use client';
 import type { LessonPlan } from '@lessoncloud/types';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight, X } from 'lucide-react';
 import { LessonSectionMark } from './lesson-section-mark';
 import { roleLabel } from '@lessoncloud/types';
 
@@ -11,6 +11,7 @@ export function LessonJourney({
   disabled = false,
   author = false,
   onNavigate,
+  onClose,
 }: {
   sections: LessonPlan['sections'];
   currentId: string;
@@ -18,6 +19,7 @@ export function LessonJourney({
   disabled?: boolean;
   author?: boolean;
   onNavigate: (id: string) => void;
+  onClose?: () => void;
 }) {
   return (
     <nav className="lesson-journey" aria-label={author ? 'Lesson outline' : 'Your study path'}>
@@ -28,6 +30,11 @@ export function LessonJourney({
             ? `${sections.length} sections`
             : `${completed.length} of ${sections.length} complete`}
         </span>
+        {onClose && (
+          <button type="button" className="panel-close" aria-label="Close outline" onClick={onClose}>
+            <X size={16} aria-hidden />
+          </button>
+        )}
       </header>
       {!author && (
         <progress aria-label="Lesson completion" max={sections.length} value={completed.length} />

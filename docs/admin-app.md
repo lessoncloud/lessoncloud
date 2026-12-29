@@ -8,7 +8,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | --- | --- | --- | --- |
 | Overview | What needs attention, growth, AI job health | Yes | Yes |
 | Workspaces | Add an institution, invite people, suspend, restore | Yes | View only |
-| Accounts | Find people, change role, sign out, suspend, give admin access | Yes | No |
+| Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No |
 | Public lessons | Review and take down | Yes | Yes |
 | Feedback | Read and resolve | Yes | Yes |
 | Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV | Yes | View only |
@@ -77,5 +77,7 @@ Locally the cookie already reaches http://localhost:3001, because cookies ignore
 
 - Someone who set up with only a passkey can add more passkeys, but needs a reset by another administrator to switch to an authenticator app.
 - Suspending or signing someone out ends their web session, but a web access token already issued works for up to 15 minutes.
+- **Credits:** added credits stay until used and are kept on top of the monthly allowance; if this month's top-up is still due, it is applied first. Removing never takes a balance below zero. The person is notified (and emailed) when credits are added, not when they are removed. Nobody can change their own credits, and every change keeps its reason in the audit log and in the account's credit history.
+- Someone on the admin team can't be suspended until their admin access is removed.
 - An author can publish a lesson again after it is taken down. Suspend the account if that matters.
 - Invitations are links to send yourself; the platform has no outgoing email.

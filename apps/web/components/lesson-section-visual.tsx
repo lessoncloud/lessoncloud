@@ -17,6 +17,7 @@ import { ModelPicker } from './model-picker';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { action, control } from './learning-ui';
 import { LessonPicture } from './lesson-picture';
+import { PictureEditor } from './picture-editor';
 
 type Section = LessonPlan['sections'][number];
 type Visual = NonNullable<Section['visual']>;
@@ -145,10 +146,10 @@ export function LessonSectionVisualPicker({
   return (
     <section className="section-visual-picker" aria-label="Section model">
       <header>
-        <strong>Model for this section</strong>
+        <strong>Model or picture for this section</strong>
         <p>
-          Use a different view here—such as the inside of a heart—or keep the lesson’s model. Adding
-          one is optional.
+          Show a 3D model, keep the lesson’s model, or let Leo draw a picture that explains this
+          section when no model fits.
         </p>
       </header>
       {locked ? (
@@ -188,6 +189,7 @@ export function LessonSectionVisualPicker({
               No visual here
             </button>
           </div>
+          <PictureEditor section={section} onVisual={setVisual} />
           <details>
             <summary>Find on Sketchfab or paste a model link</summary>
             <form
