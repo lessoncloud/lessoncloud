@@ -256,7 +256,7 @@ function PioneerCircle({ me }: { me: PioneerMe }) {
   return (
     <div className={styles.page}>
       <section className={styles.circleHero}>
-        <img className={styles.circleArt} src="/pioneers/pioneer-hero.webp" alt="" width={1600} height={900} />
+        <img className={styles.circleArt} src="/pioneers/pioneers-first-edition.webp" alt="" width={1600} height={900} />
         <div className={styles.circleShade} />
         <div className={styles.circleCopy}>
           <span className={styles.eyebrow}><Compass size={14} aria-hidden /> The Pioneer Circle</span>

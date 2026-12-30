@@ -11,7 +11,7 @@
   position: relative;
   isolation: isolate;
   border-radius: 32px;
-  background: #f3edff;
+  background: #3209d1;
 }
 .hero img {
   position: absolute;
@@ -20,13 +20,13 @@
   width: 61%;
   height: 100%;
   object-fit: cover;
-  object-position: 54% center;
+  object-position: right center;
 }
 .hero::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #f3edff 39%, transparent 58%);
+  background: linear-gradient(90deg, #3209d1 39%, transparent 46%);
   z-index: -1;
 }
 .hero > div {
@@ -203,15 +203,66 @@
   font-weight: 700;
   cursor: pointer;
 }
-@media (max-width: 980px) {
+.page .hero h1,
+.hero .actions a {
+  color: #fff;
+}
+.page .hero em,
+.hero .label {
+  color: #ffb27a;
+}
+.page .hero h1 + p:not(.label) {
+  color: #e6e1ff;
+}
+.hero .actions .apply {
+  background: #fff;
+  color: #2a10a8;
+}
+.hero .actions .apply:hover {
+  background: #ffe6d3;
+  color: #2a10a8;
+}
+.hero .actions a:focus-visible {
+  outline: 3px solid #ffb27a;
+  outline-offset: 3px;
+}
+@media (min-width: 981px) and (max-width: 1280px) {
   .hero > div {
-    width: 58%;
+    width: 37%;
+    padding: 40px 0 40px 4%;
   }
   .hero img {
-    width: 50%;
+    width: 90%;
+    object-fit: contain;
+    object-position: right bottom;
   }
   .hero::before {
-    background: linear-gradient(90deg, #f3edff 50%, transparent 72%);
+    display: none;
+  }
+  .page h1 {
+    font-size: 4.4vw;
+  }
+  .page .hero h1 + p:not(.label) {
+    font-size: 16px;
+  }
+}
+@media (max-width: 980px) {
+  .hero {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .hero > div {
+    width: auto;
+    padding: 46px 5% 12px;
+  }
+  .hero img {
+    position: static;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+  .hero::before {
+    display: none;
   }
   .grid {
     grid-template-columns: repeat(2, 1fr);
@@ -230,22 +281,10 @@
     margin-top: 12px;
   }
   .hero {
-    display: flex;
-    flex-direction: column-reverse;
     border-radius: 22px;
   }
   .hero > div {
-    width: auto;
     padding: 30px 22px 12px;
-  }
-  .hero img {
-    position: static;
-    width: 100%;
-    height: auto;
-    mask-image: linear-gradient(transparent, #000 24%);
-  }
-  .hero::before {
-    display: none;
   }
   .page h1 {
     font-size: clamp(32px, 8vw, 46px);

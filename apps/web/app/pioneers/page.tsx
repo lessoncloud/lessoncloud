@@ -26,7 +26,20 @@ const description =
 export const metadata = {
   title,
   description,
-  openGraph: { title, description, images: ['/pioneers/pioneer-hero.webp'] },
+  openGraph: {
+    title,
+    description,
+    type: 'website',
+    // Apps keep a copy by address: give a new picture a new file name.
+    images: [
+      {
+        url: '/pioneers/og-pioneers-first-edition.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'Print collage of a rocket, a jet engine, gears, a leaf and classical columns',
+      },
+    ],
+  },
 };
 
 const benefits = [
@@ -88,8 +101,8 @@ export default function PublicPioneers() {
       <main id="main">
         <section className={styles.hero}>
           <img
-            src="/pioneers/pioneer-hero.webp"
-            alt="Teachers gathered around a compass beneath a sky of constellations"
+            src="/pioneers/pioneers-first-edition.webp"
+            alt="Print collage of a rocket, a jet engine, gears, a leaf and classical columns"
             fetchPriority="high"
           />
           <div>

@@ -69,6 +69,9 @@ when it stops being true. Never put secrets here.
   Plus for 60 days (`subscriptions.provider='pioneer'`, reverted by the daily cron). Passport
   completion pays `passport-reward:<userId>` 5,000 once. The daily cron flags members inactive 30
   days and removes them 21 days later. Art in `apps/web/public/pioneers/` (made with the Codex CLI).
+  Since 2026-12-30 the public page, its link preview and the Pioneer Circle use a bold print collage (cobalt,
+  tangerine, cream; rocket, jet engine, gears, leaf, columns), chosen by the user. An educator called the cartoon art
+  childish, and the user rejected stock-photo looks and single-subject pictures; show a range of subjects.
 - **Plans (2026-12-27):** Monthly USD plans Free $0 / 20,000 tokens, Plus $5 / 200,000 and Pro $15 / 500,000 with teaching Teams. One LessonCloud token equals one ledger credit. Rates live in apps/web/lib/free-credits.ts.
 - **Publish reminders (since 2026-12-26):** Vercel Cron calls `/api/v1/internal/publish-reminders`
   daily (`apps/web/vercel.json`); it needs `CRON_SECRET` set in Vercel, and is off without it.
