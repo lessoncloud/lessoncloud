@@ -1,14 +1,17 @@
 /** What a person's lessons are made from, collected for My sources. Pure: no database access. */
 import { z } from 'zod';
 import type { LessonPlan } from './lesson-plan';
-import { lessonReferenceSchema, textbookReferences, type TextbookReference } from './lesson-references';
+import { lessonReferenceSchema, textbookReferences, type TextbookReference, type WebReference } from './lesson-references';
 
 export interface UsedLesson { id: string; title: string }
 export interface UsedAssets {
   books: { book: TextbookReference; lessons: UsedLesson[] }[];
   models: { reference: string; title: string; thumbnailUrl: string | null; credit: string; lessons: UsedLesson[] }[];
-  pictures: { id: string; title: string; caption: string; lessons: UsedLesson[] }[];
-  files: { id: string; title: string; lessons: UsedLesson[] }[];
+  /** Web pages the lessons were written from. */
+  pages: { page: WebReference; lessons: UsedLesson[] }[];
+  /** `visual` puts the picture, with its labels, into another lesson. */
+  pictures: { id: string; title: string; caption: string; visual: LearningPicture; lessons: UsedLesson[] }[];
+  files: { id: string; title: string; mime: string; lessons: UsedLesson[] }[];
 }
 
 export interface UsedLessonRow {
@@ -34,12 +37,14 @@ const list = (value: unknown) => {
   return Array.isArray(parsed) ? parsed : [];
 };
 type Visual = NonNullable<LessonPlan['sections'][number]['visual']>;
+export type LearningPicture = Extract<Visual, { kind: 'picture' }>;
 type Scene = { kind?: string; privateModelId?: string; assetId?: string; media?: { name?: string } };
 
 export function collectUsed(lessons: readonly UsedLessonRow[], sources: readonly UsedSourceRow[]): UsedAssets {
   const own = new Map(sources.map((s) => [s.id, s]));
   const books = new Map<string, UsedAssets['books'][number]>();
   const models = new Map<string, UsedAssets['models'][number]>();
+  const pages = new Map<string, UsedAssets['pages'][number]>();
   const pictures = new Map<string, UsedAssets['pictures'][number]>();
   const files = new Map<string, UsedAssets['files'][number]>();
   const use = <T extends { lessons: UsedLesson[] }>(all: Map<string, T>, key: string, lesson: UsedLesson, make: () => T) => {
@@ -52,6 +57,7 @@ export function collectUsed(lessons: readonly UsedLessonRow[], sources: readonly
     const lesson = { id: row.id, title: row.title };
     const references = z.array(lessonReferenceSchema).safeParse(list(row.references));
     for (const r of references.success ? references.data : []) {
+      if (r.kind === 'web') use(pages, r.url, lesson, () => ({ page: r, lessons: [] }));
       if (r.kind !== 'textbook') continue;
       const key = [r.title, r.board, r.class].join('|').toLowerCase();
       const item = use(books, key, lesson, () => ({ book: r, lessons: [] }));
@@ -73,7 +79,7 @@ export function collectUsed(lessons: readonly UsedLessonRow[], sources: readonly
     };
     for (const v of list(row.visuals) as Visual[]) {
       if (v?.kind === 'picture')
-        use(pictures, v.sourceId, lesson, () => ({ id: v.sourceId, title: v.title, caption: v.caption ?? '', lessons: [] }));
+        use(pictures, v.sourceId, lesson, () => ({ id: v.sourceId, title: v.title, caption: v.caption ?? '', visual: v, lessons: [] }));
       if (v?.kind === 'private') model(`private:${v.sourceId}`, v.title);
       if (v?.kind === 'asset') model(`asset:${v.assetId}`, v.media.name);
     }
@@ -84,8 +90,8 @@ export function collectUsed(lessons: readonly UsedLessonRow[], sources: readonly
     }
     for (const id of list(row.sourceIds) as string[]) {
       const file = own.get(id);
-      if (file && file.mime !== 'model/gltf-binary') use(files, id, lesson, () => ({ id, title: file.title, lessons: [] }));
+      if (file && file.mime !== 'model/gltf-binary') use(files, id, lesson, () => ({ id, title: file.title, mime: file.mime, lessons: [] }));
     }
   }
-  return { books: [...books.values()], models: [...models.values()], pictures: [...pictures.values()], files: [...files.values()] };
+  return { books: [...books.values()], models: [...models.values()], pages: [...pages.values()], pictures: [...pictures.values()], files: [...files.values()] };
 }

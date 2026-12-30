@@ -7,6 +7,7 @@ import { apiFetch } from '../lib/api';
 import { TASK_CREDITS } from '../lib/credit-rates';
 import { action, control, primaryAction } from './learning-ui';
 import { LessonPicture, type Picture } from './lesson-picture';
+import { MyPicturePicker } from './my-picture-picker';
 import st from './picture-editor.module.css';
 
 type Section = LessonPlan['sections'][number];
@@ -117,6 +118,7 @@ export function PictureEditor({ section, onVisual }: { section: Section; onVisua
           {job?.error && <p role="alert">{job.error} Your lesson hasn’t changed.</p>}
         </form>
       )}
+      <MyPicturePicker current={picture?.sourceId} onPick={onVisual} />
       {picture && (
         <div className={st.words}>
           {placing !== null && (

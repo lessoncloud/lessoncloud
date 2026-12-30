@@ -22,9 +22,29 @@ export const lessonReferenceSchema = z.discriminatedUnion('kind', [
       url: z.string().url().max(1000).regex(/^https:\/\//).optional(),
     })
     .strict(),
+  /** A page from the internet Leo was given while writing the lesson. */
+  z
+    .object({
+      kind: z.literal('web'),
+      title: z.string().trim().min(1).max(200),
+      url: z.string().url().max(1000).regex(/^https:\/\//),
+      site: z.string().trim().min(1).max(100),
+      license: z.string().trim().min(1).max(200).optional(),
+      /** The day it was read: pages change. */
+      read: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    })
+    .strict(),
 ]);
 export type LessonReference = z.infer<typeof lessonReferenceSchema>;
 export type TextbookReference = Extract<LessonReference, { kind: 'textbook' }>;
+
+export type WebReference = Extract<LessonReference, { kind: 'web' }>;
+
+/** One entry per page, newest reading first. */
+export function webReferences(used: readonly WebReference[], previous: readonly LessonReference[] = []): WebReference[] {
+  const all = [...used, ...previous.filter((r) => r.kind === 'web')];
+  return all.filter((r, i) => all.findIndex((x) => x.url === r.url) === i).slice(0, 8);
+}
 
 const booksSchema = z.array(z.object({ title: z.string(), pages: z.array(z.coerce.number()).catch([]) }));
 

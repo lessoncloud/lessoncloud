@@ -58,7 +58,10 @@ const SIZE = '1280x720';
 
 type Row = { mime: string; metadata: Prisma.JsonValue | null };
 
-export const isPicture = (source: { mime: string } | null | undefined) => source?.mime === PICTURE_MIME;
+/** An AI picture, or an image the teacher uploaded: both keep their bytes in the row. */
+export const isStoredImage = (source: Row | null | undefined) =>
+  source?.mime === PICTURE_MIME ||
+  (!!source?.mime.startsWith('image/') && typeof (source.metadata as { data?: unknown } | null)?.data === 'string');
 
 /** Call only after access to the lesson or the picture was checked. */
 export function sendPicture(request: ApiRequest, reply: ApiReply, source: Row) {

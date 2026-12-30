@@ -300,7 +300,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(privateLibraryRoutes, { prefix: '/api/v1', env });
   await app.register(publicLessonRoutes, { prefix: '/api/v1', env, producer });
   await app.register(lessonPlanRoutes, { prefix: '/api/v1', env, producer });
-  await app.register(learningHubRoutes, { prefix: '/api/v1', env, producer });
+  await app.register(learningHubRoutes, { prefix: '/api/v1', env });
   await app.register(analyticsRoutes, { prefix: '/api/v1' });
   // §6.1 Public Catalog — the only unauthenticated surface, and the only one reading the
   // cross-tenant projection rather than tenant-scoped tables.

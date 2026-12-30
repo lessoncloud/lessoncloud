@@ -68,7 +68,8 @@ import {
   modelSubjectsFromPrompt,
 } from '@lessoncloud/types';
 
-import { ApiRequestError, apiFetch, apiUploadLearningFile } from '../lib/api';
+import { ApiRequestError, apiFetch } from '../lib/api';
+import { SOURCE_ACCEPT, uploadSource } from '../lib/source-upload';
 import {
   modelPercent,
   modelStage,
@@ -636,6 +637,19 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       setDraft(start.slice(0, 2000));
       sessionStorage.removeItem('void-start-prompt');
     }
+    // "Use in a new lesson" on My sources.
+    const picked = (q.get('sources') ?? '').split(',').filter((id) => SESSION_RE.test(id)).slice(0, 20);
+    if (picked.length && !saved && !lesson)
+      void apiFetch<{ sources: SourceRow[] }>('/learning/sources')
+        .then(({ sources }) => {
+          const ready = sources.filter((x) => picked.includes(x.id) && x.status === 'ready');
+          update((x) => ({
+            ...x,
+            sources: [...x.sources, ...ready.filter((r) => !x.sources.some((o) => o.id === r.id)).map((r) => ({ id: r.id, title: r.title.slice(0, 300) }))].slice(0, 20),
+          }));
+          if (ready.length < picked.length) setLoadError('Some of the material you chose is no longer available.');
+        })
+        .catch((error) => setLoadError((error as Error).message));
     if (lesson && SESSION_RE.test(lesson)) {
       // A finished lesson opens on its draft page, the same page as everywhere else.
       router.replace(`/workspace/drafts/${lesson}`);
@@ -2514,6 +2528,7 @@ function ReferencePicker({
   const [link, setLink] = useState('');
   const [working, setWorking] = useState('');
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const isChosen = (id: string) => chosen.some((c) => c.id === id);
   // A link is named by its address until its page is read; keep the chips in step with the
@@ -2539,28 +2554,17 @@ function ReferencePicker({
 
   async function upload(files: File[]) {
     setError('');
+    setNote('');
+    const failed: string[] = [];
     for (const f of files) {
-      setWorking(`Uploading ${f.name}…`);
+      setWorking(`Reading ${f.name}…`);
       try {
-        if (f.size > 10 * 1024 * 1024) throw new Error('Files can be up to 10 MB.');
-        // Markdown is plain text, whatever the browser calls it.
-        const mime = /\.(md|txt)$/i.test(f.name) ? 'text/plain' : f.type || 'application/octet-stream';
-        const r = await apiUploadLearningFile<{
-          source: { id: string; title?: string };
-        }>({
-          intentPath: '/learning/sources/upload-intent',
-          completePath: '/learning/sources/complete-upload',
-          multipartPath: '/learning/sources/upload',
-          file: mime === f.type ? f : new File([f], f.name, { type: mime }),
-          fileName: f.name,
-          mime,
-        });
-        add({
-          id: r.source.id,
-          title: (r.source.title ?? f.name).slice(0, 300),
-        });
+        const source = await uploadSource(f);
+        add({ id: source.id, title: source.title.slice(0, 300) });
+        if (source.note) setNote(source.note);
       } catch (e) {
-        setError(`${f.name}: ${(e as Error).message}`);
+        failed.push(`${f.name}: ${(e as Error).message}`);
+        setError(failed.join('\n'));
       }
     }
     setWorking('');
@@ -2572,7 +2576,7 @@ function ReferencePicker({
     setWorking('Reading the page…');
     try {
       const r = await apiFetch<{
-        results: { url: string; sourceId?: string; error?: string }[];
+        results: { url: string; sourceId?: string; title?: string; error?: string }[];
       }>('/learning/sources/links', {
         method: 'POST',
         body: { urls: [link.trim()] },
@@ -2581,10 +2585,7 @@ function ReferencePicker({
       if (!first?.sourceId) throw new Error(first?.error ?? 'That link couldn’t be added.');
       add({
         id: first.sourceId,
-        title: (() => {
-          const url = new URL(link.trim());
-          return (url.hostname + url.pathname).replace(/\/$/, '').slice(0, 300);
-        })(),
+        title: (first.title ?? link.trim()).slice(0, 300),
       });
       setLink('');
       await list.refetch();
@@ -2604,7 +2605,7 @@ function ReferencePicker({
           type="file"
           multiple
           hidden
-          accept=".pdf,.docx,.pptx,.txt,.md,image/*,application/pdf"
+          accept={SOURCE_ACCEPT}
           onChange={(e) => {
             const files = [...(e.currentTarget.files ?? [])];
             e.currentTarget.value = '';
@@ -2659,7 +2660,8 @@ function ReferencePicker({
           {working}
         </p>
       ) : null}
-      {error ? <ErrorNote className="mx-5 mb-2" message={error} /> : null}
+      {error ? <ErrorNote className="mx-5 mb-2 whitespace-pre-line" message={error} /> : null}
+      {note ? <p role="status" className="px-5 pb-2 text-[13px] text-ink-dim">{note}</p> : null}
       <ul className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {list.isLoading
           ? [0, 1, 2].map((i) => (

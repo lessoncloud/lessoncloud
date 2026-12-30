@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import {
+  showPicture,
   sketchfabModelId,
   type LessonPlan,
   type SketchfabModel,
@@ -69,7 +70,10 @@ export function LessonSectionVisualPicker({
   const setVisual = (visual?: Visual) => {
     const { visual: _old, ...rest } = section;
     const { annotationStudio: _studio, ...withoutStudio } = rest;
-    onChange(visual ? { ...withoutStudio, visual } : withoutStudio);
+    const next = visual ? { ...withoutStudio, visual } : withoutStudio;
+    // The slides leave room for a new picture, as they do for one Leo draws.
+    const placed = visual?.kind === 'picture' && _old?.kind !== 'picture' && section.slides;
+    onChange(placed ? { ...next, slides: { ...placed, slides: showPicture(placed.slides) } } : next);
   };
   async function selectModel(reference: string) {
     const token = ++request.current;
@@ -148,8 +152,8 @@ export function LessonSectionVisualPicker({
       <header>
         <strong>Model or picture for this section</strong>
         <p>
-          Show a 3D model, keep the lesson’s model, or let Leo draw a picture that explains this
-          section when no model fits.
+          Show a 3D model, keep the lesson’s model, or use a picture that explains this section:
+          one Leo draws, or one from your other lessons.
         </p>
       </header>
       {locked ? (

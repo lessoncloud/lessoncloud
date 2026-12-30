@@ -14,3 +14,6 @@
 .grid strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14.5px; font-weight: 650; line-height: 1.35; }
 .grid li > div > span { color: #5f6070; font-size: 13px; }
 .lessons a { color: #4338ca; text-decoration: underline; text-underline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; font-size: 13px; font-weight: 600; }
+.actions a, .actions button { padding: 3px 0; border: 0; background: none; color: #4338ca; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.actions [role='alert'] { color: #b42318; font-weight: 500; }

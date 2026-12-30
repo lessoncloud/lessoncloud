@@ -2,19 +2,21 @@
 /** My sources: the textbooks, 3D models, pictures and files behind the person's lessons. */
 import { useState } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
-import { BookOpen, Box, FileText } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BookOpen, Box, FileText, Globe } from 'lucide-react';
+import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
+import { createLessonPath } from '../lib/workspace-nav';
 import type { UsedAssets, UsedLesson } from '@lessoncloud/types';
 import { Notice, action } from './learning-ui';
-import { bookDetail } from './lesson-references';
+import { bookDetail, webDetail } from './lesson-references';
 import { pictureUrl } from './lesson-picture';
 import { RowsSkeleton } from './skeletons';
 import st from './used-in-lessons.module.css';
 
-type Tab = 'all' | 'books' | 'models' | 'pictures' | 'files';
+type Tab = 'all' | 'books' | 'pages' | 'models' | 'pictures' | 'files';
 const TABS: { id: Exclude<Tab, 'all'>; label: string }[] = [
   { id: 'books', label: 'Textbooks' },
+  { id: 'pages', label: 'Web pages' },
   { id: 'models', label: '3D models' },
   { id: 'pictures', label: 'Pictures' },
   { id: 'files', label: 'Your files' },
@@ -36,6 +38,35 @@ function Lessons({ lessons }: { lessons: UsedLesson[] }) {
   );
 }
 
+/** Puts a web page in the person's own material, where any lesson can use it. */
+function SavePage({ url }: { url: string }) {
+  const client = useQueryClient();
+  const save = useMutation({
+    mutationFn: async () => {
+      const { results } = await apiFetch<{ results: { sourceId?: string; error?: string }[] }>('/learning/sources/links', {
+        method: 'POST',
+        body: { urls: [url] },
+      });
+      const id = results[0]?.sourceId;
+      if (!id) throw new Error(results[0]?.error ?? 'This page couldn’t be saved. Try again.');
+      return id;
+    },
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['learning-sources'] });
+      void client.invalidateQueries({ queryKey: ['material-files'] });
+    },
+  });
+  if (save.data) return <Link href={`${createLessonPath}?sources=${save.data}`}>Saved. Use in a new lesson</Link>;
+  return (
+    <>
+      <button type="button" disabled={save.isPending} onClick={() => save.mutate()}>
+        {save.isPending ? 'Saving…' : 'Save to my material'}
+      </button>
+      {save.isError && <span role="alert">{save.error.message}</span>}
+    </>
+  );
+}
+
 export function UsedInLessons() {
   const [tab, setTab] = useState<Tab>('all');
   const [shown, setShown] = useState(PAGE);
@@ -48,18 +79,31 @@ export function UsedInLessons() {
     ? [
         ...data.books.map((b) => ({
           tab: 'books' as const, key: `b:${b.book.title}:${b.book.board}:${b.book.class}`, title: b.book.title,
-          detail: ['Textbook', bookDetail(b.book)].filter(Boolean).join(' · '), lessons: b.lessons, image: null, icon: BookOpen,
+          detail: ['Textbook', bookDetail(b.book)].filter(Boolean).join(' · '), lessons: b.lessons, image: null, icon: BookOpen, actions: null,
+        })),
+        ...data.pages.map(({ page, lessons }) => ({
+          tab: 'pages' as const, key: `w:${page.url}`, title: page.title, detail: webDetail(page), lessons, image: null, icon: Globe,
+          actions: (
+            <>
+              <a href={page.url} target="_blank" rel="noopener noreferrer">Open page</a>
+              <SavePage url={page.url} />
+            </>
+          ),
         })),
         ...data.models.map((m) => ({
           tab: 'models' as const, key: m.reference, title: m.title,
           detail: ['3D model', m.credit].filter(Boolean).join(' · '), lessons: m.lessons, image: m.thumbnailUrl, icon: Box,
+          actions: m.reference.startsWith('private:') ? <Link href={`/workspace/library/${m.reference.slice(8)}`}>Open model</Link> : null,
         })),
         ...data.pictures.map((p) => ({
           tab: 'pictures' as const, key: p.id, title: p.caption || p.title,
           detail: 'AI picture', lessons: p.lessons, image: pictureUrl(p.id), icon: Box,
+          actions: <a href={pictureUrl(p.id)} target="_blank" rel="noopener noreferrer">Open picture</a>,
         })),
         ...data.files.map((f) => ({
-          tab: 'files' as const, key: f.id, title: f.title, detail: 'Your file', lessons: f.lessons, image: null, icon: FileText,
+          tab: 'files' as const, key: f.id, title: f.title, detail: 'Your file', lessons: f.lessons,
+          image: f.mime.startsWith('image/') ? `${API_PUBLIC_BASE}/learning/sources/${f.id}/file` : null, icon: FileText,
+          actions: <Link href={`${createLessonPath}?sources=${f.id}`}>Use in a new lesson</Link>,
         })),
       ]
     : [];
@@ -68,7 +112,7 @@ export function UsedInLessons() {
     <section className={st.used} aria-labelledby="used-heading">
       <header>
         <h2 id="used-heading">Used in your lessons</h2>
-        <p>Every textbook, 3D model, picture and file your lessons are made from.</p>
+        <p>Every textbook, web page, 3D model, picture and file your lessons are made from. To use a picture again, open a lesson, choose a section and pick “Use a picture from my lessons”.</p>
       </header>
       {used.isLoading ? (
         <RowsSkeleton label="Loading what your lessons use" count={3} />
@@ -103,6 +147,7 @@ export function UsedInLessons() {
                   <strong>{item.title}</strong>
                   <span>{item.detail}</span>
                   <Lessons lessons={item.lessons} />
+                  {item.actions && <div className={st.actions}>{item.actions}</div>}
                 </div>
               </li>
             ))}
