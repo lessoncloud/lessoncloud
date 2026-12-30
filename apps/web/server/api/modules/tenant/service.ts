@@ -6,17 +6,14 @@
  * because the first TenantAdmin's session is established in the same transaction.
  * This module owns the tenant *lifecycle* afterwards.
  *
- * Platform-level operations (listing tenants, suspending one) run under the
- * dedicated platform role — the documented SuperAdmin bypass of §3.5 — and every
- * one of them writes an audit row.
+ * Listing and suspending workspaces is in the admin portal (apps/admin-app).
  */
 
-import { recordAudit, withPlatform, withTenant } from '@lessoncloud/db';
+import { recordAudit, withTenant } from '@lessoncloud/db';
 import { stringList } from '@lessoncloud/db/json-list';
-import type { AuthPrincipal, TenantSettingsInput, TenantSummary } from '@lessoncloud/types';
+import type { AuthPrincipal, TenantSettingsInput } from '@lessoncloud/types';
 
 import { ForbiddenError, NotFoundError } from '../../lib/errors';
-import { revokeTenantSessions } from '../auth/sessions';
 
 export interface TenantDetail {
   readonly id: string;
@@ -39,21 +36,6 @@ export interface TenantsService {
     principal: AuthPrincipal,
     input: TenantSettingsInput,
   ): Promise<TenantDetail['settings']>;
-  list(principal: AuthPrincipal): Promise<TenantSummary[]>;
-  setStatus(
-    principal: AuthPrincipal,
-    tenantId: string,
-    status: 'active' | 'suspended',
-    reason?: string | undefined,
-  ): Promise<{ tenant: TenantSummary; sessionsRevoked: number }>;
-}
-
-function assertSuperAdmin(principal: AuthPrincipal): void {
-  if (!principal.isSuperAdmin) {
-    throw new ForbiddenError('Only a SuperAdmin can manage tenants', 'INSUFFICIENT_PERMISSION', {
-      required: 'tenant:manage',
-    });
-  }
 }
 
 export function createTenantsService(): TenantsService {
@@ -167,134 +149,5 @@ export function createTenantsService(): TenantsService {
     return (await loadDetail(principal)).settings;
   }
 
-  /** FR-14.1 — platform tenant list (SuperAdmin only). */
-  async function list(principal: AuthPrincipal): Promise<TenantSummary[]> {
-    assertSuperAdmin(principal);
-
-    // User counts come from the platform role. Asset and licence counts cannot: §5.3 denies the
-    // platform role access to those tables, so a `_count` over them is a permission error — a
-    // useful example of the boundary being real rather than aspirational.
-    const rows = await withPlatform((db) =>
-      db.tenant.findMany({
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          status: true,
-          createdAt: true,
-          _count: { select: { users: true } },
-        },
-        orderBy: { createdAt: 'asc' },
-      }),
-    );
-
-    // So content counts are read one tenant at a time, each inside its *own* RLS context. That is
-    // N queries for N workspaces, which is the honest cost of not granting the platform role a
-    // cross-tenant read. This screen is a SuperAdmin console, not a hot path, and the count is
-    // bounded by the number of workspaces rather than by their size.
-    const counts = await Promise.all(
-      rows.map((row) =>
-        withTenant(row.id, async (db) => {
-          const [assetCount, licenseCount] = await Promise.all([
-            db.asset.count({ where: { tenantId: row.id } }),
-            db.license.count({ where: { tenantId: row.id } }),
-          ]);
-          return { assetCount, licenseCount };
-        }),
-      ),
-    );
-
-    return rows.map((row, index) => ({
-      id: row.id,
-      name: row.name,
-      slug: row.slug,
-      status: row.status,
-      createdAt: row.createdAt.toISOString(),
-      userCount: row._count.users,
-      assetCount: counts[index]?.assetCount ?? 0,
-      licenseCount: counts[index]?.licenseCount ?? 0,
-    }));
-  }
-
-  /**
-   * FR-1.5 / FR-14.1 — suspend or reinstate a workspace.
-   *
-   * Suspension revokes every refresh token in the tenant immediately (FR-2.7), and
-   * the auth plugin already refuses requests whose tenant is suspended, so access
-   * stops on the next request rather than when tokens expire.
-   */
-  async function setStatus(
-    principal: AuthPrincipal,
-    tenantId: string,
-    status: 'active' | 'suspended',
-    reason?: string | undefined,
-  ): Promise<{ tenant: TenantSummary; sessionsRevoked: number }> {
-    assertSuperAdmin(principal);
-    const actorLabel = `${principal.fullName} <${principal.email}>`;
-
-    // The tenant row itself is platform-scoped (§5.3), while the sessions and the
-    // audit row are tenant-scoped, so the two halves run in their own contexts.
-    const before = await withPlatform((db) =>
-      db.tenant.findUnique({
-        where: { id: tenantId },
-        select: { id: true, name: true, slug: true, status: true, createdAt: true },
-      }),
-    );
-    if (!before) throw new NotFoundError('Workspace');
-
-    const sessionsRevoked = await withTenant(tenantId, (db) =>
-      revokeTenantSessions(db, {
-        tenantId,
-        reason: status === 'suspended' ? 'tenant_suspended' : 'tenant_reinstated',
-      }),
-    );
-
-    await withPlatform((db) =>
-      db.tenant.update({
-        where: { id: tenantId },
-        data: {
-          status,
-          suspendedAt: status === 'suspended' ? new Date() : null,
-          suspendedReason: status === 'suspended' ? (reason?.slice(0, 500) ?? null) : null,
-        },
-      }),
-    );
-
-    await withTenant(tenantId, (db) =>
-      recordAudit(
-        {
-          action: status === 'suspended' ? 'tenant.suspended' : 'tenant.reinstated',
-          entityType: 'tenant',
-          entityId: tenantId,
-          actorId: principal.userId,
-          actorLabel,
-          beforeState: { status: before.status },
-          afterState: { status, reason: reason ?? null, sessionsRevoked },
-        },
-        db,
-      ),
-    );
-
-    const counts = await withPlatform((db) =>
-      db.tenant.findUnique({
-        where: { id: tenantId },
-        // Users only — see the note in list() about the platform role's limits.
-        select: { _count: { select: { users: true } } },
-      }),
-    );
-
-    return {
-      tenant: {
-        id: before.id,
-        name: before.name,
-        slug: before.slug,
-        status,
-        createdAt: before.createdAt.toISOString(),
-        userCount: counts?._count.users ?? 0,
-      },
-      sessionsRevoked,
-    };
-  }
-
-  return { detail, updateSettings, list, setStatus };
+  return { detail, updateSettings };
 }

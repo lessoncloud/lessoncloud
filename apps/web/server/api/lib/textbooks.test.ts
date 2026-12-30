@@ -23,6 +23,12 @@ test('board, subject and chapter come from the plan, or else from the request', 
   assert.equal(textbookSearch({ ...lesson, curriculum: { board: 'ICSE' }, subject: 'Biology' })?.subject, 'Biology');
 });
 
+test('a narrower focus is looked up together with what the teacher asked for', () => {
+  const asked = 'Methods of irrigation';
+  assert.equal(textbookSearch({ ...lesson, asked, topic: 'Drip irrigation' })?.query, 'Methods of irrigation: Drip irrigation');
+  assert.equal(textbookSearch({ ...lesson, asked, topic: asked })?.query, asked);
+});
+
 test('college and general lessons do not use school books', () => {
   for (const audience of ['1st year UG', '2nd year engineering', 'Learners aged 13+', 'Class 40'])
     assert.equal(textbookSearch({ ...lesson, audience }), undefined);

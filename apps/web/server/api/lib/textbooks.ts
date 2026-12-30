@@ -41,6 +41,8 @@ const countryName = (code: string | null | undefined) =>
 /** Undefined when the lesson is not for a school class: the library has school books only. */
 export function textbookSearch(lesson: {
   topic: string;
+  /** The topic as the teacher asked for it, when `topic` may be a narrower focus Leo suggested. */
+  asked?: string;
   request: string;
   audience: string;
   language: string;
@@ -58,7 +60,8 @@ export function textbookSearch(lesson: {
     curriculum?.board ??
     (/ncert/i.test(curriculum?.textbook ?? '') ? 'CBSE' : profileBoard(lesson.teacher?.board, Number(grade[1])));
   return {
-    query: [...new Set([curriculum?.chapterTitle, lesson.topic])].filter(Boolean).join(': ').slice(0, 500),
+    // A focus alone ("Drip Irrigation") misses the pages on the rest of what was asked for.
+    query: [...new Set([curriculum?.chapterTitle, lesson.asked, lesson.topic])].filter(Boolean).join(': ').slice(0, 500),
     class: grade[2] ? `${grade[1]}-${grade[2]}` : grade[1]!,
     // Without a board, stay with the books of the country, never those of another one.
     ...(board

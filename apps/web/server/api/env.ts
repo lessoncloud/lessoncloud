@@ -131,7 +131,7 @@ export const envSchema = z.object({
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
   ANTHROPIC_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 
-  /** Origin of the separate admin portal. When set, this app stops serving Admin Panel. */
+  /** Origin of the separate admin portal, when it isn't the usual one (lib/admin-origin.ts). */
   ADMIN_APP_ORIGIN: optionalUrl,
 
   /** Public HTTPS origin of the web app. */

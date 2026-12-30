@@ -33,7 +33,7 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.12.0` | `1.11.0` | `LessonPlan` output `5` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.13.0` | `1.11.0` | `LessonPlan` output `5` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
 | `lesson.picture` | `1.0.1` | `1.0.1` | Picture visual with `form`, `labels`, `caption` | `LEARNING_PICTURE_VERSION`. `apps/web/server/api/modules/learning-agent/pictures.ts`: plan, draw, check, find and verify a section's learning picture, for the lesson writer and for the editor (`POST /learning/pictures`). Provenance is kept with the picture's row. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
@@ -100,6 +100,12 @@ For each new or revised durable AI job, the target envelope is:
 The worker must echo the resolved provider/model revision and the exact contract versions in its result. Retry the version pinned on the original job, not the latest registry entry. Keep the job payload compatible with deployed workers during rolling releases.
 
 ## Current change recorded
+
+### Textbook search keeps the teacher's topic: `lesson.content` 1.13.0 (2026-12-30)
+
+- **Why:** the goals step suggests narrower topics and the first becomes the lesson's topic. A lesson asked for as "Methods of irrigation" searched the books only for "Drip Irrigation".
+- **Input:** for a new lesson, the writing calls now search for the topic in the teacher's request together with that focus. A change to a finished lesson still searches by the lesson's topic. The outline already searched by the request.
+- **Compatibility:** only the search words change. Prompts, output schemas and stored lessons are unchanged.
 
 ### Learning pictures and cited sources: `lesson.picture` 1.0.1, `lesson.content` 1.12.0 (2026-12-29)
 

@@ -147,18 +147,6 @@ export async function revokeSessionsForUser(
   return result.count;
 }
 
-/** Revokes every active session in a tenant (FR-1.5 suspension). */
-export async function revokeTenantSessions(
-  db: Prisma.TransactionClient,
-  params: { readonly tenantId: string; readonly reason: string },
-): Promise<number> {
-  const result = await db.session.updateMany({
-    where: { tenantId: params.tenantId, revokedAt: null },
-    data: { revokedAt: new Date(), revokedReason: params.reason.slice(0, 120) },
-  });
-  return result.count;
-}
-
 /** Revokes a single session, recording what replaced it (rotation chain). */
 export async function revokeSession(
   db: Prisma.TransactionClient,

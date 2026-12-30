@@ -2,6 +2,7 @@ import type { NextConfig } from 'next';
 import { loadEnvConfig } from '@next/env';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { adminOrigin } from './lib/admin-origin';
 import { PrismaPlugin } from '@prisma/nextjs-monorepo-workaround-plugin';
 
 // One .env.local lives at the repository root; Next.js only reads its own app folder by default.
@@ -47,6 +48,14 @@ const nextConfig: NextConfig = {
   },
   eslint: {
     ignoreDuringBuilds: true,
+  },
+  async redirects() {
+    // The old built-in admin page; bookmarks and history still point at it.
+    return ['/workspace/platform', '/workspace/platform/:path*'].map((source) => ({
+      source,
+      destination: adminOrigin(),
+      permanent: false,
+    }));
   },
   async headers() {
     // VR and AR (WebXR) must be allowed explicitly for this site, including inside its own frames.

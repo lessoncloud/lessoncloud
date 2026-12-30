@@ -3,7 +3,6 @@ import { regionalRoutes } from './regional-settings';
 import { accountCredits } from './credits';
 import { creditHistory } from '../../lib/credit-ledger';
 import { personalWorkspaceName } from '@/lib/workspace-name';
-import { digest } from '../platform/totp';
 import { withPlatform } from '@lessoncloud/db';
 /**
  * Authentication routes (SRS FR-2.1–2.7, §3.7).
@@ -122,12 +121,6 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
   }
 
   function clearSessionCookies(reply: ApiReply) {
-    reply.clearCookie('void_platform_console', {
-      path: '/api/v1',
-      httpOnly: true,
-      secure,
-      sameSite: 'strict',
-    });
     clearAuthCookies(reply, secure);
   }
 
@@ -288,17 +281,6 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
   // --------------------------------------------------------------------- logout
   app.post('/logout', async (request, reply) => {
     await auth.logout(request.cookies[REFRESH_COOKIE]);
-    const platformToken = request.cookies.void_platform_console;
-    if (platformToken)
-      await withPlatform((db) =>
-        db.platformConsoleSession.deleteMany({ where: { tokenHash: digest(platformToken) } }),
-      );
-    reply.clearCookie('void_platform_console', {
-      path: '/api/v1',
-      httpOnly: true,
-      secure,
-      sameSite: 'strict',
-    });
     clearAuthCookies(reply, secure);
     clearOnboardingCookie(reply, secure);
     return reply.status(204).send();
@@ -310,24 +292,10 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
     if (!principal) return reply.status(401).send({ code: 'UNAUTHENTICATED' });
 
     const revoked = await auth.logoutAll(principal);
+    // Also ends this person's admin portal sessions.
     await withPlatform((db) =>
-      db.platformConsoleSession.deleteMany({
-        where: {
-          OR: [
-            { userId: principal.userId },
-            ...(request.cookies.void_platform_console
-              ? [{ tokenHash: digest(request.cookies.void_platform_console) }]
-              : []),
-          ],
-        },
-      }),
+      db.platformConsoleSession.deleteMany({ where: { userId: principal.userId } }),
     );
-    reply.clearCookie('void_platform_console', {
-      path: '/api/v1',
-      httpOnly: true,
-      secure,
-      sameSite: 'strict',
-    });
     clearAuthCookies(reply, secure);
     return reply.status(200).send({ sessionsRevoked: revoked });
   });

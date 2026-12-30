@@ -326,6 +326,7 @@ export async function googleFinish(code: string | null, state: string | null): P
 export interface Pending {
   userId: string;
   email: string;
+  name: string;
   via: string;
   secretCipher: string | null;
   pendingCipher: string | null;
@@ -342,7 +343,7 @@ export const readPending = cache(async (): Promise<Pending | null> => {
   if (!saved?.userId || (saved.exp ?? 0) < Date.now()) return null;
   const [[row]] = await read(
     sql(
-      `SELECT u.id, u.email, u.password_hash, u.google_id, a.secret_cipher, a.pending_cipher,
+      `SELECT u.id, u.email, u.full_name, u.password_hash, u.google_id, a.secret_cipher, a.pending_cipher,
               a.updated_at < UTC_TIMESTAMP(3) - INTERVAL ${ENROLL_WINDOW_HOURS} HOUR AS stale
          FROM platform_access a JOIN users u ON u.id = a.user_id JOIN tenants t ON t.id = u.tenant_id
         WHERE a.user_id = ? AND a.revoked_at IS NULL AND u.status = 'active' AND t.status = 'active'`,
@@ -353,6 +354,7 @@ export const readPending = cache(async (): Promise<Pending | null> => {
   return {
     userId: str(row.id),
     email: str(row.email),
+    name: str(row.full_name),
     via: saved.via ?? 'password',
     secretCipher: row.secret_cipher as string | null,
     pendingCipher: row.pending_cipher as string | null,

@@ -32,6 +32,7 @@ import {
   type PresentationDeck,
   lessonPlanSchema,
   lessonRoleKind,
+  topicFromPrompt,
   type ConfirmedOutline,
   type LearningActivity,
   type LessonPlan,
@@ -206,6 +207,8 @@ export async function writeLesson(
   const search = textbookSearch({
     // What it teaches. A catchy title ("Water Wisdom in Indian Fields") finds other pages.
     topic: topicName,
+    // A change request ("make it shorter") names no topic.
+    asked: briefing.previous ? undefined : topicFromPrompt(briefing.request),
     request: briefing.request,
     audience: briefing.audience,
     language: outline.language,

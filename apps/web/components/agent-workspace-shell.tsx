@@ -31,7 +31,6 @@ import {
   MessageSquarePlus,
   ShieldCheck,
   Sparkles,
-  Building2,
   History,
   Users,
   BookText,
@@ -195,9 +194,7 @@ export function AgentWorkspaceShell({
     queryFn: () =>
       apiFetch<{
         granted: boolean;
-        elevated: boolean;
-        role: string | null;
-        consoleUrl: string | null;
+        consoleUrl: string;
       }>('/platform/access'),
     staleTime: 30000,
   });
@@ -210,7 +207,6 @@ export function AgentWorkspaceShell({
       apiFetch<{ unreadCount: number }>('/notifications?pageSize=1&page=1&unreadOnly=true'),
   });
   const teacher = profile?.persona === 'teacher';
-  const platformMode = pathname.startsWith('/workspace/platform');
   const learningGroups = groups.map((group) => ({
     ...group,
     items: group.items.filter((item) => item.href !== '/workspace/progress' || (!!profile && !teacher)),
@@ -279,37 +275,9 @@ export function AgentWorkspaceShell({
       { href: '/workspace/audit', label: 'Audit', icon: History, permission: 'audit:view' },
       { href: '/workspace/admin', label: 'Team', icon: Users, permission: 'tenant:manage-users' },
     ];
-  const assetPage = /^\/workspace\/(admin|analytics|audit|platform)(?:\/|$)/.test(pathname);
+  const assetPage = /^\/workspace\/(admin|analytics|audit)(?:\/|$)/.test(pathname);
   const navGroups = assetPage
-    ? platformMode
-      ? [
-          {
-            title: 'Platform',
-            items: [
-              { href: '/workspace/platform', label: 'Overview', icon: ShieldCheck },
-              ...(platform.data?.elevated && platform.data.role === 'PlatformAdmin'
-                ? [
-                    {
-                      href: '/workspace/platform#platform-workspaces',
-                      label: 'Workspaces',
-                      icon: Building2,
-                    },
-                    {
-                      href: '/workspace/platform#platform-accounts',
-                      label: 'Accounts and access',
-                      icon: Users,
-                    },
-                    {
-                      href: '/workspace/platform#platform-audit',
-                      label: 'Platform audit',
-                      icon: History,
-                    },
-                  ]
-                : []),
-            ],
-          },
-        ]
-      : [{ title: 'Asset workspace', items: assetItems.filter((i) => can(i.permission)) }]
+    ? [{ title: 'Asset workspace', items: assetItems.filter((i) => can(i.permission)) }]
     : learningGroups;
   const selected =
     [
@@ -391,7 +359,7 @@ export function AgentWorkspaceShell({
       group.items.some((item) =>
         isWorkspaceNavItemCurrent(pathname, searchParams.toString(), item.href),
       ),
-    )?.title ?? (assetPage ? (platformMode ? 'Platform' : 'Admin') : 'Workspace');
+    )?.title ?? (assetPage ? 'Admin' : 'Workspace');
   const roleLabel = !profile
     ? 'Loading access…'
     : profile.workspace.kind === 'organization' && can('tenant:manage-users')
@@ -537,20 +505,18 @@ export function AgentWorkspaceShell({
             </Link>
           )}
           {platform.data?.granted && (
-            <Link
-              href={platform.data.consoleUrl ?? '/workspace/platform'}
-              // The admin portal is a separate app with its own sign-in.
-              {...(platform.data.consoleUrl && { target: '_blank', rel: 'noopener' })}
+            // The admin portal is a separate app with its own sign-in.
+            <a
+              href={platform.data.consoleUrl}
+              target="_blank"
+              rel="noopener"
               aria-label="Admin Panel"
-              aria-current={pathname === '/workspace/platform' ? 'page' : undefined}
               onClick={closeNav}
             >
               <ShieldCheck size={18} strokeWidth={1.5} />
               <span>Admin Panel</span>
-              {platform.data.consoleUrl && (
-                <ArrowUpRight size={14} className="agent-footer-out" />
-              )}
-            </Link>
+              <ArrowUpRight size={14} className="agent-footer-out" />
+            </a>
           )}
           {/* Admin opens only for people allowed to use at least one admin page. */}
           {!assetPage && assetItems.some((i) => can(i.permission)) && (

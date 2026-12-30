@@ -210,7 +210,7 @@ export async function finishPasskeyStepUp(me: AdminSession, answer: PasskeyAnswe
 
 // ---------------------------------------------------------- adding a passkey
 
-async function askForNewPasskey(purpose: Purpose, person: { userId: string; email: string }) {
+async function askForNewPasskey(purpose: Purpose, person: { userId: string; email: string; name: string }) {
   await needReady();
   const mine = await passkeysOf(person.userId);
   if (mine.length >= LIMIT) throw new AuthError(`You can have up to ${LIMIT} passkeys. Remove one first.`);
@@ -218,6 +218,9 @@ async function askForNewPasskey(purpose: Purpose, person: { userId: string; emai
     rpName: 'LessonCloud Admin',
     rpID: site().id,
     userName: person.email,
+    // Never empty: Windows then leaves the field out of what it sends to a phone (the QR code way),
+    // and phones asked without it ended with "There was a problem saving your passkey".
+    userDisplayName: person.name.trim() || person.email,
     // The authenticator stores this, so it is a hash, not the account id.
     userID: new Uint8Array(Buffer.from(digest(`passkey:${person.userId}`), 'hex')),
     attestationType: 'none',

@@ -1,5 +1,6 @@
 import { assetStore } from '@lessoncloud/storage';
 import { contentRoutes } from './modules/content/routes';
+import { adminOrigin } from '@/lib/admin-origin';
 import { platformRoutes } from './modules/platform/routes';
 import { publicLessonRoutes } from './modules/lesson-plans/public';
 import { learningWorkspaceRoutes } from './modules/learning-agent/workspace';
@@ -83,7 +84,12 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   configureCookieDomain(env.COOKIE_DOMAIN);
 
   app.configureCors({
-    origins: [...env.CORS_ORIGINS, env.NODE_ENV === 'development' ? 'http://localhost:3100' : 'https://academy.lessoncloud.app'],
+    // Academy and the admin portal both ask this site who is signed in.
+    origins: [
+      ...env.CORS_ORIGINS,
+      env.NODE_ENV === 'development' ? 'http://localhost:3100' : 'https://academy.lessoncloud.app',
+      adminOrigin(env.ADMIN_APP_ORIGIN),
+    ],
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   });

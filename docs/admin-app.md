@@ -47,7 +47,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
    They need an existing LessonCloud account and have 72 hours to sign in and set up a passkey or authenticator. The command refuses once one administrator is set up.
 5. On a database without the `platform_passkeys` table, run `cpanel/database/migrations/02_db_migration_platform_passkeys.sql` as a user who may create tables (the gateway's own user may not). Until then the portal works with authenticator codes only, and **My access** says so.
 6. Add a second administrator from Accounts, so a lost phone cannot lock everyone out.
-7. Set `ADMIN_APP_ORIGIN` on the web app's project too. Its old `/workspace/platform` page then redirects here and its platform API is switched off.
+7. The web app's Admin Panel link opens `https://admin.lessoncloud.app` (`http://localhost:3001` in development) without any setting. Set `ADMIN_APP_ORIGIN` on the web app's project only if the portal is at another address. The old `/workspace/platform` address redirects here; the web app has no admin pages or admin API of its own.
 
 Restrict preview deployments of this project (Vercel Deployment Protection), or give them staging variables.
 
@@ -58,7 +58,7 @@ Someone already signed in on lessoncloud.app who holds admin access sees **Conti
 To turn it on:
 
 1. On the web app's project, set `COOKIE_DOMAIN=.lessoncloud.app`. Its sign-in cookies (`vs_access`, `vs_refresh`) are then shared with every `*.lessoncloud.app` site.
-2. Add `https://admin.lessoncloud.app` and `https://academy.lessoncloud.app` to the web app's `CORS_ORIGINS`. The portal uses it to renew a lapsed 15-minute access cookie; Academy uses it to show who is signed in.
+2. Nothing to add to the web app's `CORS_ORIGINS`: it always allows the portal and Academy. The portal uses it to renew a lapsed 15-minute access cookie; Academy uses it to show who is signed in.
 3. On this project, set `JWT_ACCESS_SECRET` to the web app's value. The portal only verifies tokens with it (`lib/lessoncloud-token.ts`): HS256, `typ: access`, not expired, not an API key.
 
 Locally the cookie already reaches http://localhost:3001, because cookies ignore the port.

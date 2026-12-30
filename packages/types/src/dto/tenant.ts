@@ -17,13 +17,6 @@ export type UpdateUserRoleInput = z.infer<typeof updateUserRoleSchema>;
 export const switchTenantSchema = z.object({ tenantId: z.string().uuid() });
 export type SwitchTenantInput = z.infer<typeof switchTenantSchema>;
 
-/** FR-1.5 / FR-14.1: SuperAdmin suspension of a tenant. */
-export const setTenantStatusSchema = z.object({
-  status: z.enum(['active', 'suspended']),
-  reason: z.string().max(500).optional(),
-});
-export type SetTenantStatusInput = z.infer<typeof setTenantStatusSchema>;
-
 /** FR-14.3: tenant-level defaults applied at upload time. */
 export const tenantSettingsSchema = z.object({
   defaultPolycountBudget: z.number().int().positive().max(5_000_000).nullable().optional(),
@@ -31,17 +24,6 @@ export const tenantSettingsSchema = z.object({
   allowedCategories: z.array(z.string().min(1).max(60)).default([]),
 });
 export type TenantSettingsInput = z.infer<typeof tenantSettingsSchema>;
-
-export interface TenantSummary {
-  readonly id: string;
-  readonly name: string;
-  readonly slug: string;
-  readonly status: 'active' | 'suspended';
-  readonly createdAt: string;
-  readonly userCount?: number;
-  readonly assetCount?: number;
-  readonly licenseCount?: number;
-}
 
 export interface TenantUserSummary {
   readonly id: string;

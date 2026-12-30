@@ -107,8 +107,9 @@ when it stops being true. Never put secrets here.
   (`.lessoncloud.app` in production) when set. Admin reads `vs_access` with the web app's
   `JWT_ACCESS_SECRET` to offer "Continue as …", but still asks the authenticator code/passkey and
   keeps its own `__Host-lc_admin` session. Academy has no session: its header calls
-  `/api/v1/auth/me?optional=true` on lessoncloud.app with credentials. Both admin and academy
-  origins must be in the web app's `CORS_ORIGINS`. Details: `docs/admin-app.md`.
+  `/api/v1/auth/me?optional=true` on lessoncloud.app with credentials. The web app always allows both
+  origins (`server/api/app.ts`). Its Admin Panel link gets the portal's address from
+  `apps/web/lib/admin-origin.ts`; the web app has no admin pages of its own (removed 2026-12-30). Details: `docs/admin-app.md`.
 - **Admin passkeys (since 2026-12-29):** they need the table from migration 02; without it the portal hides them and My access says so.
   localhost and the live portal share one database but not sign-in setups: a passkey works only at the address in its `site` column,
   and an authenticator only where it was set up (each portal has its own `ADMIN_AUTH_SECRET`). Recovery codes work at both. See `docs/admin-app.md`.
