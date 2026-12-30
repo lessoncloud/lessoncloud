@@ -4,6 +4,7 @@ import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
 import { aiConfig, chat, parseJsonAnswer } from '../../lib/ai';
 import { prompt as promptOf } from '@lessoncloud/db/ai-prompt-store';
+import { lookUp, webLinks } from '../../lib/web-context';
 
 /**
  * What a prompt typed on the workspace home asks for. The AI decides when it is set up;
@@ -45,18 +46,18 @@ export function homeIntentRoutes(app: ApiApp, env: ApiEnv) {
       const ai = aiConfig(env, request_.principal!);
       if (!ai) return fallback;
       try {
-        const system = await promptOf('home.intent');
+        const [system, web] = await Promise.all([promptOf('home.intent'), lookUp(prompt)]);
         const text = await chat(
           ai,
           [
-            { role: 'system', content: system.text },
+            { role: 'system', content: [system.text, web?.prompt.text].filter(Boolean).join('\n\n') },
             ...history.map((h) => ({
               role: h.role === 'teacher' ? ('user' as const) : ('assistant' as const),
               content: h.text,
             })),
             { role: 'user', content: prompt },
           ],
-          { json: true, maxTokens: 700, temperature: 0.2, timeoutMs: 12_000, feature: 'home_intent', prompts: [system] },
+          { json: true, maxTokens: 700, temperature: 0.2, timeoutMs: 12_000, feature: 'home_intent', prompts: [system, ...(web ? [web.prompt] : [])] },
         );
         const parsed = answer.safeParse(parseJsonAnswer(text));
         if (!parsed.success) return fallback;
@@ -64,6 +65,7 @@ export function homeIntentRoutes(app: ApiApp, env: ApiEnv) {
         return {
           intent, topic: topic && topic.toLowerCase() !== 'null' ? topic : null, format: format ?? null,
           reply: intent === 'chat' ? reply || GREETING : null,
+          links: intent === 'chat' && reply ? webLinks(web) : [],
           source: 'ai' as const,
         };
       } catch {

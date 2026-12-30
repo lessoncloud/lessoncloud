@@ -27,6 +27,8 @@ const H = 70;
 const TOP = 52;
 const LEFT = 12;
 const WIDTH = LEFT * 2 + COL * 7 + W;
+/** Free space right of the last box of the AI call row. */
+const ROW_END = LEFT + COL * 5 + W + (COL - W) / 2;
 const HEIGHT = ROW * HARNESS_ROWS.length;
 
 const KIND_LABEL: Record<HarnessKind, string> = {
@@ -65,6 +67,11 @@ function path(from: HarnessNode, to: HarnessNode) {
   switch (`${from.id}-${to.id}`) {
     case 'books-library':
       return routed([[a.x + W / 2, a.y + H], [a.x + W / 2, a.y + H + 16], [b.x + W / 2, a.y + H + 16], [b.x + W / 2, b.y + H]]);
+    // Beside the call row's boxes, never through them.
+    case 'claim-web':
+      return routed([[a.x + W / 2, a.y + H], [a.x + W / 2, ROW * 3 - 10], [ROW_END, ROW * 3 - 10], [ROW_END, ROW * 4 + 24], [b.x + W / 2, ROW * 4 + 24], [b.x + W / 2, b.y]]);
+    case 'webpages-write':
+      return routed([[a.x + W / 2 + 16, a.y], [a.x + W / 2 + 16, ROW * 3 - 22], [b.x + W / 2, ROW * 3 - 22], [b.x + W / 2, b.y + H]]);
     case 'approve-gate':
       return routed([[a.x + W / 2 - 16, a.y + H], [a.x + W / 2 - 16, floor - 19], [b.x + W / 2 + 10, floor - 19], [b.x + W / 2 + 10, b.y]]);
     case 'turn-gate':
@@ -125,6 +132,8 @@ export function lightFromTask(task: TaskReport): Light {
   for (const step of task.progress ?? []) {
     const node = PROGRESS_NODES[step.id];
     if (!node) continue;
+    // Pages are found by a search.
+    if (node === 'webpages') nodes.set('web', 'done');
     nodes.set(node, step.status === 'working' ? 'now' : step.status === 'failed' ? 'failed' : 'done');
     current = node;
   }
@@ -134,7 +143,7 @@ export function lightFromTask(task: TaskReport): Light {
     current = 'ready';
   } else if (!RUNNING.includes(task.status)) nodes.set(current, 'failed');
   const edges = new Set(
-    HARNESS_EDGES.filter(([a, b]) => byId.get(a)!.at[1] === 2 && nodes.has(a) && nodes.has(b)).map(
+    HARNESS_EDGES.filter(([a, b]) => (byId.get(a)!.at[1] === 2 || a === 'web' || a === 'webpages') && nodes.has(a) && nodes.has(b)).map(
       ([a, b]) => `${a}-${b}`,
     ),
   );

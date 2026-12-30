@@ -176,6 +176,12 @@ const sections: LegalSection[] = [
             you under Sketchfab’s own privacy policy.
           </li>
           <li>
+            <strong>With web search services.</strong> To check facts, the topic of a lesson or the words of a question
+            can be searched on Wikipedia and, through our own search server, on search engines such as Yahoo, DuckDuckGo and
+            Google. They get the search words, not your name, email or account. Please
+            don’t put personal details in a question.
+          </li>
+          <li>
             <strong>With people you share with.</strong> Your workspace administrators and team members can see work
             shared within the workspace. Lessons you publish to Discover are public, together with your display name.
           </li>
@@ -328,6 +334,7 @@ const sections: LegalSection[] = [
         </p>
         <h3>Change log</h3>
         <ul>
+          <li>Version 1.2, 30 December 2026. Added web search services, which get search words only.</li>
           <li>Version 1.1, 28 December 2026. Added Academy workshop hosting, participation and certificates.</li>
           <li>Version 1.0, 27 December 2026: first published.</li>
         </ul>

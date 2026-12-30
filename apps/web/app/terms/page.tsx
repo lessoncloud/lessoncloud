@@ -527,6 +527,7 @@ const sections: LegalSection[] = [
         </p>
         <h3>Change log</h3>
         <ul>
+          <li>Version 1.2, 30 December 2026. No change to these terms; the Privacy Policy now covers web search.</li>
           <li>Version 1.1, 28 December 2026. Added Academy workshop hosting, participation and certificates.</li>
           <li>Version 1.0, 27 December 2026: first published.</li>
         </ul>

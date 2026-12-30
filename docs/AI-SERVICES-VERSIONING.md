@@ -33,13 +33,13 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 
 | Service ID | Current contract | Prompt set | Output schema | Code and status |
 | --- | --- | --- | --- | --- |
-| `lesson.content` | `1.13.0` | `1.11.0` | `LessonPlan` output `5` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
+| `lesson.content` | `1.14.0` | `1.12.0` | `LessonPlan` output `5` | Lesson orchestration and prompt passes in `apps/web/server/api/modules/learning-agent/lesson-writer.ts`; queued worker supplies model output. Persisted plans carry `generationProvenance`. Full legacy presentation updates run through the app's tracked lesson writer and return a proposal for teacher review. |
 | Asset metadata enrichment | Existing `promptVersion` field | Per suggestion | Asset suggestion DTO | `apps/web/server/api/modules/assets/service.ts` and `packages/types/src/dto/asset.ts`; keep the established field and record its prompt revision when changed. |
 | `lesson.picture` | `1.0.1` | `1.0.1` | Picture visual with `form`, `labels`, `caption` | `LEARNING_PICTURE_VERSION`. `apps/web/server/api/modules/learning-agent/pictures.ts`: plan, draw, check, find and verify a section's learning picture, for the lesson writer and for the editor (`POST /learning/pictures`). Provenance is kept with the picture's row. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
 | `lesson.outline` | `1.4.0` | `1.4.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
-| `lesson.chat` | `1.0.0` | `1.0.0` | Reading 1 (`{ kind, reply }`) | `LESSON_CHAT_VERSION`. `converse` in `apps/web/server/api/modules/learning-agent/lesson-wizard.ts` (route `POST /learning/lesson-wizard/turn`). Leo reads whether a message is a question, a change or a model search, and answers questions. Nothing it writes is saved in a lesson. |
-| `home.intent` | `1.3.0` | `1.3.0` | Intent 3 (`simulation`, `chat`, `reply`); request takes optional `history` | `HOME_INTENT_VERSION`. `apps/web/server/api/modules/learning-agent/home-intent.ts` (route `POST /learning/home/intent`). |
+| `lesson.chat` | `1.1.0` | `1.1.0` | Reading 1 (`{ kind, reply }`); the turn may carry `links` | `LESSON_CHAT_VERSION`. `converse` in `apps/web/server/api/modules/learning-agent/lesson-wizard.ts` (route `POST /learning/lesson-wizard/turn`). Leo reads whether a message is a question, a change or a model search, and answers questions. Nothing it writes is saved in a lesson. |
+| `home.intent` | `1.4.0` | `1.4.0` | Intent 4 (`simulation`, `chat`, `reply`, `links`); request takes optional `history` | `HOME_INTENT_VERSION`. `apps/web/server/api/modules/learning-agent/home-intent.ts` (route `POST /learning/home/intent`). |
 | Prompt interpretation (rules) | Unversioned | Unversioned | Intent | Deterministic parsing of class, length, language and format. |
 | Image generation and 3D processing | Worker-owned; not reliably recorded in this repo | Worker-owned | Asset/media schemas | Queued to Leo/Mig. Version worker prompts, model revisions, preprocessing and postprocessing in the worker registry, then return provenance with outputs. |
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
@@ -101,10 +101,13 @@ The worker must echo the resolved provider/model revision and the exact contract
 
 ## Current change recorded
 
-### Readable sources (2026-12-30)
+### Web search and readable sources: `lesson.content` 1.14.0, `lesson.chat` 1.1.0, `home.intent` 1.4.0 (2026-12-30)
 
-- **What changed:** documents are read in the browser (`apps/web/lib/document-text.ts`) and links by the server at once (`apps/web/server/api/lib/web-page.ts`). Before this no worker read them, so attached files never reached the lesson writer.
-- **Contracts:** unchanged. The passages have the same shape as before, so no service or prompt version moves.
+- **Search:** `apps/web/server/api/lib/web-search.ts`. Wikipedia always (free, no key, in the lesson's language); the open web through our own search server (`web-search-server/`, SearXNG) when `WEB_SEARCH_URL` and `WEB_SEARCH_KEY` are set; the best pages it finds are then read by `web-page.ts`. Only cleaned topic words are sent (`web-query.ts`). 8 seconds at most; a failure means no pages, never a failed lesson. `WEB_SEARCH=off` turns it off.
+- **Lessons:** a new lesson's topic is searched before the writing. A change to a finished lesson is searched only when it asks for something new. Up to 3,000 characters go in front of the writing calls (`web.lesson` 1.0.0) and up to 1,200 to each quiz check. Order of authority: the teacher's material, the textbook, the web. New progress step `web`.
+- **Questions:** in the planner and on Home, a question about something recent, or one the teacher asks to look up, is answered from the pages found (`web.answer` 1.0.1), with links under the reply.
+- **Provenance:** pages are kept in `definition.references` as `kind: 'web'` (title, address, site, licence, day read). The field is an addition; older lessons are unchanged.
+- **Uploaded material:** documents are now read in the browser (`apps/web/lib/document-text.ts`) and links by the server at once (`web-page.ts`). Before this no worker read them, so attached files never reached the writer. The passages have the same shape as before.
 
 ### Textbook search keeps the teacher's topic: `lesson.content` 1.13.0 (2026-12-30)
 

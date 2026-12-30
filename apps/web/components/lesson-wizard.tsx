@@ -818,7 +818,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     sending.current = true;
     setBusy(true);
     const at = epoch.current;
-    let routed: { intent: string; topic: string | null; reply?: string | null } = { intent: quick.intent, topic: null };
+    let routed: { intent: string; topic: string | null; reply?: string | null; links?: { label: string; href: string }[] } = { intent: quick.intent, topic: null };
     try {
       routed = await apiFetch<typeof routed>('/learning/home/intent', { method: 'POST', body: { prompt: message, history } });
     } catch (error) {
@@ -839,7 +839,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     else if (routed.intent === 'help')
       say(routed.reply || 'The help pages explain how each part works.', [{ label: 'Open help', href: '/workspace/help' }]);
     else if (routed.intent === 'lesson' && !routed.topic && lacksTopic(message)) askTopic();
-    else if (routed.intent === 'chat') say(routed.reply || 'Tell me a little more about what you need.', lessonOn);
+    else if (routed.intent === 'chat') say(routed.reply || 'Tell me a little more about what you need.', [...(routed.links ?? []), ...lessonOn]);
     else {
       // The request opens the lesson, so it moves from the talk into it.
       setTalk((t) => t.filter((e) => e.id !== id));
@@ -975,7 +975,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       const nextBrief: LessonBrief = { ...turn.brief, ...(goal ? { goal } : {}) };
       update((s) => ({ ...s, brief: nextBrief, entries: s.entries.filter((e) => e.id !== reading) }));
       if (turn.action !== 'reply' && turn.action !== 'revise_lesson') closeCards();
-      push({ id: uid(), kind: 'agent', text: turn.reply });
+      push({ id: uid(), kind: 'agent', text: turn.reply, ...(turn.links?.length ? { links: [...turn.links] } : {}) });
       if (turn.action === 'ask') push({ id: uid(), kind: 'details', fields: ['audience'], open: true });
       else if (turn.action === 'find_models') offerModels(nextBrief, turn.searchTerms);
       else if (turn.action === 'draft_outline') await planOutline(nextBrief);
@@ -1725,7 +1725,11 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
                     {entry.kind === 'agent' && entry.links && (entry === newest || entry.links.some((l) => l.href)) && (
                       <div className={st.choices}>
                         {entry.links.map((link) =>
-                          link.href ? (
+                          link.href?.startsWith('https://') ? (
+                            <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">
+                              {link.label}
+                            </a>
+                          ) : link.href ? (
                             <Link key={link.label} href={link.href}>
                               {link.label}
                             </Link>
@@ -4705,6 +4709,7 @@ function BuildCard({
 
 /** Each phase Leo reports, told the way a colleague would say it. */
 const PHASE_LINES: Record<string, { working: string; done: string }> = {
+  web: { working: 'Looking up facts on the web…', done: 'Looked it up on the web' },
   write: { working: 'Writing your sections, teacher notes and questions…', done: 'Wrote every section' },
   check: { working: 'Double-checking facts, timings and the quiz answers…', done: 'Checked facts and timings' },
   pictures: { working: 'Drawing a picture for sections without a 3D model…', done: 'Drew the pictures' },

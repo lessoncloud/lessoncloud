@@ -1,0 +1,23 @@
+# SearXNG's own settings. server.py passes the port and the secret.
+# Everything not named here keeps SearXNG's default. Only the engines below are loaded.
+use_default_settings:
+  engines:
+    keep_only: [yahoo, duckduckgo, google cse]
+general:
+  instance_name: "LessonCloud search"
+search:
+  safe_search: 2 # strict: the results are for schools
+  formats: [html, json]
+server:
+  bind_address: "127.0.0.1" # only server.py talks to it
+  limiter: false # server.py checks the key and the number of searches
+  image_proxy: false
+outgoing:
+  request_timeout: 6.0
+engines:
+  - name: yahoo
+    disabled: false
+  - name: duckduckgo
+    disabled: false
+  - name: google cse
+    disabled: false

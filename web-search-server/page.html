@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>LessonCloud web search</title>
+<style>
+  body { max-width: 720px; margin: 40px auto; padding: 0 20px; font: 16px/1.5 system-ui, sans-serif; color: #1a1c2c; }
+  form { display: grid; gap: 10px; }
+  input, button { padding: 11px 13px; border: 1px solid #c9ccd8; border-radius: 9px; font: inherit; }
+  button { border: 0; background: #4338ca; color: #fff; font-weight: 600; cursor: pointer; }
+  li { margin: 16px 0; }
+  small { display: block; color: #5b6072; overflow-wrap: anywhere; }
+</style>
+<h1>LessonCloud web search</h1>
+<form>
+  <label for="key">Key (from key.txt)</label><input id="key" type="password" autocomplete="off" required>
+  <label for="query">Search for</label><input id="query" value="methods of irrigation" maxlength="300" required>
+  <button>Search</button>
+</form>
+<p id="note" role="status"></p>
+<ol id="list"></ol>
+<script>
+  const $ = (id) => document.getElementById(id);
+  document.querySelector('form').onsubmit = async (event) => {
+    event.preventDefault();
+    $('list').replaceChildren();
+    $('note').textContent = 'Searching…';
+    try {
+      const answer = await fetch('/v1/search', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${$('key').value.trim()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: $('query').value }),
+      });
+      const found = await answer.json();
+      if (!answer.ok) throw new Error(found.error.message);
+      $('note').textContent = `${found.data.length} results`;
+      for (const row of found.data) {
+        const item = document.createElement('li'), link = document.createElement('a'), text = document.createElement('small');
+        link.href = row.url;
+        link.textContent = row.title;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        text.textContent = `${row.site} · ${row.snippet}`;
+        item.append(link, text);
+        $('list').append(item);
+      }
+    } catch (error) {
+      $('note').textContent = error.message;
+    }
+  };
+</script>
+</html>

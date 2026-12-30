@@ -513,6 +513,8 @@ export interface LessonTurn {
   readonly ask: readonly BriefField[];
   readonly searchTerms: string;
   readonly mode: 'ai' | 'rules';
+  /** Web pages the reply was written from. */
+  readonly links?: readonly { readonly label: string; readonly href: string }[];
 }
 
 /** "slides", "deck" → presentation; "handout", "worksheet", "notes" → document. */

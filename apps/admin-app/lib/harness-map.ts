@@ -29,7 +29,7 @@ export const HARNESS_ROWS = [
   { title: 'Plan together', note: 'Leo proposes, the teacher decides.' },
   { title: 'Build', note: 'Leo works alone, in the background.' },
   { title: 'One AI call', note: 'Every step marked AI goes through this loop.' },
-  { title: 'Textbooks', note: 'Only for writing the outline and the lesson, Class 1 to 12. Books are read, nothing is added.' },
+  { title: 'Look things up', note: 'Textbooks for the outline and the lesson, Class 1 to 12. The web for every new lesson and for questions about now.' },
 ] as const;
 
 export const HARNESS_NODES: readonly HarnessNode[] = [
@@ -48,7 +48,7 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   },
   {
     id: 'turn', at: [5, 0], kind: 'ai', label: 'Read the message', hint: 'Question or change?',
-    what: 'Every message typed inside the planner lands here. Rules read the class, length, language and format. Leo reads whether it is a question, a change or a model search, and answers questions. Leo can never start a build.',
+    what: 'Every message typed inside the planner lands here. Rules read the class, length, language and format. Leo reads whether it is a question, a change or a model search, and answers questions. A question about something recent is looked up on the web first, and the pages are linked under the answer. Leo can never start a build.',
     takes: 'The message, the stage, the outline and the last six messages',
     gives: 'A reply and one next action',
     fails: 'The keyword rules decide alone, and questions get a fixed reply.',
@@ -63,7 +63,7 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   },
   {
     id: 'router', at: [1, 1], kind: 'ai', label: 'Router', hint: 'What do they want?',
-    what: 'Clear lesson requests and greetings are recognised by rules at once, with no AI call. A lesson request without a topic gets a question back. Anything else is sorted by Leo into lesson, model, find, help or chat, and questions are answered here.',
+    what: 'Clear lesson requests and greetings are recognised by rules at once, with no AI call. A lesson request without a topic gets a question back. Anything else is sorted by Leo into lesson, model, find, help or chat, and questions are answered here. A question about something recent is looked up on the web first.',
     takes: 'The request and the last few messages', gives: 'One intent, a topic, and a reply when it is chat',
     fails: 'After 12 seconds, keyword rules decide.',
     file: `${AGENT}/home-intent.ts`,
@@ -125,14 +125,14 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   {
     id: 'write', at: [2, 2], kind: 'ai', label: 'Write the parts', hint: 'Up to 4 AI calls at once',
     what: 'Four calls run together: the summary and objectives, the text and teacher notes, four quiz questions, and the teach-back task. Each gets the parts of the attached files that matter most to the lesson; slides and the quiz check get their own short parts.',
-    takes: 'The outline, goals, class and passages from its textbooks', gives: 'The words of the lesson',
+    takes: 'The outline, goals, class, passages from its textbooks and pages from the web', gives: 'The words of the lesson',
     fails: 'Usable parts of a faulty answer are kept. An unusable answer is asked for once more, then the outline’s own wording is kept.',
     file: `${AGENT}/lesson-writer.ts`,
   },
   {
     id: 'check', at: [3, 2], kind: 'ai', label: 'Check the quiz', hint: 'Answers it again, blind',
     what: 'This starts as soon as the questions arrive. Each one is answered again without seeing the key. Only questions where both answers agree are kept.',
-    takes: 'The drafted questions', gives: 'Questions with a trusted answer',
+    takes: 'The drafted questions, and what the teacher’s files and the web say about each', gives: 'Questions with a trusted answer',
     fails: 'An unconfirmed question is dropped. If none are left, a self-check replaces the quiz.',
     file: `${AGENT}/lesson-writer.ts`,
   },
@@ -236,6 +236,20 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
     takes: 'Textbook PDFs', gives: 'A library ready to search',
     fails: 'A book that couldn’t be read is left out.',
   },
+  // The web: before the writing, and for questions about something recent
+  {
+    id: 'web', at: [5, 4], kind: 'code', label: 'Search the web', hint: 'Wikipedia, open web',
+    what: 'Every new lesson’s topic is searched once. A finished lesson goes back to the web only when the change asks for something new, such as “the latest figures”. In the chat, only questions about something recent, or ones the teacher asks to look up, are searched. Wikipedia is always used. The open web is added by our own search server on Mig (SearXNG), when WEB_SEARCH_URL and WEB_SEARCH_KEY are set. If Mig is off, Wikipedia is used alone.',
+    takes: 'The topic, without the class, addresses or phone numbers. Never who asked', gives: 'Pages about the topic',
+    fails: 'After 8 seconds, or when nothing fits, Leo writes without the web. The lesson is still made.',
+    file: 'apps/web/server/api/lib/web-search.ts',
+  },
+  {
+    id: 'webpages', at: [6, 4], kind: 'code', label: 'Web pages', hint: 'Added to the prompt',
+    what: 'The parts that say most about the lesson go in front of the writing calls and the quiz check, as reference and never as instructions. The teacher’s files and the textbook come first where they differ. Every page is listed in the lesson’s sources and in My sources.',
+    takes: 'The pages found', gives: 'Up to 3,000 characters of facts, and the links',
+    fails: 'A page that doesn’t mention the topic is left out.', file: 'apps/web/server/api/lib/web-context.ts',
+  },
 ];
 
 export const HARNESS_EDGES: readonly (readonly [string, string])[] = [
@@ -246,6 +260,7 @@ export const HARNESS_EDGES: readonly (readonly [string, string])[] = [
   ['check', 'slides'], ['slides', 'validate'], ['validate', 'save'], ['save', 'ready'],
   ['ready', 'turn'], ['turn', 'gate'],
   ['lookup', 'call'], ['worker', 'question'], ['question', 'library'], ['library', 'passages'], ['passages', 'model'], ['books', 'library'],
+  ['claim', 'web'], ['web', 'webpages'], ['webpages', 'write'],
   ['call', 'jobs'], ['jobs', 'worker'], ['worker', 'model'], ['model', 'charge'], ['charge', 'parse'],
 ];
 
@@ -293,7 +308,9 @@ export const HARNESS_STORIES: readonly HarnessStory[] = [
       { node: 'outline', says: 'Leo plans 45 minutes: opener, explore the heart, teach it back, exit quiz.', ai: true },
       { node: 'approve', says: 'Your turn: check the timings and press Build the lesson.' },
       ...BUILD,
-      { node: 'write', says: 'Four parts are written at the same time.', ai: true },
+      { node: 'web', says: '“Human heart” is searched on the web. Only those words leave the platform.' },
+      { node: 'webpages', says: 'Two pages fit. They are read, and listed under the lesson’s sources.' },
+      { node: 'write', says: 'Four parts are written at the same time, with facts from those pages.', ai: true },
       { node: 'check', says: 'Leo answers its own quiz again. A question with two different answers is dropped.', ai: true },
       { node: 'slides', says: 'Each section becomes slides, and unproven facts are removed.', ai: true },
       ...FINISH,
@@ -345,6 +362,17 @@ export const HARNESS_STORIES: readonly HarnessStory[] = [
       { node: 'prompt', says: 'The teacher asks a question, not for a lesson.' },
       { node: 'router', says: 'Leo reads it as conversation and writes a short answer.', ai: true },
       { node: 'chat', says: 'The answer appears in the chat, with a button to plan a lesson on fractions.' },
+    ],
+  },
+  {
+    id: 'news', name: 'Ask about something recent', message: 'What are the latest findings about water on the Moon?',
+    steps: [
+      { node: 'prompt', says: 'The teacher asks about something that changes.' },
+      { node: 'router', says: '“Latest” tells the rules that Leo’s own knowledge may be out of date.' },
+      { node: 'web', says: 'The question is searched on the web.' },
+      { node: 'webpages', says: 'The best pages are found.' },
+      { node: 'router', says: 'Leo answers from those pages, or says it couldn’t find out.', ai: true },
+      { node: 'chat', says: 'The answer appears with links to the pages it came from.' },
     ],
   },
   {
@@ -400,5 +428,5 @@ export const HARNESS_STORIES: readonly HarnessStory[] = [
 
 /** The board's node for each step the agent runner reports on a real task. */
 export const PROGRESS_NODES: Readonly<Record<string, string>> = {
-  sources: 'claim', outline: 'claim', write: 'write', check: 'check', slides: 'slides', pictures: 'slides', save: 'save', proposal: 'save',
+  sources: 'claim', web: 'webpages', outline: 'claim', write: 'write', check: 'check', slides: 'slides', pictures: 'slides', save: 'save', proposal: 'save',
 };

@@ -1,0 +1,13 @@
+{
+  "first": [
+    "ncert.nic.in", "cbseacademic.nic.in", "cbse.gov.in", "cisce.org", "gov.in", "nic.in", "ac.in", "go.id", "edu", "gov", "ac.uk",
+    "nasa.gov", "isro.gov.in", "esa.int", "who.int", "un.org", "unesco.org", "fao.org", "nobelprize.org",
+    "britannica.com", "khanacademy.org", "ck12.org", "openstax.org", "nationalgeographic.org", "nature.com",
+    "sciencedaily.com", "phys.org", "bbc.co.uk", "bbc.com"
+  ],
+  "never": [
+    "wikipedia.org", "facebook.com", "instagram.com", "x.com", "twitter.com", "tiktok.com", "pinterest.com", "reddit.com", "quora.com",
+    "youtube.com", "linkedin.com", "brainly.in", "brainly.com", "scribd.com", "coursehero.com", "chegg.com",
+    "amazon.in", "amazon.com", "flipkart.com"
+  ]
+}

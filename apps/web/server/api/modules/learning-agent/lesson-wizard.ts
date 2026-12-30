@@ -58,6 +58,7 @@ import { teacherBoard } from '../../lib/teacher-board';
 import type { ApiEnv } from '../../env';
 import { parseBody } from '../../lib/http';
 import { sourcePrompt, type SourceText } from '../../lib/source-excerpt';
+import { lookUp, webLinks } from '../../lib/web-context';
 import { attachedSources } from '../../lib/source-text';
 import { requirePrivateAuthor } from '../learning-hub/access';
 
@@ -259,7 +260,7 @@ function ruleReply(
 
 export function lessonTurn(
   input: LessonTurnRequest,
-  said: { reading: LessonReading; reply: string } | null = null,
+  said: { reading: LessonReading; reply: string; links?: LessonTurn['links'] } | null = null,
 ): LessonTurn {
   const { message, stage, brief: before } = input;
   // A finished lesson keeps its brief: "add a question for class 9" is about the lesson's content.
@@ -275,6 +276,7 @@ export function lessonTurn(
   const spoken = next.action === 'reply' && !changed ? said?.reply.trim() : '';
   return {
     reply: spoken || ruleReply(next.action, next.ask, brief, stage, changed),
+    ...(spoken && said?.links?.length ? { links: said.links } : {}),
     brief,
     ...next,
     searchTerms: searchTermsFor(intent === 'search' ? message : brief.topic),
@@ -310,11 +312,11 @@ export async function converse(input: LessonTurnRequest, ai: AiConfig | null): P
     built: 'The lesson is finished and saved.',
   }[stage];
   try {
-    const system = await promptOf('lesson.chat', { where });
+    const [system, web] = await Promise.all([promptOf('lesson.chat', { where }), lookUp(input.message, rules.brief.topic)]);
     const text = await chat(
       ai,
       [
-        { role: 'system', content: system.text },
+        { role: 'system', content: [system.text, web?.prompt.text].filter(Boolean).join('\n\n') },
         {
           role: 'user',
           content:
@@ -331,10 +333,10 @@ export async function converse(input: LessonTurnRequest, ai: AiConfig | null): P
             `Last message: ${input.message}`,
         },
       ],
-      { json: true, maxTokens: 350, temperature: 0.2, timeoutMs: 20_000, feature: 'lesson_chat', prompts: [system] },
+      { json: true, maxTokens: 350, temperature: 0.2, timeoutMs: 20_000, feature: 'lesson_chat', prompts: [system, ...(web ? [web.prompt] : [])] },
     );
     const said = saidAnswer.safeParse(parseJsonAnswer(text));
-    return said.success ? lessonTurn(input, { reading: said.data.kind, reply: said.data.reply }) : rules;
+    return said.success ? lessonTurn(input, { reading: said.data.kind, reply: said.data.reply, links: webLinks(web) }) : rules;
   } catch {
     return rules;
   }

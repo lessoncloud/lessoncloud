@@ -44,6 +44,9 @@ import { prompt as promptOf, type PromptText } from '@lessoncloud/db/ai-prompt-s
 import { textbookSearch, type TeacherBoard, type TextbookSearch } from '../../lib/textbooks';
 import { drawPicture, picturesAnswer, PICTURE_PLANNER } from './pictures';
 import { sourcePrompt, type SourceText } from '../../lib/source-excerpt';
+import { webPrompt } from '../../lib/web-context';
+import { wantsWeb } from '../../lib/web-query';
+import { searchWeb } from '../../lib/web-search';
 
 
 /** A model the lesson may show, as resolved by the agent route. */
@@ -179,7 +182,11 @@ export async function writeLesson(
   // How to design slides goes only to the calls that write them. In the quiz call it made the AI
   // write a whole slide lesson around its questions, which took over a minute.
   const hasModels = outline.sections.some((s) => s.modelReference);
-  const [writer, writerRules, about] = await Promise.all([
+  // A change request ("make it shorter") names no topic.
+  const asked = briefing.previous ? undefined : topicFromPrompt(briefing.request);
+  const [pages, writer, writerRules, about] = await Promise.all([
+    // A change to a finished lesson goes back to the web only when it asks for something new.
+    briefing.previous && !wantsWeb(briefing.feedback ?? '') ? [] : readTheWeb(progress, outline.language, asked, topicName),
     promptOf('lesson.writer', {
       audience: briefing.audience, language, higher: flowBandFor(briefing.audience) === 'higher',
     }),
@@ -197,19 +204,14 @@ export async function writeLesson(
   const at = (step: string, label: string): AiConfig => ({ ...ai, trace: { step, label: label.slice(0, 80) } });
   const material = (about: string, limit: number) => sourcePrompt(briefing.sources ?? [], about, limit);
   const lessonContext = joined(about, plain('\n'));
-  const context = joined(
-    lessonContext,
-    plain(material(
-      [topicName, ...(goal?.objectives ?? []), ...outline.sections.map((s) => `${s.title} ${s.summary}`), briefing.feedback ?? ''].join(' '),
-      6000,
-    )),
-  );
+  const whole = [topicName, ...(goal?.objectives ?? []), ...outline.sections.map((s) => `${s.title} ${s.summary}`), briefing.feedback ?? ''].join(' ');
+  const web = await webPrompt('web.lesson', pages, whole, 3000);
+  const context = joined(joined(lessonContext, web, web.text ? '\n' : ''), plain(`\n${material(whole, 6000)}`));
   // The facts come from the class's own textbooks, where the library has them.
   const search = textbookSearch({
     // What it teaches. A catchy title ("Water Wisdom in Indian Fields") finds other pages.
     topic: topicName,
-    // A change request ("make it shorter") names no topic.
-    asked: briefing.previous ? undefined : topicFromPrompt(briefing.request),
+    asked,
     request: briefing.request,
     audience: briefing.audience,
     language: outline.language,
@@ -257,13 +259,15 @@ export async function writeLesson(
       promptOf('lesson.quiz-check', {
         question: q.question, choices: JSON.stringify(q.choices.map((c, i) => `${i}: ${c}`)),
       })));
+    // Without the pages, a question about something recent would be answered wrongly here and dropped.
+    const facts = await Promise.all(drafted.map((q) => webPrompt('web.lesson', pages, `${q.question} ${q.choices.join(' ')}`, 1200)));
     const verdicts = await Promise.all(
       drafted.map((q, i) =>
         ask(
           at('check', `Question ${i + 1}`),
           z.object({ answer: z.number().int().min(0).max(5) }),
           plain('You are a careful subject expert. Answer with one JSON object only.'),
-          joined(plain(material(`${q.question} ${q.choices.join(' ')}`, 1500)), checkTasks[i]!),
+          joined(joined(facts[i]!, plain(`\n${material(`${q.question} ${q.choices.join(' ')}`, 1500)}`)), checkTasks[i]!),
         ),
       ),
     );
@@ -475,7 +479,7 @@ export async function writeLesson(
     // Every answer that searched the books is in by now. A changed lesson keeps its earlier books.
     references: [
       ...textbookReferences(used, briefing.previous?.references),
-      ...webReferences([], briefing.previous?.references),
+      ...webReferences(pages.map((p) => p.reference), briefing.previous?.references),
     ],
     format: outline.format,
     generationProvenance: {
@@ -620,6 +624,18 @@ export async function writeLesson(
         .join('; ')}`,
     );
   return parsed.data;
+}
+
+/** Pages about the topic: in the teacher's words first, then as the plan names it. */
+async function readTheWeb(progress: Progress, language: string, ...topics: (string | undefined)[]) {
+  const label = 'Looking it up on the web';
+  const started = progress('web', label, 'working');
+  let pages: Awaited<ReturnType<typeof searchWeb>> = [];
+  for (const topic of new Set(topics)) if (topic && !pages.length) pages = await searchWeb(topic, { language });
+  await started;
+  for (const { title } of pages) await progress('web', label, 'working', { item: title });
+  await progress('web', label, 'complete', { detail: pages.length ? `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}` : 'nothing useful found' });
+  return pages;
 }
 
 /** Beside 3D models. Each one costs credits. */

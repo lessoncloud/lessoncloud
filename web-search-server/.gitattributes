@@ -1,0 +1,2 @@
+# cmd needs Windows line endings, also in a ZIP from GitHub.
+*.cmd text eol=crlf
