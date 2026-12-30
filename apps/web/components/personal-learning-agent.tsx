@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useSession } from '../lib/session';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
+import { useWatchJob } from '../lib/browser-notify';
 import { AgentActivity, type AgentActivityStep } from './agent-activity';
 import { LessonSources } from './lesson-sources';
 import { LearningHistoryDialog } from './learning-history-dialog';
@@ -206,6 +207,7 @@ export function PersonalLearningAgent() {
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, [message]);
+  const watchJob = useWatchJob();
   const restoredContext = useRef('');
   const pending = useRef<{ eventKey: string; message: string } | null>(null),
     bottom = useRef<HTMLDivElement>(null);
@@ -565,6 +567,7 @@ export function PersonalLearningAgent() {
       pending.current = null;
       if (r.mode) setMode(r.mode);
       setTaskId(r.taskId);
+      watchJob(r.taskId, 'leo');
       setMessage('');
       await client.invalidateQueries({
         queryKey: ['agent-thread', current.id],
@@ -640,6 +643,7 @@ export function PersonalLearningAgent() {
                 const url = new URL(location.href);
                 url.searchParams.set('task', r.task.id);
                 window.history.replaceState(null, '', url.pathname + url.search);
+                watchJob(r.task.id, 'picture');
                 void activity.refetch();
               } catch (e) {
                 setError((e as Error).message);
@@ -847,6 +851,7 @@ export function PersonalLearningAgent() {
                           const url = new URL(location.href);
                           url.searchParams.set('task', r.task.id);
                           window.history.replaceState(null, '', url.pathname + url.search);
+                          watchJob(r.task.id, 'picture');
                           void activity.refetch();
                         } catch (e) {
                           setError((e as Error).message);

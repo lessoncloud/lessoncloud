@@ -4,9 +4,11 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { MAX_PICTURE_LABELS, showPicture, type LessonPlan } from '@lessoncloud/types';
 import { Crosshair, ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { useNotify } from '../lib/browser-notify';
 import { TASK_CREDITS } from '../lib/credit-rates';
 import { action, control, primaryAction } from './learning-ui';
 import { LessonPicture, type Picture } from './lesson-picture';
+import { MyPicturePicker } from './my-picture-picker';
 import st from './picture-editor.module.css';
 
 type Section = LessonPlan['sections'][number];
@@ -27,6 +29,7 @@ export function PictureWorkProvider({
   children: ReactNode;
 }) {
   const [jobs, setJobs] = useState<Record<string, Job>>({});
+  const notifyHere = useNotify();
   const latest = useRef(onChange);
   useEffect(() => {
     latest.current = onChange;
@@ -65,8 +68,11 @@ export function PictureWorkProvider({
         }),
       }));
       setJobs((all) => ({ ...all, [section.id]: { busy: false } }));
+      notifyHere('Your picture is ready', `For “${section.title}”`);
     } catch (error) {
-      if (open.current) setJobs((all) => ({ ...all, [section.id]: { busy: false, error: (error as Error).message } }));
+      if (!open.current) return;
+      setJobs((all) => ({ ...all, [section.id]: { busy: false, error: (error as Error).message } }));
+      notifyHere('Your picture wasn’t made', `For “${section.title}”. Open it to try again.`);
     }
   }
   return <PictureWork.Provider value={{ jobs, draw: (s, r) => void draw(s, r) }}>{children}</PictureWork.Provider>;
@@ -117,6 +123,7 @@ export function PictureEditor({ section, onVisual }: { section: Section; onVisua
           {job?.error && <p role="alert">{job.error} Your lesson hasn’t changed.</p>}
         </form>
       )}
+      <MyPicturePicker current={picture?.sourceId} onPick={onVisual} />
       {picture && (
         <div className={st.words}>
           {placing !== null && (

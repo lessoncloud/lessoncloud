@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import * as THREE from 'three';
 import { Check, Loader2, Plus, RefreshCw, Shapes, Sparkles, Sprout, Workflow, X } from 'lucide-react';
 import { ApiRequestError, apiFetch } from '../lib/api';
+import { useNotify } from '../lib/browser-notify';
 import { snapshotModel } from '../lib/model-snapshot';
 import { GRADES } from '../lib/pioneers';
 import { usePioneer } from '../lib/use-pioneer';
@@ -321,6 +322,7 @@ export function StudioAiLabels({
     ...new Set([...(suggestion?.ideas.flatMap((idea) => idea.audiences) ?? []), ...listOf(presetAudience), ...audiences, ...LEVELS]),
   ].sort((a, b) => levelRank(a) - levelRank(b));
 
+  const notifyHere = useNotify();
   async function generate() {
     setBusy(true);
     setError('');
@@ -342,6 +344,7 @@ export function StudioAiLabels({
       setLabels(result.labels);
       setPicked(new Set(result.labels.map((_, index) => index)));
       if (!result.labels.length) setError('The AI found nothing new to label. Try a topic.');
+      else notifyHere('Your labels are ready to check', modelTitle.trim().slice(0, 120));
     } catch (cause) {
       setError(
         cause instanceof ApiRequestError ? cause.message : 'The labels could not be written. Try again.',

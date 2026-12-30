@@ -9,6 +9,7 @@ import { apiFetch } from '../lib/api';
 import { useRegionalSettings } from '../lib/regional-settings';
 import { LearningLayout, Notice } from './learning-ui';
 import { RowsSkeleton } from './skeletons';
+import { BrowserNotificationSetting } from './browser-notifications';
 interface Item {
   id: string;
   type: string;
@@ -74,6 +75,7 @@ export function LearningNotifications() {
           Mark all read
         </button>
       </div>
+      <BrowserNotificationSetting />
       <ReminderSetting />
       {error && <Notice error>{error}</Notice>}
       {q.error && !q.isFetchNextPageError && (

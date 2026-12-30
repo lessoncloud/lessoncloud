@@ -4,6 +4,7 @@ import { useListQuery } from '../../../../lib/use-list-query';
 import { Sparkles, ArrowUpRight, LockKeyhole } from 'lucide-react';
 import { UsedInLessons } from '../../../../components/used-in-lessons';
 import { LessonSources } from '../../../../components/lesson-sources';
+import { createLessonPath } from '../../../../lib/workspace-nav';
 import { LearningLayout } from '../../../../components/learning-ui';
 export default function Page() {
   const { params, update } = useListQuery();
@@ -20,12 +21,12 @@ export default function Page() {
     >
       <div className="source-workspace-toolbar">
         <span>
-          <LockKeyhole size={16} /> Only you can access your originals
+          <LockKeyhole size={16} /> Only you can see your material
         </span>
         {ids.length > 0 && (
           <Link
             className="learning-primary"
-            href={`/workspace/lesson-builder?sources=${ids.join(',')}${params.get('folders') ? `&folders=${params.get('folders')}` : ''}`}
+            href={`${createLessonPath}?sources=${ids.join(',')}`}
           >
             <Sparkles size={15} /> Use {ids.length} selected{' '}
             {ids.length === 1 ? 'source' : 'sources'} with AI <ArrowUpRight size={15} />

@@ -42,6 +42,7 @@ import {
   type ExperienceState,
 } from '@lessoncloud/types';
 import { apiFetch, apiDownload, API_PUBLIC_BASE } from '../lib/api';
+import { useWatchJob } from '../lib/browser-notify';
 import { LoadFailure, LearningLayout, Panel, Notice, control, action } from './learning-ui';
 import { LessonActivity, type LessonAction } from './lesson-activity';
 import { LibraryCopy } from './lesson-section-visual';
@@ -113,6 +114,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     [showExplanation, setShowExplanation] = useState(false),
     [outlineOpen, setOutlineOpen] = useState(false),
     [pausedStage, setPausedStage] = useState(false);
+  const watchJob = useWatchJob();
   const stageRef = useRef<HTMLDivElement>(null);
   const pauseRef = useRef<HTMLDialogElement>(null);
   const discussionRef = useRef<HTMLDialogElement>(null);
@@ -844,6 +846,7 @@ export function LessonPlanPlayer({ id }: { id: string }) {
                               { method: 'POST', body: { format, audience } },
                             );
                             setTaskId(value.task.id);
+                            watchJob(value.task.id, 'export', def?.title);
                           })
                         }
                       >

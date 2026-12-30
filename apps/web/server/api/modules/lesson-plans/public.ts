@@ -1,6 +1,6 @@
 import { redirectModel } from '../learning-agent/model-storage';
 import { isScene, sendScene } from '../learning-agent/scenes';
-import { isPicture, sendPicture } from '../learning-agent/pictures';
+import { isStoredImage, sendPicture } from '../learning-agent/pictures';
 import { sendAssetContent } from '../content/routes';
 import { sendPrivateFile } from '../../lib/private-files';
 
@@ -178,7 +178,7 @@ export async function publicLessonRoutes(
       });
     });
     if (assetAddress) return sendAssetContent(request, reply, assetAddress);
-    if (isPicture(source)) return sendPicture(request, reply, source!);
+    if (isStoredImage(source)) return sendPicture(request, reply, source!);
     if (isScene(source) && source!.status === 'ready' && source!.mime === 'model/gltf-binary')
       return sendScene(env, request, reply, source!);
     if (

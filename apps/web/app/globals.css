@@ -16963,6 +16963,11 @@ body:has(.slide-model-dialog[open]) { overflow: hidden; }
 .learning-reminder-setting span { display:grid; gap:2px; }
 .learning-reminder-setting strong { font-size:14px; }
 .learning-reminder-setting small { color:#6b6d78; font-size:12.5px; }
+.learning-reminder-setting:has(input:disabled) { cursor:default; }
+/* "Notify me when it's ready", beside work that takes a while. */
+.notify-offer { display:inline-flex; align-items:center; gap:6px; margin:0; color:#5b6070; font-size:13px; }
+button.notify-offer { min-height:36px; padding:0 12px; border:1px solid #dcdfe8; border-radius:10px; background:#fff; color:#1f2430; font-weight:600; cursor:pointer; }
+button.notify-offer:hover { background:#f6f7fb; }
 
 /* Docs: banner to the Academy (opens in a new tab). */
 .docs-academy-banner { display:flex; align-items:center; gap:16px; padding:18px 20px; border-radius:18px; background:linear-gradient(110deg,#312e81 0%,#4338ca 55%,#7c3aed 100%); color:#fff; text-decoration:none; box-shadow:0 10px 30px rgb(67 56 202 / .22); transition:transform .15s ease, box-shadow .15s ease; }

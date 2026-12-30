@@ -20,6 +20,7 @@ import {
   withoutVisualStage,
   besidePicture,
   textbookReferences,
+  webReferences,
   usablePlan,
   enrichDeck,
   lessonLanguageName,
@@ -472,7 +473,10 @@ export async function writeLesson(
     sourceIds: briefing.sourceIds,
     attribution: briefing.previous?.attribution ?? '',
     // Every answer that searched the books is in by now. A changed lesson keeps its earlier books.
-    references: textbookReferences(used, briefing.previous?.references),
+    references: [
+      ...textbookReferences(used, briefing.previous?.references),
+      ...webReferences([], briefing.previous?.references),
+    ],
     format: outline.format,
     generationProvenance: {
       ...LESSON_CONTENT_GENERATION_VERSION,

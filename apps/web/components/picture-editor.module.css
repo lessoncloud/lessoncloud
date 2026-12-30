@@ -7,3 +7,9 @@
 .words legend { padding: 0 6px; color: #5f6070; font-size: 13px; font-weight: 650; }
 .words fieldset > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .words > button { justify-self: start; }
+.mine summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.mine ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; max-height: 340px; margin: 10px 0 0; padding: 2px; overflow-y: auto; list-style: none; }
+.mine li button { display: grid; gap: 6px; width: 100%; padding: 6px; border: 1px solid #dddfea; border-radius: 10px; background: #fff; text-align: left; font-size: 13px; line-height: 1.35; cursor: pointer; }
+.mine li button:hover, .mine li button[aria-pressed='true'] { border-color: #4338ca; }
+.mine li img { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; object-fit: cover; background: #f1f1f7; }
+.mine li span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

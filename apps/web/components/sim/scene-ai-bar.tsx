@@ -4,6 +4,8 @@ import { ArrowUp, Check, ChevronDown, Loader2, RotateCw, Sparkles, Undo2, X } fr
 import type * as T from 'three';
 import type { SceneBuildEvent, SceneOp } from '@lessoncloud/types/scene';
 import { apiStream, ApiRequestError } from '../../lib/api';
+import { useNotify } from '../../lib/browser-notify';
+import { NotifyOffer } from '../browser-notifications';
 import type { Project } from '../../lib/experience-scene';
 import { sceneOutline } from '../../lib/sim/outline';
 import { BUILD_START, BuildSteps, nextBuildState } from './build-steps';
@@ -54,6 +56,7 @@ export function SceneAiBar({
   /** Keeps the AI's changes and closes the start panel, so the scene shows. */
   onAccept?: () => void;
 }) {
+  const notifyHere = useNotify();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -104,9 +107,11 @@ export function SceneAiBar({
       else {
         setResult({ summary: answer.summary, changes, notes: [...errors, ...answer.warnings] });
         setText('');
+        notifyHere(hero ? 'Your simulation is ready' : 'Your simulation is updated', answer.summary.slice(0, 180));
       }
     } catch (cause) {
       setError(cause instanceof ApiRequestError ? cause.message : 'The simulation could not be changed.');
+      notifyHere('Leo couldn’t finish the simulation', 'Your scene is unchanged. Open it to try again.');
     } finally {
       setBusy(false);
     }
@@ -179,6 +184,7 @@ export function SceneAiBar({
         </div>
       )}
       {busy && <BuildSteps state={build} seconds={seconds} compact={!hero} />}
+      {busy && hero && <NotifyOffer />}
       {hero && !busy && (
         <>
           <div className={css.examples} aria-label="Ideas">

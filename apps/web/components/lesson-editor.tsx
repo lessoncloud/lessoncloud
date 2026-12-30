@@ -62,6 +62,7 @@ import {
   type LearningActivity,
 } from '@lessoncloud/types';
 import { API_PUBLIC_BASE, ApiRequestError, apiFetch } from '../lib/api';
+import { useWatchJob } from '../lib/browser-notify';
 import { useLearningProfile } from '../lib/learning-profile';
 import { REFILL_HOLD_DAYS } from '../lib/free-credits';
 import { usePioneer } from '../lib/use-pioneer';
@@ -167,8 +168,10 @@ export function LessonEditor({ id }: { id?: string }) {
     [licenseType, setLicenseType] = useState<LessonLicenseType>('All-Rights-Reserved'),
     [release, setRelease] = useState<Draft['release']>(null);
   const storageKey = `lesson-draft:${session?.user.activeTenantId}:${session?.user.id}:${id ?? 'new'}`;
+  const watchJob = useWatchJob();
   function setTaskId(next: string) {
     setTaskIdState(next);
+    if (next) watchJob(next, 'proposal', draft?.title);
     setShowProposal(false);
     if (next) sessionStorage.setItem(`${storageKey}:task`, next);
     else {

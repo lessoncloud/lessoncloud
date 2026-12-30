@@ -2,7 +2,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 import { UploadCloud, Link2, NotebookPen } from 'lucide-react';
-import { apiFetch, apiUploadLearningFile, API_PUBLIC_BASE } from '../lib/api';
+import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
+import { SOURCE_ACCEPT, SOURCE_FORMATS, uploadSource } from '../lib/source-upload';
 import { useListQuery } from '../lib/use-list-query';
 import { MaterialFileBrowser } from './material-file-browser';
 import { Notice, action, control, primaryAction } from './learning-ui';
@@ -111,8 +112,8 @@ export function LessonSources({
         {message && <Notice>{message}</Notice>}
         <div id={addPanelId} className="source-add-material" hidden={standalone && !adding}>
           <p className="text-sm text-ink-dim">
-            Attach notes, documents and public links to ground your drafts. Originals stay private;
-            only reviewed excerpts appear in shared lessons. Scanned PDFs need a text layer.
+            Attach notes, documents and public links to ground your drafts. Your material stays private;
+            only reviewed excerpts appear in shared lessons.
           </p>
 
           <div className="flex flex-wrap gap-2" role="group" aria-label="Add source method">
@@ -196,12 +197,12 @@ export function LessonSources({
               <UploadCloud size={28} aria-hidden="true" />
               <strong>Bring your learning material</strong>
               <span>Choose documents and images from your device</span>
-              <small>PDF · Word · PowerPoint · text · images · 10 MB per file</small>
+              <small>{SOURCE_FORMATS}</small>
               <input
-                aria-label="Add documents and images · 10 MB per file"
+                aria-label="Add documents and images"
                 type="file"
                 multiple
-                accept=".pdf,.docx,.pptx,.txt,image/png,image/jpeg,image/webp"
+                accept={SOURCE_ACCEPT}
                 disabled={busy}
                 onChange={(e) => {
                   const files = Array.from(e.target.files ?? []);
@@ -215,23 +216,15 @@ export function LessonSources({
                   void work(async () => {
                     const attached: string[] = [];
                     const failures: string[] = [];
+                    const notes: string[] = [];
                     for (const file of files) {
-                      setUploads([`Uploading ${file.name}`]);
+                      setUploads([`Reading ${file.name}`]);
                       try {
-                        if (file.size > 10 * 1024 * 1024) throw new Error('Exceeds 10 MB');
-                        const value = await apiUploadLearningFile<{
-                          source: { id: string };
-                        }>({
-                          intentPath: '/learning/sources/upload-intent',
-                          completePath: '/learning/sources/complete-upload',
-                          multipartPath: '/learning/sources/upload',
-                          file,
-                          fileName: file.name,
-                          mime: file.type || 'application/octet-stream',
-                        });
-                        attached.push(value.source.id);
+                        const source = await uploadSource(file);
+                        attached.push(source.id);
+                        if (source.note) notes.push(source.note);
                         if (standalone && folders.selected.length)
-                          await fileInFolders('source', value.source.id, folders.selected);
+                          await fileInFolders('source', source.id, folders.selected);
                       } catch (error) {
                         failures.push(`${file.name}: ${(error as Error).message}`);
                       }
@@ -241,7 +234,7 @@ export function LessonSources({
                     attach(attached);
                     if (attached.length)
                       setMessage(
-                        `${attached.length} ${attached.length === 1 ? 'file uploaded' : 'files uploaded'}. Material is being prepared for use.`,
+                        `${attached.length} ${attached.length === 1 ? 'file added' : 'files added'}, ready to use. ${notes.join(' ')}`.trim(),
                       );
                     if (failures.length) setError(failures.join(' · '));
                   });
@@ -249,8 +242,8 @@ export function LessonSources({
               />
             </label>
             <p className="text-xs text-ink-dim">
-              PDF, Word, PowerPoint, text and images. Up to 20 selected sources. Scanned PDFs need a
-              text layer.
+              Leo reads the words, so a scanned PDF needs selectable text. LessonCloud keeps the words
+              and not the original document, so keep your own copy.
             </p>
           </section>
           <section
@@ -413,20 +406,6 @@ export function LessonSources({
                     </details>
                   )}
                   {source?.error && <small role="alert">{source.error}</small>}
-                  {source?.status === 'failed' && !source.mime.startsWith('image/') && (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        void work(async () => {
-                          await apiFetch(`/learning/sources/${source.id}/retry`, {
-                            method: 'POST',
-                          });
-                        })
-                      }
-                    >
-                      Retry extraction
-                    </button>
-                  )}
                 </>
               );
             }}
@@ -555,21 +534,6 @@ export function LessonSources({
                       <p role="alert" className="text-sm text-red-700">
                         {s.error}
                       </p>
-                    )}
-                    {s.status === 'failed' && !s.mime.startsWith('image/') && (
-                      <button
-                        className={action}
-                        disabled={busy}
-                        onClick={() =>
-                          void work(async () => {
-                            await apiFetch(`/learning/sources/${s.id}/retry`, {
-                              method: 'POST',
-                            });
-                          })
-                        }
-                      >
-                        Retry extraction
-                      </button>
                     )}
                     {s.passages.length > 0 && (
                       <details>

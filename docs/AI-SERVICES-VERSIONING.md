@@ -101,6 +101,11 @@ The worker must echo the resolved provider/model revision and the exact contract
 
 ## Current change recorded
 
+### Readable sources (2026-12-30)
+
+- **What changed:** documents are read in the browser (`apps/web/lib/document-text.ts`) and links by the server at once (`apps/web/server/api/lib/web-page.ts`). Before this no worker read them, so attached files never reached the lesson writer.
+- **Contracts:** unchanged. The passages have the same shape as before, so no service or prompt version moves.
+
 ### Textbook search keeps the teacher's topic: `lesson.content` 1.13.0 (2026-12-30)
 
 - **Why:** the goals step suggests narrower topics and the first becomes the lesson's topic. A lesson asked for as "Methods of irrigation" searched the books only for "Drip Irrigation".

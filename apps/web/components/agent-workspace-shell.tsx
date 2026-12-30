@@ -45,6 +45,9 @@ import {
 } from 'lucide-react';
 import { WorkspaceSearch, type SearchPage } from './workspace-search';
 import { FeedbackButton } from './feedback-button';
+import { BrowserNotifications } from './browser-notifications';
+import { useNotifyState } from '../lib/browser-notify';
+import type { InboxItem } from '../lib/notify-messages';
 import { isLessonPlaygroundRoute } from '../lib/lesson-playground-route';
 import { createLessonPath, isWorkspaceNavItemCurrent } from '../lib/workspace-nav';
 import { useMenuLightDismiss } from '../lib/use-light-dismiss';
@@ -198,13 +201,16 @@ export function AgentWorkspaceShell({
       }>('/platform/access'),
     staleTime: 30000,
   });
+  const notifying = useNotifyState() === 'on';
   const unread = useQuery({
     queryKey: ['notifications', 'unread-count', session?.tenant.id, session?.user.id],
     enabled: !!session,
     staleTime: 60_000,
     refetchInterval: 120_000,
+    // A tab in the background keeps looking only for people who asked to be told.
+    refetchIntervalInBackground: notifying,
     queryFn: () =>
-      apiFetch<{ unreadCount: number }>('/notifications?pageSize=1&page=1&unreadOnly=true'),
+      apiFetch<{ unreadCount: number; items: InboxItem[] }>('/notifications?pageSize=5&page=1&unreadOnly=true'),
   });
   const teacher = profile?.persona === 'teacher';
   const learningGroups = groups.map((group) => ({
@@ -795,6 +801,7 @@ export function AgentWorkspaceShell({
           {children}
         </main>
       </div>
+      <BrowserNotifications updates={unread.data?.items} />
       {creator && <LessonDialog open={creator === 'open'} onDismiss={() => setCreator('closed')} />}
       <WorkspaceSearch open={searching} pages={searchPages} onClose={() => setSearching(false)} />
     </div>

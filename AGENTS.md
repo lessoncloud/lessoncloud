@@ -235,7 +235,16 @@ when it stops being true. Never put secrets here.
   public lesson. My sources lists everything used (`GET /learning/used-assets`, `collectUsed` in `packages/types`). The user wants AI pictures
   to teach, not decorate: `parts`, `steps` or `compare`, with names as page text, never drawn. Vision answers can't be trusted on their own:
   told the name, the model agrees with a wrong point, so keep the blind check (`pictures.verify`). All pictures are shown at 16:9.
+- **My material (since 2026-12-30):** documents are read in the browser (`apps/web/lib/document-text.ts`, `source-upload.ts`)
+  and only their words are saved, so uploads need no file storage; images are WebPs in the row's `metadata.data` (never list it); links are read
+  at once by `server/api/lib/web-page.ts`, which refuses private addresses. Every failure must tell the person what to do. `web-page.ts` opens only
+  the addresses a person adds; searching the web is on the branch `feature/web-search`. Lessons made while testing it have
+  sources of kind `web`, so the code on `main` reads and shows them; don't remove that.
 - **JSON in raw queries (since 2026-12-29):** MySQL returns `JSON_EXTRACT`/`JSON_ARRAYAGG` values from `$queryRaw` already read; `JSON.parse`
   on them throws. Only parse when `typeof value === 'string'`, or select `CAST(... AS CHAR)`.
 - **`npm install` and Prisma (since 2026-12-29):** `packages/db/scripts/generate-client.mjs` generates the client only when the schema or the
   Prisma version changed. If it says a program has the client open, stop the dev servers and run it again. Use Node 20 to 24.
+- **Browser notifications (since 2026-12-30):** off until a person switches them on, per device (Notifications page, or "Notify me when it's ready"
+  beside a build). The device shows them itself while LessonCloud is open in a tab; there is no push service and no table. Work with a task id
+  calls `useWatchJob()`, work that ends on its own page calls `useNotify()` (`apps/web/lib/browser-notify.ts`), and every new row in `notifications`
+  is announced by itself. Wording is in `notify-messages.ts`. `public/notify-sw.js` only shows and opens them; keep page requests out of it.

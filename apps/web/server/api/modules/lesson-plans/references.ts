@@ -1,4 +1,4 @@
-/** The sources a lesson shows: textbook pages kept from writing, and its 3D models with their credits. */
+/** The sources a lesson shows: textbook and web pages kept from writing, and its 3D models with their credits. */
 import { withTenant } from '@lessoncloud/db';
 import type { AuthPrincipal, LessonPlan, LessonReference } from '@lessoncloud/types';
 
@@ -57,5 +57,5 @@ export async function lessonReferences(p: AuthPrincipal, plan: LessonPlan): Prom
     ...shared.map((a) =>
       modelReference(a.name, { author: a.currentVersion?.sourceAttribution, license: a.currentVersion?.sourceLicense })),
   ];
-  return [...(plan.references ?? []).filter((r) => r.kind === 'textbook'), ...models].slice(0, 40);
+  return [...(plan.references ?? []).filter((r) => r.kind !== 'model'), ...models].slice(0, 40);
 }

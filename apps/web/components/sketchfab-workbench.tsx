@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Play } from 'lucide-react';
 import { sketchfabEmbedUrl, sketchfabModelId, type SketchfabModel } from '@lessoncloud/types';
 import { apiFetch, apiDownload } from '../lib/api';
+import { useNotify } from '../lib/browser-notify';
 import { useSession } from '../lib/session';
 import { Button } from './ui/button';
 
@@ -50,6 +51,7 @@ export function SketchfabWorkbench({
   const { can } = useSession();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const notifyHere = useNotify();
   const canImportPrivate = can('learning:generate-private') || can('learning:manage');
   const [input, setInput] = useState(initialLink);
   const [model, setModel] = useState<SketchfabModel | null>(null);
@@ -371,6 +373,7 @@ export function SketchfabWorkbench({
                             { method: 'POST' },
                           );
                           await queryClient.invalidateQueries({ queryKey: ['learning-library'] });
+                          notifyHere('Your model is in your library', model.name);
                           router.push(`/workspace/library?model=${result.model.id}`);
                         } catch (error) {
                           setError((error as Error).message);
