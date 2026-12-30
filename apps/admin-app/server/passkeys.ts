@@ -56,7 +56,7 @@ export const passkeyAnswer = z
   .passthrough();
 export type PasskeyAnswer = z.infer<typeof passkeyAnswer>;
 
-/** False until database migration 02 has been run; the portal then works without passkeys. */
+/** False until database migrations 02 and 14 have been run; the portal then works without passkeys. */
 let known: { ready: boolean; until: number } | undefined;
 export async function passkeysReady(): Promise<boolean> {
   if (known && known.until > Date.now()) return known.ready;

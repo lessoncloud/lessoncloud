@@ -109,7 +109,7 @@ when it stops being true. Never put secrets here.
   keeps its own `__Host-lc_admin` session. Academy has no session: its header calls
   `/api/v1/auth/me?optional=true` on lessoncloud.app with credentials. Both admin and academy
   origins must be in the web app's `CORS_ORIGINS`. Details: `docs/admin-app.md`.
-- **Admin passkeys (since 2026-12-29):** they need the table from migration 02; without it the portal hides them and My access says so.
+- **Admin passkeys (since 2026-12-29):** they need the table from migration 02 with the `site` column (migration 14 adds it to an older table); without it the portal hides them and My access says so.
   localhost and the live portal share one database but not sign-in setups: a passkey works only at the address in its `site` column,
   and an authenticator only where it was set up (each portal has its own `ADMIN_AUTH_SECRET`). Recovery codes work at both. See `docs/admin-app.md`.
 - **Lesson workspace (since 2026-12-28):** every prompt opens `/workspace/create` (full screen, no

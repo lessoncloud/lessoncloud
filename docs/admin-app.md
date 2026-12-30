@@ -45,7 +45,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 4. Give the first administrator access, from a machine whose `DB_GATEWAY_*` points at that database:
    `npm run admin:bootstrap -- --email person@example.com`
    They need an existing LessonCloud account and have 72 hours to sign in and set up a passkey or authenticator. The command refuses once one administrator is set up.
-5. On a database without the `platform_passkeys` table, run `cpanel/database/migrations/02_db_migration_platform_passkeys.sql` as a user who may create tables (the gateway's own user may not). Until then the portal works with authenticator codes only, and **My access** says so.
+5. On a database without the `platform_passkeys` table, run `cpanel/database/migrations/02_db_migration_platform_passkeys.sql` as a user who may create tables (the gateway's own user may not). If the table exists without a `site` column, run `14_db_migration_passkey_site.sql` too. Until then the portal works with authenticator codes only, and **My access** says so.
 6. Add a second administrator from Accounts, so a lost phone cannot lock everyone out.
 7. Set `ADMIN_APP_ORIGIN` on the web app's project too. Its old `/workspace/platform` page then redirects here and its platform API is switched off.
 
