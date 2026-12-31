@@ -270,3 +270,5 @@ when it stops being true. Never put secrets here.
   institutions confirm it when they invite a Learner. Records are in `guardian_consents` (migration 19, `packages/db/src/guardian-consent.ts`).
   `learning_profile.guardianConsent` repeats the status for the sign-in check: write both together, and never drop that key from a profile. A closed account
   gets 403 `GUARDIAN_CONSENT_REQUIRED` everywhere except routes using `authenticateWaiting`. Accounts made before this were not asked and still work.
+- **AI costs (since 2026-12-31):** admin `/ai-costs` reads the credit ledger (`apps/admin-app/server/ai-usage.ts`): credits, not money, because the AI runs on
+  our own PC. The admin daily check raises `ai_usage` for unusual use. A new `feature` label or charge key needs a name in `apps/admin-app/lib/ai-features.ts`.

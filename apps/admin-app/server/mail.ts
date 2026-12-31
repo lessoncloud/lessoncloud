@@ -94,6 +94,6 @@ export function academyOrigin() {
 }
 
 /** Emails every administrator about a problem the portal met. Never throws. */
-export const alertTeam = (kind: AlertKind) => raiseAlert(kind, (to, values) => sendTemplateEmail('team_alert', { email: to.email, name: to.name }, values), { adminOrigin: env().origin });
+export const alertTeam = (kind: AlertKind, detail?: string) => raiseAlert(kind, (to, values) => sendTemplateEmail('team_alert', { email: to.email, name: to.name }, values), { detail, adminOrigin: env().origin });
 
 export { forgetEmailOverrides };

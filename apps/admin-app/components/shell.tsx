@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, BookOpen, Building2, CheckCheck, Compass, CreditCard, ExternalLink, FileLock2, Flag, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, ScrollText, Search, Server, ShieldCheck, UserCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, Building2, CheckCheck, Coins, Compass, CreditCard, ExternalLink, FileLock2, Flag, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, ScrollText, Search, Server, ShieldCheck, UserCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
 import { can, ROLE_LABEL, type Permission, type PlatformRole } from '@/lib/permissions';
 import { endSession, keepAlive } from '@/server/auth-actions';
 import { search, type SearchResults } from '@/server/actions';
@@ -36,6 +36,7 @@ const NAV: { title: string; items: Item[] }[] = [
   {
     title: 'AI',
     items: [
+      { href: '/ai-costs', label: 'AI costs', icon: Coins, permission: 'ai.read' },
       { href: '/ai', label: 'How Leo works', icon: Workflow, permission: 'ai.read' },
       { href: '/prompts', label: 'AI prompts', icon: ScrollText, permission: 'prompts.manage' },
       { href: '/jobs', label: 'AI jobs', icon: Activity, permission: 'jobs.read' },

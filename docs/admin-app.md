@@ -19,6 +19,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Announcements | Send to and withdraw from people's notifications | Yes | No | No |
 | Approvals | Approve or decline another administrator's risky changes, withdraw your own | Yes | No | No |
 | AI jobs | Retry, cancel, close stale jobs | Yes | Yes | No |
+| AI costs | Credits spent on AI by feature, plan and person, and unusual use | Yes | No | No |
 | How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No | No |
 | AI prompts | Read, compare, edit and roll back the AI's prompts | Yes | No | No |
 | System | Web app, AI worker and database health | Yes | No | No |
@@ -125,6 +126,12 @@ Three changes wait on *Approvals* until another administrator approves them (tab
 - putting a saved AI prompt version in use (going back to the built-in text is immediate, so a bad prompt can be undone)
 
 Nobody approves their own request or credits for themselves. A request runs out after 7 days, and one per person, prompt or announcement can wait at a time. Approving makes the change in the same transaction; the audit log records it under the person who asked, with `approvedBy`. It is refused if the person who asked is no longer an administrator, or if the prompt in use has changed since. The other administrators are emailed (*Second approval* under Emails). The code is `server/approvals.ts`; it takes two administrators who can sign in.
+
+## AI costs
+
+Shows what AI work cost in credits, from the credit records, for the last 7, 30 or 90 days. Refunds are taken off. It is what people were charged, not money: the AI runs on LessonCloud's own computer. Three things make the real use a little higher than shown: work done after a balance ran out is charged only up to that balance, failed requests aren't charged, and some covers are drawn free. The split by plan uses the plan people have now.
+
+The daily check emails administrators when, in 24 hours, one person used at least 15,000 credits and 5 times their usual day, or everyone together used at least 50,000 and 3 times the usual. "Usual" is the average of the 28 days before. The limits are in `server/ai-usage.ts`. A new AI feature needs a name in `lib/ai-features.ts`.
 
 ## Student consent
 

@@ -2,8 +2,8 @@
  * Emails the administrators when something needs them: the AI worker stopped, the AI service can't be
  * reached, the daily job failed or didn't run, or admin sign-ins are being blocked.
  *
- * Nothing polls. The code that meets a problem calls `raiseAlert` after its own work, and only a
- * missed daily job is looked for (the admin app's daily check). One email per kind goes out in each
+ * Nothing polls. The code that meets a problem calls `raiseAlert` after its own work; the admin app's
+ * daily check looks for what no request can notice, such as a missed daily job or unusual AI use. One email per kind goes out in each
  * quiet period, however many requests meet the problem. The record is a `platform.alert.sent` event.
  */
 import { createHash } from 'node:crypto';
@@ -40,6 +40,12 @@ export const ALERTS = {
     title: 'The daily job didn’t finish',
     message: `The daily job hasn’t finished in the last ${DAILY_JOB_LATE_HOURS} hours. It releases refilled credits, refunds abandoned AI work, updates Pioneers and sends publishing reminders. Check Cron Jobs and CRON_SECRET on the web app’s Vercel project.`,
     path: '/system',
+  },
+  ai_usage: {
+    quietHours: 20,
+    title: 'AI use is much higher than usual',
+    message: 'In the last 24 hours, someone used far more AI than they normally do, or everyone together did. It may be a busy class, a fault that repeats requests, or a misused account.',
+    path: '/ai-costs',
   },
   privacy_due: {
     quietHours: 20,
