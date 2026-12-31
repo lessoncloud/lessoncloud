@@ -260,3 +260,6 @@ when it stops being true. Never put secrets here.
 - **Plan requests and end dates (since 2026-12-31):** no payment provider yet. The pricing page sends `POST /plan-requests`; admin `/plans` (permission
   `plans.manage`) activates or renews by hand, with `subscriptions.provider='manual'` and `period_end`. The daily job reminds people 7 days before and moves
   them to Free at the end (`packages/db/src/plan-requests.ts`); `provider='pioneer'` plans still end in `pioneerUpkeep`.
+- **Second approval (since 2026-12-31):** more than 100,000 credits for one person in a day, announcements to everyone and AI prompt changes wait for another
+  administrator (`apps/admin-app/server/approvals.ts`, table `admin_approvals`, migration 17). The change itself is in `changes`, shared by the direct
+  and the approved path. A new risky action goes through `requestApproval`; never add a way around it, except going back to a built-in prompt.

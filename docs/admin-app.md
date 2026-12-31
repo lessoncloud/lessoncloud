@@ -16,6 +16,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Feedback | Read and resolve | Yes | Yes | Yes |
 | Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download | No |
 | Announcements | Send to and withdraw from people's notifications | Yes | No | No |
+| Approvals | Approve or decline another administrator's risky changes, withdraw your own | Yes | No | No |
 | AI jobs | Retry, cancel, close stale jobs | Yes | Yes | No |
 | How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No | No |
 | AI prompts | Read, compare, edit and roll back the AI's prompts | Yes | No | No |
@@ -105,6 +106,16 @@ There is no payment provider. People ask on the pricing page, an administrator a
 - A week before the end the person is reminded once, by notification and email. At the end the web app's daily job moves them to Free, so it needs `CRON_SECRET` there. Lessons and remaining credits stay; leaving Pro pauses their teaching team.
 - A Pioneer's free Plus ends by its own rule and gets no reminder. Renewing it here makes it an ordinary plan.
 - The code is `packages/db/src/plan-requests.ts` and `server/plan-actions.ts`.
+
+## Second approval
+
+Three changes wait on *Approvals* until another administrator approves them (table `admin_approvals`, migration 17; without it they work as before):
+
+- more than 100,000 credits for one person, counting what the same administrator gave them in the last 24 hours
+- an announcement to everyone (the two narrower audiences are sent at once)
+- putting a saved AI prompt version in use (going back to the built-in text is immediate, so a bad prompt can be undone)
+
+Nobody approves their own request or credits for themselves. A request runs out after 7 days, and one per person, prompt or announcement can wait at a time. Approving makes the change in the same transaction; the audit log records it under the person who asked, with `approvedBy`. It is refused if the person who asked is no longer an administrator, or if the prompt in use has changed since. The other administrators are emailed (*Second approval* under Emails). The code is `server/approvals.ts`; it takes two administrators who can sign in.
 
 ## Privacy requests
 

@@ -1081,3 +1081,21 @@ CREATE TABLE IF NOT EXISTS content_reports (
   INDEX ix_report_reporter (reporter_key, created_at),
   INDEX ix_report_owner (owner_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Admin changes that wait for a second administrator (migration 17).
+CREATE TABLE IF NOT EXISTS admin_approvals (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  action ENUM('credits','announcement','prompt') NOT NULL,
+  subject VARCHAR(100) NOT NULL,
+  payload JSON NOT NULL,
+  reason VARCHAR(500) NULL,
+  status ENUM('pending','approved','declined','cancelled') NOT NULL DEFAULT 'pending',
+  requested_by CHAR(36) NOT NULL,
+  requested_at DATETIME(3) NOT NULL,
+  expires_at DATETIME(3) NOT NULL,
+  decided_by CHAR(36) NULL,
+  decided_at DATETIME(3) NULL,
+  decision_note VARCHAR(500) NULL,
+  INDEX ix_approval_queue (status, requested_at),
+  INDEX ix_approval_subject (action, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

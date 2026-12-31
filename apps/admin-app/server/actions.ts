@@ -4,14 +4,17 @@ import { z } from 'zod';
 import { hashRecoveryCode, newRecoveryCodes } from '@/lib/crypto';
 import { plural } from '@/lib/format';
 import { can, PLATFORM_ROLES, ROLE_LABEL } from '@/lib/permissions';
+import { activeVersion, changes, creditsNeedApproval, promptProblem, requestApproval } from './approvals';
 import { BALANCE, creditStatements, MAX_CREDITS, withdrawRefillStatements } from './credits';
 import { APPLIED, commit, eventStatement, maybe, read, sql, stamp, str, transaction, workspaceAudit } from './db';
+import type { AdminSession } from './auth';
 import { env } from './env';
 import { deletePasskey } from './passkeys';
 import { AUDIENCES, LESSON_ALLOWED, LESSON_TAKEN_DOWN, searchEverything, STILL_TAKEN_DOWN, TAKEN_DOWN_FROM, type Audience } from './queries';
 import { resolveReports } from './reports';
 import { Refused, run, type Result } from './run';
 import { aiPrompt, checkPrompt, PROMPT_LIMIT } from '@lessoncloud/db/ai-prompts';
+import { approvalsReady } from '@lessoncloud/db/admin-approvals';
 import { keepBuiltIn, promptHash } from '@lessoncloud/db/ai-prompt-store';
 import { reportsReady } from '@lessoncloud/db/content-reports';
 import { ERASED_DOMAIN } from '@lessoncloud/db/privacy';
@@ -465,23 +468,15 @@ export async function sendAnnouncement(input: unknown): Promise<Result> {
     })
     .strict();
   return run({ permission: 'announcements.manage', sensitive: true, schema }, input, async (me, data) => {
+    if (data.audience === 'everyone' && (await approvalsReady()))
+      return { message: await requestApproval(me, { action: 'announcement', subject: 'everyone', payload: data, reason: null }) };
     const announcementId = randomUUID();
-    const kind = { everyone: null, institutions: 'organization', individuals: 'personal' }[data.audience];
+    const event = randomUUID();
     const results = await transaction([
-      sql(
-        `INSERT INTO notifications (id, tenant_id, user_id, type, payload, created_at)
-         SELECT UUID(), u.tenant_id, u.id, 'platform.announcement', ?, UTC_TIMESTAMP(3) FROM users u JOIN tenants t ON t.id = u.tenant_id
-          WHERE u.status = 'active' AND t.status = 'active' ${kind ? 'AND t.kind = ?' : ''}`,
-        [JSON.stringify({ title: data.title, body: data.body, announcementId }), ...(kind ? [kind] : [])],
-      ),
-      eventStatement({
-        actorId: me.userId,
-        action: 'platform.announcement.sent',
-        targetId: announcementId,
-        details: { title: data.title, body: data.body, audience: data.audience },
-      }),
+      eventStatement({ actorId: me.userId, action: 'platform.announcement.sent', targetId: announcementId, details: data }, event),
+      changes.announcement(announcementId, data, event),
     ]);
-    return { message: `Announcement sent to ${plural(results[0]!.affectedRows, 'account')}.` };
+    return { message: `Announcement sent to ${plural(results[1]!.affectedRows, 'account')}.` };
   });
 }
 
@@ -672,6 +667,11 @@ const tell = (userId: string, type: string, payload: Record<string, unknown>, ev
 export async function addCredits(input: unknown): Promise<Result> {
   return run({ permission: 'accounts.manage', sensitive: true, schema: creditChange }, input, async (me, data) => {
     if (data.id === me.userId) throw new Refused('Another administrator must change your credits.');
+    if (await creditsNeedApproval(me, data.id, data.amount)) {
+      const [[person]] = await read(sql("SELECT 1 AS found FROM users WHERE id = ? AND status = 'active'", [data.id]));
+      if (!person) throw new Refused('Nothing changed. Credits can only be added to an active account.');
+      return { message: await requestApproval(me, { action: 'credits', subject: data.id, payload: { amount: data.amount, note: data.note }, reason: data.reason }) };
+    }
     const credits = data.amount.toLocaleString('en-US');
     const done = await commit(
       {
@@ -681,14 +681,7 @@ export async function addCredits(input: unknown): Promise<Result> {
         details: { credits: data.amount, reason: data.reason, note: data.note || null },
       },
       { from: 'users u', where: "u.id = ? AND u.status = 'active'", params: [data.id] },
-      (event) => [
-        ...creditStatements(data.id, data.amount, event),
-        tell(data.id, 'credits.added', {
-          title: `You received ${credits} credits`,
-          body: data.note || 'The LessonCloud team added them to your account.',
-          href: '/workspace/settings?section=billing',
-        }, event),
-      ],
+      (event) => changes.credits(data.id, data, event),
     );
     if (!done) throw new Refused('Nothing changed. Credits can only be added to an active account.');
     await sendTemplateEmail('credits_added', { userId: data.id }, { credits, note: data.note });
@@ -936,6 +929,13 @@ const setVersion = (key: string, id: string, by: string) =>
     [key, id, by],
   );
 
+async function askForPrompt(me: AdminSession, key: string, versionId: string, note: string | null) {
+  const [[version]] = await read(sql('SELECT version FROM ai_prompt_versions WHERE id = ?', [versionId]));
+  return requestApproval(me, {
+    action: 'prompt', subject: key, payload: { versionId, version: str(version?.version), from: await activeVersion(key) }, reason: note,
+  });
+}
+
 /** Saves a new version of a prompt. Earlier versions are never changed or removed. */
 export async function savePrompt(input: unknown): Promise<Result<{ id: string }>> {
   const schema = z
@@ -957,6 +957,8 @@ export async function savePrompt(input: unknown): Promise<Result<{ id: string }>
     if (same[0] || hash === promptHash(def.text))
       throw new Refused(`This text is already saved as v${same[0]?.version ?? def.version}.`);
     const id = randomUUID();
+    const second = data.use && (await approvalsReady());
+    const now = data.use && !second;
     await transaction([
       // The built-in text goes into the history too, so it stays readable after the code changes.
       keepBuiltIn([def]),
@@ -966,9 +968,16 @@ export async function savePrompt(input: unknown): Promise<Result<{ id: string }>
          FROM ai_prompt_versions WHERE prompt_key = ? AND source = 'admin'`,
         [id, def.key, data.basedOn, hash, text, data.basedOn, data.note, me.userId, def.key],
       ),
-      ...(data.use ? [setVersion(def.key, id, me.userId)] : []),
-      eventStatement({ actorId: me.userId, action: 'platform.prompt.saved', targetId: null, details: { key: def.key, versionId: id, note: data.note, use: data.use } }),
+      ...(now ? [setVersion(def.key, id, me.userId)] : []),
+      eventStatement({ actorId: me.userId, action: 'platform.prompt.saved', targetId: null, details: { key: def.key, versionId: id, note: data.note, use: now } }),
     ]);
+    if (second) {
+      const asked = await askForPrompt(me, def.key, id, data.note).catch((error: unknown) => {
+        if (error instanceof Refused) return `It isn’t in use: ${error.message}`;
+        throw error;
+      });
+      return { message: `Version saved. ${asked}`, data: { id } };
+    }
     return { message: data.use ? 'Saved. New AI requests use it within about a minute.' : 'Saved. It isn’t in use yet.', data: { id } };
   });
 }
@@ -980,11 +989,12 @@ export async function activatePrompt(input: unknown): Promise<Result> {
     const def = aiPrompt(data.key)!;
     let version = def.version;
     if (data.id) {
-      const [rows] = await read(sql('SELECT version, body FROM ai_prompt_versions WHERE id = ? AND prompt_key = ?', [data.id, def.key]));
-      if (!rows[0]) throw new Refused('That version no longer exists.');
-      version = String(rows[0].version);
-      const problem = checkPrompt(def, String(rows[0].body));
-      if (problem) throw new Refused(`LessonCloud has changed since this version was written, so it can’t be used. ${problem}`);
+      const problem = await promptProblem(def.key, data.id);
+      if (problem) throw new Refused(problem);
+      // Going back to the built-in text needs no approval, so a bad prompt can be undone at once.
+      if (await approvalsReady()) return { message: await askForPrompt(me, def.key, data.id, null) };
+      const [rows] = await read(sql('SELECT version FROM ai_prompt_versions WHERE id = ?', [data.id]));
+      version = str(rows[0]?.version);
     }
     await transaction([
       data.id ? setVersion(def.key, data.id, me.userId) : sql('DELETE FROM ai_prompt_active WHERE prompt_key = ?', [def.key]),

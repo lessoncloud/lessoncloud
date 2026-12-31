@@ -116,7 +116,7 @@ export function PromptEditor({
                   confirm="Use this version"
                   action={activatePrompt}
                   input={{ key: promptKey, id: open.id === builtIn.id ? null : open.id }}
-                  text={`New AI requests use it instead of v${active.version} within about a minute. Lessons already made don’t change, and you can switch back at any time.`}
+                  text={`${open.id === builtIn.id ? '' : 'Another administrator must approve this first. '}New AI requests then use it instead of v${active.version} within about a minute. Lessons already made don’t change, and you can switch back at any time.`}
                 />
               )}
             </div>
@@ -136,7 +136,7 @@ export function PromptEditor({
               {message && <p role="alert" className={clsx('font-semibold', message.ok ? 'text-good' : 'text-bad')}>{message.text}</p>}
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn btn-primary" disabled={!!busy || !!problem || text === open.text || note.trim().length < 3} onClick={() => save(true)}>
-                  {busy === 'use' ? 'Saving…' : 'Save and use'}
+                  {busy === 'use' ? 'Saving…' : 'Save and ask to use it'}
                 </button>
                 <button type="button" className="btn btn-plain" disabled={!!busy || !!problem || text === open.text || note.trim().length < 3} onClick={() => save(false)}>
                   {busy === 'save' ? 'Saving…' : 'Save without using'}

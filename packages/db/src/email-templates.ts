@@ -548,6 +548,19 @@ If you have a question about this, reply to this email. Thank you for teaching w
     button: { label: 'Open the admin portal', url: '{{alertUrl}}' },
     note: 'You won’t get this alert again for a few hours, even if the problem continues.',
   },
+  {
+    key: 'admin_approval',
+    group: 'Team',
+    name: 'Second approval',
+    trigger: 'An administrator asks for a change that needs a second approval (goes to the other administrators), or the request is decided (goes to the person who asked).',
+    variables: [NAME, { key: 'approvalTitle', label: 'What happened', sample: 'A change needs your approval' }, { key: 'approvalMessage', label: 'Details', sample: 'Asha Rao asked for an announcement to everyone. It happens only if you approve it within 7 days.' }, { key: 'approvalUrl', label: 'Approvals link', sample: 'https://admin.lessoncloud.app/approvals' }],
+    subject: '{{approvalTitle}}',
+    heading: '{{approvalTitle}}',
+    body: `Hi {{firstName}},
+
+{{approvalMessage}}`,
+    button: { label: 'Open Approvals', url: '{{approvalUrl}}' },
+  },
 ];
 
 export const EMAIL_GROUPS: readonly EmailGroup[] = ['Account', 'Lessons', 'Pioneers', 'Academy', 'Team'];

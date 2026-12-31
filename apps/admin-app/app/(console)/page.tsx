@@ -7,6 +7,7 @@ import { can } from '@/lib/permissions';
 import { secured } from '@/server/auth';
 import { overview } from '@/server/queries';
 import { planCounts } from '@/server/plans';
+import { waitingApprovals } from '@/server/approvals';
 import { openReports } from '@/server/reports';
 
 export const metadata = { title: 'Overview' };
@@ -24,6 +25,7 @@ function Stat({ label, value, note, href }: { label: string; value: number; note
 
 export default async function Page() {
   const [me, [data, reports, plans]] = await secured('overview.read', () => Promise.all([overview(), openReports(), planCounts()]));
+  const approvals = can(me.role, 'approvals.decide') ? await waitingApprovals(me.userId) : 0;
   const { queue } = data;
   const finished = queue.completed + queue.failed;
   const todo: { href: string; text: ReactNode; urgent?: boolean }[] = [];
@@ -31,6 +33,7 @@ export default async function Page() {
     todo.push({ href: '/jobs?status=queued', urgent: true, text: `The AI worker isn’t picking up work. ${plural(queue.queued, 'job')} waiting, the oldest for ${duration(queue.oldestSeconds)}.` });
   if (data.dailyJob.late && can(me.role, 'system.read')) todo.push({ href: '/system', urgent: true, text: data.dailyJob.at ? `The daily job last finished ${ago(data.dailyJob.at).toLowerCase()}. It should run every day.` : 'No finished run of the daily job is on record.' });
   if (queue.failed && can(me.role, 'jobs.read')) todo.push({ href: '/jobs?status=failed', text: `${plural(queue.failed, 'AI job')} failed in the last 24 hours.` });
+  if (approvals) todo.push({ href: '/approvals', urgent: true, text: `${plural(approvals, 'change')} ${approvals === 1 ? 'needs' : 'need'} your approval.` });
   if (reports && can(me.role, 'content.read')) todo.push({ href: '/reports', urgent: true, text: `${plural(reports, 'public item')} reported by people.` });
   if (can(me.role, 'plans.manage')) {
     if (plans.requests) todo.push({ href: '/plans', text: `${plural(plans.requests, 'person', 'people')} asked for a paid plan.` });

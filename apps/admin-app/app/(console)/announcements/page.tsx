@@ -13,8 +13,8 @@ export default async function Page() {
     <>
       <PageHead title="Announcements" note="Sends a message to people’s LessonCloud notifications. It isn’t emailed.">
         <ActionButton
-          label="New announcement" tone="primary" title="New announcement" confirm="Send now" action={sendAnnouncement}
-          text="It’s delivered as soon as you send it. You can withdraw it later, but people may have read it."
+          label="New announcement" tone="primary" title="New announcement" confirm="Send" action={sendAnnouncement}
+          text="A message to everyone waits for another administrator’s approval. Others are delivered as soon as you send them. You can withdraw a message later, but people may have read it."
           fields={[
             { name: 'title', label: 'Title', minLength: 3, maxLength: 120 },
             { name: 'body', label: 'Message', type: 'textarea', minLength: 5, maxLength: 1000 },

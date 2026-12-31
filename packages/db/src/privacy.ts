@@ -9,6 +9,7 @@
  * "delete or anonymise", as the privacy policy does: never promise more than that.
  */
 import { randomUUID } from 'node:crypto';
+import { approvalsReady } from './admin-approvals';
 import { reportsReady } from './content-reports';
 import { gatewayQuery, type GatewayParam, type GatewayStatement } from './db-gateway';
 
@@ -73,7 +74,7 @@ interface Person {
 /** `text` as it appears inside a JSON string. */
 const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
 
-function eraseStatements(p: Person, reports: boolean): GatewayStatement[] {
+function eraseStatements(p: Person, reports: boolean, approvals: boolean): GatewayStatement[] {
   const me = [p.id];
   // A one-word name can be an ordinary word in a lesson, so only fuller names are replaced in texts.
   const fullName = p.name.length >= 6 && /\s/.test(p.name.trim());
@@ -176,6 +177,11 @@ function eraseStatements(p: Person, reports: boolean): GatewayStatement[] {
           sql('UPDATE content_reports SET reporter_id = NULL, reporter_email = NULL, reporter_key = NULL, details = NULL WHERE reporter_id = ? OR reporter_email = ?', [p.id, p.email]),
           sql('UPDATE content_reports SET title = NULL, link = NULL, details = NULL WHERE owner_id = ?', me),
         ]
+      : []),
+
+    // Credits asked for them: that it happened stays, not what was written about them.
+    ...(approvals
+      ? [sql(`UPDATE admin_approvals SET payload = JSON_REMOVE(payload, '$.note'), reason = NULL, decision_note = NULL WHERE action = 'credits' AND subject = ?`, me)]
       : []),
 
     // Audit records stay, without the person's name and address.
@@ -282,8 +288,8 @@ export async function eraseRequest(id: string, detachModel: (sourceId: string) =
   for (const [model] of (models?.rows ?? []) as string[][]) await detachModel(model!);
 
   // One transaction per account, so a large one can't hold up or undo another.
-  const reports = await reportsReady();
-  for (const person of persons) await gatewayQuery(eraseStatements(person, reports), { transaction: true });
+  const [reports, approvals] = await Promise.all([reportsReady(), approvalsReady()]);
+  for (const person of persons) await gatewayQuery(eraseStatements(person, reports, approvals), { transaction: true });
   const [closed] = await gatewayQuery(
     [
       sql(
