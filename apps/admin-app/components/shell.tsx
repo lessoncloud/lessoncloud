@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, BookOpen, Building2, Compass, ExternalLink, FileLock2, Flag, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, ScrollText, Search, Server, ShieldCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, Building2, Compass, CreditCard, ExternalLink, FileLock2, Flag, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, ScrollText, Search, Server, ShieldCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
 import { can, ROLE_LABEL, type Permission, type PlatformRole } from '@/lib/permissions';
 import { endSession, keepAlive } from '@/server/auth-actions';
 import { search, type SearchResults } from '@/server/actions';
@@ -17,6 +17,7 @@ const NAV: { title: string; items: Item[] }[] = [
       { href: '/', label: 'Overview', icon: Gauge, permission: 'overview.read' },
       { href: '/workspaces', label: 'Workspaces', icon: Building2, permission: 'workspaces.read' },
       { href: '/accounts', label: 'Accounts', icon: Users, permission: 'accounts.read' },
+      { href: '/plans', label: 'Plans', icon: CreditCard, permission: 'plans.manage' },
     ],
   },
   {

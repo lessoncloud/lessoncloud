@@ -90,7 +90,7 @@ test('an IPv4 visitor is recorded the plain way', () => {
 });
 
 test('every action the portal records can be filtered in the audit log', () => {
-  const recorded = ['actions.ts', 'auth.ts', 'auth-actions.ts', 'passkeys.ts', '../app/api/audit/export/route.ts', '../app/api/pioneers/export/route.ts', 'privacy.ts', 'report-actions.ts', '../../../packages/db/src/content-reports.ts', 'privacy-actions.ts', '../app/api/privacy/export/route.ts', '../../../packages/db/src/privacy.ts']
+  const recorded = ['actions.ts', 'auth.ts', 'auth-actions.ts', 'passkeys.ts', '../app/api/audit/export/route.ts', '../app/api/pioneers/export/route.ts', 'privacy.ts', 'report-actions.ts', '../../../packages/db/src/content-reports.ts', 'privacy-actions.ts', 'plan-actions.ts', '../../../packages/db/src/plan-requests.ts', '../app/api/privacy/export/route.ts', '../../../packages/db/src/privacy.ts']
     .flatMap((file) => readFileSync(new URL(`../server/${file}`, import.meta.url), 'utf8').match(/'platform\.[a-z_]+\.[a-z_]+'/g) ?? [])
     .map((name) => name.slice(1, -1))
     // Kinds of notification, not audit events.

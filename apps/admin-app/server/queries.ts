@@ -376,7 +376,8 @@ export async function getAccount(id: string) {
   const [[row], others, sessions, [usage], activity, ledger, [spent]] = await read(
     sql(
       `SELECT ${ACCOUNT_SELECT}, t.kind AS workspace_kind, t.status AS workspace_status, u.password_hash IS NOT NULL AS has_password,
-              u.google_id IS NOT NULL AS has_google, a.secret_cipher IS NOT NULL AS enrolled FROM ${ACCOUNT_FROM} WHERE u.id = ?`,
+              u.google_id IS NOT NULL AS has_google, a.secret_cipher IS NOT NULL AS enrolled,
+              (SELECT s.period_end FROM subscriptions s WHERE s.user_id = u.id) AS plan_ends FROM ${ACCOUNT_FROM} WHERE u.id = ?`,
       [id],
     ),
     sql(
@@ -412,6 +413,7 @@ export async function getAccount(id: string) {
   if (!row) return null;
   return {
     ...toAccount(row),
+    planEndsAt: iso(row.plan_ends),
     creditsUsed: num(spent?.n),
     ledger: ledger!.map((c) => ({
       id: str(c.id),

@@ -28,6 +28,7 @@ import { assetRoutes } from './modules/assets/routes';
 import { jobRoutes } from './modules/jobs/routes';
 import { notificationRoutes } from './modules/notifications/routes';
 import { publishReminderRoutes } from './modules/notifications/publish-reminders';
+import { planRoutes } from './modules/plans/routes';
 import { reportRoutes } from './modules/reports/routes';
 import { feedbackRoutes } from './modules/feedback/routes';
 import { pioneerRoutes } from './modules/pioneers/routes';
@@ -283,6 +284,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(notificationRoutes, { prefix: '/api/v1' });
   await app.register(publishReminderRoutes, { prefix: '/api/v1', env });
   await app.register(feedbackRoutes, { prefix: '/api/v1' });
+  await app.register(planRoutes, { prefix: '/api/v1' });
   await app.register(reportRoutes, { prefix: '/api/v1', env });
   await app.register(pioneerRoutes, { prefix: '/api/v1' });
   await app.register(thumbnailRoutes, { prefix: '/api/v1' });

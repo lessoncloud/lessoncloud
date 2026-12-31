@@ -23,6 +23,7 @@ import { parseBody } from '../../lib/http';
 import { createMailer } from '../../lib/mail';
 import { releaseDueRefills } from '../../lib/lesson-refill';
 import { dueErasures, eraseRequest } from '@lessoncloud/db/privacy';
+import { endDuePlans, remindEndingPlans } from '@lessoncloud/db/plan-requests';
 import { recordDailyJob } from '@lessoncloud/db/team-alerts';
 import { alertTeam } from '../../lib/team-alerts';
 import { pioneerUpkeep } from '../pioneers/routes';
@@ -53,6 +54,15 @@ async function closeDueAccounts(env: ApiEnv): Promise<number> {
   }
   if (problems) throw new Error(`${problems} not completed`);
   return closed;
+}
+
+/** Paid plans with an end date: moves people whose plan ran out to Free, and reminds the next ones. */
+async function planUpkeep(env: ApiEnv) {
+  const ended = await endDuePlans();
+  for (const p of ended) await sendTemplateEmail(env, 'plan_ended', { userId: p.userId }, { plan: p.plan, endDate: p.endDate });
+  const reminded = await remindEndingPlans();
+  for (const p of reminded) await sendTemplateEmail(env, 'plan_ending', { userId: p.userId }, { plan: p.plan, endDate: p.endDate });
+  return { ended: ended.length, reminded: reminded.length };
 }
 
 export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
@@ -115,6 +125,12 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     const pioneers = await pioneerUpkeep().catch((e: Error) => {
       console.warn('[pioneers] daily upkeep failed', e.message);
       failed.push('updating Pioneers');
+      return null;
+    });
+
+    const plans = await planUpkeep(env).catch((e: Error) => {
+      console.warn('[plans] ending plans failed', e.message);
+      failed.push('ending paid plans that ran out');
       return null;
     });
 
@@ -194,6 +210,6 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     // The admin app looks for this record each day and tells the team when it is missing.
     await recordDailyJob(randomUUID(), failed);
     if (failed.length) await alertTeam('daily_job_failed', `What failed: ${failed.join(', ')}.`);
-    return { reminded: due.length, emailed, refillsReleased, pioneers, tasks, accountsClosed };
+    return { reminded: due.length, emailed, refillsReleased, pioneers, plans, tasks, accountsClosed };
   });
 }

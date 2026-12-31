@@ -257,3 +257,6 @@ when it stops being true. Never put secrets here.
 - **Admin roles (since 2026-12-31):** Administrator, Moderator and Support (`apps/admin-app/lib/permissions.ts`). The user's limits for Support: view accounts,
   handle feedback and sign people out, but never change credits, plans, roles or suspensions. A new admin page or action needs its own permission check and
   must hide its buttons and links from roles without it. The older web panel (`modules/platform`) refuses Support.
+- **Plan requests and end dates (since 2026-12-31):** no payment provider yet. The pricing page sends `POST /plan-requests`; admin `/plans` (permission
+  `plans.manage`) activates or renews by hand, with `subscriptions.provider='manual'` and `period_end`. The daily job reminds people 7 days before and moves
+  them to Free at the end (`packages/db/src/plan-requests.ts`); `provider='pioneer'` plans still end in `pioneerUpkeep`.

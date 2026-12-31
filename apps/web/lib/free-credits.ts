@@ -23,4 +23,8 @@ export function creditBalance(remaining: number, code: Plan = 'free') {
   return { plan: name, total: Math.max(tokens, remaining), remaining, canRenew: false };
 }
 
-export type Balance = ReturnType<typeof creditBalance> & { status: string };
+export type Balance = ReturnType<typeof creditBalance> & {
+  status: string;
+  /** When the plan runs out, if it has an end date. */
+  endsAt: string | null;
+};

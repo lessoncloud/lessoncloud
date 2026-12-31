@@ -9,6 +9,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Overview | What needs attention, growth, AI job health | Yes | Yes | Yes, without AI job or report alerts |
 | Workspaces | Add an institution, invite people, suspend, restore | Yes | View only | View only |
 | Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No | View and sign people out only |
+| Plans | Requests for a paid plan, plans that end soon, everyone on a paid plan; activate, renew, set an end date | Yes | No | No |
 | Reports | What people reported about public lessons, simulations and 3D models; take down or dismiss | Yes | Yes | No |
 | Public content | Public lessons and simulations: review, take down, and allow again | Yes | Yes | No |
 | Privacy requests | Track requests about personal data and their deadlines, download a person's data, close an account | Yes | No | No |
@@ -89,11 +90,21 @@ Every administrator who has finished setup is emailed when:
 | Part of the daily job failed | the daily job itself |
 | The daily job didn't finish in 26 hours | this portal's own daily check, `/api/cron/checks`, at 05:00 UTC |
 | Sign-ins blocked, or over 15 failed in 15 minutes | this portal's sign-in |
+| Someone asked for a paid plan, or to renew one | the web app, when the request is saved |
 | Someone reported public content | the web app, when a new report is saved |
 
 Each kind is sent once per quiet period (3 to 20 hours) and recorded in the audit log. The wording is the *Alert for administrators* email. The code is `packages/db/src/team-alerts.ts`.
 
 If the database, the web app or Vercel itself is down, no alert can be sent: use an outside uptime monitor on `https://lessoncloud.app/api/v1/health` for that. A stopped AI worker is noticed at the next AI request, not before.
+
+## Plans
+
+There is no payment provider. People ask on the pricing page, an administrator agrees payment with them and then activates the plan on *Plans* or on the person's account, for 1, 3, 6 or 12 months or without an end date. Renewing adds time to what is left.
+
+- A request is a `plan.requested` audit record. It stays open until the person's plan is changed or renewed, or the request is closed.
+- A week before the end the person is reminded once, by notification and email. At the end the web app's daily job moves them to Free, so it needs `CRON_SECRET` there. Lessons and remaining credits stay; leaving Pro pauses their teaching team.
+- A Pioneer's free Plus ends by its own rule and gets no reminder. Renewing it here makes it an ordinary plan.
+- The code is `packages/db/src/plan-requests.ts` and `server/plan-actions.ts`.
 
 ## Privacy requests
 

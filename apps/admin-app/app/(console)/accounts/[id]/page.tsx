@@ -2,12 +2,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AddCredits, RemoveCredits, SuspendOrRestore } from '@/components/account-actions';
 import { ActionButton, REASON } from '@/components/actions';
+import { ChangePlan, planLabel, RenewPlan } from '@/components/plan-actions';
 import { PrivacyRequestButton } from '@/components/privacy-request';
 import { Badge, Facts, PageHead, Section, Status, roleName } from '@/components/ui';
 import { device } from '@/lib/device';
 import { actionLabel, ago, count, dateOnly, dateTime } from '@/lib/format';
 import { can, PLATFORM_ROLES, ROLE_ABOUT, ROLE_LABEL, type PlatformRole } from '@/lib/permissions';
-import { changePlan, changeMemberRole, grantAccess, messageAccount, signOutAccount } from '@/server/actions';
+import { changeMemberRole, grantAccess, messageAccount, signOutAccount } from '@/server/actions';
 import { secured } from '@/server/auth';
 import { getAccount } from '@/server/queries';
 
@@ -21,6 +22,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const self = a.id === me.userId;
   const manage = can(me.role, 'accounts.manage');
   const access = can(me.role, 'team.manage');
+  const plans = can(me.role, 'plans.manage');
   return (
     <>
       <PageHead
@@ -34,13 +36,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             fields={[{ name: 'role', label: 'New role', type: 'select', options: ROLES.filter((r) => r !== a.role).map((value) => ({ value, label: roleName(value) })) }, REASON]}
           />
         )}
-        {manage && !self && a.plan && a.status === 'active' && (
-          <ActionButton label="Change plan" title={`Change ${a.name}’s plan`} confirm="Change plan"
-            action={changePlan} input={{ id }}
-            text={`Current plan is ${a.plan}. Confirm billing separately. Access continues until changed. Leaving Pro pauses their teaching team.`}
-            fields={[{ name: 'plan', label: 'Monthly plan', type: 'select', options:
-              ['free','plus','pro'].filter(value => value !== a.plan).map(value => ({value, label:value})) }, REASON]} />
-        )}
+        {plans && !self && a.plan && a.status === 'active' && <ChangePlan person={{ id, name: a.name, plan: a.plan, endsAt: a.planEndsAt }} />}
+        {plans && !self && a.plan && a.plan !== 'free' && a.status === 'active' && <RenewPlan person={{ id, name: a.name, plan: a.plan, endsAt: a.planEndsAt }} />}
         {manage && a.status === 'active' && (
           <ActionButton label="Message" title={`Message ${a.name}`} confirm="Send message" action={messageAccount} input={{ id }}
             text="Goes to their LessonCloud notifications and their email."
@@ -58,7 +55,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             items={[
               ['Workspace', <span key="w" className="flex flex-wrap items-center gap-2"><Link className="link" href={`/workspaces/${a.workspaceId}`}>{a.workspace}</Link>{a.workspaceStatus === 'suspended' && <Badge tone="bad">Workspace suspended</Badge>}</span>],
               ['Role', roleName(a.role)],
-              ['Plan', a.plan ?? 'Unassigned'],
+              ['Plan', a.plan ? `${planLabel(a.plan)}${a.planEndsAt ? `, until ${dateOnly(a.planEndsAt)}` : ''}` : 'Unassigned'],
               ['Signs in with', [a.hasGoogle && 'Google', a.hasPassword && 'Password'].filter(Boolean).join(' and ') || 'Nothing set up'],
               ['Joined', dateOnly(a.createdAt)],
               ['Last sign-in', ago(a.lastLoginAt)],

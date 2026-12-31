@@ -6,6 +6,7 @@ import { actionLabel, ago, count, duration, plural } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { secured } from '@/server/auth';
 import { overview } from '@/server/queries';
+import { planCounts } from '@/server/plans';
 import { openReports } from '@/server/reports';
 
 export const metadata = { title: 'Overview' };
@@ -22,7 +23,7 @@ function Stat({ label, value, note, href }: { label: string; value: number; note
 }
 
 export default async function Page() {
-  const [me, [data, reports]] = await secured('overview.read', () => Promise.all([overview(), openReports()]));
+  const [me, [data, reports, plans]] = await secured('overview.read', () => Promise.all([overview(), openReports(), planCounts()]));
   const { queue } = data;
   const finished = queue.completed + queue.failed;
   const todo: { href: string; text: ReactNode; urgent?: boolean }[] = [];
@@ -31,6 +32,10 @@ export default async function Page() {
   if (data.dailyJob.late && can(me.role, 'system.read')) todo.push({ href: '/system', urgent: true, text: data.dailyJob.at ? `The daily job last finished ${ago(data.dailyJob.at).toLowerCase()}. It should run every day.` : 'No finished run of the daily job is on record.' });
   if (queue.failed && can(me.role, 'jobs.read')) todo.push({ href: '/jobs?status=failed', text: `${plural(queue.failed, 'AI job')} failed in the last 24 hours.` });
   if (reports && can(me.role, 'content.read')) todo.push({ href: '/reports', urgent: true, text: `${plural(reports, 'public item')} reported by people.` });
+  if (can(me.role, 'plans.manage')) {
+    if (plans.requests) todo.push({ href: '/plans', text: `${plural(plans.requests, 'person', 'people')} asked for a paid plan.` });
+    if (plans.ending) todo.push({ href: '/plans?show=ending', text: `${plural(plans.ending, 'paid plan')} ${plans.ending === 1 ? 'ends' : 'end'} within 7 days.` });
+  }
   if (data.feedback) todo.push({ href: '/feedback', text: `${plural(data.feedback, 'feedback message')} to read.` });
   if (data.pioneers && can(me.role, 'pioneers.read')) todo.push({ href: '/pioneers', text: `${plural(data.pioneers, 'Pioneer application')} to decide.` });
   if (can(me.role, 'team.manage')) {

@@ -65,6 +65,8 @@ const CODE: EmailVariable = { key: 'code', label: 'Six-digit code', sample: '482
 const LESSON: EmailVariable = { key: 'lessonTitle', label: 'Lesson title', sample: 'How seeds sprout' };
 const LESSON_URL: EmailVariable = { key: 'lessonUrl', label: 'Lesson link', sample: 'https://lessoncloud.app/workspace/lessons/1' };
 const CREDITS: EmailVariable = { key: 'credits', label: 'Credits', sample: '2,400' };
+const PLAN: EmailVariable = { key: 'plan', label: 'Plan', sample: 'Plus' };
+const END_DATE: EmailVariable = { key: 'endDate', label: 'End date', sample: '31 Jan 2027' };
 const WORKSHOP: EmailVariable = { key: 'workshopName', label: 'Workshop name', sample: 'LessonCloud x ESRC' };
 const WORKSHOP_CODE: EmailVariable = { key: 'workshopCode', label: 'Workshop code', sample: 'C7XT89' };
 const WHERE: EmailVariable = { key: 'place', label: 'Institution and city', sample: 'Centurion University, Bhubaneswar' };
@@ -260,6 +262,49 @@ The LessonCloud team added **{{credits}} credits** to your account.
 
 {{note}}`,
     button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace' },
+  },
+  {
+    key: 'plan_changed',
+    group: 'Account',
+    name: 'Plan changed or renewed',
+    trigger: 'An administrator changes, activates or renews someone’s plan.',
+    variables: [NAME, PLAN, { key: 'planEnds', label: 'When it ends', sample: 'It runs until 31 Jan 2027.' }, APP],
+    subject: 'You’re on the {{plan}} plan',
+    heading: 'You’re on the {{plan}} plan',
+    body: `Hi {{firstName}},
+
+Your LessonCloud plan is now **{{plan}}**. {{planEnds}}`,
+    button: { label: 'See your plan', url: '{{appUrl}}/workspace/settings?section=billing' },
+  },
+  {
+    key: 'plan_ending',
+    group: 'Account',
+    name: 'Plan ends soon',
+    trigger: 'A week before a paid plan with an end date runs out.',
+    variables: [NAME, PLAN, END_DATE, APP],
+    subject: 'Your {{plan}} plan ends on {{endDate}}',
+    heading: 'Your {{plan}} plan ends on {{endDate}}',
+    body: `Hi {{firstName}},
+
+To keep the **{{plan}}** plan, request a renewal on the pricing page and our team will contact you. You are not charged for asking.
+
+If you do nothing, you move to the Free plan. Your lessons and remaining tokens stay.`,
+    button: { label: 'Request a renewal', url: '{{appUrl}}/pricing' },
+  },
+  {
+    key: 'plan_ended',
+    group: 'Account',
+    name: 'Plan ended',
+    trigger: 'A paid plan reached its end date and the person moved to Free.',
+    variables: [NAME, PLAN, END_DATE, APP],
+    subject: 'Your {{plan}} plan has ended',
+    heading: 'Your {{plan}} plan has ended',
+    body: `Hi {{firstName}},
+
+Your **{{plan}}** plan ended on {{endDate}}, and you’re on the Free plan now. Your lessons and remaining tokens are still here.
+
+You can request a paid plan again at any time.`,
+    button: { label: 'See plans', url: '{{appUrl}}/pricing' },
   },
   {
     key: 'team_message',
@@ -493,7 +538,7 @@ If you have a question about this, reply to this email. Thank you for teaching w
     key: 'team_alert',
     group: 'Team',
     name: 'Alert for administrators',
-    trigger: 'AI stops working, the daily job fails or is missed, a privacy request is due, someone reports public content, or admin sign-ins are blocked. Goes to every administrator.',
+    trigger: 'AI stops working, the daily job fails or is missed, a privacy request is due, someone reports public content or asks for a paid plan, or admin sign-ins are blocked. Goes to every administrator.',
     variables: [NAME, { key: 'alertTitle', label: 'What happened', sample: 'The AI worker has stopped' }, { key: 'alertMessage', label: 'What to check', sample: 'Check that the AI workers are running on the database PC.' }, { key: 'alertUrl', label: 'Admin portal link', sample: 'https://admin.lessoncloud.app/system' }],
     subject: 'LessonCloud alert: {{alertTitle}}',
     heading: '{{alertTitle}}',

@@ -648,28 +648,6 @@ export async function search(input: unknown): Promise<Result<SearchResults>> {
   }));
 }
 
-/** Staff-managed subscriptions only. Never change a payment provider's contract here. */
-export async function changePlan(input: unknown): Promise<Result> {
-  const schema = withReason.extend({ plan: z.enum(['free', 'plus', 'pro']) });
-  return run({ permission: 'accounts.manage', sensitive: true, schema }, input, async (me, data) => {
-    if (data.id === me.userId) throw new Refused('Another administrator must change your plan.');
-    const done = await commit(
-      { actorId: me.userId, action: 'platform.user.plan_changed', targetId: data.id,
-        details: { plan: data.plan, reason: data.reason } },
-      { from: 'subscriptions s JOIN users u ON u.id=s.user_id',
-        where: `s.user_id=? AND u.status='active' AND s.status='active' AND s.plan_code<>?
-          AND (s.provider IS NULL OR s.provider='manual') AND s.provider_subscription_id IS NULL`,
-        params: [data.id, data.plan] },
-      (event) => [
-        sql(`UPDATE subscriptions SET plan_code=?, provider='manual', period_start=UTC_TIMESTAMP(3),
-          period_end=NULL WHERE user_id=? AND ${APPLIED}`, [data.plan, data.id, event]),
-      ],
-    );
-    if (!done) throw new Refused('Check that the account is active, manually managed and on a different plan.');
-    return { message: 'Plan changed. The next balance check will apply the monthly allowance.' };
-  });
-}
-
 const creditChange = z
   .object({
     id,

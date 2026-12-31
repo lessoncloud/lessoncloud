@@ -31,14 +31,7 @@ export function Pricing() {
   async function send(plan: Plan) {
     setStatus('busy');
     try {
-      await apiFetch('/feedback', {
-        method: 'POST',
-        body: {
-          mood: 'idea',
-          page: '/pricing',
-          message: `Plan request: ${PLANS[plan].name} at USD ${PLANS[plan].usd}/month. Please contact me about activation.`,
-        },
-      });
+      await apiFetch('/plan-requests', { method: 'POST', body: { plan } });
       setStatus('sent');
     } catch {
       setStatus('failed');
@@ -53,6 +46,8 @@ export function Pricing() {
           const Icon = icons[code];
           const { lessons, scenes } = creationEstimate(tokens);
           const current = balance.data?.plan === name && balance.data.status === 'active';
+          // A plan with an end date can be asked for again, to renew it.
+          const renew = current && code !== 'free' && !!balance.data?.endsAt;
           return (
             <article key={code} className={code}>
               <h2>
@@ -85,7 +80,7 @@ export function Pricing() {
                   </li>
                 ))}
               </ul>
-              {current || (session && code === 'free') ? (
+              {(current && !renew) || (session && code === 'free') ? (
                 <Link href="/workspace/settings?section=billing">
                   {current ? 'Current plan' : 'Manage plan'}
                 </Link>
@@ -105,13 +100,13 @@ export function Pricing() {
                     setStatus('idle');
                   }}
                 >
-                  Request {name} <ArrowRight size={17} />
+                  {renew ? 'Request renewal' : `Request ${name}`} <ArrowRight size={17} />
                 </button>
               )}
               {request === code && (
                 <div className="request" role="status">
                   {status === 'sent' ? (
-                    'Request recorded. Your current plan is unchanged.'
+                    'Request sent. Our team will contact you, and your current plan is unchanged.'
                   ) : (
                     <>
                       <p>

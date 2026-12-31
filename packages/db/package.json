@@ -17,6 +17,7 @@
     "./team-alerts": "./src/team-alerts.ts",
     "./privacy": "./src/privacy.ts",
     "./content-reports": "./src/content-reports.ts",
+    "./plan-requests": "./src/plan-requests.ts",
     "./report-reasons": "./src/report-reasons.ts",
     "./ai-prompts": "./src/ai-prompts.ts",
     "./ai-prompt-store": "./src/ai-prompt-store.ts"

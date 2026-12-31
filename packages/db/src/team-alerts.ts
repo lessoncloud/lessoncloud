@@ -53,6 +53,12 @@ export const ALERTS = {
     message: 'A public lesson, simulation or 3D model was reported. Review it, starting with anything unsafe for students.',
     path: '/reports',
   },
+  plan_requested: {
+    quietHours: 3,
+    title: 'Someone asked for a paid plan',
+    message: 'A person asked for a paid plan, or to renew one. Agree payment with them, then activate it.',
+    path: '/plans',
+  },
   admin_signin: {
     quietHours: 6,
     title: 'Admin sign-ins are being blocked',
