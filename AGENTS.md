@@ -207,8 +207,8 @@ when it stops being true. Never put secrets here.
   `worker.php` or `jobs.php` must be copied to the database PC by hand and the three workers restarted.
 - **Slide labels (since 2026-12-29):** show a slide's `step` only through `slideLabel()`; learners must never see layout or
   planning names ("Hero visual"). Leo writes a topic label for each new slide.
-- **Model Lab (since 2026-12-29):** `/workspace/model-lab` is the list of the person's models; importing is `/workspace/model-lab/new`.
-- **3D tools hide the sidebar (since 2026-12-29):** Model Lab, Build Simulation and Experience Gallery open with the sidebar
+- **3D Model Lab (since 2026-12-29):** called Model Lab until 2026-12-31; its card on Home says "3D Models" (user's choice). `/workspace/model-lab` is the list of the person's models; importing is `/workspace/model-lab/new`.
+- **3D tools hide the sidebar (since 2026-12-29):** 3D Model Lab, Build Simulation and Experience Gallery open with the sidebar
   collapsed to its icon rail; the person's own setting returns on leaving (`agent-workspace-shell.tsx`).
 - **Textbooks (RAG, since 2026-12-29):** retrieval only; the user does not want the platform to embed or save anything in the library.
   Lessons for Class 1 to 12 send a `library` search (`apps/web/server/api/lib/textbooks.ts`) with the outline and writing calls; the AI service adds

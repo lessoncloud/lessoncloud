@@ -296,7 +296,7 @@ export function AnnotationStudioWorkspace({
   }
   const toolbarStart = (
     <>
-      <Link href={modelLabPath} className="studio-top-back" aria-label="Back to Model Lab" title="Model Lab">
+      <Link href={modelLabPath} className="studio-top-back" aria-label="Back to 3D Model Lab" title="3D Model Lab">
         <ArrowLeft size={16} />
       </Link>
       <Link href="/workspace" className="studio-brand-mark" aria-label="LessonCloud home" title="LessonCloud">
@@ -495,11 +495,11 @@ export function AnnotationStudioWorkspace({
           pending={studio.isFetching}
           retry={() => void studio.refetch()}
           href={modelLabPath}
-          back="Model Lab"
+          back="3D Model Lab"
         />
       ) : modelId && studio.isPending ? (
         <>
-          <h1 className="sr-only">Model Lab</h1>
+          <h1 className="sr-only">3D Model Lab</h1>
           <LoadingState label="Opening your saved studio…" />
         </>
       ) : (

@@ -108,7 +108,7 @@ export const EXPLORER_COURSES: AcademyDoc[] = [
           p('Start with the question you want students to answer. The same topic can call for three different types of model.'),
           modelTypes,
           p(
-            'A beautiful model can still teach the wrong thing. Spend five minutes checking it before class. In LessonCloud, open the model in Model Lab or Library and do this check there.',
+            'A beautiful model can still teach the wrong thing. Spend five minutes checking it before class. In LessonCloud, open the model in 3D Model Lab or Library and do this check there.',
           ),
           table(
             ['Check', 'Ask yourself', 'Heart example'],

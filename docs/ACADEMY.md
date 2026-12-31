@@ -59,11 +59,11 @@ Reference: `glossary`, `troubleshooting`, `update-levels`
 These names come from the signed-in teacher workspace:
 
 - Sidebar: Home, Teaching materials, Library, My sources, Discover lessons, Slide templates
-- 3D Studio: Model Lab, Scene Builder, Experience Gallery
+- 3D Studio: 3D Model Lab, Scene Builder, Experience Gallery
 - Learners see My lessons instead of Teaching materials, and My progress under 3D Studio
 - Home prompt: “What shall we teach today?”
 - Planner steps: Prompt, Format, Audience, 3D models, Timed outline, Interactive lesson
-- Model Lab chooser: Upload a file, Model library, Sketchfab, plus practice models
+- 3D Model Lab chooser: Upload a file, Model library, Sketchfab, plus practice models
 - Teachers who open `/workspace/progress` see Teaching workspace, not learner progress
 
 In-app Docs at `/workspace/docs` are short guides. Academy holds the longer handbook and the teacher courses.
@@ -81,7 +81,7 @@ Captured from `http://localhost:3000/workspace` on 26 December 2026, signed in a
 | `public/docs/sources.png` | My sources |
 | `public/docs/discover.png` | Discover lessons |
 | `public/docs/templates.png` | Slide templates |
-| `public/docs/model-lab.png` | Model Lab chooser |
+| `public/docs/model-lab.png` | 3D Model Lab chooser |
 | `public/docs/scene-builder.png` | Scene Builder |
 | `public/docs/gallery.png` | Experience Gallery |
 | `public/docs/workspace-docs.png` | In-app Docs |

@@ -838,7 +838,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     const lessonOn = routed.topic ? [{ label: `Make a lesson on ${routed.topic}`, lesson: routed.topic, audience: routed.audience }] : [];
     if (routed.intent === 'simulation') buildSimulation();
     else if (routed.intent === 'model')
-      say('That’s a job for the model lab, where you can label and prepare 3D models.', [{ label: 'Open the model lab', href: modelLabPath }, ...lessonOn]);
+      say('That’s a job for the 3D Model Lab, where you can label and prepare 3D models.', [{ label: 'Open the 3D Model Lab', href: modelLabPath }, ...lessonOn]);
     else if (routed.intent === 'find')
       say('Here’s where your lessons are.', [
         { label: 'Search my lessons', href: `/workspace/lessons?q=${encodeURIComponent(routed.topic || message)}` },

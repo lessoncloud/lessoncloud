@@ -30,7 +30,7 @@ const simulation = ['Open Build Simulation', '/workspace/scene-builder'] as cons
 const tools: Record<number, readonly [string, string]> = {
   16: ['Open Experience Gallery', '/workspace/experience-gallery'],
   19: ['Open Experience Gallery', '/workspace/experience-gallery'],
-  20: ['Open Model Lab', '/workspace/model-lab'],
+  20: ['Open 3D Model Lab', '/workspace/model-lab'],
   22: ['Open my library', '/workspace/library'],
   24: simulation,
   25: simulation,

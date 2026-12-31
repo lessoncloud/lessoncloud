@@ -3,4 +3,4 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   return <AnnotationStudioWorkspace modelId={id} />;
 }
-export const metadata = { title: 'Model Lab — LessonCloud' };
+export const metadata = { title: '3D Model Lab — LessonCloud' };

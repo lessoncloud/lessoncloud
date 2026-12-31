@@ -64,7 +64,7 @@ export function ExperienceGalleryIcon(props: IconProps) {
 export const studioTools = {
   model: {
     href: modelLabPath,
-    label: 'Model Lab',
+    label: '3D Model Lab',
     icon: ModelLabIcon,
     detail: 'Label a 3D model and add questions',
   },

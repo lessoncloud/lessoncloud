@@ -3091,7 +3091,7 @@ export function AnnotationStudioNative({
             <button
               type="button"
               className="annotation-toolbar-button"
-              aria-label="Close Model Lab"
+              aria-label="Close 3D Model Lab"
               onClick={closeStudio}
             >
               <X size={15} />
@@ -3132,7 +3132,7 @@ export function AnnotationStudioNative({
         <div className="studio-import-stage">
           <div className="studio-import-card">
             <div className="studio-import-head">
-              <h2 className="flex items-center gap-2"><ModelLabIcon size={22} /> Model Lab</h2>
+              <h2 className="flex items-center gap-2"><ModelLabIcon size={22} /> 3D Model Lab</h2>
               {onClose && (
                 <button
                   type="button"

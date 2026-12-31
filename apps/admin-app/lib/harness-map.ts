@@ -42,7 +42,7 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   },
   {
     id: 'elsewhere', at: [2, 0], kind: 'code', label: 'Other pages', hint: 'Simulations, models, help',
-    what: 'A clear request for a simulation on Home goes straight to the Scene Builder, which starts building it. In a chat, Leo offers a link: the Scene Builder for a simulation, the model lab for work on a 3D model, My lessons for “find my lesson”, and Help for “how do I…”. The teacher can plan a lesson instead.',
+    what: 'A clear request for a simulation on Home goes straight to the Scene Builder, which starts building it. In a chat, Leo offers a link: the Scene Builder for a simulation, the 3D Model Lab for work on a 3D model, My lessons for “find my lesson”, and Help for “how do I…”. The teacher can plan a lesson instead.',
     takes: 'The router’s intent', gives: 'A link in the chat', fails: 'Nothing to fail.',
     file: 'apps/web/components/lesson-wizard.tsx',
   },

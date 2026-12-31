@@ -152,9 +152,9 @@ export const frames: Frame[] = [
   },
   {
     title: 'Find the right model',
-    body: 'Try the controls in Model Lab. Search the library for your topic. Choose a model whose important features can be seen without a long explanation.',
+    body: 'Try the controls in 3D Model Lab. Search the library for your topic. Choose a model whose important features can be seen without a long explanation.',
     fields: ['Model title and source'],
-    link: ['Open Model Lab', '/workspace/model-lab'],
+    link: ['Open 3D Model Lab', '/workspace/model-lab'],
   },
   {
     title: 'Five checks before teaching',
@@ -173,7 +173,7 @@ export const frames: Frame[] = [
     activity: 'earth',
     fields: ['First label and question', 'Second label and question', 'Third label and question'],
     checks: ['I saved my labelled model'],
-    link: ['Open Model Lab', '/workspace/model-lab'],
+    link: ['Open 3D Model Lab', '/workspace/model-lab'],
   },
   {
     title: 'Three types of models',

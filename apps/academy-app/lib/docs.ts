@@ -251,15 +251,15 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
         blocks: [
           image(
             '/docs/home.png',
-            'LessonCloud Home with the lesson prompt, Lesson, Model Lab, and Scene Builder cards',
-            'Home is the starting point. Type a topic and class, or choose Lesson, Model Lab, or Scene Builder.',
+            'LessonCloud Home with the lesson prompt, Lesson, 3D Model Lab, and Scene Builder cards',
+            'Home is the starting point. Type a topic and class, or choose Lesson, 3D Model Lab, or Scene Builder.',
           ),
           table(
             ['Place', 'Teachers see', 'Learners see'],
             [
               ['Home', '“What shall we teach today?”', 'The same Home prompt'],
               ['Lessons list', 'Teaching materials', 'My lessons'],
-              ['3D Studio', 'Model Lab, Scene Builder, Experience Gallery', 'The same studio tools, plus My progress'],
+              ['3D Studio', '3D Model Lab, Scene Builder, Experience Gallery', 'The same studio tools, plus My progress'],
               ['Other sidebar items', 'Library, My sources, Discover lessons, Slide templates', 'The same items'],
             ],
           ),
@@ -337,7 +337,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
             'Learning path: levels and the Explorer guide.',
             'Teacher courses: Course 1.1, 1.2, and 1.3.',
             'Create and teach: lessons, study, present, share, language, review, progress.',
-            'Models and sources: Model Lab, labels, Scene Builder, My sources.',
+            'Models and sources: 3D Model Lab, labels, Scene Builder, My sources.',
             'Reference: glossary, troubleshooting, and how editors update level names.',
           ),
         ],
@@ -412,7 +412,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
         heading: 'Why practice is in LessonCloud',
         blocks: [
           p(
-            'Academy does not host the lesson editor, Model Lab, Scene Builder, or the study player. Those tools need a signed-in workspace and private files.',
+            'Academy does not host the lesson editor, 3D Model Lab, Scene Builder, or the study player. Those tools need a signed-in workspace and private files.',
           ),
         ],
       },
@@ -587,7 +587,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
     audience: 'People who can already open a lesson',
     related: ['model-lab', 'labels-and-studio', 'present-a-lesson', 'share-and-join', 'course-1-1', 'level-3'],
     practicePath: '/workspace/model-lab',
-    practiceLabel: 'Open Model Lab',
+    practiceLabel: 'Open 3D Model Lab',
     sections: [
       {
         heading: 'Who should start here',
@@ -606,7 +606,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
           table(
             ['Module', 'You practise', 'Article'],
             [
-              ['Prepare a 3D model', 'Open, check, and move around a model', 'Model Lab and Library'],
+              ['Prepare a 3D model', 'Open, check, and move around a model', '3D Model Lab and Library'],
               ['Label the model', 'Place pins and review AI labels', 'Labels and the annotation studio'],
               ['Build or reuse a scene', 'Use Scene Builder when one model is not enough', 'Scene Builder'],
               ['Present the lesson', 'Lead a class on one screen', 'Present a lesson'],
@@ -1339,19 +1339,19 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
   },
   {
     slug: 'model-lab',
-    title: 'Model Lab and Library',
+    title: '3D Model Lab and Library',
     summary: 'Find, upload, and open a 3D model, check it, then move around it.',
     group: 'Models and sources',
     audience: 'Teachers and anyone preparing a model',
     related: ['labels-and-studio', 'scene-builder', 'course-1-1', 'level-2'],
     practicePath: '/workspace/model-lab',
-    practiceLabel: 'Open Model Lab',
+    practiceLabel: 'Open 3D Model Lab',
     sections: [
       {
         heading: 'What this is',
         blocks: [
           p(
-            'Library holds your private 3D models. Model Lab is where you upload a file, choose from the model library, search Sketchfab, or start with a practice model such as Layers of the Earth or the DNA double helix. A model starts private. A Sketchfab model still needs its licence and credit.',
+            'Library holds your private 3D models. 3D Model Lab is where you upload a file, choose from the model library, search Sketchfab, or start with a practice model such as Layers of the Earth or the DNA double helix. A model starts private. A Sketchfab model still needs its licence and credit.',
           ),
           image(
             '/docs/library.png',
@@ -1360,8 +1360,8 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
           ),
           image(
             '/docs/model-lab.png',
-            'Model Lab dialog with upload, library, Sketchfab, and practice models',
-            'Model Lab opens a chooser: Upload a file, Model library, or Sketchfab, plus practice models.',
+            '3D Model Lab dialog with upload, library, Sketchfab, and practice models',
+            '3D Model Lab opens a chooser: Upload a file, Model library, or Sketchfab, plus practice models.',
           ),
         ],
       },
@@ -1376,7 +1376,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
         heading: 'Do this',
         blocks: [
           steps(
-            'Open Model Lab.',
+            'Open 3D Model Lab.',
             'Upload a file, choose Model library, search Sketchfab, or open a practice model.',
             'Wait until the model is ready. A large file can take longer.',
             'Orbit, zoom, and pan until you can see the parts the lesson will name.',
@@ -1449,7 +1449,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
         heading: 'Add labels by hand',
         blocks: [
           steps(
-            'Open the model in Model Lab or the annotation studio.',
+            'Open the model in 3D Model Lab or the annotation studio.',
             'Choose + Add Label, then click the part the label describes.',
             'Write a short label and a learner-facing explanation.',
             'Drag the pin if it missed the part.',
@@ -1532,7 +1532,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
           table(
             ['Need', 'Use'],
             [
-              ['One object, such as a heart or a gear', 'Model Lab'],
+              ['One object, such as a heart or a gear', '3D Model Lab'],
               ['A relationship, such as Earth and Moon', 'Scene Builder'],
               ['A ready example to inspect first', 'Experience Gallery'],
             ],
@@ -1879,7 +1879,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
             'Study: the learner path through a lesson.',
             'Present: the teacher-led classroom path.',
             'Library: private 3D models.',
-            'Model Lab: the place to open, upload, or find a model.',
+            '3D Model Lab: the place to open, upload, or find a model.',
             'Annotation studio: the editor for labels, quizzes, camera, lighting, and animation.',
             'Scene Builder: the place to arrange a guided 3D experience.',
             'Experience Gallery: ready-made 3D models you can rotate and inspect.',

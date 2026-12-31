@@ -418,7 +418,7 @@ export function LessonEditor({ id }: { id?: string }) {
     if (!id) router.replace(`/workspace/drafts/${r.plan.id}`);
     return r.plan;
   }
-  /** Copies a section's 3D markers to its library model, so Model Lab shows the same markers. */
+  /** Copies a section's 3D markers to its library model, so 3D Model Lab shows the same markers. */
   async function syncModelStudio(sectionId: string) {
     const section = draftNow.current?.sections.find((s) => s.id === sectionId);
     const studio = section?.annotationStudio;
@@ -437,9 +437,9 @@ export function LessonEditor({ id }: { id?: string }) {
         body: { revision: current.revision, document: studio, shared: false },
       });
     } catch (e) {
-      // Models from Discover or another author have no Model Lab copy to update.
+      // Models from Discover or another author have no 3D Model Lab copy to update.
       if (e instanceof ApiRequestError && [403, 404].includes(e.status)) return;
-      throw new Error(`The lesson is saved, but Model Lab wasn't updated: ${(e as Error).message}`);
+      throw new Error(`The lesson is saved, but 3D Model Lab wasn't updated: ${(e as Error).message}`);
     }
   }
   /** Puts Leo's markers on a section and saves the draft straight away. */

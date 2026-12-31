@@ -24,12 +24,12 @@ const guides = [
     icon: ModelLabIcon,
     title: 'Prepare a 3D model',
     steps: [
-      'Open Model Lab and upload a file, choose one from the model library, or search Sketchfab.',
+      'Open 3D Model Lab and upload a file, choose one from the model library, or search Sketchfab.',
       'Add labels by clicking + Add Label, then clicking the part of the model.',
       'Drag any pin to move it. Use undo if you change your mind.',
     ],
     href: modelLabPath,
-    link: 'Open Model Lab',
+    link: 'Open 3D Model Lab',
   },
   {
     id: 'ai-labels',

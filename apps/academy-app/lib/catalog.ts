@@ -107,7 +107,7 @@ export const PATH_MODULES: PathModule[] = [
     id: 'models',
     levelId: 'level-2',
     title: 'Prepare a 3D model',
-    summary: 'Open Model Lab, load a model you may use, and move the camera with control.',
+    summary: 'Open 3D Model Lab, load a model you may use, and move the camera with control.',
     docSlug: 'model-lab',
   },
   {

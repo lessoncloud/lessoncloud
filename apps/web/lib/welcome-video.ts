@@ -6,8 +6,8 @@ export const LANDING_POSTER = '/welcome/poster-3d-v2.webp';
 /** Phones get the smaller copy. */
 export const welcomeSource = () =>
   window.matchMedia('(max-width: 700px)').matches
-    ? '/welcome/lessoncloud-welcome-small-v3.mp4'
-    : '/welcome/lessoncloud-welcome-v3.mp4';
+    ? '/welcome/lessoncloud-welcome-small-v4.mp4'
+    : '/welcome/lessoncloud-welcome-v4.mp4';
 
 export const prefersStill = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

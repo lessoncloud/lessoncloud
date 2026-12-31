@@ -237,7 +237,7 @@ export function WorkspaceHome() {
   const banner = banners[slide % banners.length]!;
   const quickActions: { label: string; detail: string; icon: Icon; onClick?: () => void; href?: string }[] = [
     { label: 'Lesson', detail: 'Plan a class step by step', icon: Sparkles, onClick: () => startLesson('') },
-    { ...studioTools.model, detail: 'Label a model with AI' },
+    { ...studioTools.model, label: '3D Models', detail: 'Label a model with AI' },
     { ...studioTools.scene, detail: 'Build a 3D simulation with AI' },
   ];
 
