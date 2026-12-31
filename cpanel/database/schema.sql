@@ -1128,3 +1128,22 @@ CREATE TABLE IF NOT EXISTS guardian_consents (
   UNIQUE KEY uq_consent_token (token_hash),
   INDEX ix_consent_list (status, requested_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Owner, priority, replies and internal notes for feedback (migration 20).
+CREATE TABLE IF NOT EXISTS feedback_cases (
+  feedback_id CHAR(36) NOT NULL PRIMARY KEY,
+  owner_id CHAR(36) NULL,
+  priority ENUM('high','normal','low') NOT NULL DEFAULT 'normal',
+  updated_at DATETIME(3) NOT NULL,
+  INDEX ix_feedback_case_owner (owner_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS feedback_messages (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  feedback_id CHAR(36) NOT NULL,
+  kind ENUM('reply','note') NOT NULL,
+  author_id CHAR(36) NOT NULL,
+  body TEXT NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  INDEX ix_feedback_message (feedback_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -134,7 +134,8 @@ const toEvent = (row: Row): PlatformEvent => ({
   createdAt: isoOf(row.created_at),
 });
 
-const UNRESOLVED = `NOT EXISTS (SELECT 1 FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id)`;
+/** Feedback, as `f`, that nobody has resolved. */
+export const UNRESOLVED = `NOT EXISTS (SELECT 1 FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id)`;
 
 /** When the web app's daily job last finished, and whether it is overdue. */
 function dailyJob(value: Row[string] | undefined) {
@@ -567,45 +568,6 @@ export async function listJobs(search: Search) {
     read(QUEUE),
   ]);
   return { jobs, queue: queueHealth(queueRow) };
-}
-
-// ------------------------------------------------------------------ feedback
-
-export const MOODS = ['problem', 'idea', 'love', 'ok'] as const;
-
-export function listFeedback(search: Search) {
-  const where = new Where();
-  where.add("f.action = 'feedback.submitted'");
-  if (param(search, 'status') !== 'all')
-    where.add(param(search, 'status') === 'resolved' ? UNRESOLVED.replace('NOT EXISTS', 'EXISTS') : UNRESOLVED);
-  const mood = oneOf(param(search, 'mood'), MOODS);
-  if (mood) where.add("JSON_UNQUOTE(JSON_EXTRACT(f.after_state, '$.mood')) = ?", mood);
-  return paged(
-    {
-      select: `f.id, f.after_state, f.created_at, f.actor_id, u.full_name, f.tenant_id, t.name AS workspace,
-        (SELECT MAX(r.created_at) FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id) AS resolved_at`,
-      from: 'audit_logs f LEFT JOIN users u ON u.id = f.actor_id LEFT JOIN tenants t ON t.id = f.tenant_id',
-      where,
-      order: 'f.created_at DESC, f.id',
-      page: pageOf(search),
-    },
-    (row) => {
-      const state = json(row.after_state);
-      const text = (value: unknown) => (typeof value === 'string' ? value : '');
-      return {
-        id: str(row.id),
-        mood: text(state.mood) || 'ok',
-        message: text(state.message),
-        page: text(state.page),
-        person: maybe(row.full_name),
-        personId: maybe(row.actor_id),
-        workspaceId: maybe(row.tenant_id),
-        workspace: maybe(row.workspace),
-        createdAt: isoOf(row.created_at),
-        resolvedAt: iso(row.resolved_at),
-      };
-    },
-  );
 }
 
 // ------------------------------------------------------------- announcements

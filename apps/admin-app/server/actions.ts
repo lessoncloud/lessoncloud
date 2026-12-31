@@ -442,23 +442,6 @@ export async function closeStaleJobs(): Promise<Result> {
 
 // ------------------------------------------------- feedback & announcements
 
-export async function resolveFeedback(input: unknown): Promise<Result> {
-  return run({ permission: 'feedback.manage', schema: onlyId }, input, async (me, data) => {
-    const done = await commit(
-      { actorId: me.userId, action: 'platform.feedback.resolved', targetId: data.id },
-      {
-        from: 'audit_logs f',
-        where: `f.id = ? AND f.action = 'feedback.submitted' AND NOT EXISTS (
-          SELECT 1 FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id)`,
-        params: [data.id],
-      },
-      () => [],
-    );
-    if (!done) throw new Refused('This feedback was already resolved.');
-    return { message: 'Marked as resolved.' };
-  });
-}
-
 export async function sendAnnouncement(input: unknown): Promise<Result> {
   const schema = z
     .object({

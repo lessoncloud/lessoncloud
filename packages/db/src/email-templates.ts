@@ -321,6 +321,23 @@ You can request a paid plan again at any time.`,
 {{message}}`,
     button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace/notifications' },
   },
+  {
+    key: 'feedback_reply',
+    group: 'Account',
+    name: 'Reply to feedback',
+    trigger: 'Someone on the admin team replies to feedback a person sent.',
+    variables: [NAME, { key: 'reply', label: 'Reply', sample: 'Thank you for telling us. This is fixed now.' }, { key: 'feedback', label: 'What they wrote', sample: 'The quiz button did nothing when I pressed it.' }, APP],
+    subject: 'A reply to your feedback',
+    heading: 'A reply to your feedback',
+    body: `Hi {{firstName}},
+
+{{reply}}
+
+You wrote:
+
+{{feedback}}`,
+    button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace/notifications' },
+  },
   // ------------------------------------------------------------------ pioneers
   {
     key: 'pioneer_applied',

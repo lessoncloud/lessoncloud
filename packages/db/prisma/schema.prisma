@@ -1216,3 +1216,25 @@ model GuardianConsent {
   @@index([status, requestedAt], map: "ix_consent_list")
   @@map("guardian_consents")
 }
+
+model FeedbackCase {
+  feedbackId String   @id @map("feedback_id") @db.Char(36)
+  ownerId    String?  @map("owner_id") @db.Char(36)
+  priority   String   @default("normal") @db.VarChar(20)
+  updatedAt  DateTime @map("updated_at")
+
+  @@index([ownerId], map: "ix_feedback_case_owner")
+  @@map("feedback_cases")
+}
+
+model FeedbackMessage {
+  id         String   @id @db.Char(36)
+  feedbackId String   @map("feedback_id") @db.Char(36)
+  kind       String   @db.VarChar(20)
+  authorId   String   @map("author_id") @db.Char(36)
+  body       String   @db.Text
+  createdAt  DateTime @map("created_at")
+
+  @@index([feedbackId, createdAt], map: "ix_feedback_message")
+  @@map("feedback_messages")
+}

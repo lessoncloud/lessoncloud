@@ -1,5 +1,6 @@
 import 'server-only';
 import { reportsReady } from '@lessoncloud/db/content-reports';
+import { feedbackCasesReady } from '@lessoncloud/db/feedback-cases';
 import { consentReady } from '@lessoncloud/db/guardian-consent';
 import { ERASURE_DAYS, privacyReady, REPLY_DAYS } from '@lessoncloud/db/privacy';
 import { iso, isoOf, like, maybe, num, read, sql, str, type Row } from './db';
@@ -110,6 +111,8 @@ const PARTS: { name: string; text: string }[] = [
   { name: 'filesModelsAndPictures', text: `SELECT title, mime, status, created_at FROM learning_sources WHERE owner_id = ? ORDER BY created_at, id` },
   { name: 'folders', text: `SELECT title, created_at FROM learning_folders WHERE owner_id = ? ORDER BY created_at, id` },
   { name: 'feedback', text: `SELECT kind, rating, message, answers, page, reply, created_at FROM feedback WHERE user_id = ? ORDER BY created_at, id` },
+  { name: 'feedbackSent', text: `SELECT JSON_UNQUOTE(JSON_EXTRACT(after_state, '$.mood')) AS mood, JSON_UNQUOTE(JSON_EXTRACT(after_state, '$.message')) AS message, JSON_UNQUOTE(JSON_EXTRACT(after_state, '$.page')) AS page, created_at FROM audit_logs WHERE actor_id = ? AND action = 'feedback.submitted' ORDER BY created_at, id` },
+  { name: 'feedbackReplies', text: `SELECT m.body AS reply, m.created_at FROM feedback_messages m JOIN audit_logs f ON f.id = m.feedback_id AND f.action = 'feedback.submitted' WHERE f.actor_id = ? AND m.kind = 'reply' ORDER BY m.created_at, m.id` },
   { name: 'guardianConsent', text: `SELECT route, status, guardian_name, guardian_email, relationship, terms_version, requested_at, decided_at FROM guardian_consents WHERE user_id = ? ORDER BY id` },
   { name: 'reportsSent', text: `SELECT target_type, title, reason, details, status, created_at FROM content_reports WHERE reporter_id = ? ORDER BY created_at, id` },
   { name: 'notifications', text: `SELECT type, payload, read_at, created_at FROM notifications WHERE user_id = ? ORDER BY created_at, id` },
@@ -135,8 +138,8 @@ const readable = (row: Row) =>
 
 /** The file, a few rows at a time, so a long history never has to fit in memory or one answer. */
 export async function* personalData(accountIds: string[]): AsyncGenerator<string> {
-  const [reports, consents] = await Promise.all([reportsReady(), consentReady()]);
-  const parts = PARTS.filter((part) => (reports || part.name !== 'reportsSent') && (consents || part.name !== 'guardianConsent'));
+  const [reports, consents, cases] = await Promise.all([reportsReady(), consentReady(), feedbackCasesReady()]);
+  const parts = PARTS.filter((part) => (reports || part.name !== 'reportsSent') && (consents || part.name !== 'guardianConsent') && (cases || part.name !== 'feedbackReplies'));
   yield `{"about":${JSON.stringify({ from: 'LessonCloud', preparedAt: new Date().toISOString(), howWeUseIt: 'https://lessoncloud.app/privacy' })},"accounts":[`;
   for (const [index, id] of accountIds.entries()) {
     yield index ? ',{' : '{';

@@ -11,7 +11,7 @@ export const REVIEW_DAYS = 90;
 /** Admin access that hasn't been used for this long is worth a question in the review. */
 export const UNUSED_DAYS = 60;
 
-type View = 'platform.user.viewed' | 'platform.workspace.viewed';
+type View = 'platform.user.viewed' | 'platform.workspace.viewed' | 'platform.feedback.viewed';
 
 /** Runs after the page is sent, so looking someone up isn't slower for being recorded. */
 export function recordView(me: AdminSession, action: View, targetId: string): void {

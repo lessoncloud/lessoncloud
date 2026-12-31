@@ -272,3 +272,6 @@ when it stops being true. Never put secrets here.
   gets 403 `GUARDIAN_CONSENT_REQUIRED` everywhere except routes using `authenticateWaiting`. Accounts made before this were not asked and still work.
 - **AI costs (since 2026-12-31):** admin `/ai-costs` reads the credit ledger (`apps/admin-app/server/ai-usage.ts`): credits, not money, because the AI runs on
   our own PC. The admin daily check raises `ai_usage` for unusual use. A new `feature` label or charge key needs a name in `apps/admin-app/lib/ai-features.ts`.
+- **Feedback as support (since 2026-12-31):** a message is the `audit_logs` row `feedback.submitted`; its owner, priority, replies and internal notes are in
+  `feedback_cases` and `feedback_messages` (migration 20, `apps/admin-app/server/feedback.ts`). All three admin roles may reply. What is written stays out of the
+  audit log. The admin sidebar is `position: fixed` on every page (user's request); keep the page content beside it with its left padding.

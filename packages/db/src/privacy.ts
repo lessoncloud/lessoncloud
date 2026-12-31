@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { approvalsReady } from './admin-approvals';
 import { reportsReady } from './content-reports';
+import { feedbackCasesReady } from './feedback-cases';
 import { consentReady } from './guardian-consent';
 import { gatewayQuery, type GatewayParam, type GatewayStatement } from './db-gateway';
 
@@ -75,7 +76,7 @@ interface Person {
 /** `text` as it appears inside a JSON string. */
 const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
 
-function eraseStatements(p: Person, reports: boolean, approvals: boolean, consents: boolean): GatewayStatement[] {
+function eraseStatements(p: Person, reports: boolean, approvals: boolean, consents: boolean, cases: boolean): GatewayStatement[] {
   const me = [p.id];
   // A one-word name can be an ordinary word in a lesson, so only fuller names are replaced in texts.
   const fullName = p.name.length >= 6 && /\s/.test(p.name.trim());
@@ -178,6 +179,13 @@ function eraseStatements(p: Person, reports: boolean, approvals: boolean, consen
           sql('UPDATE content_reports SET reporter_id = NULL, reporter_email = NULL, reporter_key = NULL, details = NULL WHERE reporter_id = ? OR reporter_email = ?', [p.id, p.email]),
           sql('UPDATE content_reports SET title = NULL, link = NULL, details = NULL WHERE owner_id = ?', me),
         ]
+      : []),
+
+    // Replies to their feedback, and the team's notes about it.
+    ...(cases
+      ? ['feedback_messages', 'feedback_cases'].map((t) =>
+          sql(`DELETE FROM ${t} WHERE feedback_id IN (SELECT id FROM audit_logs WHERE actor_id = ? AND action = 'feedback.submitted')`, me),
+        )
       : []),
 
     // Their parent's or guardian's details. That consent was given, and when, stays in platform_events.
@@ -292,8 +300,8 @@ export async function eraseRequest(id: string, detachModel: (sourceId: string) =
   for (const [model] of (models?.rows ?? []) as string[][]) await detachModel(model!);
 
   // One transaction per account, so a large one can't hold up or undo another.
-  const [reports, approvals, consents] = await Promise.all([reportsReady(), approvalsReady(), consentReady()]);
-  for (const person of persons) await gatewayQuery(eraseStatements(person, reports, approvals, consents), { transaction: true });
+  const [reports, approvals, consents, cases] = await Promise.all([reportsReady(), approvalsReady(), consentReady(), feedbackCasesReady()]);
+  for (const person of persons) await gatewayQuery(eraseStatements(person, reports, approvals, consents, cases), { transaction: true });
   const [closed] = await gatewayQuery(
     [
       sql(
