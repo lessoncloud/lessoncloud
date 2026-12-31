@@ -22,6 +22,7 @@
     "./content-reports": "./src/content-reports.ts",
     "./admin-approvals": "./src/admin-approvals.ts",
     "./audit-copy": "./src/audit-copy.ts",
+    "./academy-decisions": "./src/academy-decisions.ts",
     "./plan-requests": "./src/plan-requests.ts",
     "./report-reasons": "./src/report-reasons.ts",
     "./ai-prompts": "./src/ai-prompts.ts",

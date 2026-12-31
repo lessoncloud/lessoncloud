@@ -492,6 +492,23 @@ Day 1 is open now. Your host releases Day 2 when the group is ready.`,
     note: 'The certificate shows completion of this LessonCloud Academy workshop. It isn’t a formal accreditation.',
   },
   {
+    key: 'workshop_cancelled',
+    group: 'Academy',
+    name: 'Workshop cancelled',
+    trigger: 'An administrator cancels a workshop. Goes to the host and everyone who joined and has no certificate yet.',
+    variables: [NAME, WORKSHOP, { key: 'cancelReason', label: 'Reason', sample: 'The venue is closed that week.' }, ACADEMY],
+    subject: '{{workshopName}} is cancelled',
+    heading: 'The workshop is cancelled',
+    body: `Hi {{firstName}},
+
+**{{workshopName}}** won't take place as planned.
+
+{{cancelReason}}
+
+If you have questions, reply to this email.`,
+    button: { label: 'See your workshops', url: '{{academyUrl}}/workshops' },
+  },
+  {
     key: 'workshop_reward',
     group: 'Academy',
     name: 'Host reward',

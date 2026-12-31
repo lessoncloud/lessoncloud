@@ -17,6 +17,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Privacy requests | Track requests about personal data and their deadlines, download a person's data, close an account | Yes | No | No |
 | Feedback | Read, reply, resolve, set an owner and priority, add internal notes | Yes | Yes | Yes |
 | Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download | No |
+| Academy | Workshops, certificates and hosts: edit, cancel, change host, release Day 2, correct or withdraw a certificate, stop someone hosting | Yes | No | No |
 | Announcements | Send to and withdraw from people's notifications | Yes | No | No |
 | Approvals | Approve or decline another administrator's risky changes, withdraw your own | Yes | No | No |
 | AI jobs | Retry, cancel, close stale jobs | Yes | Yes | No |

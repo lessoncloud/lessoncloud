@@ -20,6 +20,7 @@ export type Permission =
   | 'pioneers.read'
   | 'pioneers.manage'
   | 'pioneers.export'
+  | 'academy.manage'
   | 'privacy.manage'
   | 'announcements.manage'
   | 'emails.manage'

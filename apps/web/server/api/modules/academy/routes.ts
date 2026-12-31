@@ -1,5 +1,6 @@
 import { academyOrigin, canEmail, sendTemplateEmail } from '../../lib/emails';
 import { randomInt, randomUUID } from 'node:crypto';
+import { decided } from '@lessoncloud/db/academy-decisions';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import type { AuthPrincipal } from '@lessoncloud/types';
 import { z } from 'zod';
@@ -25,6 +26,10 @@ const dateText = (value: string | null | undefined) =>
   value ? new Date(value + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
 const datesText = (from: string | null | undefined, to: string | null | undefined) =>
   !from ? '' : !to || to === from ? dateText(from) : `${dateText(from)} – ${dateText(to)}`;
+
+/** Everyone in a cancelled workshop sees that it is, wherever its name shows. */
+const CANCELLED = decided('cancelled', 'w.id');
+const TITLE = `CONCAT(w.title,IF(${CANCELLED},' (cancelled)',''))`;
 
 /** What a workshop email says about the workshop. */
 async function workshopFacts(workshopId: string) {
@@ -121,11 +126,14 @@ async function hostAccess(p: AuthPrincipal) {
     {
       sql: `SELECT
  EXISTS(SELECT 1 FROM pioneers WHERE user_id=? AND status='approved'),
- EXISTS(SELECT 1 FROM platform_access WHERE user_id=? AND role='PlatformAdmin' AND revoked_at IS NULL)`,
-      params: [p.userId, p.userId],
+ EXISTS(SELECT 1 FROM platform_access WHERE user_id=? AND role='PlatformAdmin' AND revoked_at IS NULL),
+ (SELECT ${decided('stopped', 'u.id')} FROM users u WHERE u.id=?)`,
+      params: [p.userId, p.userId, p.userId],
     },
   ]);
-  const [member, admin] = result?.rows?.[0] ?? [];
+  const [member, admin, stopped] = result?.rows?.[0] ?? [];
+  // An administrator can stop someone from hosting, whatever else allows it.
+  if (Number(stopped) === 1) return { pioneer: false, trainer: false };
   const pioneer = Number(member) === 1;
   return {
     pioneer,
@@ -197,7 +205,7 @@ async function profile(p: AuthPrincipal): Promise<Profile> {
   const { trainer: canHost, pioneer } = await hostAccess(p);
   const [courses, roster] = await gatewayQuery([
     {
-      sql: `SELECT w.id,w.title,w.day_no,CAST(a.records AS CHAR),a.certificate_id,
+      sql: `SELECT w.id,${TITLE},w.day_no,CAST(a.records AS CHAR),a.certificate_id,
         DATE_FORMAT(a.completed_at,'%Y-%m-%d')
       FROM academy_progress a JOIN academy_workshops w ON w.id=a.workshop_id
       WHERE a.user_id=? AND w.pathway=? ORDER BY a.updated_at DESC`,
@@ -206,7 +214,7 @@ async function profile(p: AuthPrincipal): Promise<Profile> {
     ...(canHost
       ? [
           {
-            sql: `SELECT w.id,w.title,w.code,w.day_no,w.accepting,u.full_name,
+            sql: `SELECT w.id,${TITLE},w.code,w.day_no,w.accepting,u.full_name,
       DATE_FORMAT(a.joined_at,'%Y-%m-%d %H:%i'),DATE_FORMAT(a.updated_at,'%Y-%m-%d %H:%i'),
       JSON_LENGTH(a.records),DATE_FORMAT(a.completed_at,'%Y-%m-%d %H:%i'),a.user_id,
       EXISTS(SELECT 1 FROM credit_transactions c WHERE c.user_id=w.host_id AND c.event_key=CONCAT('workshop-reward:',w.id)),
@@ -323,7 +331,7 @@ export async function academyRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
               JOIN users u ON u.id=a.user_id AND u.status='active'
               SET a.certificate_id=?,a.recipient=u.full_name,a.completed_at=UTC_TIMESTAMP(3),a.updated_at=UTC_TIMESTAMP(3)
               WHERE w.id=? AND w.host_id=? AND w.pathway=? AND w.day_no=2
-              AND a.user_id=? AND a.user_id<>w.host_id AND a.certificate_id IS NULL`,
+              AND a.user_id=? AND a.user_id<>w.host_id AND a.certificate_id IS NULL AND NOT ${CANCELLED}`,
             params: [certificate, input.id, p.userId, pathway, input.attendee],
           });
           await emailCompletion(env, input.id, input.attendee, certificate, rewarded);
@@ -372,7 +380,7 @@ export async function academyRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
         const update = { day2: 'day_no=2', open: 'accepting=1', close: 'accepting=0' }[input.command];
         const [r] = await gatewayQuery([
           {
-            sql: `UPDATE academy_workshops SET ${update} WHERE id=? AND host_id=? AND pathway=?`,
+            sql: `UPDATE academy_workshops w SET w.${update} WHERE w.id=? AND w.host_id=? AND w.pathway=? AND NOT ${CANCELLED}`,
             params: [input.id, p.userId, pathway],
           },
         ]);
@@ -397,7 +405,7 @@ export async function academyRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
           [
             {
               sql: `INSERT IGNORE INTO academy_progress (workshop_id,user_id,records)
-          SELECT id,?,JSON_ARRAY() FROM academy_workshops WHERE code=? AND pathway=? AND accepting=1 AND host_id<>?`,
+          SELECT w.id,?,JSON_ARRAY() FROM academy_workshops w WHERE w.code=? AND w.pathway=? AND w.accepting=1 AND w.host_id<>? AND NOT ${CANCELLED}`,
               params: [p.userId, input.code, pathway, p.userId],
             },
             {
@@ -430,7 +438,7 @@ export async function academyRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
         SET a.records=JSON_ARRAY_APPEND(a.records,'$',CAST(? AS JSON)),a.updated_at=UTC_TIMESTAMP(3)
         ${final ? ',a.certificate_id=?,a.recipient=u.full_name,a.completed_at=UTC_TIMESTAMP(3)' : ''}
         WHERE a.workshop_id=? AND a.user_id=? AND u.tenant_id=? AND u.status='active'
-        AND w.pathway=? AND w.day_no>=? AND JSON_LENGTH(a.records)=? AND a.certificate_id IS NULL`,
+        AND w.pathway=? AND w.day_no>=? AND JSON_LENGTH(a.records)=? AND a.certificate_id IS NULL AND NOT ${CANCELLED}`,
         params: [
           JSON.stringify({ ...input.answer, saved: new Date().toISOString() }),
           ...(certificate ? [certificate] : []),
@@ -447,7 +455,7 @@ export async function academyRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
         const [saved] = await gatewayQuery([write]);
         if (!saved?.affectedRows)
           throw new ConflictError(
-            'Your progress changed or Day 2 is locked. Refresh your profile to resume.',
+            'Your progress changed, Day 2 is locked or the workshop was cancelled. Refresh your profile to resume.',
           );
       }
       return { id: input.id, certificate };
@@ -459,7 +467,7 @@ export async function academyRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
     if (!(await available())) throw new NotFoundError('Certificate');
     const [r] = await gatewayQuery([
       {
-        sql: `SELECT a.recipient,DATE_FORMAT(a.completed_at,'%Y-%m-%d'),w.pathway
+        sql: `SELECT a.recipient,DATE_FORMAT(a.completed_at,'%Y-%m-%d'),w.pathway,${decided('withdrawn', 'a.certificate_id')}
       FROM academy_progress a JOIN academy_workshops w ON w.id=a.workshop_id
       WHERE a.certificate_id=? AND a.completed_at IS NOT NULL AND w.pathway=?`,
         params: [input.id, pathway],
@@ -467,6 +475,8 @@ export async function academyRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
     ]);
     const row = r?.rows?.[0];
     if (!row) throw new NotFoundError('Certificate');
+    // Says so, rather than "not found", to whoever was given the link. Without the person's name.
+    if (Number(row[3]) === 1) return { withdrawn: true };
     return { name: row[0], date: row[1], pathway: row[2] };
   });
 }

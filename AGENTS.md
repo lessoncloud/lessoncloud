@@ -282,3 +282,6 @@ when it stops being true. Never put secrets here.
   (`WINDOWS-BACKUP-SETUP.md`). Before this no backup existed in the project. The System page and the admin daily check watch it.
 - **Analytics (since 2026-12-31):** admin `/analytics` (`apps/admin-app/server/analytics.ts`) reads what already exists. A `sessions` row is made at each sign-in and renewal and is
   the only record of the days someone used LessonCloud: never purge old rows without replacing that. A Pioneer's free Plus is not a paid plan.
+- **Academy in the admin portal (since 2026-12-31):** admin `/academy` manages workshops, certificates and hosts. Cancelled workshops, withdrawn certificates and stopped hosts are
+  audit events (`packages/db/src/academy-decisions.ts`, newest wins), checked by every web Academy route: a new route that changes or shows one must call `decided()`. Never move a
+  workshop to another host after its reward was paid: the ledger key is unique per person, so it would pay again.

@@ -14,6 +14,14 @@ export default async function Credential({ params }: { params: Promise<{ id: str
   if (!response?.ok)
     return <p>Certificate verification is temporarily unavailable. Please try again later.</p>;
   const certificate = await response.json();
+  if (certificate.withdrawn)
+    return (
+      <article className="rounded-2xl border px-4 py-10 text-center">
+        <h1 className="text-2xl font-bold">This certificate is no longer valid</h1>
+        <p className="mt-3">LessonCloud Academy has withdrawn it. If you think that’s a mistake, write to support@lessoncloud.app.</p>
+        <p className="mt-6 break-all font-mono text-xs">{id}</p>
+      </article>
+    );
   if (certificate.pathway !== pathway) notFound();
   return (
     <>

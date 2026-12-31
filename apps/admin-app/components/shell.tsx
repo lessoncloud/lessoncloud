@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, BookOpen, Building2, ChartColumn, CheckCheck, Coins, Compass, CreditCard, ExternalLink, FileLock2, Flag, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, Power, ScrollText, Search, Server, ShieldCheck, UserCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, Building2, ChartColumn, CheckCheck, Coins, Compass, CreditCard, ExternalLink, FileLock2, Flag, Gauge, GraduationCap, History, LogOut, Mail, Megaphone, Menu, MessageSquare, Power, ScrollText, Search, Server, ShieldCheck, UserCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
 import { can, ROLE_LABEL, type Permission, type PlatformRole } from '@/lib/permissions';
 import { endSession, keepAlive } from '@/server/auth-actions';
 import { search, type SearchResults } from '@/server/actions';
@@ -30,6 +30,7 @@ const NAV: { title: string; items: Item[] }[] = [
       { href: '/privacy', label: 'Privacy requests', icon: FileLock2, permission: 'privacy.manage' },
       { href: '/consents', label: 'Student consent', icon: UserCheck, permission: 'privacy.manage' },
       { href: '/pioneers', label: 'Pioneers', icon: Compass, permission: 'pioneers.read' },
+      { href: '/academy', label: 'Academy', icon: GraduationCap, permission: 'academy.manage' },
       { href: '/announcements', label: 'Announcements', icon: Megaphone, permission: 'announcements.manage' },
       { href: '/emails', label: 'Emails', icon: Mail, permission: 'emails.manage' },
     ],
