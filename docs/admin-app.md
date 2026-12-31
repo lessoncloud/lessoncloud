@@ -7,6 +7,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Page | For | Administrators | Moderators | Support |
 | --- | --- | --- | --- | --- |
 | Overview | What needs attention, growth, AI job health | Yes | Yes | Yes, without AI job or report alerts |
+| Analytics | Who joins, stays and pays, and how institutions are doing | Yes | No | No |
 | Workspaces | Add an institution, invite people, suspend, restore | Yes | View only | View only |
 | Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No | View and sign people out only |
 | Plans | Requests for a paid plan, plans that end soon, everyone on a paid plan; activate, renew, set an end date | Yes | No | No |

@@ -280,3 +280,5 @@ when it stops being true. Never put secrets here.
   sign-up or public-sharing paths must respect them (`aiConfig`, `assertFeatureOn`, the route list). They act without a second approval, on purpose: they are for emergencies.
 - **Backups (since 2026-12-31):** `cpanel/gateway/worker/backup.php` runs daily on the database PC and records in `backup_runs`; it must be set up there by hand
   (`WINDOWS-BACKUP-SETUP.md`). Before this no backup existed in the project. The System page and the admin daily check watch it.
+- **Analytics (since 2026-12-31):** admin `/analytics` (`apps/admin-app/server/analytics.ts`) reads what already exists. A `sessions` row is made at each sign-in and renewal and is
+  the only record of the days someone used LessonCloud: never purge old rows without replacing that. A Pioneer's free Plus is not a paid plan.
