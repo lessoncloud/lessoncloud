@@ -2,20 +2,14 @@
 import { WorkspaceQuestions } from '../../../components/workspace-questions';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
 import { ErrorNote } from '../../../components/ui/feedback';
 import { ApiRequestError, apiFetch } from '../../../lib/api';
-import { rememberMemberships, type Membership } from '../../../lib/session';
+import { openNewWorkspace } from '../../../lib/session';
 import { TermsAgreement } from '../../../components/legal/terms-agreement';
 
-interface CompleteResponse {
-  readonly user?: { readonly tenants: readonly Membership[] };
-}
-
 export function GoogleWorkspaceForm({ next }: { next: string }) {
-  const router = useRouter();
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -24,13 +18,14 @@ export function GoogleWorkspaceForm({ next }: { next: string }) {
     setBusy(true);
     setError(null);
     try {
-      const result = await apiFetch<CompleteResponse>('/auth/google/complete', {
+      await apiFetch('/auth/google/complete', {
         method: 'POST',
+        skipRefresh: true,
         body: Object.fromEntries(new FormData(event.currentTarget)),
       });
-      if (result.user?.tenants) rememberMemberships(result.user.tenants);
-        router.replace(next);
+      openNewWorkspace(next);
     } catch (caught) {
+      setBusy(false);
       const apiError = caught as ApiRequestError;
       setError({
         message:
@@ -39,8 +34,6 @@ export function GoogleWorkspaceForm({ next }: { next: string }) {
             : apiError.message,
         code: apiError.code,
       });
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -68,7 +61,7 @@ export function GoogleWorkspaceForm({ next }: { next: string }) {
             type="submit"
             disabled={busy}
           >
-            {busy ? 'Creating…' : 'Create personal space'}
+            {busy ? 'Creating…' : 'Create account'}
           </button>
         )}
       </WorkspaceQuestions>

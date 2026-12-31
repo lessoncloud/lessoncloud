@@ -42,7 +42,7 @@ export function LearningSettings() {
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <LearningLayout title="Settings" description="Account and workspace preferences" hideHeading>
+    <LearningLayout title="Settings" description="Account preferences" hideHeading>
       <div className="learning-settings-content">
         <nav aria-label="Settings">
           {sections.map(({ id, title, icon: Icon, href, disabled }) => disabled ? (
@@ -75,9 +75,9 @@ export function LearningSettings() {
                 <p>{session?.user.email}</p>
                 <p>
                   {profile
-                    ? profile.persona === 'teacher'
-                      ? `Teacher · ${profile.workspace.name}`
-                      : `Learner · ${profile.workspace.name}`
+                    ? [profile.persona === 'teacher' ? 'Teacher' : 'Learner',
+                       profile.workspace.kind === 'organization' && profile.workspace.name]
+                        .filter(Boolean).join(' · ')
                     : 'Loading your role…'}
                 </p>
               </div>

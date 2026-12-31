@@ -198,10 +198,10 @@ export function LoginForm({
               <div className="space-y-4">
                 <div>
                   <h2 className="font-medium leading-[1.1] tracking-[-0.021em] text-ink text-2xl">
-                    Choose a workspace
+                    Choose an account
                   </h2>
                   <p className="text-[12px] tracking-[0.01em] text-ink-faint mt-1.5">
-                    {email} belongs to {tenants.length}. You can switch later from the header.
+                    {email} has {tenants.length} accounts. You can switch later from your account menu.
                   </p>
                 </div>
 
@@ -251,7 +251,7 @@ export function LoginForm({
                     Sign in
                   </h1>
                   <p className="text-[12px] tracking-[0.01em] text-ink-faint mt-1.5">
-                    Continue to your workspace
+                    Continue to LessonCloud
                   </p>
                 </div>
 

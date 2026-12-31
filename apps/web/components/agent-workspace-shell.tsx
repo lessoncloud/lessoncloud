@@ -61,7 +61,7 @@ import { recordRoute } from '../lib/return-path';
 import { usePioneer } from '../lib/use-pioneer';
 const groups = [
   {
-    title: 'Workspace',
+    title: 'Learning',
     items: [
       { href: '/workspace', label: 'Home', icon: House },
       { href: '/workspace/lessons', label: 'My lessons', icon: BookOpen },
@@ -283,7 +283,7 @@ export function AgentWorkspaceShell({
     ];
   const assetPage = /^\/workspace\/(admin|analytics|audit)(?:\/|$)/.test(pathname);
   const navGroups = assetPage
-    ? [{ title: 'Asset workspace', items: assetItems.filter((i) => can(i.permission)) }]
+    ? [{ title: 'Assets', items: assetItems.filter((i) => can(i.permission)) }]
     : learningGroups;
   const selected =
     [
@@ -325,7 +325,7 @@ export function AgentWorkspaceShell({
                   ? 'Lesson playground'
                   : pathname.includes('/lessons/')
                     ? 'Learning session'
-                    : 'Workspace');
+                    : 'Learning');
   // On a short screen the current page's link can be below the fold of the menu.
   useEffect(() => {
     aside.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
@@ -365,7 +365,7 @@ export function AgentWorkspaceShell({
       group.items.some((item) =>
         isWorkspaceNavItemCurrent(pathname, searchParams.toString(), item.href),
       ),
-    )?.title ?? (assetPage ? 'Admin' : 'Workspace');
+    )?.title ?? (assetPage ? 'Admin' : 'Learning');
   const roleLabel = !profile
     ? 'Loading access…'
     : profile.workspace.kind === 'organization' && can('tenant:manage-users')
@@ -377,7 +377,7 @@ export function AgentWorkspaceShell({
     ...learningGroups.flatMap((group) =>
       group.items.map((item) => ({ href: item.href, label: item.label, icon: item.icon, group: group.title, keywords: 'detail' in item ? String(item.detail) : undefined })),
     ),
-    { href: '/workspace?history=1', label: 'Chat history', icon: History, group: 'Workspace' },
+    { href: '/workspace?history=1', label: 'Chat history', icon: History, group: 'Learning' },
     { href: '/workspace/notifications', label: 'Notifications', icon: Bell, group: 'Account' },
     { href: '/workspace/help', label: 'Help and support', icon: CircleHelp, group: 'Account' },
     { href: '/workspace/docs', label: 'Docs', icon: BookText, group: 'Account' },
@@ -477,7 +477,7 @@ export function AgentWorkspaceShell({
               <Send size={16} />
             </span>
             <strong>Invite your team</strong>
-            <p>Bring other teachers into this workspace to build and share lessons together.</p>
+            <p>Invite other teachers to build and share lessons together.</p>
             <Link href="/workspace/admin" onClick={closeNav}>
               Invite people
             </Link>
@@ -504,9 +504,9 @@ export function AgentWorkspaceShell({
             </Link>
           )}
           {assetPage && (
-            <Link href="/workspace" aria-label="Learning workspace" onClick={closeNav}>
+            <Link href="/workspace" aria-label="Learning" onClick={closeNav}>
               <BookOpen size={18} strokeWidth={1.5} />
-              <span>Learning workspace</span>
+              <span>Learning</span>
               <ArrowUpRight size={14} className="agent-footer-out" />
             </Link>
           )}
@@ -570,7 +570,7 @@ export function AgentWorkspaceShell({
                   <img className="agent-pioneer-badge" src="/pioneers/pioneer-badge.webp" alt="Pioneer" title={`Pioneer #${pioneer.data.number}`} width={16} height={16} />
                 )}
               </strong>
-              <small>{profile?.workspace.name ?? roleLabel}</small>
+              <small>{profile?.workspace.kind === 'organization' ? profile.workspace.name : roleLabel}</small>
             </span>
           </summary>
           <div
@@ -592,33 +592,35 @@ export function AgentWorkspaceShell({
             <Link href="/workspace/settings?section=billing" className="acct-link-card" aria-label="Plan and billing">
               <CreditBalance />
             </Link>
-            <div className="acct-card acct-ws">
-              <div>
-                <span className="acct-kicker">Current workspace</span>
-                <strong>{profile?.workspace.name ?? 'Your workspace'}</strong>
-                <span className="acct-sub">
-                  {roleLabel} · {profile?.workspace.kind === 'organization' ? 'Organization' : 'Personal'}
-                </span>
+            {(memberships.length > 1 || profile?.workspace.kind === 'organization') && (
+              <div className="acct-card acct-ws">
+                <div>
+                  <span className="acct-kicker">Current account</span>
+                  <strong>{profile?.workspace.kind === 'organization' ? profile.workspace.name : 'Personal account'}</strong>
+                  <span className="acct-sub">
+                    {roleLabel} · {profile?.workspace.kind === 'organization' ? 'Organization' : 'Personal'}
+                  </span>
+                </div>
+                {memberships.length > 1 && (
+                  <label className="acct-switch" title="Switch account">
+                    <ArrowLeftRight size={15} aria-hidden />
+                    <select
+                      aria-label="Switch account"
+                      value={session?.tenant.id}
+                      onChange={(e) =>
+                        void switchTenant(e.target.value).catch((e) => setError(e.message))
+                      }
+                    >
+                      {memberships.map((m) => (
+                        <option value={m.id} key={m.id}>
+                          {m.id === profile?.workspace.id ? profile.workspace.name : m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
-              {memberships.length > 1 && (
-                <label className="acct-switch" title="Switch workspace">
-                  <ArrowLeftRight size={15} aria-hidden />
-                  <select
-                    aria-label="Switch workspace"
-                    value={session?.tenant.id}
-                    onChange={(e) =>
-                      void switchTenant(e.target.value).catch((e) => setError(e.message))
-                    }
-                  >
-                    {memberships.map((m) => (
-                      <option value={m.id} key={m.id}>
-                        {m.id === profile?.workspace.id ? profile.workspace.name : m.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
+            )}
             <hr />
             <Link href={settings.href} role="menuitem">
               <Settings size={15} /> Settings
@@ -632,7 +634,7 @@ export function AgentWorkspaceShell({
             </Link>
             {can('tenant:manage-users') && (
               <Link href="/workspace/admin" role="menuitem">
-                <Users size={15} /> Manage workspace
+                <Users size={15} /> Manage members
               </Link>
             )}
             {can('audit:view') && (
@@ -673,7 +675,7 @@ export function AgentWorkspaceShell({
             {error && <p role="alert">{error}</p>}
             <p className="acct-legal">
               <Link href="/terms">Terms</Link> · <Link href="/privacy">Privacy</Link> ·{' '}
-              <Link href="/brand">Brand</Link>
+              <Link href="/brand">Brand</Link> · <Link href="/contact">Contact us</Link>
             </p>
           </div>
         </details>

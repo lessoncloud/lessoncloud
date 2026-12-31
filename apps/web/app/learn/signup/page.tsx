@@ -3,6 +3,7 @@ import { WorkspaceQuestions } from '../../../components/workspace-questions';
 import { NewPasswordField } from '../../../components/new-password-field';
 import { useClientReady } from '../../../lib/use-client-ready';
 import Link from 'next/link';
+import { openNewWorkspace } from '../../../lib/session';
 import { safeNextPath } from '../../../lib/safe-next-path';
 import { useState } from 'react';
 import { apiFetch } from '../../../lib/api';
@@ -39,8 +40,7 @@ export default function IndividualSignup() {
       method: 'POST',
       body: { ...body, ...(emailCode ? { emailCode } : {}) },
     });
-    localStorage.setItem('void-workspace-mode', 'learning');
-    location.assign(next);
+    openNewWorkspace(next);
   }
 
   /** Emails a code; with email delivery off (local development) creates the account directly. */
@@ -130,7 +130,7 @@ export default function IndividualSignup() {
           </Link>
         </div>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          Start your own learning space
+          Create your account
         </h1>
         <p className="text-ink-dim">
           Your personal agent, lessons and private model library. Choose how you want to use your

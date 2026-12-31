@@ -12,7 +12,7 @@ import { safeNextPath } from '../../../lib/server-session';
 import { GoogleWorkspaceForm } from './workspace-form';
 
 export const metadata = {
-  title: 'Create your workspace — LessonCloud',
+  title: 'Finish signing up — LessonCloud',
 };
 
 export default async function GoogleWorkspacePage({
@@ -32,10 +32,10 @@ export default async function GoogleWorkspacePage({
         </div>
         <div className="rounded-card border border-hairline bg-surface px-6 py-6 shadow-panel">
           <h1 className="text-2xl font-medium leading-[1.1] tracking-[-0.021em] text-ink">
-            Create your workspace
+            Finish signing up
           </h1>
           <p className="mt-1.5 text-[12px] tracking-[0.01em] text-ink-faint">
-            Set up your personal teaching or learning space.
+            Tell us how you’ll use LessonCloud.
           </p>
           <GoogleWorkspaceForm next={next} />
         </div>

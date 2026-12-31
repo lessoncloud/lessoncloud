@@ -124,7 +124,7 @@ export function LearningLanding() {
       </section>
       <section className="join">
         <h2>What will your class explore?</h2>
-        <Link className="primary" href="/learn/signup">Create a free workspace <ArrowRight size={18}/></Link>
+        <Link className="primary" href="/learn/signup">Create a free account <ArrowRight size={18}/></Link>
       </section>
       <MarketFooter/>
     </main>

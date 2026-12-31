@@ -19,14 +19,14 @@ function Shell({ children, initialPath }: ShellProps) {
   if (isLoading || status === 401)
     return (
       <main id="main">
-        <Splash label="Opening your workspace…" />
+        <Splash label="Opening LessonCloud…" />
       </main>
     );
   if (!session)
     return (
       <main id="main" className="workspace-session">
         <ErrorNote
-          message="Your workspace could not be opened."
+          message="We couldn’t load your account."
           hint={
             status && status >= 500
               ? 'LessonCloud can’t reach its database right now. Your saved work is safe, and you are still signed in. Try again in a few minutes.'

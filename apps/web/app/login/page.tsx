@@ -25,7 +25,7 @@ const LOCAL_DEMO: DemoAccounts = {
     { email: 'assessor@aurora.dev', role: 'Assessor — reviews and publishes' },
     { email: 'admin@aurora.dev', role: 'Tenant admin — team and settings' },
     { email: 'viewer@aurora.dev', role: 'Viewer — read-only marketplace' },
-    { email: 'priya@void-space.dev', role: 'Member of two workspaces' },
+    { email: 'priya@void-space.dev', role: 'Two accounts' },
   ],
 };
 

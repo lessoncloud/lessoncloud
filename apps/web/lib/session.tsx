@@ -20,6 +20,7 @@ import type { Permission, Role } from '@lessoncloud/types';
 
 import { apiFetch, refreshSession } from './api';
 import { reshuffleQuickstarts } from './quickstarts';
+import { safeNextPath } from './safe-next-path';
 import type { Membership, SessionTenant, SessionView } from './session-types';
 
 export type { Membership, SessionTenant, SessionView };
@@ -62,6 +63,17 @@ export function forgetCachedSession(): void {
   } catch {
     // Storage can be blocked (private mode); there is then nothing to forget.
   }
+}
+
+/** Start with a fresh query client so an anonymous /auth/me response cannot win after signup. */
+export function openNewWorkspace(next: string) {
+  forgetCachedSession();
+  try {
+    localStorage.setItem('void-workspace-mode', 'learning');
+  } catch {
+    // Cookies are sufficient for sign-in even when browser storage is unavailable.
+  }
+  window.location.replace(safeNextPath(next));
 }
 
 function readCachedSession(): SessionView | null {
@@ -214,7 +226,8 @@ export function SessionProvider({
   const value: SessionContextValue = {
     session: query.data ?? undefined,
     memberships,
-    isLoading: query.isLoading,
+    // A public page can cache null. React Query treats its first required check as a refetch.
+    isLoading: query.isLoading || (requireAuth && query.data === null && query.isFetching),
     error: query.error,
     can: (permission) => query.data?.user.permissions.includes(permission) ?? false,
     hasRole: (role) => query.data?.user.roles.includes(role) ?? false,

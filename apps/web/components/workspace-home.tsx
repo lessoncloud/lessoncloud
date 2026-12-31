@@ -307,7 +307,7 @@ export function WorkspaceHome() {
           </button>
         </form>
         <p className="home-hint" aria-live="polite">
-          {busy ? 'Opening your workspace…' : 'Name a topic and a class. Press Enter to start.'}
+          {busy ? 'Opening Leo…' : 'Name a topic and a class. Press Enter to start.'}
         </p>
         <AiNote className="home-ai-note" />
       </section>
