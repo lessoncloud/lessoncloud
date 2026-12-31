@@ -9,7 +9,8 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Overview | What needs attention, growth, AI job health | Yes | Yes |
 | Workspaces | Add an institution, invite people, suspend, restore | Yes | View only |
 | Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No |
-| Public lessons | Review, take down, and allow a taken-down lesson to be public again | Yes | Yes |
+| Reports | What people reported about public lessons, simulations and 3D models; take down or dismiss | Yes | Yes |
+| Public content | Public lessons and simulations: review, take down, and allow again | Yes | Yes |
 | Privacy requests | Track requests about personal data and their deadlines, download a person's data, close an account | Yes | No |
 | Feedback | Read and resolve | Yes | Yes |
 | Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download |
@@ -88,6 +89,7 @@ Every administrator who has finished setup is emailed when:
 | Part of the daily job failed | the daily job itself |
 | The daily job didn't finish in 26 hours | this portal's own daily check, `/api/cron/checks`, at 05:00 UTC |
 | Sign-ins blocked, or over 15 failed in 15 minutes | this portal's sign-in |
+| Someone reported public content | the web app, when a new report is saved |
 
 Each kind is sent once per quiet period (3 to 20 hours) and recorded in the audit log. The wording is the *Alert for administrators* email. The code is `packages/db/src/team-alerts.ts`.
 
@@ -102,11 +104,19 @@ Needs migration 15. Requests arrive by email at support@lessoncloud.app; log eac
 - **Close the account.** *Schedule deletion* emails the person and waits 14 days; cancel any time before. The web app's daily job then closes it, so it needs `CRON_SECRET` there. A run that fails is tried again the next day and raises the daily job alert. People with admin access, and the only administrator of an institution others still use, must be dealt with first.
 - **After closing.** Personal data is deleted or anonymised. Credit and audit records stay without the name, and the request keeps only its dates. Database backups, the AI service's own logs and email mailboxes are outside this and follow their own retention. Uploaded 3D models are unlinked in model storage, which doesn't delete the file itself.
 
+## Reports
+
+Needs migration 16; until it is run, the Report form points people to support@lessoncloud.app and nothing is saved. Anyone can report a lesson that is public on Discover, or a simulation or 3D model behind a public link, without an account. The same person counts once per item, and there are limits on how many reports one person can send in a day and one item can collect.
+
+- **Take down** makes the item private and closes its open reports. **Dismiss** closes the reports and leaves the item public. Signed-in reporters are told the outcome in their notifications; the author never sees who reported.
+- **A simulation or 3D model taken down** loses its public link and its public listing, and its author can't share it again until someone allows it. Lessons that already use it aren't changed. A copy is a new item and isn't blocked.
+- The code is `packages/db/src/content-reports.ts` and `server/reports.ts`. Every path that shares a simulation or model publicly must call `assertSharingAllowed` in the web app's `model-shares.ts`.
+
 ## Known limits
 
 - Someone who set up with only a passkey can add more passkeys, but needs a reset by another administrator to switch to an authenticator app.
 - Suspending or signing someone out ends their web session, but a web access token already issued works for up to 15 minutes.
 - **Credits:** added credits stay until used and are kept on top of the monthly allowance; if this month's top-up is still due, it is applied first. Removing never takes a balance below zero. The person is notified (and emailed) when credits are added, not when they are removed. Nobody can change their own credits, and every change keeps its reason in the audit log and in the account's credit history.
 - Someone on the admin team can't be suspended until their admin access is removed.
-- Taking a lesson down covers all its public versions, takes back credits refilled for it, and stops its author making it public again until someone chooses **Allow publishing** (Public lessons > Taken down). A copy of the lesson is a new lesson and isn't blocked; suspend the account if that matters.
+- Taking a lesson down covers all its public versions, takes back credits refilled for it, and stops its author making it public again until someone chooses **Allow publishing** (Public content > Show: lessons taken down). A copy of the lesson is a new lesson and isn't blocked; suspend the account if that matters.
 - Invitations are links to send yourself; the platform has no outgoing email.

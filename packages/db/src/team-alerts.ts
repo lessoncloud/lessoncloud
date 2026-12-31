@@ -47,6 +47,12 @@ export const ALERTS = {
     message: 'At least one request about someone’s personal data is close to, or past, the date the privacy policy promises.',
     path: '/privacy',
   },
+  content_reported: {
+    quietHours: 3,
+    title: 'Someone reported public content',
+    message: 'A public lesson, simulation or 3D model was reported. Review it, starting with anything unsafe for students.',
+    path: '/reports',
+  },
   admin_signin: {
     quietHours: 6,
     title: 'Admin sign-ins are being blocked',

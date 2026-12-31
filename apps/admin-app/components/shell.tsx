@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, BookOpen, Building2, Compass, ExternalLink, FileLock2, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, ScrollText, Search, Server, ShieldCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, Building2, Compass, ExternalLink, FileLock2, Flag, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, ScrollText, Search, Server, ShieldCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
 import { can, ROLE_LABEL, type Permission, type PlatformRole } from '@/lib/permissions';
 import { endSession, keepAlive } from '@/server/auth-actions';
 import { search, type SearchResults } from '@/server/actions';
@@ -22,7 +22,8 @@ const NAV: { title: string; items: Item[] }[] = [
   {
     title: 'Content and support',
     items: [
-      { href: '/lessons', label: 'Public lessons', icon: BookOpen, permission: 'content.read' },
+      { href: '/reports', label: 'Reports', icon: Flag, permission: 'content.read' },
+      { href: '/lessons', label: 'Public content', icon: BookOpen, permission: 'content.read' },
       { href: '/feedback', label: 'Feedback', icon: MessageSquare, permission: 'feedback.read' },
       { href: '/privacy', label: 'Privacy requests', icon: FileLock2, permission: 'privacy.manage' },
       { href: '/pioneers', label: 'Pioneers', icon: Compass, permission: 'pioneers.read' },

@@ -9,9 +9,11 @@ import { APPLIED, commit, eventStatement, maybe, read, sql, stamp, str, transact
 import { env } from './env';
 import { deletePasskey } from './passkeys';
 import { AUDIENCES, LESSON_ALLOWED, LESSON_TAKEN_DOWN, searchEverything, STILL_TAKEN_DOWN, TAKEN_DOWN_FROM, type Audience } from './queries';
+import { resolveReports } from './reports';
 import { Refused, run, type Result } from './run';
 import { aiPrompt, checkPrompt, PROMPT_LIMIT } from '@lessoncloud/db/ai-prompts';
 import { keepBuiltIn, promptHash } from '@lessoncloud/db/ai-prompt-store';
+import { reportsReady } from '@lessoncloud/db/content-reports';
 import { ERASED_DOMAIN } from '@lessoncloud/db/privacy';
 import { emailTemplate, sampleValues } from '@lessoncloud/db/email-templates';
 import { forgetEmailOverrides, mailConfigured, sendTemplateEmail } from './mail';
@@ -296,6 +298,7 @@ export async function takeDownLesson(input: unknown): Promise<Result> {
     const tenantId = str(lesson.tenant_id);
     const ownerId = str(lesson.owner_id);
     const planId = str(lesson.plan_id);
+    const reports = await reportsReady();
     const refilled = refills.some((row) => row.status === 'released');
     const done = await commit(
       {
@@ -318,6 +321,7 @@ export async function takeDownLesson(input: unknown): Promise<Result> {
             WHERE plan_id = ? AND visibility = 'public' AND ${APPLIED}`,
           [new Date().toISOString(), planId, event],
         ),
+        ...resolveReports(reports, { sql: 'SELECT ? UNION SELECT id FROM lesson_plan_releases WHERE plan_id = ?', params: [data.id, planId] }, 'removed', me.userId, event),
         workspaceAudit(event, {
           tenantId,
           action: 'lesson.license_withdrawn',

@@ -88,7 +88,7 @@ const sections: LegalSection[] = [
           </tr>
           <tr>
             <td>Feedback and support</td>
-            <td>Messages, ratings and feedback you send us, and our replies.</td>
+            <td>Messages, ratings, feedback and content reports you send us, and our replies.</td>
           </tr>
           <tr>
             <td>Connected accounts</td>

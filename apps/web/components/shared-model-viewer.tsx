@@ -10,6 +10,7 @@ import { API_PUBLIC_BASE, apiFetch } from '../lib/api';
 import { Wordmark } from './market-shell';
 import { LazyAnnotationFrame } from './lazy-annotation-frame';
 import { Notice } from './learning-ui';
+import { ReportContent } from './report-content';
 import { LoadingState } from './orbit-loader';
 import { ArQrDialog, arPlatform, launchAr, sharedModelUrl } from './model-ar';
 
@@ -50,6 +51,7 @@ export function SharedModelViewer({ code }: { code: string }) {
           <Wordmark />
         </Link>
         <strong>{model.data ? title : ''}</strong>
+        {model.data && <ReportContent target={{ code }} title={title} />}
         <button
           type="button"
           className="shared-model-ar"

@@ -5,6 +5,7 @@ import { usePublicLessons } from '../lib/use-public-lessons';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Compass, ArrowUpRight, Search } from 'lucide-react';
+import { ReportContent } from './report-content';
 import { LessonCover } from './lesson-cover';
 import { apiFetch } from '../lib/api';
 import { LearningLayout, Notice, action, control, ListLoading, primaryAction } from './learning-ui';
@@ -78,8 +79,9 @@ export function LessonDiscovery() {
                 <p className="mt-3 text-xs text-ink-dim">
                   {l.durationMinutes} min · {l.audience} · {l.authorLabel}
                 </p>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
                 <button
-                  className={action + ' mt-auto self-start'}
+                  className={action}
                   disabled={!!busy}
                   onClick={() => {
                     setBusy(l.id);
@@ -99,6 +101,8 @@ export function LessonDiscovery() {
                 >
                   {busy === l.id ? 'Opening…' : 'Study lesson'}
                 </button>
+                <ReportContent target={{ lesson: l.id }} title={l.title} signedIn />
+                </div>
               </div>
             </article>
           ))}

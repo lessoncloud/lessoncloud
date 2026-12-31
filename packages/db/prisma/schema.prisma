@@ -1146,3 +1146,28 @@ model PrivacyRequest {
   @@index([email], map: "ix_privacy_email")
   @@map("privacy_requests")
 }
+
+/// Reports about public lessons and shared simulations (migration 16). Read and written with raw SQL.
+model ContentReport {
+  id            String    @id @db.Char(36)
+  targetType    String    @map("target_type") @db.VarChar(20)
+  targetId      String    @map("target_id") @db.Char(36)
+  ownerId       String?   @map("owner_id") @db.Char(36)
+  title         String?   @db.VarChar(200)
+  link          String?   @db.VarChar(300)
+  reason        String    @db.VarChar(20)
+  details       String?   @db.Text
+  reporterId    String?   @map("reporter_id") @db.Char(36)
+  reporterEmail String?   @map("reporter_email") @db.VarChar(254)
+  reporterKey   String?   @map("reporter_key") @db.Char(64)
+  status        String    @default("open") @db.VarChar(20)
+  handledBy     String?   @map("handled_by") @db.Char(36)
+  handledAt     DateTime? @map("handled_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@unique([targetId, reporterKey], map: "uq_report_once")
+  @@index([status, createdAt], map: "ix_report_queue")
+  @@index([reporterKey, createdAt], map: "ix_report_reporter")
+  @@index([ownerId], map: "ix_report_owner")
+  @@map("content_reports")
+}

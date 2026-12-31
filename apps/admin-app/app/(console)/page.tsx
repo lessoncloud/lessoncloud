@@ -6,6 +6,7 @@ import { actionLabel, ago, count, duration, plural } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { secured } from '@/server/auth';
 import { overview } from '@/server/queries';
+import { openReports } from '@/server/reports';
 
 export const metadata = { title: 'Overview' };
 
@@ -21,7 +22,7 @@ function Stat({ label, value, note, href }: { label: string; value: number; note
 }
 
 export default async function Page() {
-  const [me, data] = await secured('overview.read', overview);
+  const [me, [data, reports]] = await secured('overview.read', () => Promise.all([overview(), openReports()]));
   const { queue } = data;
   const finished = queue.completed + queue.failed;
   const todo: { href: string; text: ReactNode; urgent?: boolean }[] = [];
@@ -29,6 +30,7 @@ export default async function Page() {
     todo.push({ href: '/jobs?status=queued', urgent: true, text: `The AI worker isn’t picking up work. ${plural(queue.queued, 'job')} waiting, the oldest for ${duration(queue.oldestSeconds)}.` });
   if (data.dailyJob.late) todo.push({ href: '/system', urgent: true, text: data.dailyJob.at ? `The daily job last finished ${ago(data.dailyJob.at).toLowerCase()}. It should run every day.` : 'No finished run of the daily job is on record.' });
   if (queue.failed) todo.push({ href: '/jobs?status=failed', text: `${plural(queue.failed, 'AI job')} failed in the last 24 hours.` });
+  if (reports) todo.push({ href: '/reports', urgent: true, text: `${plural(reports, 'public item')} reported by people.` });
   if (data.feedback) todo.push({ href: '/feedback', text: `${plural(data.feedback, 'feedback message')} to read.` });
   if (data.pioneers) todo.push({ href: '/pioneers', text: `${plural(data.pioneers, 'Pioneer application')} to decide.` });
   if (can(me.role, 'team.manage')) {

@@ -9,6 +9,7 @@
  * "delete or anonymise", as the privacy policy does: never promise more than that.
  */
 import { randomUUID } from 'node:crypto';
+import { reportsReady } from './content-reports';
 import { gatewayQuery, type GatewayParam, type GatewayStatement } from './db-gateway';
 
 /** What the privacy policy promises, in days from receiving the request. */
@@ -72,7 +73,7 @@ interface Person {
 /** `text` as it appears inside a JSON string. */
 const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
 
-function eraseStatements(p: Person): GatewayStatement[] {
+function eraseStatements(p: Person, reports: boolean): GatewayStatement[] {
   const me = [p.id];
   // A one-word name can be an ordinary word in a lesson, so only fuller names are replaced in texts.
   const fullName = p.name.length >= 6 && /\s/.test(p.name.trim());
@@ -87,7 +88,9 @@ function eraseStatements(p: Person): GatewayStatement[] {
   const before = scrub('before_state');
   const after = scrub('after_state');
   const details = scrub('details');
-  const emailLike = `%${inJson(p.email).replace(/[\\%_]/g, '\\$&')}%`;
+  const containing = (text: string) => `%${inJson(text).replace(/[\\%_]/g, '\\$&')}%`;
+  const emailLike = containing(p.email);
+  const nameLike = containing(p.name);
   const mine = (table: string, column = 'owner_id') => sql(`DELETE FROM ${table} WHERE ${column} = ?`, me);
   return [
     // Sign-in, first, so nothing new is written while the rest goes.
@@ -167,6 +170,14 @@ function eraseStatements(p: Person): GatewayStatement[] {
     sql('DELETE FROM invites WHERE email = ? AND tenant_id = ?', [p.email, p.tenantId]),
     sql('DELETE FROM email_codes WHERE email = ?', [p.email]),
 
+    // Reports they sent, and reports about their work.
+    ...(reports
+      ? [
+          sql('UPDATE content_reports SET reporter_id = NULL, reporter_email = NULL, reporter_key = NULL, details = NULL WHERE reporter_id = ? OR reporter_email = ?', [p.id, p.email]),
+          sql('UPDATE content_reports SET title = NULL, link = NULL, details = NULL WHERE owner_id = ?', me),
+        ]
+      : []),
+
     // Audit records stay, without the person's name and address.
     sql(
       `UPDATE audit_logs SET before_state = JSON_REMOVE(before_state, '$.name', '$.slug', '$.email', '$.fullName'),
@@ -185,7 +196,7 @@ function eraseStatements(p: Person): GatewayStatement[] {
       `UPDATE platform_events SET details = JSON_REMOVE(details, '$.reason', '$.note', '$.title', '$.body', '$.email', '$.name') WHERE target_id = ?`,
       me,
     ),
-    sql(`UPDATE platform_events SET details = ${details.text} WHERE CAST(details AS CHAR) LIKE ?`, [...details.params, emailLike]),
+    sql(`UPDATE platform_events SET details = ${details.text} WHERE CAST(details AS CHAR) LIKE ? OR CAST(details AS CHAR) LIKE ?`, [...details.params, emailLike, fullName ? nameLike : emailLike]),
 
     // Last, the person.
     sql(
@@ -271,7 +282,8 @@ export async function eraseRequest(id: string, detachModel: (sourceId: string) =
   for (const [model] of (models?.rows ?? []) as string[][]) await detachModel(model!);
 
   // One transaction per account, so a large one can't hold up or undo another.
-  for (const person of persons) await gatewayQuery(eraseStatements(person), { transaction: true });
+  const reports = await reportsReady();
+  for (const person of persons) await gatewayQuery(eraseStatements(person, reports), { transaction: true });
   const [closed] = await gatewayQuery(
     [
       sql(

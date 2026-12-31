@@ -25,6 +25,7 @@ import { ListenButton } from './listen-button';
 import { LessonVoice } from '../lib/voice';
 import { PresentationDeck } from './presentation-deck';
 import { LessonSkeleton } from './skeletons';
+import { ReportContent } from './report-content';
 import { LessonReferences } from './lesson-references';
 
 const Visual = dynamic(() => import('./learning-visual'), { ssr: false });
@@ -266,6 +267,11 @@ export function PublicLearningLesson({ id }: { id: string }) {
               <summary>Licence</summary>
               <LessonLicenseStatus license={q.data?.licensing} />
             </details>
+            <ReportContent
+              target={{ lesson: id }}
+              title={d.title}
+              className="-my-2 inline-flex items-center gap-1.5 py-2 font-semibold hover:text-ink"
+            />
             <span>
               Made with{' '}
               <Link href="/" className="pub-foot-brand">

@@ -250,3 +250,7 @@ when it stops being true. Never put secrets here.
   on them throws. Only parse when `typeof value === 'string'`, or select `CAST(... AS CHAR)`.
 - **`npm install` and Prisma (since 2026-12-29):** `packages/db/scripts/generate-client.mjs` generates the client only when the schema or the
   Prisma version changed. If it says a program has the client open, stop the dev servers and run it again. Use Node 20 to 24.
+- **Content reports (since 2026-12-31):** Report on public lessons and shared simulations or models saves to `content_reports` (migration 16) through
+  `packages/db/src/content-reports.ts`; admin `/reports` takes down or dismisses. Every path that shares a simulation or model publicly must call
+  `assertSharingAllowed` (`model-shares.ts`), as lessons do with `assertPublishAllowed`. The text of a 5xx error is hidden from people unless the
+  `AppError` has `expose: true`.

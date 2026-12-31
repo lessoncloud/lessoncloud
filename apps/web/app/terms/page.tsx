@@ -373,7 +373,8 @@ const sections: LegalSection[] = [
           <li>misuse Publish & Refill, referrals or programme benefits, for example with duplicate accounts.</li>
         </ul>
         <p>
-          To report content or behaviour that breaks these rules, write to <Mail subject="Report content" />.
+          To report content that breaks these rules, use Report on its page. For anything else, write to{' '}
+          <Mail subject="Report content" />.
         </p>
       </>
     ),

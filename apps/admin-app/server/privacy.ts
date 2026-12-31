@@ -1,4 +1,5 @@
 import 'server-only';
+import { reportsReady } from '@lessoncloud/db/content-reports';
 import { ERASURE_DAYS, privacyReady, REPLY_DAYS } from '@lessoncloud/db/privacy';
 import { iso, isoOf, like, maybe, num, read, sql, str, type Row } from './db';
 import { PRIVACY_KINDS, type PrivacyKind } from '@/lib/privacy';
@@ -108,6 +109,7 @@ const PARTS: { name: string; text: string }[] = [
   { name: 'filesModelsAndPictures', text: `SELECT title, mime, status, created_at FROM learning_sources WHERE owner_id = ? ORDER BY created_at, id` },
   { name: 'folders', text: `SELECT title, created_at FROM learning_folders WHERE owner_id = ? ORDER BY created_at, id` },
   { name: 'feedback', text: `SELECT kind, rating, message, answers, page, reply, created_at FROM feedback WHERE user_id = ? ORDER BY created_at, id` },
+  { name: 'reportsSent', text: `SELECT target_type, title, reason, details, status, created_at FROM content_reports WHERE reporter_id = ? ORDER BY created_at, id` },
   { name: 'notifications', text: `SELECT type, payload, read_at, created_at FROM notifications WHERE user_id = ? ORDER BY created_at, id` },
   { name: 'teachingTeams', text: `SELECT name, owner_id = ? AS owner FROM teaching_teams WHERE owner_id = ? OR JSON_CONTAINS_PATH(members, 'one', ?) ORDER BY owner_id` },
   { name: 'workshopsHosted', text: `SELECT title, institution, venue, city, country, starts_on, ends_on, created_at FROM academy_workshops WHERE host_id = ? ORDER BY created_at, id` },
@@ -131,10 +133,11 @@ const readable = (row: Row) =>
 
 /** The file, a few rows at a time, so a long history never has to fit in memory or one answer. */
 export async function* personalData(accountIds: string[]): AsyncGenerator<string> {
+  const parts = (await reportsReady()) ? PARTS : PARTS.filter((part) => part.name !== 'reportsSent');
   yield `{"about":${JSON.stringify({ from: 'LessonCloud', preparedAt: new Date().toISOString(), howWeUseIt: 'https://lessoncloud.app/privacy' })},"accounts":[`;
   for (const [index, id] of accountIds.entries()) {
     yield index ? ',{' : '{';
-    for (const [n, part] of PARTS.entries()) {
+    for (const [n, part] of parts.entries()) {
       yield `${n ? ',' : ''}\n${JSON.stringify(part.name)}:[`;
       for (let offset = 0; ; offset += CHUNK) {
         const [rows] = await read(sql(`${part.text} LIMIT ${CHUNK} OFFSET ${offset}`, paramsOf(part.name, id)));
