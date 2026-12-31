@@ -440,6 +440,54 @@ Day 1 is open now. Your host releases Day 2 when the group is ready.`,
 An attendee has completed **{{workshopName}}**, so {{credits}} hosting credits are now in your account.`,
     button: { label: 'See your workshops', url: '{{academyUrl}}/workshops#host' },
   },
+  // ------------------------------------------------------------------ privacy
+  {
+    key: 'privacy_closing',
+    group: 'Account',
+    name: 'Account closing is scheduled',
+    trigger: 'An administrator schedules the deletion of an account its owner asked to close.',
+    variables: [NAME, { key: 'closingDate', label: 'Closing date', sample: '14 January 2027' }],
+    subject: 'Your LessonCloud account will close on {{closingDate}}',
+    heading: 'Your account will close on {{closingDate}}',
+    body: `Hi {{firstName}},
+
+You asked us to close your LessonCloud account. On **{{closingDate}}** we’ll close it, take your public lessons off Discover, and delete or anonymise your personal data, except records we must keep by law. This can’t be undone afterwards.
+
+You can keep using your account until then. If you want a copy of your data first, reply to this email.
+
+**Changed your mind, or didn’t ask for this?** Reply to this email before {{closingDate}} and we’ll stop it.`,
+    required: true,
+  },
+  {
+    key: 'privacy_kept_open',
+    group: 'Account',
+    name: 'Account closing was cancelled',
+    trigger: 'An administrator cancels a scheduled account deletion.',
+    variables: [NAME],
+    subject: 'Your LessonCloud account stays open',
+    heading: 'Your account stays open',
+    body: `Hi {{firstName}},
+
+We cancelled the closing of your LessonCloud account. Nothing was deleted, and you can carry on as before.
+
+If you still want to close it, reply to this email.`,
+    required: true,
+  },
+  {
+    key: 'privacy_closed',
+    group: 'Account',
+    name: 'Account closed',
+    trigger: 'The daily job closes an account after its waiting time. The last email the person gets.',
+    variables: [NAME],
+    subject: 'Your LessonCloud account is closed',
+    heading: 'Your account is closed',
+    body: `Hi {{firstName}},
+
+As you asked, we closed your LessonCloud account and deleted or anonymised your personal data, except records we must keep by law. Copies in our backups are overwritten over time.
+
+If you have a question about this, reply to this email. Thank you for teaching with LessonCloud.`,
+    required: true,
+  },
   // --------------------------------------------------------------------- team
   {
     key: 'team_alert',

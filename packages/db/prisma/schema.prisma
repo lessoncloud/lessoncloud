@@ -1125,3 +1125,24 @@ model AiPromptActive {
 
   @@map("ai_prompt_active")
 }
+
+/// People's requests about their personal data (migration 15). Read and written with raw SQL.
+model PrivacyRequest {
+  id           String    @id @db.Char(36)
+  kind         String    @db.VarChar(20)
+  status       String    @default("open") @db.VarChar(20)
+  email        String?   @db.VarChar(254)
+  details      String?   @db.Text
+  accountIds   Json?     @map("account_ids")
+  receivedAt   DateTime  @map("received_at")
+  scheduledFor DateTime? @map("scheduled_for")
+  finishedAt   DateTime? @map("finished_at")
+  handledBy    String?   @map("handled_by") @db.Char(36)
+  outcome      String?   @db.VarChar(1000)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @map("updated_at")
+
+  @@index([status, receivedAt], map: "ix_privacy_queue")
+  @@index([email], map: "ix_privacy_email")
+  @@map("privacy_requests")
+}

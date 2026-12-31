@@ -173,7 +173,7 @@ export function ActionProvider({ children }: { children: ReactNode }) {
 export interface Field {
   name: string;
   label: string;
-  type?: 'text' | 'email' | 'number' | 'textarea' | 'select';
+  type?: 'text' | 'email' | 'number' | 'date' | 'textarea' | 'select';
   optional?: boolean;
   max?: number;
   options?: { value: string; label: string }[];

@@ -9,7 +9,8 @@
  * once per lesson: in the notification centre and, when email is configured, by one email. An
  * author gets at most one reminder a week, and none when they have turned reminders off.
  */
-// The same daily job also releases Publish & Refill credits whose holding period ended.
+// The same daily job also releases Publish & Refill credits whose holding period ended, and closes
+// the accounts whose owners asked for it once the waiting time is over.
 import { appOrigin, sendTemplateEmail } from '../../lib/emails';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { withTenant } from '@lessoncloud/db';
@@ -21,13 +22,38 @@ import { ForbiddenError, NotFoundError } from '../../lib/errors';
 import { parseBody } from '../../lib/http';
 import { createMailer } from '../../lib/mail';
 import { releaseDueRefills } from '../../lib/lesson-refill';
+import { dueErasures, eraseRequest } from '@lessoncloud/db/privacy';
 import { recordDailyJob } from '@lessoncloud/db/team-alerts';
 import { alertTeam } from '../../lib/team-alerts';
 import { pioneerUpkeep } from '../pioneers/routes';
+import { modelClient } from '../learning-agent/model-storage';
 import { sweepVoiceClips } from '../voice/routes';
 import { sweepAbandonedTasks } from '../learning-hub/tasks';
 
 const BATCH = 40;
+
+/** Closes the accounts that are due. One that fails is tried again tomorrow and doesn't stop the rest. */
+async function closeDueAccounts(env: ApiEnv): Promise<number> {
+  let closed = 0,
+    problems = 0;
+  for (const id of await dueErasures()) {
+    try {
+      const person = await eraseRequest(id, async (sourceId) => {
+        const client = modelClient(env);
+        if (!client) throw new Error('Model storage is unavailable');
+        await client.detachScene(sourceId);
+      });
+      if (!person) continue;
+      closed++;
+      await sendTemplateEmail(env, 'privacy_closed', person);
+    } catch (error) {
+      problems++;
+      console.error(`[privacy] request ${id} was not completed`, (error as Error).message);
+    }
+  }
+  if (problems) throw new Error(`${problems} not completed`);
+  return closed;
+}
 
 export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
   const auth = { preHandler: app.authenticate };
@@ -97,6 +123,12 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
       failed.push('removing old recordings');
     });
 
+    const accountsClosed = await closeDueAccounts(env).catch((e: Error) => {
+      console.warn('[privacy] closing accounts failed', e.message);
+      failed.push('closing accounts people asked to delete');
+      return 0;
+    });
+
     // Cross-workspace by design: this job runs for the platform, not for one signed-in user.
     const [found] = await gatewayQuery([
       {
@@ -162,6 +194,6 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     // The admin app looks for this record each day and tells the team when it is missing.
     await recordDailyJob(randomUUID(), failed);
     if (failed.length) await alertTeam('daily_job_failed', `What failed: ${failed.join(', ')}.`);
-    return { reminded: due.length, emailed, refillsReleased, pioneers, tasks };
+    return { reminded: due.length, emailed, refillsReleased, pioneers, tasks, accountsClosed };
   });
 }

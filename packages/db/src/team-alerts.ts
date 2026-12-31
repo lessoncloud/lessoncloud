@@ -41,6 +41,12 @@ export const ALERTS = {
     message: `The daily job hasn’t finished in the last ${DAILY_JOB_LATE_HOURS} hours. It releases refilled credits, refunds abandoned AI work, updates Pioneers and sends publishing reminders. Check Cron Jobs and CRON_SECRET on the web app’s Vercel project.`,
     path: '/system',
   },
+  privacy_due: {
+    quietHours: 20,
+    title: 'A privacy request needs attention',
+    message: 'At least one request about someone’s personal data is close to, or past, the date the privacy policy promises.',
+    path: '/privacy',
+  },
   admin_signin: {
     quietHours: 6,
     title: 'Admin sign-ins are being blocked',

@@ -12,6 +12,7 @@ import { AUDIENCES, LESSON_ALLOWED, LESSON_TAKEN_DOWN, searchEverything, STILL_T
 import { Refused, run, type Result } from './run';
 import { aiPrompt, checkPrompt, PROMPT_LIMIT } from '@lessoncloud/db/ai-prompts';
 import { keepBuiltIn, promptHash } from '@lessoncloud/db/ai-prompt-store';
+import { ERASED_DOMAIN } from '@lessoncloud/db/privacy';
 import { emailTemplate, sampleValues } from '@lessoncloud/db/email-templates';
 import { forgetEmailOverrides, mailConfigured, sendTemplateEmail } from './mail';
 
@@ -52,12 +53,12 @@ export async function restoreAccount(input: unknown): Promise<Result> {
   return run({ permission: 'accounts.manage', sensitive: true, schema: withReason }, input, async (me, data) => {
     const done = await commit(
       { actorId: me.userId, action: 'platform.user.activated', targetId: data.id, details: { reason: data.reason } },
-      { from: 'users', where: "id = ? AND status = 'suspended'", params: [data.id] },
+      { from: 'users', where: "id = ? AND status = 'suspended' AND email NOT LIKE ?", params: [data.id, `%${ERASED_DOMAIN}`] },
       (event) => [
         sql(`UPDATE users SET status = 'active', updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND ${APPLIED}`, [data.id, event]),
       ],
     );
-    if (!done) throw new Refused('This account is not suspended.');
+    if (!done) throw new Refused('This account isn’t suspended, or its owner’s data has been erased.');
     return { message: 'Account restored.' };
   });
 }

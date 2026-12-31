@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AddCredits, RemoveCredits, SuspendOrRestore } from '@/components/account-actions';
 import { ActionButton, REASON } from '@/components/actions';
+import { PrivacyRequestButton } from '@/components/privacy-request';
 import { Badge, Facts, PageHead, Section, Status, roleName } from '@/components/ui';
 import { device } from '@/lib/device';
 import { actionLabel, ago, count, dateOnly, dateTime } from '@/lib/format';
@@ -46,7 +47,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         {a.sessions.length > 0 && (
           <ActionButton label="Sign out everywhere" title={`Sign ${a.name} out everywhere?`} confirm="Sign out" action={signOutAccount} input={{ id }} text="Use this if a device was lost or someone else may be using the account. Pages already open stop working within 15 minutes." />
         )}
-        {!self && <SuspendOrRestore account={a} />}
+        {!self && !a.erased && <PrivacyRequestButton email={a.email} />}
+        {!self && !a.erased && <SuspendOrRestore account={a} />}
       </PageHead>
       <div className="grid gap-5">
         <Section title="Details">

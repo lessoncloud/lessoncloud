@@ -3,6 +3,7 @@ import type { GatewayParam } from '@lessoncloud/db/db-gateway';
 import { iso, isoOf, json, like, maybe, num, read, sql, str, type Row } from './db';
 import { BALANCE, creditLabel } from './credits';
 import { env } from './env';
+import { ERASED_DOMAIN } from '@lessoncloud/db/privacy';
 import { DAILY_JOB_DONE, DAILY_JOB_LATE_HOURS } from '@lessoncloud/db/team-alerts';
 
 export const PAGE_SIZE = 25;
@@ -354,6 +355,8 @@ const toAccount = (row: Row): AccountRow => ({
 
 export function listAccounts(search: Search) {
   const where = new Where();
+  // Accounts whose owners asked for them to be closed no longer identify anyone.
+  where.add('u.email NOT LIKE ?', `%${ERASED_DOMAIN}`);
   const q = param(search, 'q');
   if (q) where.add('(u.email LIKE ? OR u.full_name LIKE ? OR u.id = ?)', like(q), like(q), q);
   const status = oneOf(param(search, 'status'), ['active', 'suspended', 'invited']);
@@ -419,6 +422,7 @@ export async function getAccount(id: string) {
       reason: maybe(c.reason),
       at: isoOf(c.created_at),
     })),
+    erased: str(row.email).endsWith(ERASED_DOMAIN),
     workspaceKind: str(row.workspace_kind),
     workspaceStatus: str(row.workspace_status),
     hasPassword: num(row.has_password) === 1,

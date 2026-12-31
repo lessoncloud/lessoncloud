@@ -1039,3 +1039,22 @@ CREATE TABLE IF NOT EXISTS ai_prompt_active (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (prompt_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- People's requests about their personal data (migration 15).
+CREATE TABLE IF NOT EXISTS privacy_requests (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  kind ENUM('access','correction','erasure','consent','nomination','complaint') NOT NULL,
+  status ENUM('open','scheduled','erasing','done','declined','cancelled') NOT NULL DEFAULT 'open',
+  email VARCHAR(254) NULL,
+  details TEXT NULL,
+  account_ids JSON NULL,
+  received_at DATETIME(3) NOT NULL,
+  scheduled_for DATETIME(3) NULL,
+  finished_at DATETIME(3) NULL,
+  handled_by CHAR(36) NULL,
+  outcome VARCHAR(1000) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX ix_privacy_queue (status, received_at),
+  INDEX ix_privacy_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -10,6 +10,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Workspaces | Add an institution, invite people, suspend, restore | Yes | View only |
 | Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No |
 | Public lessons | Review, take down, and allow a taken-down lesson to be public again | Yes | Yes |
+| Privacy requests | Track requests about personal data and their deadlines, download a person's data, close an account | Yes | No |
 | Feedback | Read and resolve | Yes | Yes |
 | Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download |
 | Announcements | Send to and withdraw from people's notifications | Yes | No |
@@ -91,6 +92,15 @@ Every administrator who has finished setup is emailed when:
 Each kind is sent once per quiet period (3 to 20 hours) and recorded in the audit log. The wording is the *Alert for administrators* email. The code is `packages/db/src/team-alerts.ts`.
 
 If the database, the web app or Vercel itself is down, no alert can be sent: use an outside uptime monitor on `https://lessoncloud.app/api/v1/health` for that. A stopped AI worker is noticed at the next AI request, not before.
+
+## Privacy requests
+
+Needs migration 15. Requests arrive by email at support@lessoncloud.app; log each one on *Privacy requests* so its deadlines count: a reply within 30 days and deletion within 90, as the privacy policy promises. Administrators get an alert five days before either date.
+
+- **Check who is asking.** Act only on a request sent from the address the account uses. One request covers every account with that address.
+- **See their data.** *Download their data* makes a JSON file to send to the person. It lists pictures, 3D models and documents by name without including them, and leaves out passwords and sign-in tokens. Each download is in the audit log.
+- **Close the account.** *Schedule deletion* emails the person and waits 14 days; cancel any time before. The web app's daily job then closes it, so it needs `CRON_SECRET` there. A run that fails is tried again the next day and raises the daily job alert. People with admin access, and the only administrator of an institution others still use, must be dealt with first.
+- **After closing.** Personal data is deleted or anonymised. Credit and audit records stay without the name, and the request keeps only its dates. Database backups, the AI service's own logs and email mailboxes are outside this and follow their own retention. Uploaded 3D models are unlinked in model storage, which doesn't delete the file itself.
 
 ## Known limits
 
