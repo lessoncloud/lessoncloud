@@ -66,10 +66,16 @@ export async function restoreAccount(input: unknown): Promise<Result> {
 }
 
 export async function signOutAccount(input: unknown): Promise<Result> {
-  return run({ permission: 'accounts.manage', sensitive: true, schema: onlyId }, input, async (me, data) => {
+  return run({ permission: 'accounts.signout', sensitive: true, schema: onlyId }, input, async (me, data) => {
+    // Only an administrator signs out someone on the admin team.
+    const anyone = can(me.role, 'team.manage');
     const done = await commit(
       { actorId: me.userId, action: 'platform.user.signed_out', targetId: data.id },
-      { from: 'sessions', where: 'user_id = ? AND revoked_at IS NULL', params: [data.id] },
+      {
+        from: 'sessions s',
+        where: `s.user_id = ? AND s.revoked_at IS NULL${anyone ? '' : ' AND NOT EXISTS (SELECT 1 FROM platform_access a WHERE a.user_id = s.user_id AND a.revoked_at IS NULL)'}`,
+        params: [data.id],
+      },
       (event) => [
         sql(
           `UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3), revoked_reason = 'signed_out_by_platform' WHERE user_id = ? AND revoked_at IS NULL AND ${APPLIED}`,
@@ -77,7 +83,7 @@ export async function signOutAccount(input: unknown): Promise<Result> {
         ),
       ],
     );
-    if (!done) throw new Refused('This person has no open sessions.');
+    if (!done) throw new Refused(anyone ? 'This person has no open sessions.' : 'This person has no open sessions, or is on the admin team.');
     return { message: 'Signed out. Open pages stop working within 15 minutes.' };
   });
 }
@@ -638,7 +644,7 @@ export type SearchResults = Awaited<ReturnType<typeof searchEverything>>;
 export async function search(input: unknown): Promise<Result<SearchResults>> {
   const schema = z.object({ term: z.string().trim().min(2).max(120) }).strict();
   return run({ permission: 'workspaces.read', schema, refresh: false }, input, async (me, data) => ({
-    data: await searchEverything(data.term, can(me.role, 'accounts.read')),
+    data: await searchEverything(data.term, can(me.role, 'accounts.read'), can(me.role, 'content.read')),
   }));
 }
 

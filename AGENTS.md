@@ -254,3 +254,6 @@ when it stops being true. Never put secrets here.
   `packages/db/src/content-reports.ts`; admin `/reports` takes down or dismisses. Every path that shares a simulation or model publicly must call
   `assertSharingAllowed` (`model-shares.ts`), as lessons do with `assertPublishAllowed`. The text of a 5xx error is hidden from people unless the
   `AppError` has `expose: true`.
+- **Admin roles (since 2026-12-31):** Administrator, Moderator and Support (`apps/admin-app/lib/permissions.ts`). The user's limits for Support: view accounts,
+  handle feedback and sign people out, but never change credits, plans, roles or suspensions. A new admin page or action needs its own permission check and
+  must hide its buttons and links from roles without it. The older web panel (`modules/platform`) refuses Support.

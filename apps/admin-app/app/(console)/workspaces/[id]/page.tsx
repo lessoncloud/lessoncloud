@@ -51,7 +51,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               ['Members', count(w.usage.members)],
               ['Lessons', `${count(w.usage.lessons)} (${count(w.usage.publicLessons)} public)`],
               ['Private files', count(w.usage.files)],
-              ['AI jobs, last 30 days', <Link key="jobs" className="link" href={`/jobs?workspace=${id}`}>{count(w.usage.jobs)}</Link>],
+              ['AI jobs, last 30 days', can(me.role, 'jobs.read') ? <Link key="jobs" className="link" href={`/jobs?workspace=${id}`}>{count(w.usage.jobs)}</Link> : count(w.usage.jobs)],
               ['ID', <code key="id" className="select-all text-xs font-normal">{w.id}</code>],
             ]}
           />

@@ -12,6 +12,8 @@ const cookieName = PLATFORM_COOKIE;
 const platformTransaction = <T>(fn: (db: Prisma.TransactionClient) => Promise<T>) =>
   withPlatform((db) => db.$transaction(fn));
 const roleSchema = z.enum(['PlatformAdmin', 'PlatformModerator']);
+/** Other admin roles, such as Support, use the admin portal only: this older panel would treat them as moderators. */
+const allowedHere = (role: string) => roleSchema.safeParse(role).success;
 const verification = z.object({ code: z.string().trim().min(6).max(80) }).strict();
 export const requirePlatformConsole = async (
   request: ApiRequest,
@@ -36,6 +38,7 @@ export const requirePlatformConsole = async (
     if (
       !access ||
       access.revokedAt ||
+      !allowedHere(access.role) ||
       !access.secretCipher ||
       !user ||
       user.status !== 'active' ||
@@ -83,6 +86,8 @@ export async function platformRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
     );
     if (!access || access.revokedAt)
       throw new ForbiddenError('No central platform access has been granted to this account');
+    if (!allowedHere(access.role))
+      throw new ForbiddenError('Your role uses the admin portal at admin.lessoncloud.app');
     return access;
   };
   app.get('/platform/access', { preHandler: app.authenticate }, async (request, reply) => {

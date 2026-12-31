@@ -26,13 +26,13 @@ export default async function Page() {
   const { queue } = data;
   const finished = queue.completed + queue.failed;
   const todo: { href: string; text: ReactNode; urgent?: boolean }[] = [];
-  if (queue.stalled)
+  if (queue.stalled && can(me.role, 'jobs.read'))
     todo.push({ href: '/jobs?status=queued', urgent: true, text: `The AI worker isn’t picking up work. ${plural(queue.queued, 'job')} waiting, the oldest for ${duration(queue.oldestSeconds)}.` });
-  if (data.dailyJob.late) todo.push({ href: '/system', urgent: true, text: data.dailyJob.at ? `The daily job last finished ${ago(data.dailyJob.at).toLowerCase()}. It should run every day.` : 'No finished run of the daily job is on record.' });
-  if (queue.failed) todo.push({ href: '/jobs?status=failed', text: `${plural(queue.failed, 'AI job')} failed in the last 24 hours.` });
-  if (reports) todo.push({ href: '/reports', urgent: true, text: `${plural(reports, 'public item')} reported by people.` });
+  if (data.dailyJob.late && can(me.role, 'system.read')) todo.push({ href: '/system', urgent: true, text: data.dailyJob.at ? `The daily job last finished ${ago(data.dailyJob.at).toLowerCase()}. It should run every day.` : 'No finished run of the daily job is on record.' });
+  if (queue.failed && can(me.role, 'jobs.read')) todo.push({ href: '/jobs?status=failed', text: `${plural(queue.failed, 'AI job')} failed in the last 24 hours.` });
+  if (reports && can(me.role, 'content.read')) todo.push({ href: '/reports', urgent: true, text: `${plural(reports, 'public item')} reported by people.` });
   if (data.feedback) todo.push({ href: '/feedback', text: `${plural(data.feedback, 'feedback message')} to read.` });
-  if (data.pioneers) todo.push({ href: '/pioneers', text: `${plural(data.pioneers, 'Pioneer application')} to decide.` });
+  if (data.pioneers && can(me.role, 'pioneers.read')) todo.push({ href: '/pioneers', text: `${plural(data.pioneers, 'Pioneer application')} to decide.` });
   if (can(me.role, 'team.manage')) {
     if (data.failedSignins >= 5) todo.push({ href: '/audit?action=platform.signin.failed', urgent: true, text: `${count(data.failedSignins)} failed admin sign-ins in the last 24 hours.` });
     if (data.admins < 2) todo.push({ href: '/team', text: 'Only one administrator can sign in. Add a second, so a lost phone can’t lock everyone out.' });
@@ -60,7 +60,7 @@ export default async function Page() {
           <Stat label="Active accounts" value={data.accounts} note={`${count(data.accountsNew)} new in 7 days`} href={can(me.role, 'accounts.read') ? '/accounts' : undefined} />
           <Stat label="People signed in this week" value={data.peopleActive} note="Last 7 days" />
           <Stat label="Workspaces" value={data.institutions + data.personal} note={`${plural(data.institutions, 'institution')}, ${count(data.personal)} personal`} href="/workspaces" />
-          <Stat label="Lessons" value={data.lessons} note={`${count(data.lessonsNew)} new in 7 days, ${count(data.publicLessons)} public`} href="/lessons" />
+          <Stat label="Lessons" value={data.lessons} note={`${count(data.lessonsNew)} new in 7 days, ${count(data.publicLessons)} public`} href={can(me.role, 'content.read') ? '/lessons' : undefined} />
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
           <Section title="New accounts, last 30 days">

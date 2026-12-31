@@ -4,25 +4,25 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 
 ## What it does
 
-| Page | For | Administrators | Moderators |
-| --- | --- | --- | --- |
-| Overview | What needs attention, growth, AI job health | Yes | Yes |
-| Workspaces | Add an institution, invite people, suspend, restore | Yes | View only |
-| Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No |
-| Reports | What people reported about public lessons, simulations and 3D models; take down or dismiss | Yes | Yes |
-| Public content | Public lessons and simulations: review, take down, and allow again | Yes | Yes |
-| Privacy requests | Track requests about personal data and their deadlines, download a person's data, close an account | Yes | No |
-| Feedback | Read and resolve | Yes | Yes |
-| Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download |
-| Announcements | Send to and withdraw from people's notifications | Yes | No |
-| AI jobs | Retry, cancel, close stale jobs | Yes | Yes |
-| How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No |
-| AI prompts | Read, compare, edit and roll back the AI's prompts | Yes | No |
-| System | Web app, AI worker and database health | Yes | No |
-| Audit log | Every admin change and workspace event, with CSV download | Yes | No |
-| Admin team | Roles, authenticator resets, removal | Yes | No |
+| Page | For | Administrators | Moderators | Support |
+| --- | --- | --- | --- | --- |
+| Overview | What needs attention, growth, AI job health | Yes | Yes | Yes, without AI job or report alerts |
+| Workspaces | Add an institution, invite people, suspend, restore | Yes | View only | View only |
+| Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No | View and sign people out only |
+| Reports | What people reported about public lessons, simulations and 3D models; take down or dismiss | Yes | Yes | No |
+| Public content | Public lessons and simulations: review, take down, and allow again | Yes | Yes | No |
+| Privacy requests | Track requests about personal data and their deadlines, download a person's data, close an account | Yes | No | No |
+| Feedback | Read and resolve | Yes | Yes | Yes |
+| Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download | No |
+| Announcements | Send to and withdraw from people's notifications | Yes | No | No |
+| AI jobs | Retry, cancel, close stale jobs | Yes | Yes | No |
+| How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No | No |
+| AI prompts | Read, compare, edit and roll back the AI's prompts | Yes | No | No |
+| System | Web app, AI worker and database health | Yes | No | No |
+| Audit log | Every admin change and workspace event, with CSV download | Yes | No | No |
+| Admin team | Roles, authenticator resets, removal | Yes | No | No |
 
-`lib/permissions.ts` is the list the code uses. What people ask the AI, private files and private lessons are never shown. *How Leo works* leaves out lesson titles, except for the administrator's own lessons. *AI prompts* shows LessonCloud's own instructions, not what people typed; saving and switching needs migration 13 and is recorded in the audit log.
+`lib/permissions.ts` is the list the code uses. Support can't change credits, plans, roles or suspensions, message people, handle privacy requests, or sign out anyone on the admin team. Give or change a role from the person's account or from *Admin team*; they sign in again after a change. What people ask the AI, private files and private lessons are never shown. *How Leo works* leaves out lesson titles, except for the administrator's own lessons. *AI prompts* shows LessonCloud's own instructions, not what people typed; saving and switching needs migration 13 and is recorded in the audit log.
 
 ## Run it locally
 

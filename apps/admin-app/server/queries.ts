@@ -809,11 +809,11 @@ export async function systemStatus() {
 
 // -------------------------------------------------------------------- search
 
-export async function searchEverything(term: string, accounts: boolean) {
+export async function searchEverything(term: string, accounts: boolean, content: boolean) {
   const match = like(term);
   const [workspaces, lessons, people] = await read(
     sql('SELECT id, name, kind FROM tenants WHERE name LIKE ? OR slug LIKE ? OR id = ? ORDER BY created_at DESC LIMIT 5', [match, match, term]),
-    sql('SELECT id, title, author_label FROM public_lesson_entries WHERE title LIKE ? ORDER BY created_at DESC LIMIT 5', [match]),
+    sql('SELECT id, title, author_label FROM public_lesson_entries WHERE title LIKE ? AND ? = 1 ORDER BY created_at DESC LIMIT 5', [match, content ? 1 : 0]),
     ...(accounts
       ? [sql('SELECT u.id, u.full_name, u.email, t.name AS workspace FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.email LIKE ? OR u.full_name LIKE ? OR u.id = ? ORDER BY u.created_at DESC LIMIT 6', [match, match, term])]
       : []),

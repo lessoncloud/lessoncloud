@@ -125,7 +125,7 @@ export function Shell({ name, role, liveData, webOrigin, children }: { name: str
             {menu ? <X size={20} /> : <Menu size={20} />}
           </button>
           <button type="button" onClick={() => setFinding(true)} className="flex min-h-9 w-full max-w-md items-center gap-2 rounded-control border border-line bg-ground px-3 text-ink-dim hover:border-line-strong">
-            <Search size={16} aria-hidden /> <span className="truncate">Find a person, workspace or lesson</span>
+            <Search size={16} aria-hidden /> <span className="truncate">{can(role, 'accounts.read') ? 'Find a person or workspace' : 'Find a workspace or lesson'}</span>
             <kbd className="ml-auto hidden text-xs sm:block">Ctrl K</kbd>
           </button>
         </div>

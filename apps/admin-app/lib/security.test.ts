@@ -7,7 +7,7 @@ import {
 import { csvCell } from './csv';
 import { PLATFORM_ACTIONS } from './format';
 import { clientIp, ipAllowed } from './ip';
-import { can } from './permissions';
+import { can, type Permission } from './permissions';
 
 test('TOTP matches the RFC 6238 SHA-1 vectors', () => {
   const secret = base32(Buffer.from('12345678901234567890'));
@@ -68,6 +68,13 @@ test('moderators cannot reach accounts, access, announcements or audit', () => {
   assert.equal(can('PlatformModerator', 'content.moderate'), true);
   assert.equal(can('SomethingElse', 'overview.read'), false);
   assert.equal(can('PlatformAdmin', 'team.manage'), true);
+});
+
+test('support can look people up and sign them out, and change nothing else about them', () => {
+  const allowed = ['overview.read', 'workspaces.read', 'accounts.read', 'accounts.signout', 'feedback.read', 'feedback.manage'];
+  const every = [...readFileSync(new URL('./permissions.ts', import.meta.url), 'utf8').matchAll(/^  \| '([a-z.]+)'/gm)].map((m) => m[1]!);
+  assert.ok(every.length > 20);
+  assert.deepEqual(every.filter((permission) => can('PlatformSupport', permission as Permission)).sort(), allowed.sort());
 });
 
 test('CSV cells cannot become formulas or break out of quotes', () => {
