@@ -30,6 +30,9 @@ apps/web/.thumbnails/
 coverage/
 *.log
 
+# local work: videos, images, spreadsheets (what the site uses is copied into apps/*/public)
+/outputs/
+
 # misc
 .DS_Store
 .idea/
