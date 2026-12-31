@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { ActionButton, REASON } from '@/components/actions';
 import { Filters } from '@/components/filters';
 import { Badge, Empty, Notice, PageHead, Pages, type Tone } from '@/components/ui';
-import { ago, count, dateOnly, plural } from '@/lib/format';
+import { ago, count, dateOnly, dateTime, plural } from '@/lib/format';
 import { approveRequest, closeApproval } from '@/server/approval-actions';
 import { listApprovals, type Approval } from '@/server/approvals';
 import { secured } from '@/server/auth';
@@ -35,6 +35,7 @@ function What({ item: a }: { item: Approval }): ReactNode {
       <>
         <h2 className="text-base font-semibold">Send an announcement to {a.announcement.audience.toLowerCase()}</h2>
         {a.status === 'pending' && <p className="text-ink-dim">{plural(a.announcement.recipients, 'account')} would get it</p>}
+        {a.announcement.sendAt && <p className="font-semibold">{a.status === 'approved' ? 'Scheduled for' : 'To be sent'} {dateTime(a.announcement.sendAt)}</p>}
         <div className="mt-2 border-l-2 border-line pl-4">
           <p className="break-words font-semibold">{a.announcement.title}</p>
           <p className="whitespace-pre-wrap break-words">{a.announcement.body}</p>

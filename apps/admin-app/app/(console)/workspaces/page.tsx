@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ActionButton } from '@/components/actions';
 import { Filters } from '@/components/filters';
+import { keepSort, SortHead } from '@/components/sort';
 import { Empty, PageHead, Pages, Status } from '@/components/ui';
 import { count, dateOnly } from '@/lib/format';
 import { can } from '@/lib/permissions';
@@ -13,6 +14,7 @@ export const metadata = { title: 'Workspaces' };
 export default async function Page({ searchParams }: { searchParams: Promise<Search> }) {
   const search = await searchParams;
   const [me, list] = await secured('workspaces.read', () => listWorkspaces(search));
+  const sort = (by: string, label: string, right?: boolean) => <SortHead path="/workspaces" search={search} by={by} usual="-created" right={right}>{label}</SortHead>;
   return (
     <>
       <PageHead title="Workspaces" note="Institutions and personal workspaces. Lesson content and private files are never shown here.">
@@ -30,6 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         )}
       </PageHead>
       <Filters
+        keep={keepSort(search)}
         filters={[
           { name: 'q', label: 'Name, address or ID', type: 'search', value: param(search, 'q') },
           { name: 'kind', label: 'Type', value: param(search, 'kind'), options: [{ value: '', label: 'All types' }, { value: 'organization', label: 'Institutions' }, { value: 'personal', label: 'Personal' }] },
@@ -39,7 +42,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       {list.items.length ? (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Workspace</th><th>Type</th><th>Status</th><th className="text-right">Members</th><th className="text-right">Lessons</th><th>Created</th></tr></thead>
+            <thead><tr>{sort('name', 'Workspace')}<th>Type</th><th>Status</th>{sort('members', 'Members', true)}{sort('lessons', 'Lessons', true)}{sort('created', 'Created')}</tr></thead>
             <tbody>
               {list.items.map((w) => (
                 <tr key={w.id}>

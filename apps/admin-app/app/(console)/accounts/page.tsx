@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import { AddCredits, SuspendOrRestore } from '@/components/account-actions';
+import { Bulk, Pick, PickAll } from '@/components/bulk-accounts';
+import { DownloadButton } from '@/components/download-button';
 import { Filters } from '@/components/filters';
+import { keepSort, SortHead } from '@/components/sort';
 import { Badge, Empty, PageHead, Pages, Status, roleName } from '@/components/ui';
 import { ago, count, dateOnly } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { secured } from '@/server/auth';
+import { prepareAccountExport } from '@/server/bulk-actions';
 import { listAccounts, param, type Search } from '@/server/queries';
 
 export const metadata = { title: 'Accounts' };
@@ -14,10 +18,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const search = await searchParams;
   const [me, list] = await secured('accounts.read', () => listAccounts(search));
   const manage = can(me.role, 'accounts.manage');
+  const sort = (by: string, label: string, right?: boolean) => <SortHead path="/accounts" search={search} by={by} usual="-joined" right={right}>{label}</SortHead>;
+  // Your own account and the admin team are changed one at a time, on their own pages.
+  const pickable = manage ? list.items.filter((a) => a.id !== me.userId && !a.platformRole).map((a) => ({ id: a.id, name: a.name })) : [];
+  const filters = new URLSearchParams(['q', 'role', 'plan', 'status'].flatMap((key) => (param(search, key) ? [[key, param(search, key)]] : [])));
   return (
     <>
-      <PageHead title="Accounts" note="Someone who belongs to several workspaces has one account in each." />
+      <PageHead title="Accounts" note="Someone who belongs to several workspaces has one account in each.">
+        {can(me.role, 'accounts.export') && list.total > 0 && (
+          <DownloadButton prepare={prepareAccountExport} href={`/api/accounts/export${filters.size ? `?${filters}` : ''}`}>Download {filters.size ? 'these' : 'all'} {count(list.total)} (CSV)</DownloadButton>
+        )}
+      </PageHead>
       <Filters
+        keep={keepSort(search)}
         filters={[
           { name: 'q', label: 'Name, email or ID', type: 'search', value: param(search, 'q') },
           { name: 'role', label: 'Role', value: param(search, 'role'), options: [{ value: '', label: 'Any role' }, ...ROLES.map((value) => ({ value, label: roleName(value) }))] },
@@ -26,12 +39,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         ]}
       />
       {list.items.length ? (
+        <Bulk key={pickable.map((a) => a.id).join()} people={pickable}>
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Person</th><th>Workspace</th><th>Role</th><th>Plan</th><th className="text-right">Credits</th><th>Status</th><th>Last sign-in</th><th>Joined</th>{manage && <th>Actions</th>}</tr></thead>
+            <thead><tr>{manage && <th><PickAll /></th>}{sort('name', 'Person')}{sort('workspace', 'Workspace')}<th>Role</th><th>Plan</th>{sort('credits', 'Credits', true)}<th>Status</th>{sort('seen', 'Last sign-in')}{sort('joined', 'Joined')}{manage && <th>Actions</th>}</tr></thead>
             <tbody>
               {list.items.map((a) => (
                 <tr key={a.id}>
+                  {manage && <td><Pick id={a.id} name={a.name} /></td>}
                   <td className="min-w-[14rem]"><Link href={`/accounts/${a.id}`} prefetch={false} className="link">{a.name}</Link> {a.platformRole && <Badge tone="brand">Admin team</Badge>}<p className="break-all text-ink-dim">{a.email}</p></td>
                   <td className="max-w-[14rem]"><Link href={`/workspaces/${a.workspaceId}`} prefetch={false} className="break-words hover:underline">{a.workspace}</Link></td>
                   <td className="whitespace-nowrap">{roleName(a.role)}</td>
@@ -46,6 +61,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
             </tbody>
           </table>
         </div>
+        </Bulk>
       ) : <Empty title="No accounts match">Try part of the name or email, or clear the filters.</Empty>}
       <Pages {...list} noun="account" search={search} path="/accounts" />
     </>

@@ -219,7 +219,7 @@ export function listWorkspaces(search: Search) {
         (SELECT COUNT(*) FROM lesson_plans l WHERE l.tenant_id = t.id) AS lessons`,
       from: 'tenants t',
       where,
-      order: 't.created_at DESC, t.id',
+      order: orderOf(search, { name: 't.name', members: 'members', lessons: 'lessons', created: 't.created_at' }, '-created', 't.id'),
       page: pageOf(search),
     },
     (row) => ({
@@ -356,7 +356,7 @@ const toAccount = (row: Row): AccountRow => ({
   createdAt: isoOf(row.created_at),
 });
 
-export function listAccounts(search: Search) {
+function accountFilter(search: Search) {
   const where = new Where();
   // Accounts whose owners asked for them to be closed no longer identify anyone.
   where.add('u.email NOT LIKE ?', `%${ERASED_DOMAIN}`);
@@ -368,10 +368,43 @@ export function listAccounts(search: Search) {
   if (role) where.add('r.name = ?', role);
   const plan = oneOf(param(search, 'plan'), ['free', 'plus', 'pro']);
   if (plan) where.add('EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.plan_code = ?)', plan);
+  return where;
+}
+
+/** `?sort=credits`, or `-credits` for the largest first. Only the columns given here can be asked for. */
+function orderOf(search: Search, columns: Record<string, string>, usual: string, tie: string) {
+  const asked = param(search, 'sort') || usual;
+  const column = (name: string) => (Object.hasOwn(columns, name) ? columns[name]! : null);
+  const chosen = column(asked.replace(/^-/, '')) ? asked : usual;
+  return `${column(chosen.replace(/^-/, ''))} ${chosen.startsWith('-') ? 'DESC' : 'ASC'}, ${tie}`;
+}
+
+export function listAccounts(search: Search) {
+  const columns = { name: 'u.full_name', workspace: 't.name', credits: 'credits', seen: 'u.last_login_at', joined: 'u.created_at' };
   return paged<AccountRow>(
-    { select: ACCOUNT_SELECT, from: ACCOUNT_FROM, where, order: 'u.created_at DESC, u.id', page: pageOf(search) },
+    { select: ACCOUNT_SELECT, from: ACCOUNT_FROM, where: accountFilter(search), order: orderOf(search, columns, '-joined', 'u.id'), page: pageOf(search) },
     toAccount,
   );
+}
+
+/** Every account that matches the filters, read in parts so that no single answer is too large. */
+export async function accountExport(search: Search) {
+  const where = accountFilter(search);
+  const PART = 2000;
+  const rows: Row[] = [];
+  for (let last = ''; ; last = str(rows.at(-1)!.id)) {
+    const [part] = await read(
+      sql(`SELECT ${ACCOUNT_SELECT} FROM ${ACCOUNT_FROM} ${where} AND u.id > ? ORDER BY u.id LIMIT ${PART}`, [...where.params, last]),
+    );
+    rows.push(...part);
+    if (part.length < PART) break;
+  }
+  const people = rows.map(toAccount).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const when = (at: string | null) => (at ? at.slice(0, 16).replace('T', ' ') : '');
+  return {
+    header: ['Name', 'Email', 'Workspace', 'Role', 'Plan', 'Credits', 'Status', 'Last sign-in (UTC)', 'Joined (UTC)', 'Account ID'],
+    rows: people.map((a) => [a.name, a.email, a.workspace, a.role ?? '', a.plan ?? '', a.credits, a.status, when(a.lastLoginAt), when(a.createdAt), a.id]),
+  };
 }
 
 export async function getAccount(id: string) {

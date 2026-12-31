@@ -1264,3 +1264,21 @@ model BackupRun {
   @@index([startedAt], map: "ix_backup_started")
   @@map("backup_runs")
 }
+
+/// Announcements that are sent later (migration 22). Sent by packages/db/src/announcements.ts.
+model ScheduledAnnouncement {
+  id         String    @id @db.Char(36)
+  title      String    @db.VarChar(120)
+  body       String    @db.VarChar(1000)
+  audience   String    @db.VarChar(20)
+  sendAt     DateTime  @map("send_at")
+  status     String    @default("scheduled") @db.VarChar(20)
+  createdBy  String    @map("created_by") @db.Char(36)
+  approvedBy String?   @map("approved_by") @db.Char(36)
+  eventId    String?   @map("event_id") @db.Char(36)
+  createdAt  DateTime  @map("created_at")
+  closedAt   DateTime? @map("closed_at")
+
+  @@index([status, sendAt], map: "ix_announcement_due")
+  @@map("scheduled_announcements")
+}

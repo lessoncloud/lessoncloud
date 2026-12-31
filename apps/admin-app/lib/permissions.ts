@@ -10,6 +10,7 @@ export type Permission =
   | 'accounts.read'
   | 'accounts.manage'
   | 'accounts.signout'
+  | 'accounts.export'
   | 'plans.manage'
   | 'content.read'
   | 'content.moderate'

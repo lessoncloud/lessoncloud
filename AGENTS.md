@@ -285,3 +285,6 @@ when it stops being true. Never put secrets here.
 - **Academy in the admin portal (since 2026-12-31):** admin `/academy` manages workshops, certificates and hosts. Cancelled workshops, withdrawn certificates and stopped hosts are
   audit events (`packages/db/src/academy-decisions.ts`, newest wins), checked by every web Academy route: a new route that changes or shows one must call `decided()`. Never move a
   workshop to another host after its reward was paid: the ledger key is unique per person, so it would pay again.
+- **Bulk changes, exports and scheduled announcements (since 2026-12-31):** the Accounts list changes up to a page of people at once through `apps/admin-app/server/bulk-actions.ts`, which
+  calls the single-account action for each, so every rule, audit event and email still applies; credits for a group stop at 100,000 in all. Announcements with a time wait in
+  `scheduled_announcements` (migration 22, `packages/db/src/announcements.ts`) and are sent when anyone's notifications are next read, because nothing here runs every minute.

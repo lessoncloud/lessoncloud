@@ -1170,3 +1170,19 @@ CREATE TABLE IF NOT EXISTS backup_runs (
   error VARCHAR(500) NULL,
   INDEX ix_backup_started (started_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Announcements that are sent later (migration 22).
+CREATE TABLE IF NOT EXISTS scheduled_announcements (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  title VARCHAR(120) NOT NULL,
+  body VARCHAR(1000) NOT NULL,
+  audience ENUM('everyone','institutions','individuals') NOT NULL,
+  send_at DATETIME(3) NOT NULL,
+  status ENUM('scheduled','sent','cancelled') NOT NULL DEFAULT 'scheduled',
+  created_by CHAR(36) NOT NULL,
+  approved_by CHAR(36) NULL,
+  event_id CHAR(36) NULL,
+  created_at DATETIME(3) NOT NULL,
+  closed_at DATETIME(3) NULL,
+  INDEX ix_announcement_due (status, send_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

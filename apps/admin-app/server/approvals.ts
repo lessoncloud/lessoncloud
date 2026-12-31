@@ -11,11 +11,12 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { aiPrompt, diffWords, type DiffPart } from '@lessoncloud/db/ai-prompts';
 import { approvalsReady } from '@lessoncloud/db/admin-approvals';
+import { deliverAnnouncement } from '@lessoncloud/db/announcements';
 import type { GatewayParam, GatewayStatement } from '@lessoncloud/db/db-gateway';
-import { count } from '@/lib/format';
+import { count, dateTime } from '@/lib/format';
 import type { AdminSession } from './auth';
 import { creditStatements } from './credits';
-import { APPLIED, commit, isoOf, iso, json, maybe, num, read, sql, str } from './db';
+import { APPLIED, commit, isoOf, iso, json, maybe, num, read, sql, stamp, str } from './db';
 import { env } from './env';
 import { sendTemplateEmail } from './mail';
 import { AUDIENCES, PAGE_SIZE, pageOf, param, type Audience, type Search } from './queries';
@@ -27,7 +28,7 @@ export const APPROVAL_DAYS = 7;
 const MINE = "e.actor_id = ? AND e.action = 'platform.user.credits_added' AND e.target_id = ?";
 
 const credits = z.object({ amount: z.number().int().positive(), note: z.string().default('') });
-const announcement = z.object({ title: z.string(), body: z.string(), audience: z.enum(Object.keys(AUDIENCES) as [Audience, ...Audience[]]) });
+const announcement = z.object({ title: z.string(), body: z.string(), audience: z.enum(Object.keys(AUDIENCES) as [Audience, ...Audience[]]), sendAt: z.string().datetime().optional() });
 /** `from` is the version in use when it was asked for; empty while the built-in text is used. */
 const promptChange = z.object({ versionId: z.string().uuid(), version: z.string(), from: z.string() });
 export type Ask =
@@ -65,15 +66,15 @@ export const changes = {
       ],
     ),
   ],
-  announcement: (announcementId: string, p: z.infer<typeof announcement>, eventId: string): GatewayStatement => {
-    const kind = { everyone: null, institutions: 'organization', individuals: 'personal' }[p.audience];
-    return sql(
-      `INSERT INTO notifications (id, tenant_id, user_id, type, payload, created_at)
-       SELECT UUID(), u.tenant_id, u.id, 'platform.announcement', ?, UTC_TIMESTAMP(3) FROM users u JOIN tenants t ON t.id = u.tenant_id
-        WHERE u.status = 'active' AND t.status = 'active' ${kind ? 'AND t.kind = ?' : ''} AND ${APPLIED}`,
-      [JSON.stringify({ title: p.title, body: p.body, announcementId }), ...(kind ? [kind] : []), eventId],
-    );
-  },
+  /** Sent now, or kept until its time. `approvedBy` is who approved it, when that was needed. */
+  announcement: (announcementId: string, p: z.infer<typeof announcement>, eventId: string, by: { createdBy: string; approvedBy: string | null }): GatewayStatement =>
+    p.sendAt
+      ? sql(
+          `INSERT INTO scheduled_announcements (id, title, body, audience, send_at, status, created_by, approved_by, created_at)
+           SELECT ?, ?, ?, ?, ?, 'scheduled', ?, ?, UTC_TIMESTAMP(3) FROM DUAL WHERE ${APPLIED}`,
+          [announcementId, p.title, p.body, p.audience, stamp(new Date(p.sendAt)), by.createdBy, by.approvedBy, eventId],
+        )
+      : deliverAnnouncement(announcementId, p, eventId),
 };
 
 const DESCRIBE = { credits: 'adding credits to an account', announcement: 'an announcement to everyone', prompt: 'a change to an AI prompt' };
@@ -163,8 +164,11 @@ export async function approve(me: AdminSession, id: string): Promise<string> {
   } else if (row.action === 'announcement') {
     const p = announcement.parse(payload);
     const announcementId = randomUUID();
-    make = (approval) => [record(approval, 'platform.announcement.sent', announcementId, p), changes.announcement(announcementId, p, change)];
-    message = 'Announcement sent.';
+    make = (approval) => [
+      record(approval, p.sendAt ? 'platform.announcement.scheduled' : 'platform.announcement.sent', announcementId, p),
+      changes.announcement(announcementId, p, change, { createdBy: asker, approvedBy: me.userId }),
+    ];
+    message = !p.sendAt ? 'Announcement sent.' : Date.parse(p.sendAt) > Date.now() ? `Announcement scheduled for ${dateTime(p.sendAt)}.` : 'Its time has already passed, so it goes out within a minute or so.';
   } else {
     const p = promptChange.parse(payload);
     const problem = await promptProblem(subject, p.versionId);
@@ -242,7 +246,7 @@ export interface Approval {
   decidedAt: string | null;
   note: string | null;
   credits?: { userId: string; name: string; email: string; amount: number; balance: number; message: string };
-  announcement?: { title: string; body: string; audience: string; recipients: number };
+  announcement?: { title: string; body: string; audience: string; recipients: number; sendAt: string | null };
   prompt?: { key: string; name: string; version: string; diff: DiffPart[] | null };
 }
 
@@ -294,7 +298,7 @@ export async function listApprovals(search: Search) {
       if (r.action === 'credits')
         return { ...base, credits: { userId: str(r.subject), name: str(r.person) || 'Deleted account', email: str(r.person_email), amount: Number(p.amount), balance: num(r.balance), message: String(p.note ?? '') } };
       if (r.action === 'announcement')
-        return { ...base, announcement: { title: String(p.title ?? ''), body: String(p.body ?? ''), audience: AUDIENCES[p.audience as Audience] ?? 'Everyone', recipients: num(people?.n) } };
+        return { ...base, announcement: { title: String(p.title ?? ''), body: String(p.body ?? ''), audience: AUDIENCES[p.audience as Audience] ?? 'Everyone', recipients: num(people?.n), sendAt: typeof p.sendAt === 'string' ? p.sendAt : null } };
       const def = aiPrompt(str(r.subject));
       const next = text.get(String(p.versionId));
       const before = p.from ? text.get(String(p.from)) : def?.text;

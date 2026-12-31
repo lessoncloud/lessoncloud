@@ -9,7 +9,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Overview | What needs attention, growth, AI job health | Yes | Yes | Yes, without AI job or report alerts |
 | Analytics | Who joins, stays and pays, and how institutions are doing | Yes | No | No |
 | Workspaces | Add an institution, invite people, suspend, restore | Yes | View only | View only |
-| Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No | View and sign people out only |
+| Accounts | Find and sort people, act on several at once, download the list as CSV (after a fresh code), add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No | View and sign people out only |
 | Plans | Requests for a paid plan, plans that end soon, everyone on a paid plan; activate, renew, set an end date | Yes | No | No |
 | Reports | What people reported about public lessons, simulations and 3D models; take down or dismiss | Yes | Yes | No |
 | Public content | Public lessons and simulations: review, take down, and allow again | Yes | Yes | No |
@@ -18,7 +18,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Feedback | Read, reply, resolve, set an owner and priority, add internal notes | Yes | Yes | Yes |
 | Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download | No |
 | Academy | Workshops, certificates and hosts: edit, cancel, change host, release Day 2, correct or withdraw a certificate, stop someone hosting | Yes | No | No |
-| Announcements | Send to and withdraw from people's notifications | Yes | No | No |
+| Announcements | Send now or schedule, and withdraw from people's notifications | Yes | No | No |
 | Approvals | Approve or decline another administrator's risky changes, withdraw your own | Yes | No | No |
 | AI jobs | Retry, cancel, close stale jobs | Yes | Yes | No |
 | AI costs | Credits spent on AI by feature, plan and person, and unusual use | Yes | No | No |

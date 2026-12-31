@@ -14,6 +14,7 @@
 import { appOrigin, sendTemplateEmail } from '../../lib/emails';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { withTenant } from '@lessoncloud/db';
+import { sendDueAnnouncements } from '@lessoncloud/db/announcements';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
@@ -133,6 +134,11 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
       console.warn('[plans] ending plans failed', e.message);
       failed.push('ending paid plans that ran out');
       return null;
+    });
+
+    await sendDueAnnouncements().catch((e: Error) => {
+      console.warn('[announcements] sending failed', e.message);
+      failed.push('sending scheduled announcements');
     });
 
     await sweepVoiceClips().catch((e: Error) => {

@@ -457,7 +457,7 @@ export async function sendAnnouncement(input: unknown): Promise<Result> {
     const event = randomUUID();
     const results = await transaction([
       eventStatement({ actorId: me.userId, action: 'platform.announcement.sent', targetId: announcementId, details: data }, event),
-      changes.announcement(announcementId, data, event),
+      changes.announcement(announcementId, data, event, { createdBy: me.userId, approvedBy: null }),
     ]);
     return { message: `Announcement sent to ${plural(results[1]!.affectedRows, 'account')}.` };
   });
