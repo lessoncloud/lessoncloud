@@ -17,6 +17,15 @@ const table = (headers: string[], rows: string[][]): DocBlock => ({
   rows,
 });
 
+export const modelTypes = table(
+  ['Model type', 'What students can do', 'Question about the heart'],
+  [
+    ['Static', 'Rotate or zoom in to inspect a fixed structure.', 'Which ventricle has the thicker wall?'],
+    ['Animated', 'Play a set sequence to see how parts move.', 'When do the valves open during a heartbeat?'],
+    ['Simulated', 'Change an input and observe the result the model calculates.', 'If the heart pumps the same amount per beat, how does doubling the heart rate affect the volume pumped per minute?'],
+  ],
+);
+
 export const EXPLORER_COURSES: AcademyDoc[] = [
   {
     slug: 'course-1-1',
@@ -96,6 +105,8 @@ export const EXPLORER_COURSES: AcademyDoc[] = [
       {
         heading: 'Unit 2. Choose a good model',
         blocks: [
+          p('Start with the question you want students to answer. The same topic can call for three different types of model.'),
+          modelTypes,
           p(
             'A beautiful model can still teach the wrong thing. Spend five minutes checking it before class. In LessonCloud, open the model in Model Lab or Library and do this check there.',
           ),

@@ -176,8 +176,8 @@ export const frames: Frame[] = [
     link: ['Open Model Lab', '/workspace/model-lab'],
   },
   {
-    title: 'From object to experiment',
-    body: 'A model shows structure. A simulation lets you vary a condition and observe the result. Pick one thing to change and one outcome to track.',
+    title: 'Three types of models',
+    body: 'Static models show how gears fit together. Animated models show the gears turning in a set sequence. Simulated models let you change the speed of one gear and see how fast the other turns. What would you ask students to predict?',
     fields: ['When I change … students should see …'],
   },
   {

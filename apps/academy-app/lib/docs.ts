@@ -1,4 +1,4 @@
-import { EXPLORER_COURSES } from './explorer-courses';
+import { EXPLORER_COURSES, modelTypes } from './explorer-courses';
 
 /**
  * Learner-facing Academy handbook.
@@ -1363,6 +1363,13 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
             'Model Lab dialog with upload, library, Sketchfab, and practice models',
             'Model Lab opens a chooser: Upload a file, Model library, or Sketchfab, plus practice models.',
           ),
+        ],
+      },
+      {
+        heading: 'Which type of model fits your lesson?',
+        blocks: [
+          modelTypes,
+          note('Rotating a static model changes your view. Playing an animation shows a sequence. For a simulation, ask students to predict what will happen before they change an input in Scene Builder.'),
         ],
       },
       {
