@@ -275,3 +275,8 @@ when it stops being true. Never put secrets here.
 - **Feedback as support (since 2026-12-31):** a message is the `audit_logs` row `feedback.submitted`; its owner, priority, replies and internal notes are in
   `feedback_cases` and `feedback_messages` (migration 20, `apps/admin-app/server/feedback.ts`). All three admin roles may reply. What is written stays out of the
   audit log. The admin sidebar is `position: fixed` on every page (user's request); keep the page content beside it with its left padding.
+- **Service controls (since 2026-12-31):** admin `/service` pauses features or turns on maintenance mode through `platform_switches` (migration 21,
+  `packages/db/src/platform-switches.ts`); the web app applies them in `server/api/lib/switches.ts` and covers the site with `maintenance-gate.tsx`. New AI, upload,
+  sign-up or public-sharing paths must respect them (`aiConfig`, `assertFeatureOn`, the route list). They act without a second approval, on purpose: they are for emergencies.
+- **Backups (since 2026-12-31):** `cpanel/gateway/worker/backup.php` runs daily on the database PC and records in `backup_runs`; it must be set up there by hand
+  (`WINDOWS-BACKUP-SETUP.md`). Before this no backup existed in the project. The System page and the admin daily check watch it.

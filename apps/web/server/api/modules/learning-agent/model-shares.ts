@@ -7,6 +7,7 @@ import type { ApiEnv } from '../../env';
 import { sendPrivateFile } from '../../lib/private-files';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
 import { shareCode, shareSecret } from '../../lib/share-code';
+import { assertFeatureOn } from '../../lib/switches';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { redirectModel } from './model-storage';
 import { isScene, sendScene } from './scenes';
@@ -52,6 +53,7 @@ export async function sharedModel(env: ApiEnv, code: string) {
 
 /** Refuses a public link or listing after the LessonCloud team took the item down, until they allow it. */
 async function assertSharingAllowed(id: string) {
+  assertFeatureOn('sharing');
   if (await sharingBlocked(id))
     throw new ForbiddenError(
       'The LessonCloud team took this down, so it can’t be shared publicly. You can still use it privately. To ask for a review, write to support@lessoncloud.app.',

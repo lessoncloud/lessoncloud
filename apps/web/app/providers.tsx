@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 
+import { MaintenanceGate } from '../components/maintenance-gate';
 import { ToastProvider } from '../components/toast';
 import { SessionProvider } from '../lib/session';
 
@@ -42,6 +43,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       {/* Login restores its own session and the console mounts a required provider. */}
       <SessionProvider requireAuth={false} enabled={!managesSession}>
         <ToastProvider>{children}</ToastProvider>
+        <MaintenanceGate />
       </SessionProvider>
     </QueryClientProvider>
   );

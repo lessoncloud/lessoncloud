@@ -26,6 +26,7 @@ export type Permission =
   | 'prompts.manage'
   | 'audit.read'
   | 'approvals.decide'
+  | 'service.manage'
   | 'team.manage'
   | 'system.read';
 

@@ -33,6 +33,14 @@ interface RequestOptions {
   readonly skipRefresh?: boolean;
 }
 
+/** Fired when a request was refused because maintenance mode is on, so the page can say so. */
+export const MAINTENANCE_STARTED = 'lessoncloud:maintenance';
+function noteMaintenance(body: Partial<ApiError>) {
+  if (typeof window === 'undefined' || body.code !== 'MAINTENANCE') return;
+  const expectedEnd = (body.details as { expectedEnd?: string | null } | undefined)?.expectedEnd ?? null;
+  window.dispatchEvent(new CustomEvent(MAINTENANCE_STARTED, { detail: { message: body.message ?? '', expectedEnd } }));
+}
+
 async function parse<T>(response: Response, path: string): Promise<T> {
   if (response.status === 204) return undefined as T;
 
@@ -55,6 +63,7 @@ async function parse<T>(response: Response, path: string): Promise<T> {
 
   if (!response.ok) {
     const body = (payload ?? {}) as Partial<ApiError>;
+    noteMaintenance(body);
     throw new ApiRequestError(
       response.status,
       body,
@@ -123,6 +132,7 @@ async function performSingleRefresh(): Promise<boolean> {
       return true;
     }
     if (response.status < 500) return false;
+    noteMaintenance((await response.json()) as Partial<ApiError>);
   } catch {
     // No answer at all: the same as a server that can't answer.
   }

@@ -5,6 +5,7 @@ import type { AuthPrincipal } from '@lessoncloud/types';
 import type { ApiEnv } from '../../env';
 import type { JobProducer } from '../../lib/jobs';
 import { ConflictError } from '../../lib/errors';
+import { assertFeatureOn } from '../../lib/switches';
 import { ASSIST_KINDS, assertDailyAllowance } from './usage';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { chargeCredits, postCredits, requireCredits, TASK_LABEL } from '../../lib/credit-ledger';
@@ -176,6 +177,8 @@ export async function enqueueLearningTask(
   input: unknown,
   prepare?: (db: TenantClient, taskId: string) => Promise<void>,
 ) {
+  // Reading an attached file and exporting a lesson use no AI.
+  if (!['extract', 'plan_export'].includes(kind)) assertFeatureOn(kind === 'image_generate' ? 'pictures' : 'ai');
   const price = taskCredits(kind, input);
   const needed = Math.max(price, TASK_ESTIMATE[kind] ?? 0);
   if (needed) {

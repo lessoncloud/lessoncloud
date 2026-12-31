@@ -10,6 +10,7 @@ import { planCounts } from '@/server/plans';
 import { waitingApprovals } from '@/server/approvals';
 import { lastAccessReview } from '@/server/audit';
 import { openReports } from '@/server/reports';
+import { serviceAttention } from '@/server/service';
 
 export const metadata = { title: 'Overview' };
 
@@ -26,13 +27,17 @@ function Stat({ label, value, note, href }: { label: string; value: number; note
 
 export default async function Page() {
   const [me, [data, reports, plans]] = await secured('overview.read', () => Promise.all([overview(), openReports(), planCounts()]));
-  const [approvals, review] = await Promise.all([
+  const [approvals, service, review] = await Promise.all([
     can(me.role, 'approvals.decide') ? waitingApprovals(me.userId) : 0,
+    can(me.role, 'service.manage') ? serviceAttention() : null,
     can(me.role, 'team.manage') ? lastAccessReview() : null,
   ]);
   const { queue } = data;
   const finished = queue.completed + queue.failed;
   const todo: { href: string; text: ReactNode; urgent?: boolean }[] = [];
+  if (service?.maintenanceSince) todo.push({ href: '/service', urgent: true, text: `Maintenance mode is on, so nobody can use LessonCloud. It was turned on ${ago(service.maintenanceSince).toLowerCase()}.` });
+  if (service?.paused.length) todo.push({ href: '/service', text: `Paused: ${service.paused.join(', ')}.` });
+  if (service?.backup) todo.push({ href: '/system', urgent: true, text: service.backup === 'none' ? 'No database backup is on record. If the database PC failed, everything could be lost.' : 'The last good database backup is more than a day old.' });
   if (queue.stalled && can(me.role, 'jobs.read'))
     todo.push({ href: '/jobs?status=queued', urgent: true, text: `The AI worker isn’t picking up work. ${plural(queue.queued, 'job')} waiting, the oldest for ${duration(queue.oldestSeconds)}.` });
   if (data.dailyJob.late && can(me.role, 'system.read')) todo.push({ href: '/system', urgent: true, text: data.dailyJob.at ? `The daily job last finished ${ago(data.dailyJob.at).toLowerCase()}. It should run every day.` : 'No finished run of the daily job is on record.' });

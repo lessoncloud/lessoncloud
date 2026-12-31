@@ -8,6 +8,7 @@ import { AiError, aiConfig, requireAi, runAiJob } from '../../lib/ai';
 import { chargeCredits, requireCredits } from '../../lib/credit-ledger';
 import { ConflictError, ForbiddenError, ValidationError } from '../../lib/errors';
 import { halveWav } from '../../lib/wav';
+import { assertFeatureOn } from '../../lib/switches';
 
 /** Changing this makes every recording be made again. See docs/AI-SERVICES-VERSIONING.md (`voice.read`). */
 export const VOICE_VERSION = '1.0.0';
@@ -104,6 +105,7 @@ export async function voiceRoutes(app: ApiApp, { env }: { env: ApiEnv }): Promis
       const known = await stored(key);
       if (known) return { mime: known[0], audio: known[1] };
 
+      assertFeatureOn('voice');
       const ai = requireAi(aiConfig(env, p));
       const free = text === VOICE_SAMPLES[language];
       const price = voiceCredits(text);

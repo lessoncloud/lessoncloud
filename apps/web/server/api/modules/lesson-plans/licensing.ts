@@ -11,6 +11,7 @@ import {
 } from '@lessoncloud/types';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { ConflictError, ForbiddenError } from '../../lib/errors';
+import { assertFeatureOn } from '../../lib/switches';
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const hash = (value: string) => `0x${createHash('sha256').update(value).digest('hex')}`;
 
@@ -20,6 +21,7 @@ const hash = (value: string) => `0x${createHash('sha256').update(value).digest('
  * Call it before anything is written.
  */
 export async function assertPublishAllowed(planId: string) {
+  assertFeatureOn('sharing');
   const [latest] = await gatewayQuery([
     {
       sql: `SELECT e.action FROM lesson_plan_releases r JOIN platform_events e ON e.target_id = r.id

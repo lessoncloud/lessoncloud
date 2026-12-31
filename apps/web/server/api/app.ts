@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { prisma } from '@lessoncloud/db';
+import { switches } from '@lessoncloud/db/platform-switches';
 
 import type { ApiEnv } from './env';
 import { isAppError } from './lib/errors';
@@ -20,6 +21,7 @@ import { assertJsonBudget } from './lib/json-budget';
 import type { JobDispatcher } from './lib/jobs';
 import { rateLimitKey } from './lib/rate-limit-key';
 import { createJobProducer } from './lib/producer';
+import { switchGate } from './lib/switches';
 import { createApiApp, type ApiApp } from './lib/router';
 import { authPlugin } from './plugins/auth';
 import { openApiPlugin } from './plugins/openapi';
@@ -102,6 +104,9 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
       rateLimitKey({ headers: request.headers, ip: request.ip ?? undefined }),
   });
 
+  // Maintenance mode and paused features, set in the admin portal.
+  app.configureGate(switchGate);
+
   app.configureJwt({
     secret: env.JWT_ACCESS_SECRET,
     defaultExpiresIn: env.JWT_ACCESS_TTL,
@@ -146,6 +151,13 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
       dependencies,
     };
+  });
+
+  /** Asked by every page as it opens, so it is answered from the CDN and needs no sign-in. */
+  app.get('/api/v1/status', async (_request, reply) => {
+    const { maintenance } = await switches();
+    reply.header('Cache-Control', 'public, max-age=0, s-maxage=15');
+    return { maintenance };
   });
 
   // --- error handling --------------------------------------------------------

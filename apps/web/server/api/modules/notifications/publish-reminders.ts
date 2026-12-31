@@ -109,6 +109,7 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
       throw new NotFoundError('Route');
     reply.header('Cache-Control', 'no-store');
     const failed: string[] = [];
+    const started = Date.now();
     // Publish & Refill: give back credits for lessons whose holding period ended.
     const refillsReleased = await releaseDueRefills().catch((e: Error) => {
       console.warn('[credits] daily refill release failed', e.message);
@@ -208,7 +209,13 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
         emailed++;
     }
     // The admin app looks for this record each day and tells the team when it is missing.
-    await recordDailyJob(randomUUID(), failed);
+    await recordDailyJob(randomUUID(), failed, {
+      seconds: Math.round((Date.now() - started) / 1000),
+      reminders: due.length,
+      refills: refillsReleased,
+      plansEnded: plans?.ended ?? 0,
+      accountsClosed,
+    });
     if (failed.length) await alertTeam('daily_job_failed', `What failed: ${failed.join(', ')}.`);
     return { reminded: due.length, emailed, refillsReleased, pioneers, plans, tasks, accountsClosed };
   });

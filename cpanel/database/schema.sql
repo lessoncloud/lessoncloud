@@ -1147,3 +1147,26 @@ CREATE TABLE IF NOT EXISTS feedback_messages (
   created_at DATETIME(3) NOT NULL,
   INDEX ix_feedback_message (feedback_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feature switches, maintenance mode and the record of backups (migration 21).
+CREATE TABLE IF NOT EXISTS platform_switches (
+  switch_key VARCHAR(40) NOT NULL PRIMARY KEY,
+  is_active TINYINT(1) NOT NULL DEFAULT 0,
+  message VARCHAR(300) NULL,
+  expected_end DATETIME(3) NULL,
+  changed_by CHAR(36) NOT NULL,
+  changed_at DATETIME(3) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS backup_runs (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  status ENUM('running','done','failed') NOT NULL DEFAULT 'running',
+  started_at DATETIME(3) NOT NULL,
+  finished_at DATETIME(3) NULL,
+  file_name VARCHAR(400) NULL,
+  bytes BIGINT NULL,
+  table_count INT NULL,
+  second_copy TINYINT(1) NOT NULL DEFAULT 0,
+  error VARCHAR(500) NULL,
+  INDEX ix_backup_started (started_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

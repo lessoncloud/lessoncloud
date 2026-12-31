@@ -41,6 +41,18 @@ export const ALERTS = {
     message: `The daily job hasn’t finished in the last ${DAILY_JOB_LATE_HOURS} hours. It releases refilled credits, refunds abandoned AI work, updates Pioneers and sends publishing reminders. Check Cron Jobs and CRON_SECRET on the web app’s Vercel project.`,
     path: '/system',
   },
+  maintenance: {
+    quietHours: 1,
+    title: 'Maintenance mode is on',
+    message: 'LessonCloud is closed to everyone until an administrator turns maintenance mode off.',
+    path: '/service',
+  },
+  backup_late: {
+    quietHours: 20,
+    title: 'The database backup needs attention',
+    message: 'The last backup or its second copy failed, or none has finished in the last 30 hours. Check the scheduled task “LessonCloud backup” on the database PC.',
+    path: '/system',
+  },
   ai_usage: {
     quietHours: 20,
     title: 'AI use is much higher than usual',
@@ -175,12 +187,12 @@ export async function dailyJobAge(): Promise<number | null> {
   return minutes === null || minutes === undefined ? null : Number(minutes) / 60;
 }
 
-/** Records that the daily job finished, and which parts failed. */
-export async function recordDailyJob(id: string, failed: string[]): Promise<void> {
+/** Records that the daily job finished, which parts failed and how much it did (counts only, never names). */
+export async function recordDailyJob(id: string, failed: string[], did: Record<string, number> = {}): Promise<void> {
   await gatewayQuery([
     {
       sql: `INSERT INTO platform_events (id, actor_id, action, target_id, details, created_at) VALUES (?, ?, '${DAILY_JOB_DONE}', NULL, ?, UTC_TIMESTAMP(3))`,
-      params: [id, NOBODY, JSON.stringify({ failed })],
+      params: [id, NOBODY, JSON.stringify({ failed, ...did })],
     },
   ]);
 }

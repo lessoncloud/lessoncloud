@@ -227,6 +227,14 @@ export interface ApiApp {
     allowList?: (request: ApiRequest) => boolean;
     keyGenerator?: (request: ApiRequest) => string;
   }): void;
+  /**
+   * Runs around every matched request: `before` ahead of reading its body, `after` once it is
+   * authenticated and before its handler. Either may throw to refuse it.
+   */
+  configureGate<T>(gate: {
+    before(request: ApiRequest): T | Promise<T>;
+    after(request: ApiRequest, route: string, value: T | Promise<T>): Promise<void>;
+  }): void;
   configureMultipart(limits: {
     fileSize: number;
     files?: number;
@@ -515,6 +523,10 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
     allowList?: (request: ApiRequest) => boolean;
     keyGenerator: (request: ApiRequest) => string;
   } | null = null;
+  let gate: {
+    before(request: ApiRequest): unknown;
+    after(request: ApiRequest, route: string, value: unknown): Promise<void>;
+  } | null = null;
   let multipartLimits = {
     fileSize: 200 * 1024 * 1024,
     files: 1,
@@ -750,6 +762,9 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
           allowList: config.allowList,
           keyGenerator: config.keyGenerator ?? ((r) => r.ip),
         };
+      },
+      configureGate(config) {
+        gate = config as typeof gate;
       },
       configureMultipart(limits) {
         multipartLimits = {
@@ -1237,6 +1252,10 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
         }
       }
 
+      const gated = gate?.before(request);
+      // It is awaited later; a refusal before then must not count as unhandled.
+      if (gated instanceof Promise) gated.catch(() => undefined);
+
       if (!isMultipart && !['GET', 'HEAD'].includes(method)) {
         const rawBytes = Buffer.from(await webRequest.arrayBuffer());
         const bodyLimit = matchedRoute.options.bodyLimit ?? DEFAULT_BODY_LIMIT;
@@ -1268,6 +1287,8 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
           if (reply.sent) return await finalizeResponse(method, reply, origin);
         }
       }
+
+      await gate?.after(request, `${matchedRoute.method} ${matchedRoute.path}`, gated);
 
       const returned = await matchedRoute.handler(request, reply);
       if (!reply.sent && returned !== undefined) {

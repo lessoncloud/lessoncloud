@@ -1238,3 +1238,29 @@ model FeedbackMessage {
   @@index([feedbackId, createdAt], map: "ix_feedback_message")
   @@map("feedback_messages")
 }
+
+model PlatformSwitch {
+  key         String    @id @map("switch_key") @db.VarChar(40)
+  isActive    Boolean   @default(false) @map("is_active")
+  message     String?   @db.VarChar(300)
+  expectedEnd DateTime? @map("expected_end")
+  changedBy   String    @map("changed_by") @db.Char(36)
+  changedAt   DateTime  @map("changed_at")
+
+  @@map("platform_switches")
+}
+
+model BackupRun {
+  id         String    @id @db.Char(36)
+  status     String    @default("running") @db.VarChar(20)
+  startedAt  DateTime  @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  fileName   String?   @map("file_name") @db.VarChar(400)
+  bytes      BigInt?
+  tableCount Int?      @map("table_count")
+  secondCopy Boolean   @default(false) @map("second_copy")
+  error      String?   @db.VarChar(500)
+
+  @@index([startedAt], map: "ix_backup_started")
+  @@map("backup_runs")
+}

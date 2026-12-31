@@ -1,15 +1,17 @@
+import { Backups, DailyJobDays } from '@/components/service-history';
 import { Badge, Facts, PageHead, Section } from '@/components/ui';
 import { ago, bytes, count, duration } from '@/lib/format';
 import { secured } from '@/server/auth';
 import { env } from '@/server/env';
 import { mailConfigured } from '@/server/mail';
 import { systemStatus } from '@/server/queries';
+import { backupHistory, dailyJobHistory } from '@/server/service';
 
 export const metadata = { title: 'System' };
 const NAMES: Record<string, string> = { database: 'Its database connection', storage: 'Its file storage' };
 
 export default async function Page() {
-  const [, s] = await secured('system.read', systemStatus);
+  const [, [s, days, backups]] = await secured('system.read', () => Promise.all([systemStatus(), dailyJobHistory(), backupHistory()]));
   const settings = env();
   return (
     <>
@@ -50,7 +52,9 @@ export default async function Page() {
         <Section title="Daily job" aside={s.dailyJob.late ? <Badge tone="bad">{s.dailyJob.at ? 'Overdue' : 'No run on record'}</Badge> : <Badge tone="good">Working</Badge>}>
           <Facts items={[['Last finished', s.dailyJob.at ? ago(s.dailyJob.at) : 'Never']]} />
           <p className="mt-3 text-ink-dim">Releases refilled credits, refunds abandoned AI work, updates Pioneers and sends publishing reminders.</p>
+          <DailyJobDays days={days} />
         </Section>
+        <Backups data={backups} />
         <Section title="Alerts" aside={mailConfigured() ? <Badge tone="good">Emails on</Badge> : <Badge tone="bad">Email isn’t set up</Badge>}>
           {s.alerts.length ? (
             <ul className="-my-2 divide-y divide-line">

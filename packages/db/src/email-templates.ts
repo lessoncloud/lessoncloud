@@ -606,7 +606,7 @@ If you have a question about this, reply to this email. Thank you for teaching w
     key: 'team_alert',
     group: 'Team',
     name: 'Alert for administrators',
-    trigger: 'AI stops working, the daily job fails or is missed, a privacy request is due, someone reports public content or asks for a paid plan, or admin sign-ins are blocked. Goes to every administrator.',
+    trigger: 'AI stops working, the daily job or the backup fails or is missed, maintenance mode is turned on, a privacy request is due, someone reports public content or asks for a paid plan, or admin sign-ins are blocked. Goes to every administrator.',
     variables: [NAME, { key: 'alertTitle', label: 'What happened', sample: 'The AI worker has stopped' }, { key: 'alertMessage', label: 'What to check', sample: 'Check that the AI workers are running on the database PC.' }, { key: 'alertUrl', label: 'Admin portal link', sample: 'https://admin.lessoncloud.app/system' }],
     subject: 'LessonCloud alert: {{alertTitle}}',
     heading: '{{alertTitle}}',

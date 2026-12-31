@@ -22,7 +22,8 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | AI costs | Credits spent on AI by feature, plan and person, and unusual use | Yes | No | No |
 | How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No | No |
 | AI prompts | Read, compare, edit and roll back the AI's prompts | Yes | No | No |
-| System | Web app, AI worker and database health | Yes | No | No |
+| Service controls | Maintenance mode, and pausing sign-ups, AI, pictures, the AI voice, uploads or public sharing | Yes | No | No |
+| System | Web app, AI worker and database health, the daily job's history, backups | Yes | No | No |
 | Audit log | Every admin change and workspace event, with CSV download | Yes | No | No |
 | Admin team | Roles, authenticator resets, removal | Yes | No | No |
 
@@ -71,6 +72,14 @@ To turn it on:
 3. On this project, set `JWT_ACCESS_SECRET` to the web app's value. The portal only verifies tokens with it (`lib/lessoncloud-token.ts`): HS256, `typ: access`, not expired, not an API key.
 
 Locally the cookie already reaches http://localhost:3001, because cookies ignore the port.
+
+## Maintenance mode, paused features and backups
+
+*Service controls* writes to `platform_switches` (migration 21). The web app reads it for each API request and keeps the answer for up to a minute (`packages/db/src/platform-switches.ts`, applied in `apps/web/server/api/lib/switches.ts`), so nothing is deployed. These act at once, without a second approval, because they are for emergencies and can be undone; each asks for a fresh code and a reason, and maintenance mode emails every administrator.
+
+- **Maintenance mode** refuses every API request except health, status and signing out, with 503 `MAINTENANCE`, and covers the site with a maintenance page. It also stops the daily job, which doesn't run again until the next day. Lesson builds already running can save for about 5 more minutes, and the AI workers on the database PC keep going: stop them before restoring a database.
+- **If the database can't be reached** before a server has read the switches, it assumes that everything is on. The site then shows its usual "can't reach its database" message.
+- **Backups** are made by `cpanel/gateway/worker/backup.php` on the database PC, set up with `cpanel/gateway/worker/WINDOWS-BACKUP-SETUP.md`. The daily check raises an alert when the last one failed or is over 30 hours old, but only once a first backup has run.
 
 ## Security model
 

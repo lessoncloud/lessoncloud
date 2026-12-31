@@ -13,9 +13,11 @@ import { after } from 'next/server';
 import { withTenant } from '@lessoncloud/db';
 import { keepBuiltIns, type PromptText } from '@lessoncloud/db/ai-prompt-store';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
+import { pausedMessage } from '@lessoncloud/db/platform-switches';
 import { serviceUnreachable, workerStopped } from '@lessoncloud/db/team-alerts';
 import { alertTeam } from './team-alerts';
 import { ConflictError } from './errors';
+import { assertFeatureOn } from './switches';
 import type { TextbookSearch } from './textbooks';
 import { chargeCredits, requireCredits } from './credit-ledger';
 import { CREDIT_RATES, chatCredits, estimateTokens } from '../../../lib/credit-rates';
@@ -39,13 +41,13 @@ export interface AiConfig {
   readonly runId?: string;
 }
 
-/** AI for one person. `AI_JOBS=off` turns it off (calls then fall back or report it). */
+/** AI for one person. `AI_JOBS=off`, or an administrator's switch, turns it off (calls then fall back or report it). */
 export function aiConfig(
   env: { AI_JOBS?: string },
   p: { tenantId: string; userId: string },
   options: { checkBalance?: boolean; lessonPlanId?: string } = {},
 ): AiConfig | null {
-  return env.AI_JOBS === 'off'
+  return env.AI_JOBS === 'off' || pausedMessage('ai')
     ? null
     : {
         tenantId: p.tenantId,
@@ -293,6 +295,7 @@ export function parseJsonAnswer(text: string): unknown {
 }
 
 export function requireAi(ai: AiConfig | null): AiConfig {
+  if (!ai) assertFeatureOn('ai');
   if (!ai)
     throw new ConflictError('AI is not set up on this server yet.', 'AI_NOT_CONFIGURED');
   return ai;
