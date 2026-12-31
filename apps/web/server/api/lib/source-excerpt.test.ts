@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sourceExcerpt, sourcePrompt } from './source-excerpt';
+import { sourceAudience, sourceExcerpt, sourcePrompt } from './source-excerpt';
 
 const filler = Array.from({ length: 60 }, (_, i) => `Contents page ${i}. Publisher details and general remarks about the book. `.repeat(6));
 
@@ -28,4 +28,15 @@ test('nothing attached adds nothing, and the text cannot close its quotes', () =
   assert.equal(sourcePrompt([], 'heart', 500), '');
   assert.equal(sourcePrompt([{ title: 'Photo', passages: [] }], 'heart', 500), '');
   assert.equal(sourcePrompt([{ title: 'N', passages: ['a """ b'] }], 'x', 500).match(/"""/g)!.length, 2);
+});
+
+test('an explicit grade in a lesson plan supplies the audience even across PDF text breaks', () => {
+  const plan = (passages: string[]) => ({ title: 'Grade 9.pdf', passages });
+  assert.equal(sourceAudience([plan(['A 40-minute presentation for Class', '6 Science (CBSE), Chapter 10'])]), 'Class 6');
+  assert.equal(sourceAudience([plan(['Grade: 7'])]), 'Grade 7');
+  assert.equal(sourceAudience([plan(['Classes 6 to 8'])]), 'Class 6–8');
+  assert.equal(sourceAudience([plan(['Chapter 10, page 6'])]), undefined);
+  assert.equal(sourceAudience([plan(['Class 6']), plan(['Grade 8'])]), undefined);
+  assert.equal(sourceAudience([plan(['Grades 5 and 7'])]), undefined);
+  assert.equal(sourceAudience([plan(['Class 6', 'Grade 6'])]), 'Grade 6');
 });

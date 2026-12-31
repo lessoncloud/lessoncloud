@@ -4,6 +4,26 @@ export interface SourceText {
   readonly passages: readonly string[];
 }
 
+/** Look for an explicit school level, never a number in the title or a topic-based guess. */
+export function sourceAudience(sources: readonly SourceText[]): string | undefined {
+  const levels = new Map<string, string>();
+  for (const source of sources) {
+    const text = source.passages.join('\n').replace(/\s+/g, ' ');
+    const labels = /\b(classes|class|grades?|std\.?|standard)\s*[:–-]?\s*(1[0-2]|[1-9])\b(?:\s*(?:[-–—]|to)\s*(1[0-2]|[1-9])\b)?/gi;
+    for (const match of text.matchAll(labels)) {
+      const [, label, start, end] = match;
+      const rest = text.slice(match.index + match[0].length);
+      if (/^\s*(?:,|\/|&|and|or|[-–—]|to)\s*\d/i.test(rest)) return undefined;
+      if (end && Number(end) < Number(start)) return undefined;
+      const level = end && end !== start ? `${start}–${end}` : start!;
+      levels.set(level, /^grade/i.test(label!) ? 'Grade' : 'Class');
+      if (levels.size > 1) return undefined;
+    }
+  }
+  for (const [level, label] of levels) return `${label} ${level}`;
+  return undefined;
+}
+
 const PIECE = 700;
 const words = (text: string) =>
   new Set((text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((w) => w.length > 2 || /[^\x00-\x7f]/.test(w)));

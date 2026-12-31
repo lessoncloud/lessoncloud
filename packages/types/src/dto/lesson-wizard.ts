@@ -469,6 +469,7 @@ export const lessonTurnRequestSchema = z
   .object({
     message: z.string().trim().min(1).max(2000),
     stage: z.enum(lessonTurnStages),
+    sourceIds: z.array(z.string().uuid()).max(20).optional(),
     brief: lessonBriefSchema.optional(),
     /** What is on the teacher's screen, so a question can be answered about it. */
     context: z

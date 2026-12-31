@@ -268,7 +268,11 @@ export function WorkspaceHome() {
                 <button type="button" role="menuitem" onClick={() => { setPlusOpen(false); startLesson(''); }}>
                   <Sparkles size={15} /> Step-by-step lesson planner
                 </button>
-                <Link role="menuitem" href="/workspace/sources">
+                <Link
+                  role="menuitem"
+                  href={createLessonPath + '?attach=sources'}
+                  onClick={() => sessionStorage.setItem('void-start-prompt', text.slice(0, 2000))}
+                >
                   <GraduationCap size={15} /> Add a source (PDF, slides, notes)
                 </Link>
                 <Link role="menuitem" href={modelLabPath}>

@@ -1,3 +1,5 @@
+import { chatReference } from '../../lib/source-text';
+import { requirePrivateAuthor } from '../learning-hub/access';
 import { z } from 'zod';
 import { promptIntent } from '@lessoncloud/types';
 import type { ApiApp } from '@/server/api/lib/router';
@@ -12,6 +14,7 @@ import { prompt as promptOf } from '@lessoncloud/db/ai-prompt-store';
 const intents = ['lesson', 'simulation', 'model', 'find', 'help', 'chat'] as const;
 const request = z
   .object({
+    sourceIds: z.array(z.string().uuid()).max(20).optional(),
     prompt: z.string().trim().min(2).max(2000),
     /** What was said just before, so "make a lesson on that" can be understood. */
     history: z
@@ -36,9 +39,14 @@ export function homeIntentRoutes(app: ApiApp, env: ApiEnv) {
     '/learning/home/intent',
     { preHandler: app.authenticate, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async (request_) => {
-      const { prompt, history } = request.parse(request_.body);
+      const { prompt, history, sourceIds } = request.parse(request_.body);
+      if (sourceIds?.length) requirePrivateAuthor(request_.principal!);
+      const { reference, audience } = await chatReference(request_.principal!, sourceIds, prompt);
       const { intent: guessed, sure } = promptIntent(prompt);
-      const fallback = {
+      const fallback = reference ? {
+        intent: 'chat', topic: null, format: null, source: 'rules' as const,
+        reply: 'I couldn’t answer from your attachments. Please try again.',
+      } : {
         intent: guessed, topic: null, format: null,
         reply: guessed === 'chat' ? (sure ? GREETING : AWAY) : null, source: 'rules' as const,
       };
@@ -54,14 +62,16 @@ export function homeIntentRoutes(app: ApiApp, env: ApiEnv) {
               role: h.role === 'teacher' ? ('user' as const) : ('assistant' as const),
               content: h.text,
             })),
+            ...(reference ? [{ role: 'user' as const, content: reference }] : []),
             { role: 'user', content: prompt },
           ],
-          { json: true, maxTokens: 700, temperature: 0.2, timeoutMs: 12_000, feature: 'home_intent', prompts: [system] },
+          { json: true, maxTokens: 700, temperature: 0.2, timeoutMs: reference ? 25_000 : 12_000, feature: 'home_intent', prompts: [system] },
         );
         const parsed = answer.safeParse(parseJsonAnswer(text));
-        if (!parsed.success) return fallback;
+        if (!parsed.success || (reference && parsed.data.intent === 'chat' && !parsed.data.reply)) return fallback;
         const { intent, topic, format, reply } = parsed.data;
         return {
+          audience,
           intent, topic: topic && topic.toLowerCase() !== 'null' ? topic : null, format: format ?? null,
           reply: intent === 'chat' ? reply || GREETING : null,
           source: 'ai' as const,

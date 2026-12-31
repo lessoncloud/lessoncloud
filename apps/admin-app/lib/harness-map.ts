@@ -48,10 +48,10 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   },
   {
     id: 'turn', at: [5, 0], kind: 'ai', label: 'Read the message', hint: 'Question or change?',
-    what: 'Every message typed inside the planner lands here. Rules read the class, length, language and format. Leo reads whether it is a question, a change or a model search, and answers questions. Leo can never start a build.',
+    what: 'Every message typed inside the planner lands here. Rules read the class, length, language and format. Leo uses relevant excerpts from attached files for questions. Leo reads whether it is a question, a change or a model search, and answers questions. Leo can never start a build.',
     takes: 'The message, the stage, the outline and the last six messages',
     gives: 'A reply and one next action',
-    fails: 'The keyword rules decide alone, and questions get a fixed reply.',
+    fails: 'Rules handle planning actions. File questions get a retry message when Leo cannot answer.',
     file: `${AGENT}/lesson-wizard.ts`,
   },
   // Plan together
@@ -63,9 +63,9 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   },
   {
     id: 'router', at: [1, 1], kind: 'ai', label: 'Router', hint: 'What do they want?',
-    what: 'Clear lesson requests and greetings are recognised by rules at once, with no AI call. A lesson request without a topic gets a question back. Anything else is sorted by Leo into lesson, model, find, help or chat, and questions are answered here.',
+    what: 'Rules handle greetings and clear lesson requests without attachments. With files, Leo reads excerpts to identify the topic or answer a question. The planner also checks the source text for a single school grade when the teacher hasn’t named one. A lesson request without a topic gets a question back. Anything else is sorted by Leo into lesson, model, find, help or chat, and questions are answered here.',
     takes: 'The request and the last few messages', gives: 'One intent, a topic, and a reply when it is chat',
-    fails: 'After 12 seconds, keyword rules decide.',
+    fails: 'Without files, keyword rules take over after 12 seconds. With files, Leo allows 25 seconds and asks for a retry on failure.',
     file: `${AGENT}/home-intent.ts`,
   },
   {

@@ -58,7 +58,7 @@ import { teacherBoard } from '../../lib/teacher-board';
 import type { ApiEnv } from '../../env';
 import { parseBody } from '../../lib/http';
 import { sourcePrompt, type SourceText } from '../../lib/source-excerpt';
-import { attachedSources } from '../../lib/source-text';
+import { attachedSources, chatReference } from '../../lib/source-text';
 import { requirePrivateAuthor } from '../learning-hub/access';
 
 export interface OutlineResult {
@@ -262,12 +262,12 @@ export function lessonTurn(
   said: { reading: LessonReading; reply: string } | null = null,
 ): LessonTurn {
   const { message, stage, brief: before } = input;
-  // A finished lesson keeps its brief: "add a question for class 9" is about the lesson's content.
+  const intent = settleIntent(ruleIntent(message, stage), said?.reading ?? null, stage);
+  // "What does the PDF say?" refers to the input, not a change to the output format.
   const brief =
-    stage === 'built' && before
+    before && (stage === 'built' || (input.sourceIds?.length && intent === 'question'))
       ? before
       : mergeBrief(before, message, before?.topic ?? topicFromPrompt(message));
-  const intent = settleIntent(ruleIntent(message, stage), said?.reading ?? null, stage);
   const next = nextLessonStep(stage, before, brief, intent);
   const changed =
     !!before && (['audience', 'minutes', 'language', 'format'] as const).some((k) => before[k] !== brief[k]);
@@ -298,9 +298,16 @@ function needsReading(input: LessonTurnRequest, rules: LessonTurn) {
  * One turn, with Leo reading the message: is it a question to answer, a change to make, or a search
  * for models? Leo never starts a build, and any failure falls back to the rules.
  */
-export async function converse(input: LessonTurnRequest, ai: AiConfig | null): Promise<LessonTurn> {
+export async function converse(input: LessonTurnRequest, ai: AiConfig | null, reference = ''): Promise<LessonTurn> {
   const rules = lessonTurn(input);
-  if (!ai || !needsReading(input, rules)) return rules;
+  if (!needsReading(input, rules)) return rules;
+  const fallback: LessonTurn = reference
+    ? {
+        ...rules, brief: input.brief ?? rules.brief, action: 'reply', ask: [],
+        reply: 'I couldn’t answer from your attachments. Please try again.',
+      }
+    : rules;
+  if (!ai) return fallback;
   const { context, stage } = input;
   const where = {
     start: 'They are describing the lesson.',
@@ -315,6 +322,7 @@ export async function converse(input: LessonTurnRequest, ai: AiConfig | null): P
       ai,
       [
         { role: 'system', content: system.text },
+        ...(reference ? [{ role: 'user' as const, content: reference }] : []),
         {
           role: 'user',
           content:
@@ -334,9 +342,10 @@ export async function converse(input: LessonTurnRequest, ai: AiConfig | null): P
       { json: true, maxTokens: 350, temperature: 0.2, timeoutMs: 20_000, feature: 'lesson_chat', prompts: [system] },
     );
     const said = saidAnswer.safeParse(parseJsonAnswer(text));
-    return said.success ? lessonTurn(input, { reading: said.data.kind, reply: said.data.reply }) : rules;
+    if (!said.success || (reference && said.data.kind === 'question' && !said.data.reply)) return fallback;
+    return lessonTurn(input, { reading: said.data.kind, reply: said.data.reply });
   } catch {
-    return rules;
+    return fallback;
   }
 }
 
@@ -495,7 +504,11 @@ export function lessonWizardRoutes(app: ApiApp, env: ApiEnv) {
       reply.header('Cache-Control', 'private, no-store');
       const p: AuthPrincipal = request.principal!;
       requirePrivateAuthor(p);
-      return converse(parseBody(lessonTurnRequestSchema, request.body), aiConfig(env, p));
+      const input = parseBody(lessonTurnRequestSchema, request.body);
+      const reference = needsReading(input, lessonTurn(input))
+        ? (await chatReference(p, input.sourceIds, input.message)).reference
+        : '';
+      return converse(input, aiConfig(env, p), reference);
     },
   );
 
