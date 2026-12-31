@@ -84,6 +84,8 @@ const ACTIONS: Record<string, string> = {
   'platform.email_template.reset': 'Reset an email to its default',
   'platform.prompt.saved': 'Saved an AI prompt version',
   'platform.prompt.activated': 'Changed the AI prompt in use',
+  'platform.alert.sent': 'Alert emailed to administrators',
+  'platform.daily_job.completed': 'Daily job finished',
   'platform.audit.exported': 'Exported the audit log',
 };
 export const PLATFORM_ACTIONS = Object.keys(ACTIONS);

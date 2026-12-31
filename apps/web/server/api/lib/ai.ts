@@ -13,6 +13,8 @@ import { after } from 'next/server';
 import { withTenant } from '@lessoncloud/db';
 import { keepBuiltIns, type PromptText } from '@lessoncloud/db/ai-prompt-store';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
+import { serviceUnreachable, workerStopped } from '@lessoncloud/db/team-alerts';
+import { alertTeam } from './team-alerts';
 import { ConflictError } from './errors';
 import type { TextbookSearch } from './textbooks';
 import { chargeCredits, requireCredits } from './credit-ledger';
@@ -176,6 +178,7 @@ export async function runAiJob<T = Record<string, unknown>>(
     if (job.status === 'failed') {
       // The worker ran but couldn't reach the AI service (Cloudflare 52x/530, gateway 502–504).
       const unreachable = /answered (50[234]|52\d|530)\b/.test(job.error ?? '');
+      if (unreachable) afterwards(async () => (await serviceUnreachable()) && alertTeam('ai_service'));
       throw new AiError(
         unreachable ? 503 : 502,
         unreachable
@@ -195,6 +198,8 @@ export async function runAiJob<T = Record<string, unknown>>(
     if (unclaimed || late || waited > timeoutMs + patience) {
       // Close it so a late worker does not do work nobody is waiting for.
       await close(unclaimed ? 'No AI worker picked this up.' : 'Timed out waiting for the AI.');
+      // Busy workers also leave a call waiting; only a stopped one is worth an email.
+      if (unclaimed) afterwards(async () => (await workerStopped()) && alertTeam('ai_worker'));
       throw new AiError(
         unclaimed ? 503 : 504,
         unclaimed

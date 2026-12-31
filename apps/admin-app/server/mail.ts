@@ -1,6 +1,7 @@
 import 'server-only';
 import { emailEnabled, emailTemplate, firstNameOf, renderEmail } from '@lessoncloud/db/email-templates';
 import { emailOverrides, forgetEmailOverrides } from '@lessoncloud/db/email-template-store';
+import { raiseAlert, type AlertKind } from '@lessoncloud/db/team-alerts';
 import { read, sql, str } from './db';
 import { env } from './env';
 
@@ -91,5 +92,8 @@ export function academyOrigin() {
     (process.env.NODE_ENV === 'production' ? 'https://academy.lessoncloud.app' : 'http://localhost:3100')
   ).replace(/\/$/, '');
 }
+
+/** Emails every administrator about a problem the portal met. Never throws. */
+export const alertTeam = (kind: AlertKind) => raiseAlert(kind, (to, values) => sendTemplateEmail('team_alert', { email: to.email, name: to.name }, values), { adminOrigin: env().origin });
 
 export { forgetEmailOverrides };

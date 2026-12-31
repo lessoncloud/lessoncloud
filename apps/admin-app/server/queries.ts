@@ -3,6 +3,7 @@ import type { GatewayParam } from '@lessoncloud/db/db-gateway';
 import { iso, isoOf, json, like, maybe, num, read, sql, str, type Row } from './db';
 import { BALANCE, creditLabel } from './credits';
 import { env } from './env';
+import { DAILY_JOB_DONE, DAILY_JOB_LATE_HOURS } from '@lessoncloud/db/team-alerts';
 
 export const PAGE_SIZE = 25;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -132,6 +133,12 @@ const toEvent = (row: Row): PlatformEvent => ({
 
 const UNRESOLVED = `NOT EXISTS (SELECT 1 FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id)`;
 
+/** When the web app's daily job last finished, and whether it is overdue. */
+function dailyJob(value: Row[string] | undefined) {
+  const at = iso(value);
+  return { at, late: !at || Date.now() - Date.parse(at) > DAILY_JOB_LATE_HOURS * 3_600_000 };
+}
+
 export async function overview() {
   const [[totals], signups, jobs, [queue], [attention], events] = await read(
     sql(`SELECT
@@ -154,8 +161,9 @@ export async function overview() {
       (SELECT COUNT(*) FROM pioneers WHERE status = 'applied') AS pioneers,
       (SELECT COUNT(*) FROM platform_events WHERE action = 'platform.signin.failed' AND created_at > UTC_TIMESTAMP(3) - INTERVAL 1 DAY) AS failed_signins,
       (SELECT COUNT(*) FROM platform_access WHERE revoked_at IS NULL AND secret_cipher IS NULL) AS unenrolled,
-      (SELECT COUNT(*) FROM platform_access WHERE revoked_at IS NULL AND role = 'PlatformAdmin' AND secret_cipher IS NOT NULL) AS admins`),
-    sql(`SELECT ${EVENT_SELECT} FROM ${EVENT_FROM} WHERE e.action NOT LIKE 'platform.sign%' ORDER BY e.created_at DESC LIMIT 6`),
+      (SELECT COUNT(*) FROM platform_access WHERE revoked_at IS NULL AND role = 'PlatformAdmin' AND secret_cipher IS NOT NULL) AS admins,
+      (SELECT MAX(created_at) FROM platform_events WHERE action = '${DAILY_JOB_DONE}') AS daily_job`),
+    sql(`SELECT ${EVENT_SELECT} FROM ${EVENT_FROM} WHERE e.action NOT LIKE 'platform.sign%' AND e.action NOT IN ('platform.alert.sent', '${DAILY_JOB_DONE}') ORDER BY e.created_at DESC LIMIT 6`),
   );
   return {
     accounts: num(totals?.accounts),
@@ -174,6 +182,7 @@ export async function overview() {
     failedSignins: num(attention?.failed_signins),
     unenrolled: num(attention?.unenrolled),
     admins: num(attention?.admins),
+    dailyJob: dailyJob(attention?.daily_job),
     events: events!.map(toEvent),
   };
 }
@@ -775,17 +784,21 @@ export async function systemStatus() {
     }
   })();
   const started = Date.now();
-  const [[version], tables, [queue]] = await read(
+  const [[version], tables, [queue], [daily], alerts] = await read(
     sql('SELECT VERSION() AS v'),
     sql(`SELECT table_name AS name, table_rows AS n, data_length + index_length AS size FROM information_schema.tables
           WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY size DESC`),
     QUEUE,
+    sql(`SELECT MAX(created_at) AS at FROM platform_events WHERE action = '${DAILY_JOB_DONE}'`),
+    sql(`SELECT id, details, created_at FROM platform_events WHERE action = 'platform.alert.sent' ORDER BY created_at DESC LIMIT 5`),
   );
   const ms = Date.now() - started;
   const sizes = tables!.map((row) => ({ name: str(row.name), rows: num(row.n), bytes: num(row.size) }));
   return {
     database: { version: str(version?.v), ms, bytes: sizes.reduce((sum, t) => sum + t.bytes, 0), tables: sizes },
     queue: queueHealth(queue),
+    dailyJob: dailyJob(daily?.at),
+    alerts: alerts.map((row) => ({ id: str(row.id), title: String(json(row.details).title ?? 'Alert'), at: isoOf(row.created_at) })),
     web: await web,
   };
 }

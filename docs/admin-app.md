@@ -40,6 +40,8 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | same as the web app; leave out to turn Google sign-in off |
    | `ADMIN_TEST_DATA` | leave unset. `true` only on a portal whose database holds no real people; the sidebar then says Test data instead of Live data |
    | `ADMIN_IP_ALLOWLIST` | optional, e.g. `203.0.113.7,198.51.100.0/24` |
+   | `CRON_SECRET` | random characters, for the daily check that the web app's daily job finished. Without it that one alert is off |
+   | `Microsoft_Graph_API_*` | same as the web app; needed for emails, alerts included |
    | `JWT_ACCESS_SECRET` | optional: the web app's own value, to offer "Continue as …" (below) |
 
 3. In Google Cloud Console, add `https://admin.lessoncloud.app/api/auth/google/callback` to the OAuth client's redirect URIs (and `http://localhost:3001/api/auth/google/callback` for local use).
@@ -73,6 +75,22 @@ Locally the cookie already reaches http://localhost:3001, because cookies ignore
 - **Every action** goes through `run()` in `server/run.ts`: origin, session, permission, recent code, validated input. A page checks access through `secured()` or `requireSession()`.
 - **Every change** goes through `commit()` in `server/db.ts`, or a transaction, together with its audit event. The rules that protect the last administrator are checked inside the same transaction.
 - **Changing `ADMIN_AUTH_SECRET`** makes all authenticators unreadable. If every administrator is locked out, set `revoked_at` on their `platform_access` rows and run the bootstrap command again.
+
+## Alerts
+
+Every administrator who has finished setup is emailed when:
+
+| Problem | Noticed by |
+| --- | --- |
+| No AI worker is taking work | the web app, when someone's AI request goes unclaimed |
+| The AI service can't be reached (3 failures in 15 minutes) | the web app, when a request fails |
+| Part of the daily job failed | the daily job itself |
+| The daily job didn't finish in 26 hours | this portal's own daily check, `/api/cron/checks`, at 05:00 UTC |
+| Sign-ins blocked, or over 15 failed in 15 minutes | this portal's sign-in |
+
+Each kind is sent once per quiet period (3 to 20 hours) and recorded in the audit log. The wording is the *Alert for administrators* email. The code is `packages/db/src/team-alerts.ts`.
+
+If the database, the web app or Vercel itself is down, no alert can be sent: use an outside uptime monitor on `https://lessoncloud.app/api/v1/health` for that. A stopped AI worker is noticed at the next AI request, not before.
 
 ## Known limits
 

@@ -14,7 +14,7 @@
  * follows the message). Values are escaped; the template text is too.
  */
 
-export type EmailGroup = 'Account' | 'Lessons' | 'Pioneers' | 'Academy';
+export type EmailGroup = 'Account' | 'Lessons' | 'Pioneers' | 'Academy' | 'Team';
 
 export interface EmailVariable {
   readonly key: string;
@@ -440,9 +440,24 @@ Day 1 is open now. Your host releases Day 2 when the group is ready.`,
 An attendee has completed **{{workshopName}}**, so {{credits}} hosting credits are now in your account.`,
     button: { label: 'See your workshops', url: '{{academyUrl}}/workshops#host' },
   },
+  // --------------------------------------------------------------------- team
+  {
+    key: 'team_alert',
+    group: 'Team',
+    name: 'Alert for administrators',
+    trigger: 'AI stops working, the daily job fails or is missed, or admin sign-ins are blocked. Goes to every administrator.',
+    variables: [NAME, { key: 'alertTitle', label: 'What happened', sample: 'The AI worker has stopped' }, { key: 'alertMessage', label: 'What to check', sample: 'Check that the AI workers are running on the database PC.' }, { key: 'alertUrl', label: 'Admin portal link', sample: 'https://admin.lessoncloud.app/system' }],
+    subject: 'LessonCloud alert: {{alertTitle}}',
+    heading: '{{alertTitle}}',
+    body: `Hi {{firstName}},
+
+{{alertMessage}}`,
+    button: { label: 'Open the admin portal', url: '{{alertUrl}}' },
+    note: 'You won’t get this alert again for a few hours, even if the problem continues.',
+  },
 ];
 
-export const EMAIL_GROUPS: readonly EmailGroup[] = ['Account', 'Lessons', 'Pioneers', 'Academy'];
+export const EMAIL_GROUPS: readonly EmailGroup[] = ['Account', 'Lessons', 'Pioneers', 'Academy', 'Team'];
 
 /** Whether the email is sent, after an admin's switch. */
 export function emailEnabled(def: EmailTemplateDef, override?: EmailTemplateOverride | null): boolean {

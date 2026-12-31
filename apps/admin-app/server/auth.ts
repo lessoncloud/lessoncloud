@@ -20,6 +20,7 @@ import { clientIp, ipAllowed } from '@/lib/ip';
 import { can, isPlatformRole, type Permission, type PlatformRole } from '@/lib/permissions';
 import { eventStatement, isoOf, num, read, sql, stamp, str, transaction, type Row } from './db';
 import { env } from './env';
+import { alertTeam } from './mail';
 
 const IDLE_MS = 30 * 60_000;
 const ABSOLUTE_MS = 8 * 3_600_000;
@@ -197,20 +198,23 @@ export async function reserveAttempt(input: {
     ),
     sql(
       `SELECT CAST(COALESCE(SUM(k = ? AND i = ?), 0) AS SIGNED) AS pair, CAST(COALESCE(SUM(k = ?), 0) AS SIGNED) AS account,
-              CAST(COALESCE(SUM(i = ?), 0) AS SIGNED) AS address
+              CAST(COALESCE(SUM(i = ?), 0) AS SIGNED) AS address, COUNT(*) AS everyone
          FROM (SELECT JSON_UNQUOTE(JSON_EXTRACT(details, '$.key')) AS k, JSON_UNQUOTE(JSON_EXTRACT(details, '$.ip')) AS i
                  FROM platform_events
                 WHERE created_at > UTC_TIMESTAMP(3) - INTERVAL 15 MINUTE AND action = 'platform.signin.failed') recent`,
       [key, ip, key, ip],
     ),
   ]);
-  const [pair, account, address] = (results[1]?.rows?.[0] ?? []).map(Number);
+  const [pair, account, address, everyone] = (results[1]?.rows?.[0] ?? []).map(Number);
   const forget = () => sql('DELETE FROM platform_events WHERE id = ?', [id]);
   if (pair! > 5 || account! > input.accountLimit || address! > 20) {
     // A refused attempt is not kept: it must not extend the wait or fill the table.
     await read(forget());
+    after(() => alertTeam('admin_signin'));
     throw new AuthError('Too many attempts. Wait 15 minutes, then try again.');
   }
+  // Guesses spread over many people and addresses block nobody, but the team should know.
+  if (everyone! > 15) after(() => alertTeam('admin_signin'));
   return forget;
 }
 

@@ -11,7 +11,7 @@
  */
 // The same daily job also releases Publish & Refill credits whose holding period ended.
 import { appOrigin, sendTemplateEmail } from '../../lib/emails';
-import { timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { withTenant } from '@lessoncloud/db';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { z } from 'zod';
@@ -21,6 +21,8 @@ import { ForbiddenError, NotFoundError } from '../../lib/errors';
 import { parseBody } from '../../lib/http';
 import { createMailer } from '../../lib/mail';
 import { releaseDueRefills } from '../../lib/lesson-refill';
+import { recordDailyJob } from '@lessoncloud/db/team-alerts';
+import { alertTeam } from '../../lib/team-alerts';
 import { pioneerUpkeep } from '../pioneers/routes';
 import { sweepVoiceClips } from '../voice/routes';
 import { sweepAbandonedTasks } from '../learning-hub/tasks';
@@ -70,23 +72,30 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     if (!secret || given.length !== wanted.length || !timingSafeEqual(given, wanted))
       throw new NotFoundError('Route');
     reply.header('Cache-Control', 'no-store');
+    const failed: string[] = [];
     // Publish & Refill: give back credits for lessons whose holding period ended.
     const refillsReleased = await releaseDueRefills().catch((e: Error) => {
       console.warn('[credits] daily refill release failed', e.message);
+      failed.push('releasing refilled credits');
       return 0;
     });
     // Background tasks whose worker vanished: close them and refund every failed task.
     const tasks = await sweepAbandonedTasks().catch((e: Error) => {
       console.warn('[credits] task sweep failed', e.message);
+      failed.push('refunding abandoned AI work');
       return null;
     });
     // Pioneers: end free Plus that ran out, flag and remove inactive members.
     const pioneers = await pioneerUpkeep().catch((e: Error) => {
       console.warn('[pioneers] daily upkeep failed', e.message);
+      failed.push('updating Pioneers');
       return null;
     });
 
-    await sweepVoiceClips().catch((e: Error) => console.warn('[voice] old recordings were not removed', e.message));
+    await sweepVoiceClips().catch((e: Error) => {
+      console.warn('[voice] old recordings were not removed', e.message);
+      failed.push('removing old recordings');
+    });
 
     // Cross-workspace by design: this job runs for the platform, not for one signed-in user.
     const [found] = await gatewayQuery([
@@ -150,6 +159,9 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
       )
         emailed++;
     }
+    // The admin app looks for this record each day and tells the team when it is missing.
+    await recordDailyJob(randomUUID(), failed);
+    if (failed.length) await alertTeam('daily_job_failed', `What failed: ${failed.join(', ')}.`);
     return { reminded: due.length, emailed, refillsReleased, pioneers, tasks };
   });
 }

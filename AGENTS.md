@@ -225,6 +225,10 @@ when it stops being true. Never put secrets here.
 - **Admin account controls (since 2026-12-29):** the Accounts list has Add credits and Suspend/Restore on each row; the account page adds Remove
   credits, Message and the credit history. Ledger keys are `admin-grant:<eventId>` and `admin-remove:<eventId>`, written by
   `apps/admin-app/server/credits.ts`, which repeats the plan allowances of `apps/web/lib/free-credits.ts`: change both together.
+- **Team alerts (since 2026-12-31):** `raiseAlert` (`packages/db/src/team-alerts.ts`) emails administrators, once per kind in a quiet period. The code
+  that meets a problem raises it (`alertTeam` in web `lib/team-alerts.ts` and admin `server/mail.ts`); nothing polls, except the admin app's daily
+  `/api/cron/checks`, which needs `CRON_SECRET` there and looks for the daily job's `platform.daily_job.completed` record. A new part of the
+  daily job adds its name to `failed` when it fails.
 - **Lesson takedowns (since 2026-12-31):** the newest `platform.lesson.taken_down` or `platform.lesson.publish_allowed` event on a lesson's
   versions decides whether it may be public. Every path that makes a lesson public must call `assertPublishAllowed` before writing. Takedowns
   repeat the refill take-back of `lesson-refill.ts` in `apps/admin-app/server/credits.ts`: change both together. The admin sidebar says
