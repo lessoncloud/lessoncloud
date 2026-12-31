@@ -58,6 +58,10 @@ export function Shell({ name, role, liveData, webOrigin, children }: { name: str
   const [menu, setMenu] = useState(false);
   const [finding, setFinding] = useState(false);
   useEffect(() => setMenu(false), [pathname]);
+  // The menu is longer than a small screen, so the current page is brought into view in it.
+  useEffect(() => {
+    document.querySelector('#menu [aria-current]')?.scrollIntoView({ block: 'nearest' });
+  }, [pathname, menu]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -85,12 +89,12 @@ export function Shell({ name, role, liveData, webOrigin, children }: { name: str
     );
   };
   return (
-    <div className="lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+    <div>
       <a href="#main" className="btn btn-primary sr-only z-50 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       {menu && <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 bg-night/50 lg:hidden" onClick={() => setMenu(false)} />}
       <aside
         id="menu"
-        className={clsx('on-night fixed inset-y-0 left-0 z-40 w-[15.5rem] flex-col overflow-y-auto bg-night p-3 text-white lg:sticky lg:top-0 lg:flex lg:h-dvh', menu ? 'flex' : 'hidden')}
+        className={clsx('on-night fixed inset-y-0 left-0 z-40 w-[15.5rem] flex-col overflow-y-auto bg-night p-3 text-white lg:flex', menu ? 'flex' : 'hidden')}
       >
         <div className="mb-4 flex items-center gap-2.5 px-2 pt-2">
           <img src="/logo/lessoncloud-mark-dark.svg" alt="" width={30} height={30} />
@@ -123,7 +127,7 @@ export function Shell({ name, role, liveData, webOrigin, children }: { name: str
           <p className="truncate px-3 pt-2 text-xs text-[#9aa0b5]">{name} · {ROLE_LABEL[role]}</p>
         </div>
       </aside>
-      <div className="min-w-0">
+      <div className="lg:pl-[15.5rem]">
         <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-surface px-4 py-2 lg:px-8">
           <button type="button" className="btn btn-quiet px-2 lg:hidden" aria-expanded={menu} aria-controls="menu" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>
             {menu ? <X size={20} /> : <Menu size={20} />}
