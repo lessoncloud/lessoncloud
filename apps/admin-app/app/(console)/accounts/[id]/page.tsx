@@ -9,6 +9,7 @@ import { device } from '@/lib/device';
 import { actionLabel, ago, count, dateOnly, dateTime } from '@/lib/format';
 import { can, PLATFORM_ROLES, ROLE_ABOUT, ROLE_LABEL, type PlatformRole } from '@/lib/permissions';
 import { changeMemberRole, grantAccess, messageAccount, signOutAccount } from '@/server/actions';
+import { recordView } from '@/server/audit';
 import { secured } from '@/server/auth';
 import { getAccount } from '@/server/queries';
 
@@ -19,6 +20,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   const [me, a] = await secured('accounts.read', () => getAccount(id));
   if (!a) notFound();
+  recordView(me, 'platform.user.viewed', a.id);
   const self = a.id === me.userId;
   const manage = can(me.role, 'accounts.manage');
   const access = can(me.role, 'team.manage');

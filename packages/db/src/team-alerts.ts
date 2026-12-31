@@ -59,6 +59,12 @@ export const ALERTS = {
     message: 'A person asked for a paid plan, or to renew one. Agree payment with them, then activate it.',
     path: '/plans',
   },
+  audit_changed: {
+    quietHours: 20,
+    title: 'The audit log doesn’t match its protected copy',
+    message: 'At least one admin record was deleted, changed or added without being copied. The Audit log page lists them. Find out who had access to the database at that time.',
+    path: '/audit',
+  },
   admin_signin: {
     quietHours: 6,
     title: 'Admin sign-ins are being blocked',

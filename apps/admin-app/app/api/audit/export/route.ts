@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   if (!can(session.role, 'audit.read')) return new Response('Forbidden', { status: 403 });
   const search = Object.fromEntries(request.nextUrl.searchParams);
   const { header, rows } = await exportRows(search);
-  const source = search.source === 'workspaces' ? 'workspaces' : 'platform';
+  const source = search.source === 'workspaces' ? 'workspaces' : search.source === 'views' ? 'views' : 'platform';
   await read(
     eventStatement({ actorId: session.userId, action: 'platform.audit.exported', details: { source, rows: rows.length } }),
   );

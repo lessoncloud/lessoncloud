@@ -55,6 +55,7 @@ const ACTIONS: Record<string, string> = {
   'platform.passkey.removed': 'Removed a passkey',
   'platform.access.granted': 'Gave admin access',
   'platform.access.revoked': 'Removed admin access',
+  'platform.access.reviewed': 'Reviewed who has admin access',
   'platform.session.revoked': 'Ended admin sessions',
   'platform.user.deactivated': 'Suspended an account',
   'platform.user.activated': 'Restored an account',
@@ -103,8 +104,12 @@ const ACTIONS: Record<string, string> = {
   'platform.alert.sent': 'Alert emailed to administrators',
   'platform.daily_job.completed': 'Daily job finished',
   'platform.audit.exported': 'Exported the audit log',
+  'platform.user.viewed': 'Opened an account',
+  'platform.workspace.viewed': 'Opened a workspace',
 };
 export const PLATFORM_ACTIONS = Object.keys(ACTIONS);
+/** Looking, not changing: listed apart, so changes stay easy to find. */
+export const VIEW_ACTIONS = ['platform.user.viewed', 'platform.workspace.viewed'];
 
 /** `auth.login_failed` → "Auth: login failed", unless there is a written label. */
 export function actionLabel(action: string): string {

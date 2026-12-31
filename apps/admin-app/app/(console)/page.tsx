@@ -8,6 +8,7 @@ import { secured } from '@/server/auth';
 import { overview } from '@/server/queries';
 import { planCounts } from '@/server/plans';
 import { waitingApprovals } from '@/server/approvals';
+import { lastAccessReview } from '@/server/audit';
 import { openReports } from '@/server/reports';
 
 export const metadata = { title: 'Overview' };
@@ -25,7 +26,10 @@ function Stat({ label, value, note, href }: { label: string; value: number; note
 
 export default async function Page() {
   const [me, [data, reports, plans]] = await secured('overview.read', () => Promise.all([overview(), openReports(), planCounts()]));
-  const approvals = can(me.role, 'approvals.decide') ? await waitingApprovals(me.userId) : 0;
+  const [approvals, review] = await Promise.all([
+    can(me.role, 'approvals.decide') ? waitingApprovals(me.userId) : 0,
+    can(me.role, 'team.manage') ? lastAccessReview() : null,
+  ]);
   const { queue } = data;
   const finished = queue.completed + queue.failed;
   const todo: { href: string; text: ReactNode; urgent?: boolean }[] = [];
@@ -41,6 +45,7 @@ export default async function Page() {
   }
   if (data.feedback) todo.push({ href: '/feedback', text: `${plural(data.feedback, 'feedback message')} to read.` });
   if (data.pioneers && can(me.role, 'pioneers.read')) todo.push({ href: '/pioneers', text: `${plural(data.pioneers, 'Pioneer application')} to decide.` });
+  if (review?.due) todo.push({ href: '/team', text: review.at ? `Admin access was last reviewed ${ago(review.at).toLowerCase()}. Check who still needs it.` : 'Check who has admin access, and record the review.' });
   if (can(me.role, 'team.manage')) {
     if (data.failedSignins >= 5) todo.push({ href: '/audit?action=platform.signin.failed', urgent: true, text: `${count(data.failedSignins)} failed admin sign-ins in the last 24 hours.` });
     if (data.admins < 2) todo.push({ href: '/team', text: 'Only one administrator can sign in. Add a second, so a lost phone can’t lock everyone out.' });

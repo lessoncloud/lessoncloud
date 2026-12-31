@@ -263,3 +263,6 @@ when it stops being true. Never put secrets here.
 - **Second approval (since 2026-12-31):** more than 100,000 credits for one person in a day, announcements to everyone and AI prompt changes wait for another
   administrator (`apps/admin-app/server/approvals.ts`, table `admin_approvals`, migration 17). The change itself is in `changes`, shared by the direct
   and the approved path. A new risky action goes through `requestApproval`; never add a way around it, except going back to a built-in prompt.
+- **Protected audit copy (since 2026-12-31):** a trigger copies `platform_events` to the database `lc_audit`, which `lc_stage_rw` may only read (migration 18, checked by
+  `packages/db/src/audit-copy.ts`). Never update or delete `platform_events` rows, except failed sign-ins, unsent alerts and `eraseStatements`; anything else raises an alert.
+  A new details key that holds a name, email or free text goes in the migration's list and in `KEPT` together. A new page that shows one person's data calls `recordView`.

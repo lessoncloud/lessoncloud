@@ -4,18 +4,31 @@ import { Badge, PageHead, Status } from '@/components/ui';
 import { ago, plural } from '@/lib/format';
 import { PLATFORM_ROLES, ROLE_ABOUT, ROLE_LABEL, type PlatformRole } from '@/lib/permissions';
 import { endAdminSessions, grantAccess, resetAuthenticator, revokeAccess } from '@/server/actions';
+import { lastAccessReview, REVIEW_DAYS, teamFingerprint, UNUSED_DAYS } from '@/server/audit';
+import { reviewAccess } from '@/server/audit-actions';
 import { secured } from '@/server/auth';
 import { team } from '@/server/queries';
 
 export const metadata = { title: 'Admin team' };
 
+const unused = (p: { enrolled: boolean; lastSeen: string | null; grantedAt: string }) =>
+  p.enrolled && Date.now() - Date.parse(p.lastSeen ?? p.grantedAt) > UNUSED_DAYS * 864e5;
+
 export default async function Page() {
-  const [me, people] = await secured('team.manage', team);
+  const [me, [people, review]] = await secured('team.manage', () => Promise.all([team(), lastAccessReview()]));
   return (
     <>
       <PageHead title="Admin team" note="People who can open this portal. To add someone, open their account and choose “Give admin access”.">
+        <ActionButton
+          label="Record a review" title="Record an access review" confirm="Record review" action={reviewAccess} input={{ seen: teamFingerprint(people) }}
+          text={`Confirm that everyone on this list still needs access, with the right role: ${people.map((p) => `${p.name} (${ROLE_LABEL[p.role as PlatformRole] ?? p.role})`).join(', ')}. Remove or change anyone who doesn’t before you confirm.`}
+        />
         <Link href="/accounts" className="btn btn-primary">Find an account</Link>
       </PageHead>
+      <p className={review.due ? 'mb-4 font-semibold text-bad' : 'mb-4 text-ink-dim'}>
+        {review.at ? `Access last reviewed ${ago(review.at).toLowerCase()} by ${review.by ?? 'Unknown'}.` : 'Access has not been reviewed yet.'}
+        {` Review it every ${REVIEW_DAYS} days.`}
+      </p>
       <ul className="divide-y divide-line rounded-card border border-line bg-surface">
         {people.map((p) => {
           const others = [...PLATFORM_ROLES].reverse().filter((r) => r !== p.role);
@@ -27,6 +40,7 @@ export default async function Page() {
                   <Badge tone="brand">{ROLE_LABEL[p.role as PlatformRole] ?? p.role}</Badge>
                   {p.id === me.userId && <Badge>You</Badge>}
                   {p.status !== 'active' && <Status value={p.status} />}
+                  {unused(p) && <Badge tone="warn">Not used for {UNUSED_DAYS} days</Badge>}
                   {!p.enrolled && <Badge tone={p.setupExpired ? 'bad' : 'warn'}>{p.setupExpired ? 'Setup ran out' : 'Setup not finished'}</Badge>}
                 </p>
                 <p className="break-all text-ink-dim">{p.email}</p>

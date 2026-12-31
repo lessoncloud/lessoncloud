@@ -1,4 +1,5 @@
 import 'server-only';
+import { VIEW_ACTIONS } from '@/lib/format';
 import type { GatewayParam } from '@lessoncloud/db/db-gateway';
 import { iso, isoOf, json, like, maybe, num, read, sql, str, type Row } from './db';
 import { BALANCE, creditLabel } from './credits';
@@ -105,6 +106,7 @@ function queueHealth(row: Row | undefined): QueueHealth {
   };
 }
 
+const VIEWS = VIEW_ACTIONS.map((action) => `'${action}'`).join(', ');
 const EVENT_SELECT = `e.id, e.action, e.target_id, e.details, e.created_at, e.actor_id, actor.full_name AS actor_name,
   COALESCE(target_user.full_name, target_tenant.name) AS target_name,
   CASE WHEN target_user.id IS NOT NULL THEN 'user' WHEN target_tenant.id IS NOT NULL THEN 'workspace' END AS target_kind`;
@@ -164,7 +166,7 @@ export async function overview() {
       (SELECT COUNT(*) FROM platform_access WHERE revoked_at IS NULL AND secret_cipher IS NULL) AS unenrolled,
       (SELECT COUNT(*) FROM platform_access WHERE revoked_at IS NULL AND role = 'PlatformAdmin' AND secret_cipher IS NOT NULL) AS admins,
       (SELECT MAX(created_at) FROM platform_events WHERE action = '${DAILY_JOB_DONE}') AS daily_job`),
-    sql(`SELECT ${EVENT_SELECT} FROM ${EVENT_FROM} WHERE e.action NOT LIKE 'platform.sign%' AND e.action NOT IN ('platform.alert.sent', '${DAILY_JOB_DONE}') ORDER BY e.created_at DESC LIMIT 6`),
+    sql(`SELECT ${EVENT_SELECT} FROM ${EVENT_FROM} WHERE e.action NOT LIKE 'platform.sign%' AND e.action NOT IN ('platform.alert.sent', '${DAILY_JOB_DONE}', ${VIEWS}) ORDER BY e.created_at DESC LIMIT 6`),
   );
   return {
     accounts: num(totals?.accounts),
@@ -659,9 +661,16 @@ function auditWhere(search: Search, alias: string) {
   return where;
 }
 
+function eventWhere(search: Search) {
+  const where = auditWhere(search, 'e');
+  const views = param(search, 'source') === 'views';
+  if (views || !param(search, 'action')) where.add(`e.action ${views ? '' : 'NOT '}IN (${VIEWS})`);
+  return where;
+}
+
 export function listEvents(search: Search) {
   return paged(
-    { select: EVENT_SELECT, from: EVENT_FROM, where: auditWhere(search, 'e'), order: 'e.created_at DESC, e.id', page: pageOf(search) },
+    { select: EVENT_SELECT, from: EVENT_FROM, where: eventWhere(search), order: 'e.created_at DESC, e.id', page: pageOf(search) },
     toEvent,
   );
 }
@@ -694,7 +703,7 @@ export async function exportRows(search: Search): Promise<{ header: string[]; ro
       rows: rows!.map(toActivity).map((r) => [r.createdAt, r.action, r.actor, r.workspace, r.workspaceId, r.entityType, r.entityId]),
     };
   }
-  const where = auditWhere(search, 'e');
+  const where = eventWhere(search);
   const [rows] = await read(
     sql(`SELECT ${EVENT_SELECT} FROM ${EVENT_FROM} ${where} ORDER BY e.created_at DESC LIMIT ${EXPORT_LIMIT}`, where.params),
   );

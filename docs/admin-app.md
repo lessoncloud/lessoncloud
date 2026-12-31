@@ -80,6 +80,13 @@ Locally the cookie already reaches http://localhost:3001, because cookies ignore
 - **Every change** goes through `commit()` in `server/db.ts`, or a transaction, together with its audit event. The rules that protect the last administrator are checked inside the same transaction.
 - **Changing `ADMIN_AUTH_SECRET`** makes all authenticators unreadable. If every administrator is locked out, set `revoked_at` on their `platform_access` rows and run the bootstrap command again.
 
+## Audit log
+
+- **Protected copy:** MySQL copies each admin event to `lc_audit.platform_events` with a trigger (migration 18). The gateway's user may only read it, so neither app, nor anyone with the gateway's secret, can change or delete the copy. Someone with the database's root password still can. *Audit log* compares the two on each visit, and the daily check emails administrators about records that were deleted, changed or never copied. The code is `packages/db/src/audit-copy.ts`.
+- **What the copy holds:** who, what, whom, when, and the details without names, emails, addresses and free text, plus a hash of the full details. Erasing a person's data therefore never touches it. Failed sign-ins and alert emails aren't copied, because the portal removes some of them itself. The workspaces' own log (`audit_logs`) isn't copied either.
+- **Who looked at whom:** opening an account or a workspace is recorded, once an hour for each person (`recordView` in `server/audit.ts`). Lists and searches aren't.
+- **Access review:** every 90 days an administrator checks the *Admin team* list and chooses **Record a review**; Overview says when it is due. People who haven't signed in for 60 days are marked.
+
 ## Alerts
 
 Every administrator who has finished setup is emailed when:
@@ -93,6 +100,7 @@ Every administrator who has finished setup is emailed when:
 | Sign-ins blocked, or over 15 failed in 15 minutes | this portal's sign-in |
 | Someone asked for a paid plan, or to renew one | the web app, when the request is saved |
 | Someone reported public content | the web app, when a new report is saved |
+| The audit log doesn't match its protected copy | this portal's own daily check |
 
 Each kind is sent once per quiet period (3 to 20 hours) and recorded in the audit log. The wording is the *Alert for administrators* email. The code is `packages/db/src/team-alerts.ts`.
 

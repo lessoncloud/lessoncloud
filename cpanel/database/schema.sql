@@ -1082,6 +1082,9 @@ CREATE TABLE IF NOT EXISTS content_reports (
   INDEX ix_report_owner (owner_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The protected copy of platform_events (database lc_audit, trigger and read-only grant) is made by
+-- migrations/18_db_migration_audit_copy.sql; run it as root after this file.
+
 -- Admin changes that wait for a second administrator (migration 17).
 CREATE TABLE IF NOT EXISTS admin_approvals (
   id CHAR(36) NOT NULL PRIMARY KEY,
