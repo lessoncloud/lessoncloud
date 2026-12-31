@@ -443,7 +443,7 @@ export function AgentWorkspaceShell({
                     }
                   }}
                   href={item.href}
-                  aria-label={item.label}
+                  aria-label={'beta' in item && item.beta ? `${item.label} (Beta)` : item.label}
                   title={collapsed ? undefined : 'detail' in item ? String(item.detail) : undefined}
                   data-tip-group={index > 0 ? group.title : undefined}
                   key={item.href}
@@ -456,6 +456,7 @@ export function AgentWorkspaceShell({
                 >
                   <item.icon size={18} strokeWidth={1.5} />
                   <span>{item.label}</span>
+                  {'beta' in item && Boolean(item.beta) && <span className="agent-nav-beta">Beta</span>}
                 </Link>
               ))}
             </section>

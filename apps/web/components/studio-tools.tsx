@@ -71,6 +71,7 @@ export const studioTools = {
   scene: {
     href: sceneBuilderPath,
     label: 'Build Simulation',
+    beta: true,
     icon: SceneBuilderIcon,
     detail: 'Combine models, or describe a simulation and AI builds it',
   },

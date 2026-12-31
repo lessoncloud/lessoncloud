@@ -1952,6 +1952,17 @@ input[type='checkbox'] {
     background 0.15s,
     color 0.15s;
 }
+.agent-nav-beta {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e0e7ff;
+  color: #3730a3;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
 .agent-nav a:hover {
   background: #ececf0;
   color: #15161c;
