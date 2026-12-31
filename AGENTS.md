@@ -299,3 +299,4 @@ when it stops being true. Never put secrets here.
   calls the single-account action for each, so every rule, audit event and email still applies; credits for a group stop at 100,000 in all. Announcements with a time wait in
   `scheduled_announcements` (migration 22, `packages/db/src/announcements.ts`) and are sent when anyone's notifications are next read, because nothing here runs every minute.
 - **Personal accounts (2026-12-31):** Keep workspace terminology out of signup and personal navigation for now. Preserve existing tenant IDs, account switching and links.
+  Teachers and students share the sidebar and breadcrumb: call that area LessonCloud, never "Learning", which makes no sense to teachers (user's correction).

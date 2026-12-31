@@ -61,7 +61,8 @@ import { recordRoute } from '../lib/return-path';
 import { usePioneer } from '../lib/use-pioneer';
 const groups = [
   {
-    title: 'Learning',
+    // Teachers and students share this menu, so the name must suit both.
+    title: 'LessonCloud',
     items: [
       { href: '/workspace', label: 'Home', icon: House },
       { href: '/workspace/lessons', label: 'My lessons', icon: BookOpen },
@@ -324,8 +325,8 @@ export function AgentWorkspaceShell({
                 : pathname.includes('/drafts/')
                   ? 'Lesson playground'
                   : pathname.includes('/lessons/')
-                    ? 'Learning session'
-                    : 'Learning');
+                    ? 'Lesson'
+                    : 'Home');
   // On a short screen the current page's link can be below the fold of the menu.
   useEffect(() => {
     aside.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
@@ -365,7 +366,7 @@ export function AgentWorkspaceShell({
       group.items.some((item) =>
         isWorkspaceNavItemCurrent(pathname, searchParams.toString(), item.href),
       ),
-    )?.title ?? (assetPage ? 'Admin' : 'Learning');
+    )?.title ?? (assetPage ? 'Admin' : 'LessonCloud');
   const roleLabel = !profile
     ? 'Loading access…'
     : profile.workspace.kind === 'organization' && can('tenant:manage-users')
@@ -377,7 +378,7 @@ export function AgentWorkspaceShell({
     ...learningGroups.flatMap((group) =>
       group.items.map((item) => ({ href: item.href, label: item.label, icon: item.icon, group: group.title, keywords: 'detail' in item ? String(item.detail) : undefined })),
     ),
-    { href: '/workspace?history=1', label: 'Chat history', icon: History, group: 'Learning' },
+    { href: '/workspace?history=1', label: 'Chat history', icon: History, group: 'LessonCloud' },
     { href: '/workspace/notifications', label: 'Notifications', icon: Bell, group: 'Account' },
     { href: '/workspace/help', label: 'Help and support', icon: CircleHelp, group: 'Account' },
     { href: '/workspace/docs', label: 'Docs', icon: BookText, group: 'Account' },
@@ -406,7 +407,7 @@ export function AgentWorkspaceShell({
         id="workspace-navigation"
         ref={aside}
         className={'agent-sidebar ' + (open ? 'is-open' : '')}
-        aria-label={assetPage ? 'Admin navigation' : 'Learning navigation'}
+        aria-label={assetPage ? 'Admin navigation' : 'Main navigation'}
         onMouseOver={showTip}
         onFocus={showTip}
         onMouseLeave={() => setTip(null)}
@@ -504,9 +505,9 @@ export function AgentWorkspaceShell({
             </Link>
           )}
           {assetPage && (
-            <Link href="/workspace" aria-label="Learning" onClick={closeNav}>
+            <Link href="/workspace" aria-label="Back to Home" onClick={closeNav}>
               <BookOpen size={18} strokeWidth={1.5} />
-              <span>Learning</span>
+              <span>Back to Home</span>
               <ArrowUpRight size={14} className="agent-footer-out" />
             </Link>
           )}
