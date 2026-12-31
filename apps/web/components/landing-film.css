@@ -36,7 +36,8 @@
 .film-end .film-start:hover { background: #3730a3; }
 
 .film-controls { display: flex; justify-content: center; gap: 10px; margin: 8px 0 26px; }
-.film-parts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px; max-width: 1080px; margin: 0 auto; }
+/* Always one row, whatever the number of parts; narrower screens slide it sideways. */
+.film-parts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 18px; max-width: 1180px; margin: 0 auto; white-space: nowrap; }
 .film-parts button { display: grid; gap: 5px; width: 100%; height: 100%; align-content: start; text-align: left; color: #565e73; }
 .film-parts button > i { display: block; height: 4px; margin-bottom: 8px; border-radius: 9px; background: #e5e5f2; overflow: hidden; }
 .film-parts button > i > i { display: block; height: 100%; background: #4338ca; transform-origin: left; }
@@ -51,6 +52,8 @@
   .mission-home .landing-film { padding-inline: 0; }
   .film-window { border-radius: 12px; }
   .film-end { gap: 4px; }
-  .film-parts { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 10px; scroll-snap-type: x proximity; }
-  .film-parts li { flex: 0 0 170px; scroll-snap-align: start; }
+}
+@media (max-width: 1099px) {
+  .film-parts { grid-auto-columns: 160px; gap: 14px; overflow-x: auto; padding-bottom: 10px; scroll-snap-type: x proximity; }
+  .film-parts li { scroll-snap-align: start; }
 }

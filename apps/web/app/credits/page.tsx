@@ -21,6 +21,13 @@ const OPEN_SOURCE: { name: string; href: string; licence: string; what: string }
   { name: 'Prisma', href: 'https://www.prisma.io', licence: 'Apache 2.0', what: 'database access' },
 ];
 
+/** The 3D models in the welcome video (apps/web/public/welcome). */
+const FILM_MODELS = [
+  { name: 'Realistic Human Heart', author: 'neshallads', uid: '3f8072336ce94d18b3d0d055a1ece089' },
+  { name: 'Compound Microscope Game Ready Asset', author: 'OneCoreDualThreadStudios', uid: 'ba776dbc49ea4f9e9841acc561da02e2' },
+  { name: 'volcano with magma', author: 'sv1nks', uid: '590d56ceb7ec467c83b67c3f3a98a773' },
+];
+
 const sections: LegalSection[] = [
   {
     id: 'sketchfab',
@@ -62,6 +69,23 @@ const sections: LegalSection[] = [
             <strong>link to the original model</strong>.
           </li>
           <li>That credit travels with the model into lessons, simulations and Discover, wherever the model is shown.</li>
+          <li>
+            Our welcome video shows{' '}
+            {FILM_MODELS.map((model, i) => (
+              <span key={model.uid}>
+                {i ? (i === FILM_MODELS.length - 1 ? ' and ' : ', ') : ''}
+                <a href={`https://sketchfab.com/3d-models/${model.uid}`} target="_blank" rel="noreferrer">
+                  “{model.name}”
+                </a>{' '}
+                by {model.author}
+              </span>
+            ))}
+            , used under{' '}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+              CC BY 4.0
+            </a>
+            .
+          </li>
           <li>
             Teachers follow each model’s licence. Models marked NonCommercial (NC) or NoDerivatives (ND) carry extra
             limits, explained in our <Link href="/terms#third-party">Terms of Service</Link>.

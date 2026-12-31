@@ -62,7 +62,7 @@ function WelcomeDialog({ first, onClose }: { first: boolean; onClose: () => void
         muted={muted}
         playsInline
         preload="auto"
-        aria-label="A 30-second tour of LessonCloud"
+        aria-label="A short tour of LessonCloud"
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
@@ -142,7 +142,7 @@ export function WelcomeReplay() {
         <img src={WELCOME_POSTER} alt="" width="1600" height="900" loading="lazy" />
         <span>
           <b>Watch the welcome video</b>
-          <span>A 30-second tour of LessonCloud.</span>
+          <span>A short tour of LessonCloud.</span>
         </span>
         <Play size={20} />
       </button>

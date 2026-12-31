@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { WELCOME_CHAPTERS, WELCOME_POSTER, chapterAt, prefersStill, welcomeSource } from '../lib/welcome-video';
+import { LANDING_POSTER, WELCOME_CHAPTERS, WELCOME_CHAPTERS_END, chapterAt, prefersStill, welcomeSource } from '../lib/welcome-video';
 import './welcome-video.css';
 import './landing-film.css';
 
@@ -69,17 +69,17 @@ export function LandingFilm({ onStart }: { onStart: () => void }) {
     <section className="landing-film" aria-labelledby="film-heading">
       <div className="film-head">
         <h2 id="film-heading">Take a look inside.</h2>
-        <p>The real LessonCloud, in 30 seconds.</p>
+        <p>The real LessonCloud, in under 40 seconds.</p>
       </div>
       <div className="film-stage" ref={stage}>
         <div className="film-window">
           <video
             ref={video}
-            poster={WELCOME_POSTER}
+            poster={LANDING_POSTER}
             muted={muted}
             playsInline
             preload="none"
-            aria-label="A 30-second tour of LessonCloud"
+            aria-label="A short tour of LessonCloud"
             onClick={toggle}
             onPlay={() => {
               setPlaying(true);
@@ -114,7 +114,7 @@ export function LandingFilm({ onStart }: { onStart: () => void }) {
       </div>
       <ol className="film-parts" aria-label="Parts of the video">
         {WELCOME_CHAPTERS.map((chapter, i) => {
-          const end = WELCOME_CHAPTERS[i + 1]?.at ?? 26;
+          const end = WELCOME_CHAPTERS[i + 1]?.at ?? WELCOME_CHAPTERS_END;
           const done = Math.min(1, Math.max(0, (time - chapter.at) / (end - chapter.at)));
           return (
             <li key={chapter.title}>
