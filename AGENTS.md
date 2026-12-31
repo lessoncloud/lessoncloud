@@ -110,7 +110,7 @@ when it stops being true. Never put secrets here.
   `/api/v1/auth/me?optional=true` on lessoncloud.app with credentials. The web app always allows both
   origins (`server/api/app.ts`). Its Admin Panel link gets the portal's address from
   `apps/web/lib/admin-origin.ts`; the web app has no admin pages of its own (removed 2026-12-30). Details: `docs/admin-app.md`.
-- **Admin passkeys (since 2026-12-29):** they need the table from migration 02; without it the portal hides them and My access says so.
+- **Admin passkeys (since 2026-12-29):** they need the table from migration 02 with the `site` column (migration 14 adds it to an older table); without it the portal hides them and My access says so.
   localhost and the live portal share one database but not sign-in setups: a passkey works only at the address in its `site` column,
   and an authenticator only where it was set up (each portal has its own `ADMIN_AUTH_SECRET`). Recovery codes work at both. See `docs/admin-app.md`.
 - **Lesson workspace (since 2026-12-28):** every prompt opens `/workspace/create` (full screen, no
@@ -226,6 +226,18 @@ when it stops being true. Never put secrets here.
 - **Admin account controls (since 2026-12-29):** the Accounts list has Add credits and Suspend/Restore on each row; the account page adds Remove
   credits, Message and the credit history. Ledger keys are `admin-grant:<eventId>` and `admin-remove:<eventId>`, written by
   `apps/admin-app/server/credits.ts`, which repeats the plan allowances of `apps/web/lib/free-credits.ts`: change both together.
+- **Team alerts (since 2026-12-31):** `raiseAlert` (`packages/db/src/team-alerts.ts`) emails administrators, once per kind in a quiet period. The code
+  that meets a problem raises it (`alertTeam` in web `lib/team-alerts.ts` and admin `server/mail.ts`); nothing polls, except the admin app's daily
+  `/api/cron/checks`, which needs `CRON_SECRET` there and looks for the daily job's `platform.daily_job.completed` record. A new part of the
+  daily job adds its name to `failed` when it fails.
+- **Privacy requests (since 2026-12-31):** admin `/privacy` (table from migration 15); erasure is `packages/db/src/privacy.ts`, run by the daily job 14 days
+  after an administrator schedules it. A new table or column that holds personal data must be added to `eraseStatements` there and to `PARTS` in
+  `apps/admin-app/server/privacy.ts`. By the user's decision, an erased person's public lessons leave the public list and stay stored without the
+  author's identity; product text and emails don't mention it, and must not claim that every lesson is deleted. The `users` row stays, anonymised.
+- **Lesson takedowns (since 2026-12-31):** the newest `platform.lesson.taken_down` or `platform.lesson.publish_allowed` event on a lesson's
+  versions decides whether it may be public. Every path that makes a lesson public must call `assertPublishAllowed` before writing. Takedowns
+  repeat the refill take-back of `lesson-refill.ts` in `apps/admin-app/server/credits.ts`: change both together. The admin sidebar says
+  Live data unless `ADMIN_TEST_DATA=true`, because the live site's gateway is named `staging`.
 - **Lesson editor panels (since 2026-12-29):** the user wants this editor flexible. The outline, slide list, slide options and assistant are resized,
   closed and reopened through `apps/web/lib/editor-panels.ts` and `<PanelHandle>`, and remembered in the browser; Focus closes them all.
   The slide gets the most room. Children of the scrolling middle column need `flex-shrink: 0`, or they are squashed and cut off with
@@ -248,3 +260,41 @@ when it stops being true. Never put secrets here.
   beside a build). The device shows them itself while LessonCloud is open in a tab; there is no push service and no table. Work with a task id
   calls `useWatchJob()`, work that ends on its own page calls `useNotify()` (`apps/web/lib/browser-notify.ts`), and every new row in `notifications`
   is announced by itself. Wording is in `notify-messages.ts`. `public/notify-sw.js` only shows and opens them; keep page requests out of it.
+- **Content reports (since 2026-12-31):** Report on public lessons and shared simulations or models saves to `content_reports` (migration 16) through
+  `packages/db/src/content-reports.ts`; admin `/reports` takes down or dismisses. Every path that shares a simulation or model publicly must call
+  `assertSharingAllowed` (`model-shares.ts`), as lessons do with `assertPublishAllowed`. The text of a 5xx error is hidden from people unless the
+  `AppError` has `expose: true`.
+- **Admin roles (since 2026-12-31):** Administrator, Moderator and Support (`apps/admin-app/lib/permissions.ts`). The user's limits for Support: view accounts,
+  handle feedback and sign people out, but never change credits, plans, roles or suspensions. A new admin page or action needs its own permission check and
+  must hide its buttons and links from roles without it. The web app's older panel is gone.
+- **Plan requests and end dates (since 2026-12-31):** no payment provider yet. The pricing page sends `POST /plan-requests`; admin `/plans` (permission
+  `plans.manage`) activates or renews by hand, with `subscriptions.provider='manual'` and `period_end`. The daily job reminds people 7 days before and moves
+  them to Free at the end (`packages/db/src/plan-requests.ts`); `provider='pioneer'` plans still end in `pioneerUpkeep`.
+- **Second approval (since 2026-12-31):** more than 100,000 credits for one person in a day, announcements to everyone and AI prompt changes wait for another
+  administrator (`apps/admin-app/server/approvals.ts`, table `admin_approvals`, migration 17). The change itself is in `changes`, shared by the direct
+  and the approved path. A new risky action goes through `requestApproval`; never add a way around it, except going back to a built-in prompt.
+- **Protected audit copy (since 2026-12-31):** a trigger copies `platform_events` to the database `lc_audit`, which `lc_stage_rw` may only read (migration 18, checked by
+  `packages/db/src/audit-copy.ts`). Never update or delete `platform_events` rows, except failed sign-ins, unsent alerts and `eraseStatements`; anything else raises an alert.
+  A new details key that holds a name, email or free text goes in the migration's list and in `KEPT` together. A new page that shows one person's data calls `recordView`.
+- **Student consent (since 2026-12-31):** students aged 13 to 17 sign up but stay closed until a parent or guardian agrees through an emailed link (`/guardian`);
+  institutions confirm it when they invite a Learner. Records are in `guardian_consents` (migration 19, `packages/db/src/guardian-consent.ts`).
+  `learning_profile.guardianConsent` repeats the status for the sign-in check: write both together, and never drop that key from a profile. A closed account
+  gets 403 `GUARDIAN_CONSENT_REQUIRED` everywhere except routes using `authenticateWaiting`. Accounts made before this were not asked and still work.
+- **AI costs (since 2026-12-31):** admin `/ai-costs` reads the credit ledger (`apps/admin-app/server/ai-usage.ts`): credits, not money, because the AI runs on
+  our own PC. The admin daily check raises `ai_usage` for unusual use. A new `feature` label or charge key needs a name in `apps/admin-app/lib/ai-features.ts`.
+- **Feedback as support (since 2026-12-31):** a message is the `audit_logs` row `feedback.submitted`; its owner, priority, replies and internal notes are in
+  `feedback_cases` and `feedback_messages` (migration 20, `apps/admin-app/server/feedback.ts`). All three admin roles may reply. What is written stays out of the
+  audit log. The admin sidebar is `position: fixed` on every page (user's request); keep the page content beside it with its left padding.
+- **Service controls (since 2026-12-31):** admin `/service` pauses features or turns on maintenance mode through `platform_switches` (migration 21,
+  `packages/db/src/platform-switches.ts`); the web app applies them in `server/api/lib/switches.ts` and covers the site with `maintenance-gate.tsx`. New AI, upload,
+  sign-up or public-sharing paths must respect them (`aiConfig`, `assertFeatureOn`, the route list). They act without a second approval, on purpose: they are for emergencies.
+- **Backups (since 2026-12-31):** `cpanel/gateway/worker/backup.php` runs daily on the database PC and records in `backup_runs`; it must be set up there by hand
+  (`WINDOWS-BACKUP-SETUP.md`). Before this no backup existed in the project. The System page and the admin daily check watch it.
+- **Analytics (since 2026-12-31):** admin `/analytics` (`apps/admin-app/server/analytics.ts`) reads what already exists. A `sessions` row is made at each sign-in and renewal and is
+  the only record of the days someone used LessonCloud: never purge old rows without replacing that. A Pioneer's free Plus is not a paid plan.
+- **Academy in the admin portal (since 2026-12-31):** admin `/academy` manages workshops, certificates and hosts. Cancelled workshops, withdrawn certificates and stopped hosts are
+  audit events (`packages/db/src/academy-decisions.ts`, newest wins), checked by every web Academy route: a new route that changes or shows one must call `decided()`. Never move a
+  workshop to another host after its reward was paid: the ledger key is unique per person, so it would pay again.
+- **Bulk changes, exports and scheduled announcements (since 2026-12-31):** the Accounts list changes up to a page of people at once through `apps/admin-app/server/bulk-actions.ts`, which
+  calls the single-account action for each, so every rule, audit event and email still applies; credits for a group stop at 100,000 in all. Announcements with a time wait in
+  `scheduled_announcements` (migration 22, `packages/db/src/announcements.ts`) and are sent when anyone's notifications are next read, because nothing here runs every minute.

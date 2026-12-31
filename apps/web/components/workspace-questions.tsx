@@ -39,7 +39,14 @@ function profileText(name: string, selected: string[]) {
   return text.length > (name === 'classes' ? 120 : 200) ? selected.join(',') : text;
 }
 
-const empty = { persona: '', classes: [] as string[], subjects: [] as string[], goal: '' };
+const ages = [
+  ['under_13', 'Under 13'],
+  ['13_17', '13 to 17'],
+  ['18_plus', '18 or older'],
+] as const;
+
+const empty = { persona: '', ageGroup: '', guardianEmail: '', classes: [] as string[], subjects: [] as string[], goal: '' };
+type Step = 'persona' | 'age' | 'classes' | 'subjects' | 'goal' | 'account';
 
 export function WorkspaceQuestions({
   disabled,
@@ -71,31 +78,55 @@ export function WorkspaceQuestions({
         'Review lessons before an exam',
         ...(higher ? ['Prepare for a lab'] : []),
       ];
-  const questions = [
-    'How will you use LessonCloud?',
-    teacher ? 'Which levels do you teach?' : 'What level are you studying at?',
-    teacher ? 'Which subjects do you teach?' : 'Which subjects do you want to study?',
-    'What would you like to do first?',
+  // Students say how old they are first: under 18 needs a parent or guardian.
+  const steps: Step[] = [
+    'persona',
+    ...(answers.persona === 'learner' ? (['age'] as const) : []),
+    'classes',
+    'subjects',
+    'goal',
+    ...(account ? (['account'] as const) : []),
   ];
-  if (account) questions.push('Your account details');
-  const last = step === questions.length - 1;
+  const at = steps[step]!;
+  const question = {
+    persona: 'How will you use LessonCloud?',
+    age: 'How old are you?',
+    classes: teacher ? 'Which levels do you teach?' : 'What level are you studying at?',
+    subjects: teacher ? 'Which subjects do you teach?' : 'Which subjects do you want to study?',
+    goal: 'What would you like to do first?',
+    account: 'Your account details',
+  }[at];
+  const last = step === steps.length - 1;
   const educator = 'Teacher, lecturer or professor';
-  const options = [[educator, 'Student'], levels, subjects, [...goals, 'Just exploring']][step];
-  const multiple = step === 2 || (step === 1 && teacher);
-  const chips = step === 1 || step === 2;
-  const selected =
-    [
-      answers.persona ? [teacher ? educator : 'Student'] : [],
-      answers.classes,
-      answers.subjects,
-      answers.goal ? [answers.goal] : [],
-    ][step] ?? [];
+  const options: readonly string[] | undefined = {
+    persona: [educator, 'Student'],
+    age: ages.map(([, label]) => label),
+    classes: levels,
+    subjects,
+    goal: [...goals, 'Just exploring'],
+    account: undefined,
+  }[at];
+  const multiple = at === 'subjects' || (at === 'classes' && teacher);
+  const chips = at === 'classes' || at === 'subjects';
+  const selected: string[] = {
+    persona: answers.persona ? [teacher ? educator : 'Student'] : [],
+    age: ages.filter(([value]) => value === answers.ageGroup).map(([, label]) => label),
+    classes: answers.classes,
+    subjects: answers.subjects,
+    goal: answers.goal ? [answers.goal] : [],
+    account: [],
+  }[at];
+  const needsGuardian = at === 'age' && answers.ageGroup === '13_17';
+  const tooYoung = at === 'age' && answers.ageGroup === 'under_13';
+  const guardianInput = useRef<HTMLInputElement>(null);
 
   function choose(value: string) {
-    if (step === 0) {
+    if (at === 'persona') {
       const persona = value === educator ? 'teacher' : 'learner';
       if (persona !== answers.persona) setAnswers({ ...empty, persona });
-    } else if (step === 3) {
+    } else if (at === 'age') {
+      setAnswers({ ...answers, ageGroup: ages.find(([, label]) => label === value)![0], guardianEmail: '' });
+    } else if (at === 'goal') {
       setAnswers({ ...answers, goal: value });
     } else {
       const values = !multiple
@@ -103,11 +134,12 @@ export function WorkspaceQuestions({
         : selected.includes(value)
           ? selected.filter((item) => item !== value)
           : [...selected, value];
-      setAnswers({ ...answers, [step === 1 ? 'classes' : 'subjects']: values, goal: '' });
+      setAnswers({ ...answers, [at]: values, goal: '' });
     }
   }
 
   function move(delta: 1 | -1) {
+    if (delta === 1 && needsGuardian && !guardianInput.current?.reportValidity()) return;
     direction.current = delta;
     setStep(step + delta);
   }
@@ -131,7 +163,7 @@ export function WorkspaceQuestions({
   return (
     <div className="grid min-w-0 gap-5">
       {Object.entries(answers)
-        .filter(([name]) => !(step === 3 && name === 'goal'))
+        .filter(([name]) => !(at === 'goal' && name === 'goal'))
         .map(([name, value]) => (
           <input
             key={name}
@@ -142,25 +174,25 @@ export function WorkspaceQuestions({
         ))}
       <div className="flex items-center gap-3 text-xs font-medium text-ink-dim">
         <span aria-live="polite">
-          Step {step + 1} of {questions.length}
+          Step {step + 1} of {steps.length}
         </span>
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hairline">
           <div
             className="h-full rounded-full bg-brand motion-safe:transition-all motion-safe:duration-300"
-            style={{ width: `${(100 * (step + 1)) / questions.length}%` }}
+            style={{ width: `${(100 * (step + 1)) / steps.length}%` }}
           />
         </div>
       </div>
       <div ref={panel} className="min-h-56">
         <h2 tabIndex={-1} className="text-lg font-medium leading-snug outline-none">
-          {questions[step]}
+          {question}
         </h2>
         {multiple && <p className="mt-1 text-sm text-ink-faint">Select all that apply.</p>}
         {options && (
           <fieldset
             key={step}
             disabled={disabled}
-            aria-label={questions[step]}
+            aria-label={question}
             className={chips ? 'mt-4 flex min-w-0 flex-wrap gap-2' : 'mt-4 grid gap-2'}
           >
             {options.map((option) => {
@@ -180,10 +212,10 @@ export function WorkspaceQuestions({
                 >
                   <input
                     type={multiple ? 'checkbox' : 'radio'}
-                    name={multiple ? undefined : step === 3 ? 'goal' : 'choice'}
+                    name={multiple ? undefined : at === 'goal' ? 'goal' : 'choice'}
                     className={chips ? 'sr-only' : 'size-4 shrink-0 accent-brand'}
                     aria-label={/^\d+$/.test(option) ? `Class ${option}` : option}
-                    required={step === 3}
+                    required={at === 'goal'}
                     value={option}
                     checked={active}
                     onChange={() => choose(option)}
@@ -193,6 +225,35 @@ export function WorkspaceQuestions({
               );
             })}
           </fieldset>
+        )}
+        {needsGuardian && (
+          <label className="mt-4 grid gap-2 text-sm font-medium">
+            Your parent’s or guardian’s email
+            <input
+              ref={guardianInput}
+              type="email"
+              className="min-h-11 rounded-control border border-hairline bg-surface px-3 text-sm font-normal text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              maxLength={254}
+              autoComplete="off"
+              required
+              disabled={disabled}
+              value={answers.guardianEmail}
+              onChange={(event) => setAnswers({ ...answers, guardianEmail: event.target.value })}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                move(1);
+              }}
+            />
+            <span className="font-normal text-ink-dim">
+              We’ll email them to ask for their permission. You can start as soon as they agree.
+            </span>
+          </label>
+        )}
+        {tooYoung && (
+          <p role="status" className="mt-4 text-sm text-ink-dim">
+            You need to be 13 or older to have an account. You can still study a lesson your teacher shares with a link or a code.
+          </p>
         )}
         {account && (
           <fieldset hidden={!last} disabled={!last || disabled} className="mt-4 min-w-0">
@@ -223,7 +284,7 @@ export function WorkspaceQuestions({
           <button
             key="next"
             type="button"
-            disabled={disabled || !selected.length}
+            disabled={disabled || !selected.length || tooYoung}
             className="h-11 flex-1 rounded-control bg-brand text-sm font-semibold text-white transition-colors hover:bg-brand-warm disabled:opacity-50"
             onClick={() => move(1)}
           >

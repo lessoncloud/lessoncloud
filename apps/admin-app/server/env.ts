@@ -18,6 +18,8 @@ const schema = z.object({
   GOOGLE_CLIENT_SECRET: text,
   PUBLIC_WEB_ORIGIN: z.preprocess(blank, z.string().url().optional()),
   DB_GATEWAY_ENV: z.enum(['prod', 'staging']),
+  /** 'true' only when the database holds no real people. The gateway's name can't tell: the live site runs on `staging`. */
+  ADMIN_TEST_DATA: text,
 });
 
 export interface AdminEnv {
@@ -30,6 +32,8 @@ export interface AdminEnv {
   /** Verifies the shared lessoncloud.app sign-in cookie; null turns "Continue as …" off. */
   lessoncloudSecret: string | null;
   database: 'prod' | 'staging';
+  /** Real people's data, unless ADMIN_TEST_DATA says otherwise. */
+  liveData: boolean;
 }
 
 let cached: AdminEnv | undefined;
@@ -63,5 +67,6 @@ export function env(): AdminEnv {
     webOrigin: webOrigin(value.PUBLIC_WEB_ORIGIN, process.env.VERCEL_ENV).origin,
     lessoncloudSecret: value.JWT_ACCESS_SECRET ?? null,
     database: value.DB_GATEWAY_ENV,
+    liveData: value.ADMIN_TEST_DATA?.trim().toLowerCase() !== 'true',
   });
 }

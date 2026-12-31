@@ -5,6 +5,7 @@ import { Badge, Facts, Notice, PageHead, Section, Status, roleName } from '@/com
 import { actionLabel, ago, count, dateOnly, dateTime } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { inviteMember, restoreWorkspace, suspendWorkspace } from '@/server/actions';
+import { recordView } from '@/server/audit';
 import { secured } from '@/server/auth';
 import { getWorkspace } from '@/server/queries';
 
@@ -15,6 +16,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   const [me, w] = await secured('workspaces.read', () => getWorkspace(id));
   if (!w) notFound();
+  recordView(me, 'platform.workspace.viewed', id);
   const manage = can(me.role, 'workspaces.manage');
   const people = can(me.role, 'accounts.read');
   const institution = w.kind !== 'personal';
@@ -51,7 +53,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               ['Members', count(w.usage.members)],
               ['Lessons', `${count(w.usage.lessons)} (${count(w.usage.publicLessons)} public)`],
               ['Private files', count(w.usage.files)],
-              ['AI jobs, last 30 days', <Link key="jobs" className="link" href={`/jobs?workspace=${id}`}>{count(w.usage.jobs)}</Link>],
+              ['AI jobs, last 30 days', can(me.role, 'jobs.read') ? <Link key="jobs" className="link" href={`/jobs?workspace=${id}`}>{count(w.usage.jobs)}</Link> : count(w.usage.jobs)],
               ['ID', <code key="id" className="select-all text-xs font-normal">{w.id}</code>],
             ]}
           />

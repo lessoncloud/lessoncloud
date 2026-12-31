@@ -13,7 +13,9 @@
 import { sendTemplateEmail } from '../../lib/emails';
 import { type AuthResponse, type SessionUser } from '@lessoncloud/types';
 import { z } from 'zod';
-import { workspaceSchema } from './workspace-profile';
+import { consentReady } from '@lessoncloud/db/guardian-consent';
+import { askGuardianAtSignup } from '../consent/routes';
+import { consentUnavailable, guardianFor, workspaceSchema } from './workspace-profile';
 import { requireTerms } from './terms';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
@@ -218,8 +220,11 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
     const input = parseBody(googleOnboardingSchema, request.body);
     requireTerms(input.termsVersion);
 
+    const guardian = guardianFor(input, identity.email);
+    if (guardian && !(await consentReady())) throw consentUnavailable();
     const result = await google.completeOnboarding(identity, input, requestContext(request));
-    await sendTemplateEmail(env, 'welcome', { email: result.session.email, name: result.session.fullName });
+    if (guardian) await askGuardianAtSignup(env, result.session, guardian);
+    else await sendTemplateEmail(env, 'welcome', { email: result.session.email, name: result.session.fullName });
     return reply.status(201).send(completeAuth(reply, result));
   });
 

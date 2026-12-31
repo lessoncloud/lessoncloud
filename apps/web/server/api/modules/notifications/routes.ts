@@ -9,6 +9,7 @@
  */
 import { markNotificationsReadSchema, notificationListQuerySchema } from '@lessoncloud/types';
 import { withTenant } from '@lessoncloud/db';
+import { sendDueSoon } from '@lessoncloud/db/announcements';
 import type { ApiApp } from '@/server/api/lib/router';
 
 import { ForbiddenError } from '../../lib/errors';
@@ -20,6 +21,8 @@ export async function notificationRoutes(app: ApiApp): Promise<void> {
     if (!principal) throw new ForbiddenError('Authentication required', 'UNAUTHENTICATED');
 
     const query = parseQuery(notificationListQuerySchema, request.query);
+    // An announcement whose time has come is in this answer already.
+    await sendDueSoon();
 
     const result = await withTenant(principal.tenantId, async (db) => {
       const where = {

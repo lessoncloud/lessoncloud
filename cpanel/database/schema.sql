@@ -1039,3 +1039,150 @@ CREATE TABLE IF NOT EXISTS ai_prompt_active (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (prompt_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- People's requests about their personal data (migration 15).
+CREATE TABLE IF NOT EXISTS privacy_requests (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  kind ENUM('access','correction','erasure','consent','nomination','complaint') NOT NULL,
+  status ENUM('open','scheduled','erasing','done','declined','cancelled') NOT NULL DEFAULT 'open',
+  email VARCHAR(254) NULL,
+  details TEXT NULL,
+  account_ids JSON NULL,
+  received_at DATETIME(3) NOT NULL,
+  scheduled_for DATETIME(3) NULL,
+  finished_at DATETIME(3) NULL,
+  handled_by CHAR(36) NULL,
+  outcome VARCHAR(1000) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX ix_privacy_queue (status, received_at),
+  INDEX ix_privacy_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Reports about public lessons and shared simulations (migration 16).
+CREATE TABLE IF NOT EXISTS content_reports (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  target_type ENUM('lesson','simulation','model') NOT NULL,
+  target_id CHAR(36) NOT NULL,
+  owner_id CHAR(36) NULL,
+  title VARCHAR(200) NULL,
+  link VARCHAR(300) NULL,
+  reason ENUM('unsafe','wrong','copyright','privacy','spam','other') NOT NULL,
+  details TEXT NULL,
+  reporter_id CHAR(36) NULL,
+  reporter_email VARCHAR(254) NULL,
+  reporter_key CHAR(64) NULL,
+  status ENUM('open','removed','dismissed') NOT NULL DEFAULT 'open',
+  handled_by CHAR(36) NULL,
+  handled_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_report_once (target_id, reporter_key),
+  INDEX ix_report_queue (status, created_at),
+  INDEX ix_report_reporter (reporter_key, created_at),
+  INDEX ix_report_owner (owner_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The protected copy of platform_events (database lc_audit, trigger and read-only grant) is made by
+-- migrations/18_db_migration_audit_copy.sql; run it as root after this file.
+
+-- Admin changes that wait for a second administrator (migration 17).
+CREATE TABLE IF NOT EXISTS admin_approvals (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  action ENUM('credits','announcement','prompt') NOT NULL,
+  subject VARCHAR(100) NOT NULL,
+  payload JSON NOT NULL,
+  reason VARCHAR(500) NULL,
+  status ENUM('pending','approved','declined','cancelled') NOT NULL DEFAULT 'pending',
+  requested_by CHAR(36) NOT NULL,
+  requested_at DATETIME(3) NOT NULL,
+  expires_at DATETIME(3) NOT NULL,
+  decided_by CHAR(36) NULL,
+  decided_at DATETIME(3) NULL,
+  decision_note VARCHAR(500) NULL,
+  INDEX ix_approval_queue (status, requested_at),
+  INDEX ix_approval_subject (action, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Consent for students under 18 (migration 19).
+CREATE TABLE IF NOT EXISTS guardian_consents (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  tenant_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NULL,
+  invite_id CHAR(36) NULL,
+  route ENUM('guardian','school','team') NOT NULL,
+  status ENUM('waiting','given','refused','withdrawn') NOT NULL DEFAULT 'waiting',
+  guardian_email VARCHAR(254) NULL,
+  guardian_name VARCHAR(120) NULL,
+  relationship ENUM('mother','father','guardian') NULL,
+  token_hash CHAR(64) NULL,
+  token_expires_at DATETIME(3) NULL,
+  emails_sent INT NOT NULL DEFAULT 0,
+  last_email_at DATETIME(3) NULL,
+  confirmed_by CHAR(36) NULL,
+  note VARCHAR(500) NULL,
+  terms_version VARCHAR(20) NULL,
+  requested_at DATETIME(3) NOT NULL,
+  decided_at DATETIME(3) NULL,
+  UNIQUE KEY uq_consent_user (user_id),
+  UNIQUE KEY uq_consent_invite (invite_id),
+  UNIQUE KEY uq_consent_token (token_hash),
+  INDEX ix_consent_list (status, requested_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Owner, priority, replies and internal notes for feedback (migration 20).
+CREATE TABLE IF NOT EXISTS feedback_cases (
+  feedback_id CHAR(36) NOT NULL PRIMARY KEY,
+  owner_id CHAR(36) NULL,
+  priority ENUM('high','normal','low') NOT NULL DEFAULT 'normal',
+  updated_at DATETIME(3) NOT NULL,
+  INDEX ix_feedback_case_owner (owner_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS feedback_messages (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  feedback_id CHAR(36) NOT NULL,
+  kind ENUM('reply','note') NOT NULL,
+  author_id CHAR(36) NOT NULL,
+  body TEXT NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  INDEX ix_feedback_message (feedback_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feature switches, maintenance mode and the record of backups (migration 21).
+CREATE TABLE IF NOT EXISTS platform_switches (
+  switch_key VARCHAR(40) NOT NULL PRIMARY KEY,
+  is_active TINYINT(1) NOT NULL DEFAULT 0,
+  message VARCHAR(300) NULL,
+  expected_end DATETIME(3) NULL,
+  changed_by CHAR(36) NOT NULL,
+  changed_at DATETIME(3) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS backup_runs (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  status ENUM('running','done','failed') NOT NULL DEFAULT 'running',
+  started_at DATETIME(3) NOT NULL,
+  finished_at DATETIME(3) NULL,
+  file_name VARCHAR(400) NULL,
+  bytes BIGINT NULL,
+  table_count INT NULL,
+  second_copy TINYINT(1) NOT NULL DEFAULT 0,
+  error VARCHAR(500) NULL,
+  INDEX ix_backup_started (started_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Announcements that are sent later (migration 22).
+CREATE TABLE IF NOT EXISTS scheduled_announcements (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  title VARCHAR(120) NOT NULL,
+  body VARCHAR(1000) NOT NULL,
+  audience ENUM('everyone','institutions','individuals') NOT NULL,
+  send_at DATETIME(3) NOT NULL,
+  status ENUM('scheduled','sent','cancelled') NOT NULL DEFAULT 'scheduled',
+  created_by CHAR(36) NOT NULL,
+  approved_by CHAR(36) NULL,
+  event_id CHAR(36) NULL,
+  created_at DATETIME(3) NOT NULL,
+  closed_at DATETIME(3) NULL,
+  INDEX ix_announcement_due (status, send_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -57,6 +57,8 @@ If the repository is not on this PC, ask the user where these files are.
    CREATE USER IF NOT EXISTS 'lc_stage_rw'@'localhost' IDENTIFIED BY '<generated password>';
    GRANT SELECT, INSERT, UPDATE, DELETE ON lc_staging.* TO 'lc_stage_rw'@'localhost';
    ```
+   Never give this user more than that, or rights on `lc_audit`: the protected audit copy (migration 18, run after
+   the tables are loaded) depends on it.
 4. Load the tables as root, in this order. Use `cmd /c` so the `<` redirect works:
    ```
    cmd /c "mysql -u root -p lc_staging < <repo>\cpanel\database\schema.sql"

@@ -1,8 +1,11 @@
 import 'server-only';
+import { VIEW_ACTIONS } from '@/lib/format';
 import type { GatewayParam } from '@lessoncloud/db/db-gateway';
 import { iso, isoOf, json, like, maybe, num, read, sql, str, type Row } from './db';
 import { BALANCE, creditLabel } from './credits';
 import { env } from './env';
+import { ERASED_DOMAIN } from '@lessoncloud/db/privacy';
+import { DAILY_JOB_DONE, DAILY_JOB_LATE_HOURS } from '@lessoncloud/db/team-alerts';
 
 export const PAGE_SIZE = 25;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -103,6 +106,7 @@ function queueHealth(row: Row | undefined): QueueHealth {
   };
 }
 
+const VIEWS = VIEW_ACTIONS.map((action) => `'${action}'`).join(', ');
 const EVENT_SELECT = `e.id, e.action, e.target_id, e.details, e.created_at, e.actor_id, actor.full_name AS actor_name,
   COALESCE(target_user.full_name, target_tenant.name) AS target_name,
   CASE WHEN target_user.id IS NOT NULL THEN 'user' WHEN target_tenant.id IS NOT NULL THEN 'workspace' END AS target_kind`;
@@ -130,7 +134,14 @@ const toEvent = (row: Row): PlatformEvent => ({
   createdAt: isoOf(row.created_at),
 });
 
-const UNRESOLVED = `NOT EXISTS (SELECT 1 FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id)`;
+/** Feedback, as `f`, that nobody has resolved. */
+export const UNRESOLVED = `NOT EXISTS (SELECT 1 FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id)`;
+
+/** When the web app's daily job last finished, and whether it is overdue. */
+function dailyJob(value: Row[string] | undefined) {
+  const at = iso(value);
+  return { at, late: !at || Date.now() - Date.parse(at) > DAILY_JOB_LATE_HOURS * 3_600_000 };
+}
 
 export async function overview() {
   const [[totals], signups, jobs, [queue], [attention], events] = await read(
@@ -154,8 +165,9 @@ export async function overview() {
       (SELECT COUNT(*) FROM pioneers WHERE status = 'applied') AS pioneers,
       (SELECT COUNT(*) FROM platform_events WHERE action = 'platform.signin.failed' AND created_at > UTC_TIMESTAMP(3) - INTERVAL 1 DAY) AS failed_signins,
       (SELECT COUNT(*) FROM platform_access WHERE revoked_at IS NULL AND secret_cipher IS NULL) AS unenrolled,
-      (SELECT COUNT(*) FROM platform_access WHERE revoked_at IS NULL AND role = 'PlatformAdmin' AND secret_cipher IS NOT NULL) AS admins`),
-    sql(`SELECT ${EVENT_SELECT} FROM ${EVENT_FROM} WHERE e.action NOT LIKE 'platform.sign%' ORDER BY e.created_at DESC LIMIT 6`),
+      (SELECT COUNT(*) FROM platform_access WHERE revoked_at IS NULL AND role = 'PlatformAdmin' AND secret_cipher IS NOT NULL) AS admins,
+      (SELECT MAX(created_at) FROM platform_events WHERE action = '${DAILY_JOB_DONE}') AS daily_job`),
+    sql(`SELECT ${EVENT_SELECT} FROM ${EVENT_FROM} WHERE e.action NOT LIKE 'platform.sign%' AND e.action NOT IN ('platform.alert.sent', '${DAILY_JOB_DONE}', ${VIEWS}) ORDER BY e.created_at DESC LIMIT 6`),
   );
   return {
     accounts: num(totals?.accounts),
@@ -174,6 +186,7 @@ export async function overview() {
     failedSignins: num(attention?.failed_signins),
     unenrolled: num(attention?.unenrolled),
     admins: num(attention?.admins),
+    dailyJob: dailyJob(attention?.daily_job),
     events: events!.map(toEvent),
   };
 }
@@ -206,7 +219,7 @@ export function listWorkspaces(search: Search) {
         (SELECT COUNT(*) FROM lesson_plans l WHERE l.tenant_id = t.id) AS lessons`,
       from: 'tenants t',
       where,
-      order: 't.created_at DESC, t.id',
+      order: orderOf(search, { name: 't.name', members: 'members', lessons: 'lessons', created: 't.created_at' }, '-created', 't.id'),
       page: pageOf(search),
     },
     (row) => ({
@@ -343,8 +356,10 @@ const toAccount = (row: Row): AccountRow => ({
   createdAt: isoOf(row.created_at),
 });
 
-export function listAccounts(search: Search) {
+function accountFilter(search: Search) {
   const where = new Where();
+  // Accounts whose owners asked for them to be closed no longer identify anyone.
+  where.add('u.email NOT LIKE ?', `%${ERASED_DOMAIN}`);
   const q = param(search, 'q');
   if (q) where.add('(u.email LIKE ? OR u.full_name LIKE ? OR u.id = ?)', like(q), like(q), q);
   const status = oneOf(param(search, 'status'), ['active', 'suspended', 'invited']);
@@ -353,10 +368,43 @@ export function listAccounts(search: Search) {
   if (role) where.add('r.name = ?', role);
   const plan = oneOf(param(search, 'plan'), ['free', 'plus', 'pro']);
   if (plan) where.add('EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.plan_code = ?)', plan);
+  return where;
+}
+
+/** `?sort=credits`, or `-credits` for the largest first. Only the columns given here can be asked for. */
+function orderOf(search: Search, columns: Record<string, string>, usual: string, tie: string) {
+  const asked = param(search, 'sort') || usual;
+  const column = (name: string) => (Object.hasOwn(columns, name) ? columns[name]! : null);
+  const chosen = column(asked.replace(/^-/, '')) ? asked : usual;
+  return `${column(chosen.replace(/^-/, ''))} ${chosen.startsWith('-') ? 'DESC' : 'ASC'}, ${tie}`;
+}
+
+export function listAccounts(search: Search) {
+  const columns = { name: 'u.full_name', workspace: 't.name', credits: 'credits', seen: 'u.last_login_at', joined: 'u.created_at' };
   return paged<AccountRow>(
-    { select: ACCOUNT_SELECT, from: ACCOUNT_FROM, where, order: 'u.created_at DESC, u.id', page: pageOf(search) },
+    { select: ACCOUNT_SELECT, from: ACCOUNT_FROM, where: accountFilter(search), order: orderOf(search, columns, '-joined', 'u.id'), page: pageOf(search) },
     toAccount,
   );
+}
+
+/** Every account that matches the filters, read in parts so that no single answer is too large. */
+export async function accountExport(search: Search) {
+  const where = accountFilter(search);
+  const PART = 2000;
+  const rows: Row[] = [];
+  for (let last = ''; ; last = str(rows.at(-1)!.id)) {
+    const [part] = await read(
+      sql(`SELECT ${ACCOUNT_SELECT} FROM ${ACCOUNT_FROM} ${where} AND u.id > ? ORDER BY u.id LIMIT ${PART}`, [...where.params, last]),
+    );
+    rows.push(...part);
+    if (part.length < PART) break;
+  }
+  const people = rows.map(toAccount).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const when = (at: string | null) => (at ? at.slice(0, 16).replace('T', ' ') : '');
+  return {
+    header: ['Name', 'Email', 'Workspace', 'Role', 'Plan', 'Credits', 'Status', 'Last sign-in (UTC)', 'Joined (UTC)', 'Account ID'],
+    rows: people.map((a) => [a.name, a.email, a.workspace, a.role ?? '', a.plan ?? '', a.credits, a.status, when(a.lastLoginAt), when(a.createdAt), a.id]),
+  };
 }
 
 export async function getAccount(id: string) {
@@ -364,7 +412,8 @@ export async function getAccount(id: string) {
   const [[row], others, sessions, [usage], activity, ledger, [spent]] = await read(
     sql(
       `SELECT ${ACCOUNT_SELECT}, t.kind AS workspace_kind, t.status AS workspace_status, u.password_hash IS NOT NULL AS has_password,
-              u.google_id IS NOT NULL AS has_google, a.secret_cipher IS NOT NULL AS enrolled FROM ${ACCOUNT_FROM} WHERE u.id = ?`,
+              u.google_id IS NOT NULL AS has_google, a.secret_cipher IS NOT NULL AS enrolled,
+              (SELECT s.period_end FROM subscriptions s WHERE s.user_id = u.id) AS plan_ends FROM ${ACCOUNT_FROM} WHERE u.id = ?`,
       [id],
     ),
     sql(
@@ -400,6 +449,7 @@ export async function getAccount(id: string) {
   if (!row) return null;
   return {
     ...toAccount(row),
+    planEndsAt: iso(row.plan_ends),
     creditsUsed: num(spent?.n),
     ledger: ledger!.map((c) => ({
       id: str(c.id),
@@ -410,6 +460,7 @@ export async function getAccount(id: string) {
       reason: maybe(c.reason),
       at: isoOf(c.created_at),
     })),
+    erased: str(row.email).endsWith(ERASED_DOMAIN),
     workspaceKind: str(row.workspace_kind),
     workspaceStatus: str(row.workspace_status),
     hasPassword: num(row.has_password) === 1,
@@ -465,6 +516,46 @@ export function listLessons(search: Search) {
   );
 }
 
+/**
+ * A lesson is blocked while the newest of these two events on any of its versions is a take-down.
+ * The web app checks the same rule before publishing (`assertPublishAllowed` in lesson-plans/licensing.ts).
+ */
+export const LESSON_TAKEN_DOWN = 'platform.lesson.taken_down';
+export const LESSON_ALLOWED = 'platform.lesson.publish_allowed';
+export const TAKEN_DOWN_FROM = 'platform_events e JOIN lesson_plan_releases rel ON rel.id = e.target_id';
+export const STILL_TAKEN_DOWN = `e.action = '${LESSON_TAKEN_DOWN}' AND NOT EXISTS (
+  SELECT 1 FROM platform_events n JOIN lesson_plan_releases nr ON nr.id = n.target_id
+   WHERE nr.plan_id = rel.plan_id AND n.action IN ('${LESSON_TAKEN_DOWN}', '${LESSON_ALLOWED}')
+     AND (n.created_at > e.created_at OR (n.created_at = e.created_at AND n.id > e.id)))`;
+
+export function listTakenDown(search: Search) {
+  const where = new Where();
+  where.add(STILL_TAKEN_DOWN);
+  const q = param(search, 'q');
+  if (q) where.add("(JSON_UNQUOTE(JSON_EXTRACT(e.details, '$.title')) LIKE ? OR u.full_name LIKE ?)", like(q), like(q));
+  return paged(
+    {
+      select: 'e.target_id, e.details, e.created_at, rel.owner_id, u.full_name, a.full_name AS actor',
+      from: `${TAKEN_DOWN_FROM} LEFT JOIN users u ON u.id = rel.owner_id LEFT JOIN users a ON a.id = e.actor_id`,
+      where,
+      order: 'e.created_at DESC, e.id',
+      page: pageOf(search),
+    },
+    (row) => {
+      const details = json(row.details);
+      return {
+        id: str(row.target_id),
+        title: String(details.title ?? 'Untitled lesson'),
+        reason: String(details.reason ?? ''),
+        author: maybe(row.full_name) ?? 'Unknown',
+        authorId: str(row.owner_id),
+        by: maybe(row.actor),
+        at: isoOf(row.created_at),
+      };
+    },
+  );
+}
+
 // ---------------------------------------------------------------------- jobs
 
 export const JOB_STATUSES = ['queued', 'active', 'completed', 'failed', 'delayed'] as const;
@@ -510,45 +601,6 @@ export async function listJobs(search: Search) {
     read(QUEUE),
   ]);
   return { jobs, queue: queueHealth(queueRow) };
-}
-
-// ------------------------------------------------------------------ feedback
-
-export const MOODS = ['problem', 'idea', 'love', 'ok'] as const;
-
-export function listFeedback(search: Search) {
-  const where = new Where();
-  where.add("f.action = 'feedback.submitted'");
-  if (param(search, 'status') !== 'all')
-    where.add(param(search, 'status') === 'resolved' ? UNRESOLVED.replace('NOT EXISTS', 'EXISTS') : UNRESOLVED);
-  const mood = oneOf(param(search, 'mood'), MOODS);
-  if (mood) where.add("JSON_UNQUOTE(JSON_EXTRACT(f.after_state, '$.mood')) = ?", mood);
-  return paged(
-    {
-      select: `f.id, f.after_state, f.created_at, f.actor_id, u.full_name, f.tenant_id, t.name AS workspace,
-        (SELECT MAX(r.created_at) FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id) AS resolved_at`,
-      from: 'audit_logs f LEFT JOIN users u ON u.id = f.actor_id LEFT JOIN tenants t ON t.id = f.tenant_id',
-      where,
-      order: 'f.created_at DESC, f.id',
-      page: pageOf(search),
-    },
-    (row) => {
-      const state = json(row.after_state);
-      const text = (value: unknown) => (typeof value === 'string' ? value : '');
-      return {
-        id: str(row.id),
-        mood: text(state.mood) || 'ok',
-        message: text(state.message),
-        page: text(state.page),
-        person: maybe(row.full_name),
-        personId: maybe(row.actor_id),
-        workspaceId: maybe(row.tenant_id),
-        workspace: maybe(row.workspace),
-        createdAt: isoOf(row.created_at),
-        resolvedAt: iso(row.resolved_at),
-      };
-    },
-  );
 }
 
 // ------------------------------------------------------------- announcements
@@ -604,9 +656,16 @@ function auditWhere(search: Search, alias: string) {
   return where;
 }
 
+function eventWhere(search: Search) {
+  const where = auditWhere(search, 'e');
+  const views = param(search, 'source') === 'views';
+  if (views || !param(search, 'action')) where.add(`e.action ${views ? '' : 'NOT '}IN (${VIEWS})`);
+  return where;
+}
+
 export function listEvents(search: Search) {
   return paged(
-    { select: EVENT_SELECT, from: EVENT_FROM, where: auditWhere(search, 'e'), order: 'e.created_at DESC, e.id', page: pageOf(search) },
+    { select: EVENT_SELECT, from: EVENT_FROM, where: eventWhere(search), order: 'e.created_at DESC, e.id', page: pageOf(search) },
     toEvent,
   );
 }
@@ -639,7 +698,7 @@ export async function exportRows(search: Search): Promise<{ header: string[]; ro
       rows: rows!.map(toActivity).map((r) => [r.createdAt, r.action, r.actor, r.workspace, r.workspaceId, r.entityType, r.entityId]),
     };
   }
-  const where = auditWhere(search, 'e');
+  const where = eventWhere(search);
   const [rows] = await read(
     sql(`SELECT ${EVENT_SELECT} FROM ${EVENT_FROM} ${where} ORDER BY e.created_at DESC LIMIT ${EXPORT_LIMIT}`, where.params),
   );
@@ -735,28 +794,32 @@ export async function systemStatus() {
     }
   })();
   const started = Date.now();
-  const [[version], tables, [queue]] = await read(
+  const [[version], tables, [queue], [daily], alerts] = await read(
     sql('SELECT VERSION() AS v'),
     sql(`SELECT table_name AS name, table_rows AS n, data_length + index_length AS size FROM information_schema.tables
           WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY size DESC`),
     QUEUE,
+    sql(`SELECT MAX(created_at) AS at FROM platform_events WHERE action = '${DAILY_JOB_DONE}'`),
+    sql(`SELECT id, details, created_at FROM platform_events WHERE action = 'platform.alert.sent' ORDER BY created_at DESC LIMIT 5`),
   );
   const ms = Date.now() - started;
   const sizes = tables!.map((row) => ({ name: str(row.name), rows: num(row.n), bytes: num(row.size) }));
   return {
     database: { version: str(version?.v), ms, bytes: sizes.reduce((sum, t) => sum + t.bytes, 0), tables: sizes },
     queue: queueHealth(queue),
+    dailyJob: dailyJob(daily?.at),
+    alerts: alerts.map((row) => ({ id: str(row.id), title: String(json(row.details).title ?? 'Alert'), at: isoOf(row.created_at) })),
     web: await web,
   };
 }
 
 // -------------------------------------------------------------------- search
 
-export async function searchEverything(term: string, accounts: boolean) {
+export async function searchEverything(term: string, accounts: boolean, content: boolean) {
   const match = like(term);
   const [workspaces, lessons, people] = await read(
     sql('SELECT id, name, kind FROM tenants WHERE name LIKE ? OR slug LIKE ? OR id = ? ORDER BY created_at DESC LIMIT 5', [match, match, term]),
-    sql('SELECT id, title, author_label FROM public_lesson_entries WHERE title LIKE ? ORDER BY created_at DESC LIMIT 5', [match]),
+    sql('SELECT id, title, author_label FROM public_lesson_entries WHERE title LIKE ? AND ? = 1 ORDER BY created_at DESC LIMIT 5', [match, content ? 1 : 0]),
     ...(accounts
       ? [sql('SELECT u.id, u.full_name, u.email, t.name AS workspace FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.email LIKE ? OR u.full_name LIKE ? OR u.id = ? ORDER BY u.created_at DESC LIMIT 6', [match, match, term])]
       : []),

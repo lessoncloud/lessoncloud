@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, BookOpen, Building2, Compass, ExternalLink, Gauge, History, LogOut, Mail, Megaphone, Menu, MessageSquare, ScrollText, Search, Server, ShieldCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, Building2, ChartColumn, CheckCheck, Coins, Compass, CreditCard, ExternalLink, FileLock2, Flag, Gauge, GraduationCap, History, LogOut, Mail, Megaphone, Menu, MessageSquare, Power, ScrollText, Search, Server, ShieldCheck, UserCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
 import { can, ROLE_LABEL, type Permission, type PlatformRole } from '@/lib/permissions';
 import { endSession, keepAlive } from '@/server/auth-actions';
 import { search, type SearchResults } from '@/server/actions';
@@ -15,16 +15,22 @@ const NAV: { title: string; items: Item[] }[] = [
     title: 'Platform',
     items: [
       { href: '/', label: 'Overview', icon: Gauge, permission: 'overview.read' },
+      { href: '/analytics', label: 'Analytics', icon: ChartColumn, permission: 'analytics.read' },
       { href: '/workspaces', label: 'Workspaces', icon: Building2, permission: 'workspaces.read' },
       { href: '/accounts', label: 'Accounts', icon: Users, permission: 'accounts.read' },
+      { href: '/plans', label: 'Plans', icon: CreditCard, permission: 'plans.manage' },
     ],
   },
   {
     title: 'Content and support',
     items: [
-      { href: '/lessons', label: 'Public lessons', icon: BookOpen, permission: 'content.read' },
+      { href: '/reports', label: 'Reports', icon: Flag, permission: 'content.read' },
+      { href: '/lessons', label: 'Public content', icon: BookOpen, permission: 'content.read' },
       { href: '/feedback', label: 'Feedback', icon: MessageSquare, permission: 'feedback.read' },
+      { href: '/privacy', label: 'Privacy requests', icon: FileLock2, permission: 'privacy.manage' },
+      { href: '/consents', label: 'Student consent', icon: UserCheck, permission: 'privacy.manage' },
       { href: '/pioneers', label: 'Pioneers', icon: Compass, permission: 'pioneers.read' },
+      { href: '/academy', label: 'Academy', icon: GraduationCap, permission: 'academy.manage' },
       { href: '/announcements', label: 'Announcements', icon: Megaphone, permission: 'announcements.manage' },
       { href: '/emails', label: 'Emails', icon: Mail, permission: 'emails.manage' },
     ],
@@ -32,6 +38,7 @@ const NAV: { title: string; items: Item[] }[] = [
   {
     title: 'AI',
     items: [
+      { href: '/ai-costs', label: 'AI costs', icon: Coins, permission: 'ai.read' },
       { href: '/ai', label: 'How Leo works', icon: Workflow, permission: 'ai.read' },
       { href: '/prompts', label: 'AI prompts', icon: ScrollText, permission: 'prompts.manage' },
       { href: '/jobs', label: 'AI jobs', icon: Activity, permission: 'jobs.read' },
@@ -40,18 +47,24 @@ const NAV: { title: string; items: Item[] }[] = [
   {
     title: 'Operations',
     items: [
+      { href: '/service', label: 'Service controls', icon: Power, permission: 'service.manage' },
       { href: '/system', label: 'System', icon: Server, permission: 'system.read' },
+      { href: '/approvals', label: 'Approvals', icon: CheckCheck, permission: 'approvals.decide' },
       { href: '/audit', label: 'Audit log', icon: History, permission: 'audit.read' },
       { href: '/team', label: 'Admin team', icon: ShieldCheck, permission: 'team.manage' },
     ],
   },
 ];
 
-export function Shell({ name, role, database, webOrigin, children }: { name: string; role: PlatformRole; database: 'prod' | 'staging'; webOrigin: string; children: ReactNode }) {
+export function Shell({ name, role, liveData, webOrigin, children }: { name: string; role: PlatformRole; liveData: boolean; webOrigin: string; children: ReactNode }) {
   const pathname = usePathname();
   const [menu, setMenu] = useState(false);
   const [finding, setFinding] = useState(false);
   useEffect(() => setMenu(false), [pathname]);
+  // The menu is longer than a small screen, so the current page is brought into view in it.
+  useEffect(() => {
+    document.querySelector('#menu [aria-current]')?.scrollIntoView({ block: 'nearest' });
+  }, [pathname, menu]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -79,19 +92,19 @@ export function Shell({ name, role, database, webOrigin, children }: { name: str
     );
   };
   return (
-    <div className="lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+    <div>
       <a href="#main" className="btn btn-primary sr-only z-50 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       {menu && <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 bg-night/50 lg:hidden" onClick={() => setMenu(false)} />}
       <aside
         id="menu"
-        className={clsx('on-night fixed inset-y-0 left-0 z-40 w-[15.5rem] flex-col overflow-y-auto bg-night p-3 text-white lg:sticky lg:top-0 lg:flex lg:h-dvh', menu ? 'flex' : 'hidden')}
+        className={clsx('on-night fixed inset-y-0 left-0 z-40 w-[15.5rem] flex-col overflow-y-auto bg-night p-3 text-white lg:flex', menu ? 'flex' : 'hidden')}
       >
         <div className="mb-4 flex items-center gap-2.5 px-2 pt-2">
           <img src="/logo/lessoncloud-mark-dark.svg" alt="" width={30} height={30} />
           <span className="text-base font-bold">LessonCloud Admin</span>
         </div>
-        <p className={clsx('mb-4 rounded-control px-3 py-2 text-xs font-semibold', database === 'prod' ? 'bg-[#4a2520] text-[#ffc9c1]' : 'bg-night-raised text-[#c3c7d6]')}>
-          {database === 'prod' ? 'Live data. Changes affect real people.' : 'Staging data'}
+        <p className={clsx('mb-4 rounded-control px-3 py-2 text-xs font-semibold', liveData ? 'bg-[#4a2520] text-[#ffc9c1]' : 'bg-night-raised text-[#c3c7d6]')}>
+          {liveData ? 'Live data. Changes affect real people.' : 'Test data'}
         </p>
         <nav aria-label="Main" className="grid gap-5">
           {NAV.map((group) => {
@@ -117,13 +130,13 @@ export function Shell({ name, role, database, webOrigin, children }: { name: str
           <p className="truncate px-3 pt-2 text-xs text-[#9aa0b5]">{name} · {ROLE_LABEL[role]}</p>
         </div>
       </aside>
-      <div className="min-w-0">
+      <div className="lg:pl-[15.5rem]">
         <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-surface px-4 py-2 lg:px-8">
           <button type="button" className="btn btn-quiet px-2 lg:hidden" aria-expanded={menu} aria-controls="menu" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>
             {menu ? <X size={20} /> : <Menu size={20} />}
           </button>
           <button type="button" onClick={() => setFinding(true)} className="flex min-h-9 w-full max-w-md items-center gap-2 rounded-control border border-line bg-ground px-3 text-ink-dim hover:border-line-strong">
-            <Search size={16} aria-hidden /> <span className="truncate">Find a person, workspace or lesson</span>
+            <Search size={16} aria-hidden /> <span className="truncate">{can(role, 'accounts.read') ? 'Find a person or workspace' : 'Find a workspace or lesson'}</span>
             <kbd className="ml-auto hidden text-xs sm:block">Ctrl K</kbd>
           </button>
         </div>

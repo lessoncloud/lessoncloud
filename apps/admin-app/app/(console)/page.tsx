@@ -6,6 +6,11 @@ import { actionLabel, ago, count, duration, plural } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { secured } from '@/server/auth';
 import { overview } from '@/server/queries';
+import { planCounts } from '@/server/plans';
+import { waitingApprovals } from '@/server/approvals';
+import { lastAccessReview } from '@/server/audit';
+import { openReports } from '@/server/reports';
+import { serviceAttention } from '@/server/service';
 
 export const metadata = { title: 'Overview' };
 
@@ -21,15 +26,31 @@ function Stat({ label, value, note, href }: { label: string; value: number; note
 }
 
 export default async function Page() {
-  const [me, data] = await secured('overview.read', overview);
+  const [me, [data, reports, plans]] = await secured('overview.read', () => Promise.all([overview(), openReports(), planCounts()]));
+  const [approvals, service, review] = await Promise.all([
+    can(me.role, 'approvals.decide') ? waitingApprovals(me.userId) : 0,
+    can(me.role, 'service.manage') ? serviceAttention() : null,
+    can(me.role, 'team.manage') ? lastAccessReview() : null,
+  ]);
   const { queue } = data;
   const finished = queue.completed + queue.failed;
   const todo: { href: string; text: ReactNode; urgent?: boolean }[] = [];
-  if (queue.stalled)
+  if (service?.maintenanceSince) todo.push({ href: '/service', urgent: true, text: `Maintenance mode is on, so nobody can use LessonCloud. It was turned on ${ago(service.maintenanceSince).toLowerCase()}.` });
+  if (service?.paused.length) todo.push({ href: '/service', text: `Paused: ${service.paused.join(', ')}.` });
+  if (service?.backup) todo.push({ href: '/system', urgent: true, text: service.backup === 'none' ? 'No database backup is on record. If the database PC failed, everything could be lost.' : 'The last good database backup is more than a day old.' });
+  if (queue.stalled && can(me.role, 'jobs.read'))
     todo.push({ href: '/jobs?status=queued', urgent: true, text: `The AI worker isn’t picking up work. ${plural(queue.queued, 'job')} waiting, the oldest for ${duration(queue.oldestSeconds)}.` });
-  if (queue.failed) todo.push({ href: '/jobs?status=failed', text: `${plural(queue.failed, 'AI job')} failed in the last 24 hours.` });
+  if (data.dailyJob.late && can(me.role, 'system.read')) todo.push({ href: '/system', urgent: true, text: data.dailyJob.at ? `The daily job last finished ${ago(data.dailyJob.at).toLowerCase()}. It should run every day.` : 'No finished run of the daily job is on record.' });
+  if (queue.failed && can(me.role, 'jobs.read')) todo.push({ href: '/jobs?status=failed', text: `${plural(queue.failed, 'AI job')} failed in the last 24 hours.` });
+  if (approvals) todo.push({ href: '/approvals', urgent: true, text: `${plural(approvals, 'change')} ${approvals === 1 ? 'needs' : 'need'} your approval.` });
+  if (reports && can(me.role, 'content.read')) todo.push({ href: '/reports', urgent: true, text: `${plural(reports, 'public item')} reported by people.` });
+  if (can(me.role, 'plans.manage')) {
+    if (plans.requests) todo.push({ href: '/plans', text: `${plural(plans.requests, 'person', 'people')} asked for a paid plan.` });
+    if (plans.ending) todo.push({ href: '/plans?show=ending', text: `${plural(plans.ending, 'paid plan')} ${plans.ending === 1 ? 'ends' : 'end'} within 7 days.` });
+  }
   if (data.feedback) todo.push({ href: '/feedback', text: `${plural(data.feedback, 'feedback message')} to read.` });
-  if (data.pioneers) todo.push({ href: '/pioneers', text: `${plural(data.pioneers, 'Pioneer application')} to decide.` });
+  if (data.pioneers && can(me.role, 'pioneers.read')) todo.push({ href: '/pioneers', text: `${plural(data.pioneers, 'Pioneer application')} to decide.` });
+  if (review?.due) todo.push({ href: '/team', text: review.at ? `Admin access was last reviewed ${ago(review.at).toLowerCase()}. Check who still needs it.` : 'Check who has admin access, and record the review.' });
   if (can(me.role, 'team.manage')) {
     if (data.failedSignins >= 5) todo.push({ href: '/audit?action=platform.signin.failed', urgent: true, text: `${count(data.failedSignins)} failed admin sign-ins in the last 24 hours.` });
     if (data.admins < 2) todo.push({ href: '/team', text: 'Only one administrator can sign in. Add a second, so a lost phone can’t lock everyone out.' });
@@ -57,7 +78,7 @@ export default async function Page() {
           <Stat label="Active accounts" value={data.accounts} note={`${count(data.accountsNew)} new in 7 days`} href={can(me.role, 'accounts.read') ? '/accounts' : undefined} />
           <Stat label="People signed in this week" value={data.peopleActive} note="Last 7 days" />
           <Stat label="Workspaces" value={data.institutions + data.personal} note={`${plural(data.institutions, 'institution')}, ${count(data.personal)} personal`} href="/workspaces" />
-          <Stat label="Lessons" value={data.lessons} note={`${count(data.lessonsNew)} new in 7 days, ${count(data.publicLessons)} public`} href="/lessons" />
+          <Stat label="Lessons" value={data.lessons} note={`${count(data.lessonsNew)} new in 7 days, ${count(data.publicLessons)} public`} href={can(me.role, 'content.read') ? '/lessons' : undefined} />
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
           <Section title="New accounts, last 30 days">

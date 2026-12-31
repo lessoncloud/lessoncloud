@@ -9,10 +9,12 @@
  * once per lesson: in the notification centre and, when email is configured, by one email. An
  * author gets at most one reminder a week, and none when they have turned reminders off.
  */
-// The same daily job also releases Publish & Refill credits whose holding period ended.
+// The same daily job also releases Publish & Refill credits whose holding period ended, and closes
+// the accounts whose owners asked for it once the waiting time is over.
 import { appOrigin, sendTemplateEmail } from '../../lib/emails';
-import { timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { withTenant } from '@lessoncloud/db';
+import { sendDueAnnouncements } from '@lessoncloud/db/announcements';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
@@ -21,11 +23,48 @@ import { ForbiddenError, NotFoundError } from '../../lib/errors';
 import { parseBody } from '../../lib/http';
 import { createMailer } from '../../lib/mail';
 import { releaseDueRefills } from '../../lib/lesson-refill';
+import { dueErasures, eraseRequest } from '@lessoncloud/db/privacy';
+import { endDuePlans, remindEndingPlans } from '@lessoncloud/db/plan-requests';
+import { recordDailyJob } from '@lessoncloud/db/team-alerts';
+import { alertTeam } from '../../lib/team-alerts';
 import { pioneerUpkeep } from '../pioneers/routes';
+import { modelClient } from '../learning-agent/model-storage';
 import { sweepVoiceClips } from '../voice/routes';
 import { sweepAbandonedTasks } from '../learning-hub/tasks';
 
 const BATCH = 40;
+
+/** Closes the accounts that are due. One that fails is tried again tomorrow and doesn't stop the rest. */
+async function closeDueAccounts(env: ApiEnv): Promise<number> {
+  let closed = 0,
+    problems = 0;
+  for (const id of await dueErasures()) {
+    try {
+      const person = await eraseRequest(id, async (sourceId) => {
+        const client = modelClient(env);
+        if (!client) throw new Error('Model storage is unavailable');
+        await client.detachScene(sourceId);
+      });
+      if (!person) continue;
+      closed++;
+      await sendTemplateEmail(env, 'privacy_closed', person);
+    } catch (error) {
+      problems++;
+      console.error(`[privacy] request ${id} was not completed`, (error as Error).message);
+    }
+  }
+  if (problems) throw new Error(`${problems} not completed`);
+  return closed;
+}
+
+/** Paid plans with an end date: moves people whose plan ran out to Free, and reminds the next ones. */
+async function planUpkeep(env: ApiEnv) {
+  const ended = await endDuePlans();
+  for (const p of ended) await sendTemplateEmail(env, 'plan_ended', { userId: p.userId }, { plan: p.plan, endDate: p.endDate });
+  const reminded = await remindEndingPlans();
+  for (const p of reminded) await sendTemplateEmail(env, 'plan_ending', { userId: p.userId }, { plan: p.plan, endDate: p.endDate });
+  return { ended: ended.length, reminded: reminded.length };
+}
 
 export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
   const auth = { preHandler: app.authenticate };
@@ -70,23 +109,48 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
     if (!secret || given.length !== wanted.length || !timingSafeEqual(given, wanted))
       throw new NotFoundError('Route');
     reply.header('Cache-Control', 'no-store');
+    const failed: string[] = [];
+    const started = Date.now();
     // Publish & Refill: give back credits for lessons whose holding period ended.
     const refillsReleased = await releaseDueRefills().catch((e: Error) => {
       console.warn('[credits] daily refill release failed', e.message);
+      failed.push('releasing refilled credits');
       return 0;
     });
     // Background tasks whose worker vanished: close them and refund every failed task.
     const tasks = await sweepAbandonedTasks().catch((e: Error) => {
       console.warn('[credits] task sweep failed', e.message);
+      failed.push('refunding abandoned AI work');
       return null;
     });
     // Pioneers: end free Plus that ran out, flag and remove inactive members.
     const pioneers = await pioneerUpkeep().catch((e: Error) => {
       console.warn('[pioneers] daily upkeep failed', e.message);
+      failed.push('updating Pioneers');
       return null;
     });
 
-    await sweepVoiceClips().catch((e: Error) => console.warn('[voice] old recordings were not removed', e.message));
+    const plans = await planUpkeep(env).catch((e: Error) => {
+      console.warn('[plans] ending plans failed', e.message);
+      failed.push('ending paid plans that ran out');
+      return null;
+    });
+
+    await sendDueAnnouncements().catch((e: Error) => {
+      console.warn('[announcements] sending failed', e.message);
+      failed.push('sending scheduled announcements');
+    });
+
+    await sweepVoiceClips().catch((e: Error) => {
+      console.warn('[voice] old recordings were not removed', e.message);
+      failed.push('removing old recordings');
+    });
+
+    const accountsClosed = await closeDueAccounts(env).catch((e: Error) => {
+      console.warn('[privacy] closing accounts failed', e.message);
+      failed.push('closing accounts people asked to delete');
+      return 0;
+    });
 
     // Cross-workspace by design: this job runs for the platform, not for one signed-in user.
     const [found] = await gatewayQuery([
@@ -150,6 +214,15 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
       )
         emailed++;
     }
-    return { reminded: due.length, emailed, refillsReleased, pioneers, tasks };
+    // The admin app looks for this record each day and tells the team when it is missing.
+    await recordDailyJob(randomUUID(), failed, {
+      seconds: Math.round((Date.now() - started) / 1000),
+      reminders: due.length,
+      refills: refillsReleased,
+      plansEnded: plans?.ended ?? 0,
+      accountsClosed,
+    });
+    if (failed.length) await alertTeam('daily_job_failed', `What failed: ${failed.join(', ')}.`);
+    return { reminded: due.length, emailed, refillsReleased, pioneers, plans, tasks, accountsClosed };
   });
 }

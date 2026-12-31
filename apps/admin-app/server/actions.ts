@@ -4,14 +4,20 @@ import { z } from 'zod';
 import { hashRecoveryCode, newRecoveryCodes } from '@/lib/crypto';
 import { plural } from '@/lib/format';
 import { can, PLATFORM_ROLES, ROLE_LABEL } from '@/lib/permissions';
-import { BALANCE, creditStatements, MAX_CREDITS } from './credits';
+import { activeVersion, changes, creditsNeedApproval, promptProblem, requestApproval } from './approvals';
+import { BALANCE, creditStatements, MAX_CREDITS, withdrawRefillStatements } from './credits';
 import { APPLIED, commit, eventStatement, maybe, read, sql, stamp, str, transaction, workspaceAudit } from './db';
+import type { AdminSession } from './auth';
 import { env } from './env';
 import { deletePasskey } from './passkeys';
-import { AUDIENCES, searchEverything, type Audience } from './queries';
+import { AUDIENCES, LESSON_ALLOWED, LESSON_TAKEN_DOWN, searchEverything, STILL_TAKEN_DOWN, TAKEN_DOWN_FROM, type Audience } from './queries';
+import { resolveReports } from './reports';
 import { Refused, run, type Result } from './run';
 import { aiPrompt, checkPrompt, PROMPT_LIMIT } from '@lessoncloud/db/ai-prompts';
+import { approvalsReady } from '@lessoncloud/db/admin-approvals';
 import { keepBuiltIn, promptHash } from '@lessoncloud/db/ai-prompt-store';
+import { reportsReady } from '@lessoncloud/db/content-reports';
+import { ERASED_DOMAIN } from '@lessoncloud/db/privacy';
 import { emailTemplate, sampleValues } from '@lessoncloud/db/email-templates';
 import { forgetEmailOverrides, mailConfigured, sendTemplateEmail } from './mail';
 
@@ -52,21 +58,27 @@ export async function restoreAccount(input: unknown): Promise<Result> {
   return run({ permission: 'accounts.manage', sensitive: true, schema: withReason }, input, async (me, data) => {
     const done = await commit(
       { actorId: me.userId, action: 'platform.user.activated', targetId: data.id, details: { reason: data.reason } },
-      { from: 'users', where: "id = ? AND status = 'suspended'", params: [data.id] },
+      { from: 'users', where: "id = ? AND status = 'suspended' AND email NOT LIKE ?", params: [data.id, `%${ERASED_DOMAIN}`] },
       (event) => [
         sql(`UPDATE users SET status = 'active', updated_at = UTC_TIMESTAMP(3) WHERE id = ? AND ${APPLIED}`, [data.id, event]),
       ],
     );
-    if (!done) throw new Refused('This account is not suspended.');
+    if (!done) throw new Refused('This account isn’t suspended, or its owner’s data has been erased.');
     return { message: 'Account restored.' };
   });
 }
 
 export async function signOutAccount(input: unknown): Promise<Result> {
-  return run({ permission: 'accounts.manage', sensitive: true, schema: onlyId }, input, async (me, data) => {
+  return run({ permission: 'accounts.signout', sensitive: true, schema: onlyId }, input, async (me, data) => {
+    // Only an administrator signs out someone on the admin team.
+    const anyone = can(me.role, 'team.manage');
     const done = await commit(
       { actorId: me.userId, action: 'platform.user.signed_out', targetId: data.id },
-      { from: 'sessions', where: 'user_id = ? AND revoked_at IS NULL', params: [data.id] },
+      {
+        from: 'sessions s',
+        where: `s.user_id = ? AND s.revoked_at IS NULL${anyone ? '' : ' AND NOT EXISTS (SELECT 1 FROM platform_access a WHERE a.user_id = s.user_id AND a.revoked_at IS NULL)'}`,
+        params: [data.id],
+      },
       (event) => [
         sql(
           `UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3), revoked_reason = 'signed_out_by_platform' WHERE user_id = ? AND revoked_at IS NULL AND ${APPLIED}`,
@@ -74,7 +86,7 @@ export async function signOutAccount(input: unknown): Promise<Result> {
         ),
       ],
     );
-    if (!done) throw new Refused('This person has no open sessions.');
+    if (!done) throw new Refused(anyone ? 'This person has no open sessions.' : 'This person has no open sessions, or is on the admin team.');
     return { message: 'Signed out. Open pages stop working within 15 minutes.' };
   });
 }
@@ -276,31 +288,49 @@ export async function inviteMember(input: unknown): Promise<Result<{ link: strin
 
 // ------------------------------------------------------------------- content
 
+/** Takes every public version of the lesson down. Its author can't make it public again until allowLesson. */
 export async function takeDownLesson(input: unknown): Promise<Result> {
   return run({ permission: 'content.moderate', sensitive: true, schema: withReason }, input, async (me, data) => {
-    const [[lesson]] = await read(
+    const [[lesson], refills] = await read(
       sql(
-        `SELECT p.title, p.tenant_id, rel.owner_id FROM public_lesson_entries p LEFT JOIN lesson_plan_releases rel ON rel.id = p.id WHERE p.id = ?`,
+        `SELECT p.title, p.tenant_id, rel.owner_id, rel.plan_id FROM public_lesson_entries p LEFT JOIN lesson_plan_releases rel ON rel.id = p.id WHERE p.id = ?`,
         [data.id],
       ),
-  );
+      // Pending ones too: one may be released between this read and the change below.
+      sql(
+        `SELECT r.id, r.status FROM credit_refills r JOIN lesson_plan_releases rel ON rel.plan_id = r.plan_id AND rel.owner_id = r.user_id
+          WHERE rel.id = ? AND r.status IN ('pending', 'released')`,
+        [data.id],
+      ),
+    );
     if (!lesson) throw new Refused('This lesson is no longer public.');
     const tenantId = str(lesson.tenant_id);
+    const ownerId = str(lesson.owner_id);
+    const planId = str(lesson.plan_id);
+    const reports = await reportsReady();
+    const refilled = refills.some((row) => row.status === 'released');
     const done = await commit(
       {
         actorId: me.userId,
-        action: 'platform.lesson.taken_down',
+        action: LESSON_TAKEN_DOWN,
         targetId: data.id,
-        details: { title: str(lesson.title), reason: data.reason },
+        details: { title: str(lesson.title), reason: data.reason, planId },
       },
       { from: 'public_lesson_entries', where: 'id = ?', params: [data.id] },
       (event) => [
+        // A listing can outlive its lesson; then only the listing is left to remove.
+        ...(!planId ? [] : withdrawRefillStatements(ownerId, planId, refills.map((row) => str(row.id)), event)),
+        sql(
+          `DELETE FROM public_lesson_entries WHERE (id = ? OR id IN (SELECT rel.id FROM lesson_plan_releases rel WHERE rel.plan_id = ?)) AND ${APPLIED}`,
+          [data.id, planId, event],
+        ),
         sql(
           `UPDATE lesson_plan_releases SET visibility = 'private',
-              licensing = JSON_SET(licensing, '$.status', 'revoked', '$.intent', 'private', '$.revokedAt', ?) WHERE id = ? AND ${APPLIED}`,
-          [new Date().toISOString(), data.id, event],
+              licensing = JSON_SET(licensing, '$.status', 'revoked', '$.intent', 'private', '$.revokedAt', ?)
+            WHERE plan_id = ? AND visibility = 'public' AND ${APPLIED}`,
+          [new Date().toISOString(), planId, event],
         ),
-        sql(`DELETE FROM public_lesson_entries WHERE id = ? AND ${APPLIED}`, [data.id, event]),
+        ...resolveReports(reports, { sql: 'SELECT ? UNION SELECT id FROM lesson_plan_releases WHERE plan_id = ?', params: [data.id, planId] }, 'removed', me.userId, event),
         workspaceAudit(event, {
           tenantId,
           action: 'lesson.license_withdrawn',
@@ -308,28 +338,42 @@ export async function takeDownLesson(input: unknown): Promise<Result> {
           entityId: data.id,
           after: { visibility: 'private', reason: data.reason },
         }),
-        ...(lesson.owner_id
-          ? [
-              sql(
-                `INSERT INTO notifications (id, tenant_id, user_id, type, payload, created_at)
-                 SELECT ?, ?, ?, 'lesson.taken_down', ?, UTC_TIMESTAMP(3) FROM DUAL WHERE ${APPLIED}`,
-                [
-                  randomUUID(),
-                  tenantId,
-                  str(lesson.owner_id),
-                  JSON.stringify({
-                    title: `“${str(lesson.title)}” is no longer public`,
-                    body: `The LessonCloud team removed it from the public library. Reason: ${data.reason}`,
-                  }),
-                  event,
-                ],
-              ),
-            ]
-          : []),
+        tell(ownerId, 'lesson.taken_down', {
+          title: `“${str(lesson.title)}” is no longer public`,
+          body: `The LessonCloud team removed it from the public library, and it can’t be made public again without their approval. Reason: ${data.reason}${refilled ? ' The credits refilled for it were taken back.' : ''}`,
+        }, event),
       ],
     );
     if (!done) throw new Refused('This lesson is no longer public.');
     return { message: 'Lesson taken down. Its author was notified.' };
+  });
+}
+
+/** Lets the author of a taken-down lesson make it public again. It stays private until they do. */
+export async function allowLesson(input: unknown): Promise<Result> {
+  return run({ permission: 'content.moderate', sensitive: true, schema: withReason }, input, async (me, data) => {
+    const [[lesson]] = await read(
+      sql(
+        `SELECT rel.owner_id, rel.plan_id, JSON_UNQUOTE(JSON_EXTRACT(e.details, '$.title')) AS title
+           FROM ${TAKEN_DOWN_FROM} WHERE e.target_id = ? AND ${STILL_TAKEN_DOWN} LIMIT 1`,
+        [data.id],
+      ),
+    );
+    if (!lesson) throw new Refused('This lesson isn’t blocked.');
+    const title = str(lesson.title);
+    const done = await commit(
+      { actorId: me.userId, action: LESSON_ALLOWED, targetId: data.id, details: { title, reason: data.reason, planId: str(lesson.plan_id) } },
+      { from: TAKEN_DOWN_FROM, where: `e.target_id = ? AND ${STILL_TAKEN_DOWN}`, params: [data.id] },
+      (event) => [
+        tell(str(lesson.owner_id), 'lesson.publish_allowed', {
+          title: `You can publish “${title}” again`,
+          body: 'The LessonCloud team reviewed it. It stays private until you make it public.',
+          href: `/workspace/drafts/${str(lesson.plan_id)}`,
+        }, event),
+      ],
+    );
+    if (!done) throw new Refused('This lesson isn’t blocked.');
+    return { message: 'The author can publish it again, and was notified.' };
   });
 }
 
@@ -398,23 +442,6 @@ export async function closeStaleJobs(): Promise<Result> {
 
 // ------------------------------------------------- feedback & announcements
 
-export async function resolveFeedback(input: unknown): Promise<Result> {
-  return run({ permission: 'feedback.manage', schema: onlyId }, input, async (me, data) => {
-    const done = await commit(
-      { actorId: me.userId, action: 'platform.feedback.resolved', targetId: data.id },
-      {
-        from: 'audit_logs f',
-        where: `f.id = ? AND f.action = 'feedback.submitted' AND NOT EXISTS (
-          SELECT 1 FROM platform_events r WHERE r.action = 'platform.feedback.resolved' AND r.target_id = f.id)`,
-        params: [data.id],
-      },
-      () => [],
-    );
-    if (!done) throw new Refused('This feedback was already resolved.');
-    return { message: 'Marked as resolved.' };
-  });
-}
-
 export async function sendAnnouncement(input: unknown): Promise<Result> {
   const schema = z
     .object({
@@ -424,23 +451,15 @@ export async function sendAnnouncement(input: unknown): Promise<Result> {
     })
     .strict();
   return run({ permission: 'announcements.manage', sensitive: true, schema }, input, async (me, data) => {
+    if (data.audience === 'everyone' && (await approvalsReady()))
+      return { message: await requestApproval(me, { action: 'announcement', subject: 'everyone', payload: data, reason: null }) };
     const announcementId = randomUUID();
-    const kind = { everyone: null, institutions: 'organization', individuals: 'personal' }[data.audience];
+    const event = randomUUID();
     const results = await transaction([
-      sql(
-        `INSERT INTO notifications (id, tenant_id, user_id, type, payload, created_at)
-         SELECT UUID(), u.tenant_id, u.id, 'platform.announcement', ?, UTC_TIMESTAMP(3) FROM users u JOIN tenants t ON t.id = u.tenant_id
-          WHERE u.status = 'active' AND t.status = 'active' ${kind ? 'AND t.kind = ?' : ''}`,
-        [JSON.stringify({ title: data.title, body: data.body, announcementId }), ...(kind ? [kind] : [])],
-      ),
-      eventStatement({
-        actorId: me.userId,
-        action: 'platform.announcement.sent',
-        targetId: announcementId,
-        details: { title: data.title, body: data.body, audience: data.audience },
-      }),
+      eventStatement({ actorId: me.userId, action: 'platform.announcement.sent', targetId: announcementId, details: data }, event),
+      changes.announcement(announcementId, data, event, { createdBy: me.userId, approvedBy: null }),
     ]);
-    return { message: `Announcement sent to ${plural(results[0]!.affectedRows, 'account')}.` };
+    return { message: `Announcement sent to ${plural(results[1]!.affectedRows, 'account')}.` };
   });
 }
 
@@ -603,30 +622,8 @@ export type SearchResults = Awaited<ReturnType<typeof searchEverything>>;
 export async function search(input: unknown): Promise<Result<SearchResults>> {
   const schema = z.object({ term: z.string().trim().min(2).max(120) }).strict();
   return run({ permission: 'workspaces.read', schema, refresh: false }, input, async (me, data) => ({
-    data: await searchEverything(data.term, can(me.role, 'accounts.read')),
+    data: await searchEverything(data.term, can(me.role, 'accounts.read'), can(me.role, 'content.read')),
   }));
-}
-
-/** Staff-managed subscriptions only. Never change a payment provider's contract here. */
-export async function changePlan(input: unknown): Promise<Result> {
-  const schema = withReason.extend({ plan: z.enum(['free', 'plus', 'pro']) });
-  return run({ permission: 'accounts.manage', sensitive: true, schema }, input, async (me, data) => {
-    if (data.id === me.userId) throw new Refused('Another administrator must change your plan.');
-    const done = await commit(
-      { actorId: me.userId, action: 'platform.user.plan_changed', targetId: data.id,
-        details: { plan: data.plan, reason: data.reason } },
-      { from: 'subscriptions s JOIN users u ON u.id=s.user_id',
-        where: `s.user_id=? AND u.status='active' AND s.status='active' AND s.plan_code<>?
-          AND (s.provider IS NULL OR s.provider='manual') AND s.provider_subscription_id IS NULL`,
-        params: [data.id, data.plan] },
-      (event) => [
-        sql(`UPDATE subscriptions SET plan_code=?, provider='manual', period_start=UTC_TIMESTAMP(3),
-          period_end=NULL WHERE user_id=? AND ${APPLIED}`, [data.plan, data.id, event]),
-      ],
-    );
-    if (!done) throw new Refused('Check that the account is active, manually managed and on a different plan.');
-    return { message: 'Plan changed. The next balance check will apply the monthly allowance.' };
-  });
 }
 
 const creditChange = z
@@ -653,6 +650,11 @@ const tell = (userId: string, type: string, payload: Record<string, unknown>, ev
 export async function addCredits(input: unknown): Promise<Result> {
   return run({ permission: 'accounts.manage', sensitive: true, schema: creditChange }, input, async (me, data) => {
     if (data.id === me.userId) throw new Refused('Another administrator must change your credits.');
+    if (await creditsNeedApproval(me, data.id, data.amount)) {
+      const [[person]] = await read(sql("SELECT 1 AS found FROM users WHERE id = ? AND status = 'active'", [data.id]));
+      if (!person) throw new Refused('Nothing changed. Credits can only be added to an active account.');
+      return { message: await requestApproval(me, { action: 'credits', subject: data.id, payload: { amount: data.amount, note: data.note }, reason: data.reason }) };
+    }
     const credits = data.amount.toLocaleString('en-US');
     const done = await commit(
       {
@@ -662,14 +664,7 @@ export async function addCredits(input: unknown): Promise<Result> {
         details: { credits: data.amount, reason: data.reason, note: data.note || null },
       },
       { from: 'users u', where: "u.id = ? AND u.status = 'active'", params: [data.id] },
-      (event) => [
-        ...creditStatements(data.id, data.amount, event),
-        tell(data.id, 'credits.added', {
-          title: `You received ${credits} credits`,
-          body: data.note || 'The LessonCloud team added them to your account.',
-          href: '/workspace/settings?section=billing',
-        }, event),
-      ],
+      (event) => changes.credits(data.id, data, event),
     );
     if (!done) throw new Refused('Nothing changed. Credits can only be added to an active account.');
     await sendTemplateEmail('credits_added', { userId: data.id }, { credits, note: data.note });
@@ -834,6 +829,11 @@ export async function removePioneer(input: unknown): Promise<Result> {
   });
 }
 
+/** Confirms who is asking before the teaching profiles are downloaded (app/api/pioneers/export). */
+export async function prepareProfileExport(): Promise<Result> {
+  return run({ permission: 'pioneers.export', sensitive: true, schema: z.undefined(), refresh: false }, undefined, async () => undefined);
+}
+
 // ------------------------------------------------- email templates
 
 const templateKey = z.string().refine((key) => Boolean(emailTemplate(key)), 'That email template doesn’t exist.');
@@ -912,6 +912,13 @@ const setVersion = (key: string, id: string, by: string) =>
     [key, id, by],
   );
 
+async function askForPrompt(me: AdminSession, key: string, versionId: string, note: string | null) {
+  const [[version]] = await read(sql('SELECT version FROM ai_prompt_versions WHERE id = ?', [versionId]));
+  return requestApproval(me, {
+    action: 'prompt', subject: key, payload: { versionId, version: str(version?.version), from: await activeVersion(key) }, reason: note,
+  });
+}
+
 /** Saves a new version of a prompt. Earlier versions are never changed or removed. */
 export async function savePrompt(input: unknown): Promise<Result<{ id: string }>> {
   const schema = z
@@ -933,6 +940,8 @@ export async function savePrompt(input: unknown): Promise<Result<{ id: string }>
     if (same[0] || hash === promptHash(def.text))
       throw new Refused(`This text is already saved as v${same[0]?.version ?? def.version}.`);
     const id = randomUUID();
+    const second = data.use && (await approvalsReady());
+    const now = data.use && !second;
     await transaction([
       // The built-in text goes into the history too, so it stays readable after the code changes.
       keepBuiltIn([def]),
@@ -942,9 +951,16 @@ export async function savePrompt(input: unknown): Promise<Result<{ id: string }>
          FROM ai_prompt_versions WHERE prompt_key = ? AND source = 'admin'`,
         [id, def.key, data.basedOn, hash, text, data.basedOn, data.note, me.userId, def.key],
       ),
-      ...(data.use ? [setVersion(def.key, id, me.userId)] : []),
-      eventStatement({ actorId: me.userId, action: 'platform.prompt.saved', targetId: null, details: { key: def.key, versionId: id, note: data.note, use: data.use } }),
+      ...(now ? [setVersion(def.key, id, me.userId)] : []),
+      eventStatement({ actorId: me.userId, action: 'platform.prompt.saved', targetId: null, details: { key: def.key, versionId: id, note: data.note, use: now } }),
     ]);
+    if (second) {
+      const asked = await askForPrompt(me, def.key, id, data.note).catch((error: unknown) => {
+        if (error instanceof Refused) return `It isn’t in use: ${error.message}`;
+        throw error;
+      });
+      return { message: `Version saved. ${asked}`, data: { id } };
+    }
     return { message: data.use ? 'Saved. New AI requests use it within about a minute.' : 'Saved. It isn’t in use yet.', data: { id } };
   });
 }
@@ -956,11 +972,12 @@ export async function activatePrompt(input: unknown): Promise<Result> {
     const def = aiPrompt(data.key)!;
     let version = def.version;
     if (data.id) {
-      const [rows] = await read(sql('SELECT version, body FROM ai_prompt_versions WHERE id = ? AND prompt_key = ?', [data.id, def.key]));
-      if (!rows[0]) throw new Refused('That version no longer exists.');
-      version = String(rows[0].version);
-      const problem = checkPrompt(def, String(rows[0].body));
-      if (problem) throw new Refused(`LessonCloud has changed since this version was written, so it can’t be used. ${problem}`);
+      const problem = await promptProblem(def.key, data.id);
+      if (problem) throw new Refused(problem);
+      // Going back to the built-in text needs no approval, so a bad prompt can be undone at once.
+      if (await approvalsReady()) return { message: await askForPrompt(me, def.key, data.id, null) };
+      const [rows] = await read(sql('SELECT version FROM ai_prompt_versions WHERE id = ?', [data.id]));
+      version = str(rows[0]?.version);
     }
     await transaction([
       data.id ? setVersion(def.key, data.id, me.userId) : sql('DELETE FROM ai_prompt_active WHERE prompt_key = ?', [def.key]),

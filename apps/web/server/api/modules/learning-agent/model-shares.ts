@@ -1,11 +1,13 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { withTenant, isLearningStoragePath, type Prisma } from '@lessoncloud/db';
+import { sharingBlocked } from '@lessoncloud/db/content-reports';
 import { z } from 'zod';
 import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
 import { sendPrivateFile } from '../../lib/private-files';
-import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
 import { shareCode, shareSecret } from '../../lib/share-code';
+import { assertFeatureOn } from '../../lib/switches';
 import { requirePrivateAuthor } from '../learning-hub/access';
 import { redirectModel } from './model-storage';
 import { isScene, sendScene } from './scenes';
@@ -33,7 +35,7 @@ function nonceOf(metadata: unknown) {
 const isListed = (metadata: unknown) => !!(metadata as { listed?: unknown } | null)?.listed;
 
 /** Finds the model a link points at, or throws NotFound for a wrong, old or stopped link. */
-async function sharedModel(env: ApiEnv, code: string) {
+export async function sharedModel(env: ApiEnv, code: string) {
   const [tenantId, modelId, secret] = code.split('.');
   if (!uuid.safeParse(tenantId).success || !uuid.safeParse(modelId).success || !secret)
     throw new NotFoundError('Shared model');
@@ -47,6 +49,16 @@ async function sharedModel(env: ApiEnv, code: string) {
   if (given.length !== expected.length || !timingSafeEqual(given, expected))
     throw new NotFoundError('Shared model');
   return model;
+}
+
+/** Refuses a public link or listing after the LessonCloud team took the item down, until they allow it. */
+async function assertSharingAllowed(id: string) {
+  assertFeatureOn('sharing');
+  if (await sharingBlocked(id))
+    throw new ForbiddenError(
+      'The LessonCloud team took this down, so it can’t be shared publicly. You can still use it privately. To ask for a review, write to support@lessoncloud.app.',
+      'SHARING_TAKEN_DOWN',
+    );
 }
 
 export function modelShareRoutes(app: ApiApp, env: ApiEnv) {
@@ -101,6 +113,7 @@ export function modelShareRoutes(app: ApiApp, env: ApiEnv) {
     if (!model) throw new NotFoundError('Private model');
     let nonce = nonceOf(model.metadata);
     if (!nonce) {
+      await assertSharingAllowed(id);
       nonce = randomUUID();
       await setSharing(p.tenantId, p.userId, id, nonce);
     }
@@ -122,6 +135,7 @@ export function modelShareRoutes(app: ApiApp, env: ApiEnv) {
     const model = await owned(p.tenantId, p.userId, id);
     if (!model) throw new NotFoundError('Own simulation');
     if (listed && !isScene(model)) throw new ValidationError('Only a simulation can be listed publicly.');
+    if (listed) await assertSharingAllowed(id);
     const nonce = nonceOf(model.metadata) ?? (listed ? randomUUID() : null);
     if (listed !== isListed(model.metadata))
       await setSharing(p.tenantId, p.userId, id, nonce, listed ? new Date().toISOString() : null);

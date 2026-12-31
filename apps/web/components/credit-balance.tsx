@@ -43,6 +43,7 @@ export function CreditBalance({ billing = false }: { billing?: boolean }) {
     </div>
   );
   const { total, remaining, plan } = balance.data;
+  const ends = balance.data.endsAt && new Date(balance.data.endsAt).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
   const share = remaining / total;
   const r = 8;
   const c = 2 * Math.PI * r;
@@ -50,8 +51,9 @@ export function CreditBalance({ billing = false }: { billing?: boolean }) {
     <>
     {billing && <div className="learning-settings-connector">
       <h3>{plan} plan</h3>
+      {ends && <p>Until {ends}. Then you move to Free, unless it’s renewed.</p>}
       <p>{balance.data.status === 'active' ? 'Monthly top-up on the first of each month (UTC). One token equals one credit.' : 'Subscription inactive.'}</p>
-      <Link href="/pricing" className="font-semibold text-brand">Compare plans →</Link>
+      <Link href="/pricing" className="font-semibold text-brand">{ends ? 'Renew or compare plans →' : 'Compare plans →'}</Link>
       <Link href="/workspace/teams" className="ml-4 font-semibold text-brand">Teaching teams →</Link>
     </div>}
     <div className="acct-card acct-balance">

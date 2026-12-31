@@ -1,9 +1,10 @@
 import { ActionButton } from '@/components/actions';
+import { DownloadButton } from '@/components/download-button';
 import { Filters } from '@/components/filters';
 import { Badge, Empty, PageHead, Pages, Section, type Tone } from '@/components/ui';
 import { ago } from '@/lib/format';
 import { can } from '@/lib/permissions';
-import { approvePioneer, declinePioneer, removePioneer } from '@/server/actions';
+import { approvePioneer, declinePioneer, prepareProfileExport, removePioneer } from '@/server/actions';
 import { secured } from '@/server/auth';
 import { listPioneers, param, pioneerInsights, type Search } from '@/server/queries';
 
@@ -53,7 +54,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         title="Pioneers"
         note={`${insights.applied} waiting · ${insights.approved} Pioneers${insights.flagged ? ` · ${insights.flagged} inactive` : ''} · ${insights.profiles} teaching profiles`}
       >
-        <a className="btn btn-plain" href="/api/pioneers/export">Download teaching profiles (CSV)</a>
+        {can(me.role, 'pioneers.export') && (
+          <DownloadButton prepare={prepareProfileExport} href="/api/pioneers/export">Download teaching profiles (CSV)</DownloadButton>
+        )}
       </PageHead>
       <Section title="Who they are" className="mb-6">
         <div className="flex flex-wrap gap-8">

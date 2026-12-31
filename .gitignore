@@ -41,6 +41,9 @@ coverage/
 cpanel/gateway/worker-config.php
 cpanel/gateway/worker/worker-config.php
 cpanel/gateway/private/worker-config.php
+cpanel/gateway/backup-config.php
+cpanel/gateway/worker/backup-config.php
+cpanel/gateway/private/backup-config.php
 
 
 # agents skills optional

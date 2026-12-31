@@ -8,7 +8,8 @@
  */
 import { FREE_CREDITS } from '../../../../lib/free-credits';
 import { profilePhoto } from './google-photo';
-import type { WorkspaceInput } from './workspace-profile';
+import { consentReady, schoolStudentJoined } from '@lessoncloud/db/guardian-consent';
+import { ageProfile, type WorkspaceInput } from './workspace-profile';
 import { randomUUID } from 'node:crypto';
 
 /** An external identity provider. Passwords are verified locally (bcrypt) when none is set. */
@@ -443,6 +444,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       : undefined;
     const passwordHash = identity ? null : await hashPassword(input.password);
     const actorLabel = `${input.fullName} <${input.email}>`;
+    const age = mode ? ageProfile({ persona: mode, ageGroup: input.ageGroup }) : {};
 
     // Tenant + first TenantAdmin + settings + audit, atomically (FR-1.1, UC-01).
     // The tenant context must equal the new tenant's id for the `tenants` policy.
@@ -477,7 +479,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
             freeCredits: FREE_CREDITS,
             ...(mode ? {
               classes: input.classes, subjects: input.subjects, goal: input.goal,
-              persona: mode, language: 'en',
+              persona: mode, language: 'en', ...age,
             } : {}),
           },
         },
@@ -508,6 +510,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
             email: input.email,
             role: mode === 'teacher' ? 'Creator' : mode === 'learner' ? 'Learner' : 'TenantAdmin',
             termsVersion: input.termsVersion ?? null,
+            ...age,
           },
         },
         db,
@@ -1086,6 +1089,11 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
 
       return user.id;
     });
+    // The institution confirmed consent when it sent the invitation; the student has joined either way.
+    if (invite.role === 'Learner' && (await consentReady().catch(() => false)))
+      await schoolStudentJoined(invite.id, createdUserId).catch((error: unknown) =>
+        console.error('[consent] an institution’s confirmation was not linked to the account:', error),
+      );
 
     return issueSession({
       tenantId: invite.tenantId,

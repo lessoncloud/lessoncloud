@@ -41,6 +41,7 @@ import {
 import { z } from 'zod';
 import { chat, parseJsonAnswer, type AiConfig } from '../../lib/ai';
 import { prompt as promptOf, type PromptText } from '@lessoncloud/db/ai-prompt-store';
+import { pausedMessage } from '@lessoncloud/db/platform-switches';
 import { textbookSearch, type TeacherBoard, type TextbookSearch } from '../../lib/textbooks';
 import { drawPicture, picturesAnswer, PICTURE_PLANNER } from './pictures';
 import { sourcePrompt, type SourceText } from '../../lib/source-excerpt';
@@ -656,6 +657,7 @@ async function drawPictures(
   // unless they ask.
   const asked = /\b(pictures?|images?|illustrations?|photos?|draw)\b/i.test(briefing.feedback ?? '');
   const max = briefing.outline.sections.some((s) => modelOf(briefing, s.modelReference)) ? MAX_PICTURES : MAX_PICTURES_NO_MODEL;
+  if (pausedMessage('pictures')) return drawn;
   if (!open.length || kept >= max || (briefing.previous && !kept && !asked)) return drawn;
   const answer = await askOnce(
     at('slides', 'Plan the pictures'),

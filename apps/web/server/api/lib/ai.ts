@@ -13,7 +13,11 @@ import { after } from 'next/server';
 import { withTenant } from '@lessoncloud/db';
 import { keepBuiltIns, type PromptText } from '@lessoncloud/db/ai-prompt-store';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
+import { pausedMessage } from '@lessoncloud/db/platform-switches';
+import { serviceUnreachable, workerStopped } from '@lessoncloud/db/team-alerts';
+import { alertTeam } from './team-alerts';
 import { ConflictError } from './errors';
+import { assertFeatureOn } from './switches';
 import type { TextbookSearch } from './textbooks';
 import { chargeCredits, requireCredits } from './credit-ledger';
 import { CREDIT_RATES, chatCredits, estimateTokens } from '../../../lib/credit-rates';
@@ -37,13 +41,13 @@ export interface AiConfig {
   readonly runId?: string;
 }
 
-/** AI for one person. `AI_JOBS=off` turns it off (calls then fall back or report it). */
+/** AI for one person. `AI_JOBS=off`, or an administrator's switch, turns it off (calls then fall back or report it). */
 export function aiConfig(
   env: { AI_JOBS?: string },
   p: { tenantId: string; userId: string },
   options: { checkBalance?: boolean; lessonPlanId?: string } = {},
 ): AiConfig | null {
-  return env.AI_JOBS === 'off'
+  return env.AI_JOBS === 'off' || pausedMessage('ai')
     ? null
     : {
         tenantId: p.tenantId,
@@ -176,6 +180,7 @@ export async function runAiJob<T = Record<string, unknown>>(
     if (job.status === 'failed') {
       // The worker ran but couldn't reach the AI service (Cloudflare 52x/530, gateway 502–504).
       const unreachable = /answered (50[234]|52\d|530)\b/.test(job.error ?? '');
+      if (unreachable) afterwards(async () => (await serviceUnreachable()) && alertTeam('ai_service'));
       throw new AiError(
         unreachable ? 503 : 502,
         unreachable
@@ -195,6 +200,8 @@ export async function runAiJob<T = Record<string, unknown>>(
     if (unclaimed || late || waited > timeoutMs + patience) {
       // Close it so a late worker does not do work nobody is waiting for.
       await close(unclaimed ? 'No AI worker picked this up.' : 'Timed out waiting for the AI.');
+      // Busy workers also leave a call waiting; only a stopped one is worth an email.
+      if (unclaimed) afterwards(async () => (await workerStopped()) && alertTeam('ai_worker'));
       throw new AiError(
         unclaimed ? 503 : 504,
         unclaimed
@@ -288,6 +295,7 @@ export function parseJsonAnswer(text: string): unknown {
 }
 
 export function requireAi(ai: AiConfig | null): AiConfig {
+  if (!ai) assertFeatureOn('ai');
   if (!ai)
     throw new ConflictError('AI is not set up on this server yet.', 'AI_NOT_CONFIGURED');
   return ai;

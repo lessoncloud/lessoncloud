@@ -173,7 +173,7 @@ export function ActionProvider({ children }: { children: ReactNode }) {
 export interface Field {
   name: string;
   label: string;
-  type?: 'text' | 'email' | 'number' | 'textarea' | 'select';
+  type?: 'text' | 'email' | 'number' | 'date' | 'datetime' | 'textarea' | 'select';
   optional?: boolean;
   max?: number;
   options?: { value: string; label: string }[];
@@ -258,6 +258,7 @@ export const REASON: Field = {
 
 export function FormField({ field }: { field: Field }) {
   const hint = useId();
+  const [when, setWhen] = useState('');
   const props = {
     name: field.name, className: 'field font-normal', required: !field.optional, defaultValue: field.value,
     'aria-describedby': field.hint ? hint : undefined,
@@ -269,6 +270,12 @@ export function FormField({ field }: { field: Field }) {
         <select {...props}>{field.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
       ) : field.type === 'textarea' ? (
         <textarea {...props} rows={3} minLength={field.minLength} maxLength={field.maxLength} />
+      ) : field.type === 'datetime' ? (
+        <>
+          {/* Picked in the administrator's own time zone; the server is sent the exact moment. */}
+          <input {...props} name={undefined} type="datetime-local" defaultValue={undefined} value={when} onChange={(event) => setWhen(event.target.value)} />
+          <input type="hidden" name={field.name} value={when && new Date(when).toISOString()} />
+        </>
       ) : (
         <input {...props} type={field.type ?? 'text'} {...(field.type === 'number' ? { min: 1, max: field.max, step: 1, inputMode: 'numeric' as const } : {})} minLength={field.minLength} maxLength={field.maxLength} autoComplete="off" />
       )}

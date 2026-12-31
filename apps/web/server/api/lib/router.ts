@@ -84,6 +84,8 @@ export interface ApiRequest {
   readonly signal: AbortSignal;
   readonly log: ApiLogger;
   principal?: AuthPrincipal;
+  /** Signed in, but the account is closed until a parent or guardian agrees; set by `optionalAuth`. */
+  consentClosed?: boolean;
   parts(): AsyncIterable<MultipartPart>;
   file(options?: {
     limits?: { fileSize?: number; files?: number };
@@ -156,6 +158,8 @@ export interface ApiApp {
   };
   authenticate: (request: ApiRequest) => Promise<void>;
   optionalAuth: (request: ApiRequest) => Promise<void>;
+  /** Like `authenticate`, but lets in a student whose parent or guardian hasn't agreed. */
+  authenticateWaiting: (request: ApiRequest) => Promise<void>;
   requirePermission: (permission: Permission) => (request: ApiRequest) => Promise<void>;
   signAccessToken: (payload: AccessTokenPayload) => string;
   signOnboardingToken: (identity: {
@@ -222,6 +226,14 @@ export interface ApiApp {
     timeWindow: string | number;
     allowList?: (request: ApiRequest) => boolean;
     keyGenerator?: (request: ApiRequest) => string;
+  }): void;
+  /**
+   * Runs around every matched request: `before` ahead of reading its body, `after` once it is
+   * authenticated and before its handler. Either may throw to refuse it.
+   */
+  configureGate<T>(gate: {
+    before(request: ApiRequest): T | Promise<T>;
+    after(request: ApiRequest, route: string, value: T | Promise<T>): Promise<void>;
   }): void;
   configureMultipart(limits: {
     fileSize: number;
@@ -511,6 +523,10 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
     allowList?: (request: ApiRequest) => boolean;
     keyGenerator: (request: ApiRequest) => string;
   } | null = null;
+  let gate: {
+    before(request: ApiRequest): unknown;
+    after(request: ApiRequest, route: string, value: unknown): Promise<void>;
+  } | null = null;
   let multipartLimits = {
     fileSize: 200 * 1024 * 1024,
     files: 1,
@@ -629,6 +645,9 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
       optionalAuth: async () => {
         throw new Error('authPlugin not registered');
       },
+      authenticateWaiting: async () => {
+        throw new Error('authPlugin not registered');
+      },
       requirePermission: () => async () => {
         throw new Error('authPlugin not registered');
       },
@@ -668,6 +687,7 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
         // Share decorated auth methods from the parent app down into plugin child scopes.
         childApp.authenticate = scopedApp.authenticate;
         childApp.optionalAuth = scopedApp.optionalAuth;
+        childApp.authenticateWaiting = scopedApp.authenticateWaiting;
         childApp.requirePermission = scopedApp.requirePermission;
         childApp.signAccessToken = scopedApp.signAccessToken;
         childApp.signOnboardingToken = scopedApp.signOnboardingToken;
@@ -676,6 +696,7 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
         // Re-sync auth methods onto current app if plugin acted as a decorator provider (authPlugin).
         scopedApp.authenticate = childApp.authenticate;
         scopedApp.optionalAuth = childApp.optionalAuth;
+        scopedApp.authenticateWaiting = childApp.authenticateWaiting;
         scopedApp.requirePermission = childApp.requirePermission;
         scopedApp.signAccessToken = childApp.signAccessToken;
         scopedApp.signOnboardingToken = childApp.signOnboardingToken;
@@ -741,6 +762,9 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
           allowList: config.allowList,
           keyGenerator: config.keyGenerator ?? ((r) => r.ip),
         };
+      },
+      configureGate(config) {
+        gate = config as typeof gate;
       },
       configureMultipart(limits) {
         multipartLimits = {
@@ -1228,6 +1252,10 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
         }
       }
 
+      const gated = gate?.before(request);
+      // It is awaited later; a refusal before then must not count as unhandled.
+      if (gated instanceof Promise) gated.catch(() => undefined);
+
       if (!isMultipart && !['GET', 'HEAD'].includes(method)) {
         const rawBytes = Buffer.from(await webRequest.arrayBuffer());
         const bodyLimit = matchedRoute.options.bodyLimit ?? DEFAULT_BODY_LIMIT;
@@ -1259,6 +1287,8 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
           if (reply.sent) return await finalizeResponse(method, reply, origin);
         }
       }
+
+      await gate?.after(request, `${matchedRoute.method} ${matchedRoute.path}`, gated);
 
       const returned = await matchedRoute.handler(request, reply);
       if (!reply.sent && returned !== undefined) {

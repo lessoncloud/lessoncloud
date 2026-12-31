@@ -27,7 +27,7 @@ const check = Object.entries(PLANS)
   )
   .join(' ');
 const snapshot = `SELECT s.plan_code, s.status, CAST(t.balance_after AS CHAR),
-    CASE s.plan_code ${check} ELSE 1 END
+    CASE s.plan_code ${check} ELSE 1 END, DATE_FORMAT(s.period_end, '%Y-%m-%dT%H:%i:%s.000Z')
   FROM users u JOIN subscriptions s ON s.user_id=u.id JOIN credit_transactions t ON t.user_id=u.id
   WHERE u.id=? AND u.tenant_id=? AND u.status='active' ORDER BY t.id DESC LIMIT 1`;
 
@@ -40,7 +40,7 @@ export async function monthlyBalance(account: Account, allowRenewal = true): Pro
   if (!isPlan(code)) throw new ConflictError('Unknown subscription.');
   const tokens = PLANS[code].tokens;
   if (!allowRenewal || row[1] !== 'active' || Number(row[3]) === 1)
-    return { ...creditBalance(Number(row[2]), code), status: String(row[1]) };
+    return { ...creditBalance(Number(row[2]), code), status: String(row[1]), endsAt: row[4] ? String(row[4]) : null };
 
   // Recheck under the same user lock as charges and refunds. Even a zero top-up records
   // the month so spending a carried balance cannot cause another allowance to appear.

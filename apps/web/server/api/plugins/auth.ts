@@ -73,12 +73,13 @@ function extractToken(request: ApiRequest): string | null {
  * Every request passes through here and each database round trip is an HTTPS call, so the three
  * reads go together in one. Each is limited to the token's own tenant, as `withTenant` would.
  */
-export async function hydratePrincipal(payload: AccessTokenPayload): Promise<AuthPrincipal> {
+export async function hydratePrincipal(payload: AccessTokenPayload, allowWaiting = false): Promise<AuthPrincipal> {
   if (!isUuid(payload.tid)) throw new UnauthenticatedError('Invalid or expired token', 'TOKEN_INVALID');
   const [tenants, users, memberships] = await gatewayQuery([
     { sql: 'SELECT id, name, slug, kind, status FROM tenants WHERE id = ?', params: [payload.tid] },
     {
-      sql: 'SELECT id, email, full_name AS fullName, status FROM users WHERE id = ? AND tenant_id = ?',
+      sql: `SELECT id, email, full_name AS fullName, status, JSON_UNQUOTE(JSON_EXTRACT(learning_profile, '$.guardianConsent')) AS consent
+        FROM users WHERE id = ? AND tenant_id = ?`,
       params: [payload.sub, payload.tid],
     },
     {
@@ -88,7 +89,7 @@ export async function hydratePrincipal(payload: AccessTokenPayload): Promise<Aut
     },
   ]);
   const tenant = rowsToObjects<{ id: string; name: string; slug: string; kind: string; status: string }>(tenants!)[0];
-  const user = rowsToObjects<{ id: string; email: string; fullName: string; status: string }>(users!)[0];
+  const user = rowsToObjects<{ id: string; email: string; fullName: string; status: string; consent: string | null }>(users!)[0];
   if (!tenant) {
     throw new UnauthenticatedError('Workspace no longer exists', 'TENANT_NOT_FOUND');
   }
@@ -101,6 +102,11 @@ export async function hydratePrincipal(payload: AccessTokenPayload): Promise<Aut
   }
   if (user.status !== 'active') {
     throw new UnauthenticatedError('Account is not active', 'ACCOUNT_INACTIVE');
+  }
+  // A student under 18 whose parent or guardian hasn't agreed, refused, or withdrew (guardian-consent.ts).
+  const closed = user.consent === 'waiting' || user.consent === 'refused' || user.consent === 'withdrawn' ? user.consent : null;
+  if (closed && !allowWaiting) {
+    throw new ForbiddenError('A parent or guardian needs to agree before this account can be used.', 'GUARDIAN_CONSENT_REQUIRED');
   }
 
   const roles = rowsToObjects<{ name: Role }>(memberships!).map((row) => row.name);
@@ -121,6 +127,7 @@ export async function hydratePrincipal(payload: AccessTokenPayload): Promise<Aut
     authMethod: 'jwt',
     isSuperAdmin: roles.includes('SuperAdmin'),
     readOnly: isReadOnly(roles),
+    ...(closed ? { consent: closed } : {}),
   } satisfies AuthPrincipal;
 }
 
@@ -205,7 +212,7 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
     },
   );
 
-  app.decorate('authenticate', async (request: ApiRequest) => {
+  const authenticate = (allowWaiting: boolean) => async (request: ApiRequest) => {
     const token = extractToken(request);
     if (!token) {
       throw new UnauthenticatedError('Authentication required', 'NO_TOKEN');
@@ -216,13 +223,15 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
       if (payload.typ !== 'access') {
         throw new UnauthenticatedError('Wrong token type', 'TOKEN_INVALID');
       }
-      request.principal = await hydratePrincipal(payload);
+      request.principal = await hydratePrincipal(payload, allowWaiting);
     } catch (error) {
       // Our own errors (suspended tenant, missing role, …) pass through as-is.
       if (error instanceof UnauthenticatedError || error instanceof ForbiddenError) throw error;
       throw new UnauthenticatedError('Invalid or expired token', 'TOKEN_INVALID');
     }
-  });
+  };
+  app.decorate('authenticate', authenticate(false));
+  app.decorate('authenticateWaiting', authenticate(true));
 
   app.decorate(
     'requirePermission',
@@ -237,6 +246,12 @@ export async function authPlugin(app: ApiApp, options: AuthPluginOptions): Promi
 
   app.decorate('optionalAuth', async (request: ApiRequest): Promise<void> => {
     if (!extractToken(request)) return;
-    await app.authenticate(request);
+    try {
+      await app.authenticate(request);
+    } catch (error) {
+      // Public pages stay readable, as for anyone who isn't signed in.
+      if (!(error instanceof ForbiddenError && error.code === 'GUARDIAN_CONSENT_REQUIRED')) throw error;
+      request.consentClosed = true;
+    }
   });
 }

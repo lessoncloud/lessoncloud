@@ -11,7 +11,7 @@ import type { ApiApp } from '@/server/api/lib/router';
 import type { ApiEnv } from '../../env';
 import { NotFoundError, ForbiddenError } from '../../lib/errors';
 import { requirePrivateAuthor } from '../learning-hub/access';
-import { changeLessonAudience } from './licensing';
+import { assertPublishAllowed, changeLessonAudience } from './licensing';
 import { syncLessonRefill } from '../../lib/lesson-refill';
 import type { JobProducer } from '../../lib/jobs';
 import {
@@ -99,6 +99,7 @@ export async function publicLessonRoutes(
       const existing = await accessibleRelease(p, p.tenantId, id);
       if (existing.ownerId !== p.userId || !existing.reviewed)
         throw new ForbiddenError('Review and publish your lesson before changing its audience.');
+      if (visibility === 'public') await assertPublishAllowed(existing.planId);
       const release = await withTenant(p.tenantId, async (db) => {
         const row = await db.lessonPlanRelease.findUniqueOrThrow({ where: { id } });
         return changeLessonAudience(db, row, visibility, licenseType);

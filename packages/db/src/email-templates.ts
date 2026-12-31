@@ -14,7 +14,7 @@
  * follows the message). Values are escaped; the template text is too.
  */
 
-export type EmailGroup = 'Account' | 'Lessons' | 'Pioneers' | 'Academy';
+export type EmailGroup = 'Account' | 'Lessons' | 'Pioneers' | 'Academy' | 'Team';
 
 export interface EmailVariable {
   readonly key: string;
@@ -64,7 +64,11 @@ const ACADEMY: EmailVariable = { key: 'academyUrl', label: 'Academy link', sampl
 const CODE: EmailVariable = { key: 'code', label: 'Six-digit code', sample: '482913' };
 const LESSON: EmailVariable = { key: 'lessonTitle', label: 'Lesson title', sample: 'How seeds sprout' };
 const LESSON_URL: EmailVariable = { key: 'lessonUrl', label: 'Lesson link', sample: 'https://lessoncloud.app/workspace/lessons/1' };
+const STUDENT: EmailVariable = { key: 'studentName', label: 'Student’s name', sample: 'Riya Das' };
+const CONSENT_URL: EmailVariable = { key: 'consentUrl', label: 'Permission page link', sample: 'https://lessoncloud.app/guardian' };
 const CREDITS: EmailVariable = { key: 'credits', label: 'Credits', sample: '2,400' };
+const PLAN: EmailVariable = { key: 'plan', label: 'Plan', sample: 'Plus' };
+const END_DATE: EmailVariable = { key: 'endDate', label: 'End date', sample: '31 Jan 2027' };
 const WORKSHOP: EmailVariable = { key: 'workshopName', label: 'Workshop name', sample: 'LessonCloud x ESRC' };
 const WORKSHOP_CODE: EmailVariable = { key: 'workshopCode', label: 'Workshop code', sample: 'C7XT89' };
 const WHERE: EmailVariable = { key: 'place', label: 'Institution and city', sample: 'Centurion University, Bhubaneswar' };
@@ -262,6 +266,49 @@ The LessonCloud team added **{{credits}} credits** to your account.
     button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace' },
   },
   {
+    key: 'plan_changed',
+    group: 'Account',
+    name: 'Plan changed or renewed',
+    trigger: 'An administrator changes, activates or renews someone’s plan.',
+    variables: [NAME, PLAN, { key: 'planEnds', label: 'When it ends', sample: 'It runs until 31 Jan 2027.' }, APP],
+    subject: 'You’re on the {{plan}} plan',
+    heading: 'You’re on the {{plan}} plan',
+    body: `Hi {{firstName}},
+
+Your LessonCloud plan is now **{{plan}}**. {{planEnds}}`,
+    button: { label: 'See your plan', url: '{{appUrl}}/workspace/settings?section=billing' },
+  },
+  {
+    key: 'plan_ending',
+    group: 'Account',
+    name: 'Plan ends soon',
+    trigger: 'A week before a paid plan with an end date runs out.',
+    variables: [NAME, PLAN, END_DATE, APP],
+    subject: 'Your {{plan}} plan ends on {{endDate}}',
+    heading: 'Your {{plan}} plan ends on {{endDate}}',
+    body: `Hi {{firstName}},
+
+To keep the **{{plan}}** plan, request a renewal on the pricing page and our team will contact you. You are not charged for asking.
+
+If you do nothing, you move to the Free plan. Your lessons and remaining tokens stay.`,
+    button: { label: 'Request a renewal', url: '{{appUrl}}/pricing' },
+  },
+  {
+    key: 'plan_ended',
+    group: 'Account',
+    name: 'Plan ended',
+    trigger: 'A paid plan reached its end date and the person moved to Free.',
+    variables: [NAME, PLAN, END_DATE, APP],
+    subject: 'Your {{plan}} plan has ended',
+    heading: 'Your {{plan}} plan has ended',
+    body: `Hi {{firstName}},
+
+Your **{{plan}}** plan ended on {{endDate}}, and you’re on the Free plan now. Your lessons and remaining tokens are still here.
+
+You can request a paid plan again at any time.`,
+    button: { label: 'See plans', url: '{{appUrl}}/pricing' },
+  },
+  {
     key: 'team_message',
     group: 'Account',
     name: 'Message from the team',
@@ -272,6 +319,23 @@ The LessonCloud team added **{{credits}} credits** to your account.
     body: `Hi {{firstName}},
 
 {{message}}`,
+    button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace/notifications' },
+  },
+  {
+    key: 'feedback_reply',
+    group: 'Account',
+    name: 'Reply to feedback',
+    trigger: 'Someone on the admin team replies to feedback a person sent.',
+    variables: [NAME, { key: 'reply', label: 'Reply', sample: 'Thank you for telling us. This is fixed now.' }, { key: 'feedback', label: 'What they wrote', sample: 'The quiz button did nothing when I pressed it.' }, APP],
+    subject: 'A reply to your feedback',
+    heading: 'A reply to your feedback',
+    body: `Hi {{firstName}},
+
+{{reply}}
+
+You wrote:
+
+{{feedback}}`,
     button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace/notifications' },
   },
   // ------------------------------------------------------------------ pioneers
@@ -428,6 +492,23 @@ Day 1 is open now. Your host releases Day 2 when the group is ready.`,
     note: 'The certificate shows completion of this LessonCloud Academy workshop. It isn’t a formal accreditation.',
   },
   {
+    key: 'workshop_cancelled',
+    group: 'Academy',
+    name: 'Workshop cancelled',
+    trigger: 'An administrator cancels a workshop. Goes to the host and everyone who joined and has no certificate yet.',
+    variables: [NAME, WORKSHOP, { key: 'cancelReason', label: 'Reason', sample: 'The venue is closed that week.' }, ACADEMY],
+    subject: '{{workshopName}} is cancelled',
+    heading: 'The workshop is cancelled',
+    body: `Hi {{firstName}},
+
+**{{workshopName}}** won't take place as planned.
+
+{{cancelReason}}
+
+If you have questions, reply to this email.`,
+    button: { label: 'See your workshops', url: '{{academyUrl}}/workshops' },
+  },
+  {
     key: 'workshop_reward',
     group: 'Academy',
     name: 'Host reward',
@@ -440,9 +521,134 @@ Day 1 is open now. Your host releases Day 2 when the group is ready.`,
 An attendee has completed **{{workshopName}}**, so {{credits}} hosting credits are now in your account.`,
     button: { label: 'See your workshops', url: '{{academyUrl}}/workshops#host' },
   },
+  // --------------------------------------------------------- guardian consent
+  {
+    key: 'guardian_request',
+    group: 'Account',
+    name: 'Parent or guardian: consent request',
+    trigger: 'A student aged 13 to 17 signs up and gives a parent’s or guardian’s email.',
+    variables: [STUDENT, CONSENT_URL],
+    subject: '{{studentName}} needs your permission to use LessonCloud',
+    heading: 'Your permission is needed',
+    body: `Hello,
+
+**{{studentName}}** signed up for LessonCloud, a website for studying lessons, 3D models and simulations, and gave us your email as their parent or guardian.
+
+They are under 18, so they can’t use their account until you agree. The page below explains what we collect, and lets you say yes or no. The link works for 30 days.
+
+**Don’t know this person?** Choose No on the page, or ignore this email. The account stays closed.`,
+    button: { label: 'Review the request', url: '{{consentUrl}}' },
+    note: 'Questions? Just reply to this email.',
+    required: true,
+  },
+  {
+    key: 'guardian_receipt',
+    group: 'Account',
+    name: 'Parent or guardian: consent recorded',
+    trigger: 'A parent or guardian agrees to a student using LessonCloud.',
+    variables: [NAME, STUDENT, CONSENT_URL],
+    subject: 'You gave permission for {{studentName}} to use LessonCloud',
+    heading: 'Your permission is recorded',
+    body: `Hi {{firstName}},
+
+You agreed that **{{studentName}}** can use LessonCloud. Please keep this email: the link below lets you withdraw your permission at any time.
+
+To see, correct or delete their data, reply to this email.`,
+    button: { label: 'Manage your permission', url: '{{consentUrl}}' },
+    required: true,
+  },
+  {
+    key: 'guardian_approved',
+    group: 'Account',
+    name: 'Student: account is open',
+    trigger: 'A student’s parent or guardian agrees, so the account opens.',
+    variables: [NAME, APP],
+    subject: 'Your LessonCloud account is ready',
+    heading: 'You’re all set',
+    body: `Hi {{firstName}},
+
+Your parent or guardian agreed, so your LessonCloud account is open. Study a lesson, explore a 3D model or ask Leo a question.`,
+    button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace' },
+  },
+  // ------------------------------------------------------------------ privacy
+  {
+    key: 'privacy_closing',
+    group: 'Account',
+    name: 'Account closing is scheduled',
+    trigger: 'An administrator schedules the deletion of an account its owner asked to close.',
+    variables: [NAME, { key: 'closingDate', label: 'Closing date', sample: '14 January 2027' }],
+    subject: 'Your LessonCloud account will close on {{closingDate}}',
+    heading: 'Your account will close on {{closingDate}}',
+    body: `Hi {{firstName}},
+
+You asked us to close your LessonCloud account. On **{{closingDate}}** we’ll close it, take your public lessons off Discover, and delete or anonymise your personal data, except records we must keep by law. This can’t be undone afterwards.
+
+You can keep using your account until then. If you want a copy of your data first, reply to this email.
+
+**Changed your mind, or didn’t ask for this?** Reply to this email before {{closingDate}} and we’ll stop it.`,
+    required: true,
+  },
+  {
+    key: 'privacy_kept_open',
+    group: 'Account',
+    name: 'Account closing was cancelled',
+    trigger: 'An administrator cancels a scheduled account deletion.',
+    variables: [NAME],
+    subject: 'Your LessonCloud account stays open',
+    heading: 'Your account stays open',
+    body: `Hi {{firstName}},
+
+We cancelled the closing of your LessonCloud account. Nothing was deleted, and you can carry on as before.
+
+If you still want to close it, reply to this email.`,
+    required: true,
+  },
+  {
+    key: 'privacy_closed',
+    group: 'Account',
+    name: 'Account closed',
+    trigger: 'The daily job closes an account after its waiting time. The last email the person gets.',
+    variables: [NAME],
+    subject: 'Your LessonCloud account is closed',
+    heading: 'Your account is closed',
+    body: `Hi {{firstName}},
+
+As you asked, we closed your LessonCloud account and deleted or anonymised your personal data, except records we must keep by law. Copies in our backups are overwritten over time.
+
+If you have a question about this, reply to this email. Thank you for teaching with LessonCloud.`,
+    required: true,
+  },
+  // --------------------------------------------------------------------- team
+  {
+    key: 'team_alert',
+    group: 'Team',
+    name: 'Alert for administrators',
+    trigger: 'AI stops working, the daily job or the backup fails or is missed, maintenance mode is turned on, a privacy request is due, someone reports public content or asks for a paid plan, or admin sign-ins are blocked. Goes to every administrator.',
+    variables: [NAME, { key: 'alertTitle', label: 'What happened', sample: 'The AI worker has stopped' }, { key: 'alertMessage', label: 'What to check', sample: 'Check that the AI workers are running on the database PC.' }, { key: 'alertUrl', label: 'Admin portal link', sample: 'https://admin.lessoncloud.app/system' }],
+    subject: 'LessonCloud alert: {{alertTitle}}',
+    heading: '{{alertTitle}}',
+    body: `Hi {{firstName}},
+
+{{alertMessage}}`,
+    button: { label: 'Open the admin portal', url: '{{alertUrl}}' },
+    note: 'You won’t get this alert again for a few hours, even if the problem continues.',
+  },
+  {
+    key: 'admin_approval',
+    group: 'Team',
+    name: 'Second approval',
+    trigger: 'An administrator asks for a change that needs a second approval (goes to the other administrators), or the request is decided (goes to the person who asked).',
+    variables: [NAME, { key: 'approvalTitle', label: 'What happened', sample: 'A change needs your approval' }, { key: 'approvalMessage', label: 'Details', sample: 'Asha Rao asked for an announcement to everyone. It happens only if you approve it within 7 days.' }, { key: 'approvalUrl', label: 'Approvals link', sample: 'https://admin.lessoncloud.app/approvals' }],
+    subject: '{{approvalTitle}}',
+    heading: '{{approvalTitle}}',
+    body: `Hi {{firstName}},
+
+{{approvalMessage}}`,
+    button: { label: 'Open Approvals', url: '{{approvalUrl}}' },
+  },
 ];
 
-export const EMAIL_GROUPS: readonly EmailGroup[] = ['Account', 'Lessons', 'Pioneers', 'Academy'];
+export const EMAIL_GROUPS: readonly EmailGroup[] = ['Account', 'Lessons', 'Pioneers', 'Academy', 'Team'];
 
 /** Whether the email is sent, after an admin's switch. */
 export function emailEnabled(def: EmailTemplateDef, override?: EmailTemplateOverride | null): boolean {

@@ -5,6 +5,7 @@ import { AgentWorkspaceShell } from './agent-workspace-shell';
 import { SessionProvider, useSession } from '../lib/session';
 import type { SessionView } from '../lib/session-types';
 import { ErrorNote } from './ui/feedback';
+import { GuardianWaiting } from './guardian-waiting';
 import { Splash } from './skeletons';
 
 type ShellProps = { children: React.ReactNode; initialPath: string };
@@ -13,6 +14,8 @@ function Shell({ children, initialPath }: ShellProps) {
   const ready = useClientReady();
   const { session, isLoading, error } = useSession();
   const status = (error as { status?: number } | null)?.status;
+  // Before anything saved from an earlier visit: the account may have been closed since.
+  if ((error as { code?: string } | null)?.code === 'GUARDIAN_CONSENT_REQUIRED') return <GuardianWaiting />;
   if (isLoading || status === 401)
     return (
       <main id="main">

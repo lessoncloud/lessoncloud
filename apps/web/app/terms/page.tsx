@@ -65,7 +65,8 @@ const sections: LegalSection[] = [
           <li>
             <strong>Under 18.</strong> If you are under 18 (or under the age of majority where you live), you may use
             LessonCloud only with the consent of a parent or lawful guardian, or through your school, college or
-            teacher, who confirms that consent has been given. Students can also study a lesson shared by their
+            teacher, who confirms that consent has been given. If you create your own account, we email your parent or
+            guardian, and the account stays closed until they agree. They can withdraw their consent at any time. Students can also study a lesson shared by their
             teacher through a link or lesson code.
           </li>
           <li>
@@ -373,7 +374,8 @@ const sections: LegalSection[] = [
           <li>misuse Publish & Refill, referrals or programme benefits, for example with duplicate accounts.</li>
         </ul>
         <p>
-          To report content or behaviour that breaks these rules, write to <Mail subject="Report content" />.
+          To report content that breaks these rules, use Report on its page. For anything else, write to{' '}
+          <Mail subject="Report content" />.
         </p>
       </>
     ),
@@ -527,6 +529,7 @@ const sections: LegalSection[] = [
         </p>
         <h3>Change log</h3>
         <ul>
+          <li>Version 1.2, 31 December 2026. Explained how a parent or guardian gives consent for a student under 18.</li>
           <li>Version 1.1, 28 December 2026. Added Academy workshop hosting, participation and certificates.</li>
           <li>Version 1.0, 27 December 2026: first published.</li>
         </ul>

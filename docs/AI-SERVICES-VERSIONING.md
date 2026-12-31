@@ -38,8 +38,8 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 | `lesson.picture` | `1.0.1` | `1.0.1` | Picture visual with `form`, `labels`, `caption` | `LEARNING_PICTURE_VERSION`. `apps/web/server/api/modules/learning-agent/pictures.ts`: plan, draw, check, find and verify a section's learning picture, for the lesson writer and for the editor (`POST /learning/pictures`). Provenance is kept with the picture's row. |
 | `lesson.focus` | `1.1.0` | `1.1.0` | Focus 2 | `LESSON_FOCUS_VERSION` covers topic suggestions, template, Bloom levels and validated 3DPlayground category pairs. |
 | `lesson.outline` | `1.4.0` | `1.4.0` | Outline 2 | `LESSON_OUTLINE_VERSION` covers goal-aware instructions and editable section levels. |
-| `lesson.chat` | `1.0.0` | `1.0.0` | Reading 1 (`{ kind, reply }`) | `LESSON_CHAT_VERSION`. `converse` in `apps/web/server/api/modules/learning-agent/lesson-wizard.ts` (route `POST /learning/lesson-wizard/turn`). Leo reads whether a message is a question, a change or a model search, and answers questions. Nothing it writes is saved in a lesson. |
-| `home.intent` | `1.3.0` | `1.3.0` | Intent 3 (`simulation`, `chat`, `reply`); request takes optional `history` | `HOME_INTENT_VERSION`. `apps/web/server/api/modules/learning-agent/home-intent.ts` (route `POST /learning/home/intent`). |
+| `lesson.chat` | `1.1.0` | `1.1.0` | Reading 1 (`{ kind, reply }`) | `LESSON_CHAT_VERSION`. `converse` in `apps/web/server/api/modules/learning-agent/lesson-wizard.ts` (route `POST /learning/lesson-wizard/turn`). Leo reads whether a message is a question, a change or a model search, and answers questions. Nothing it writes is saved in a lesson. |
+| `home.intent` | `1.5.0` | `1.4.0` | Intent 3 with optional server-derived `audience`; request takes optional `history` and `sourceIds` | `HOME_INTENT_VERSION`. `apps/web/server/api/modules/learning-agent/home-intent.ts` (route `POST /learning/home/intent`). |
 | Prompt interpretation (rules) | Unversioned | Unversioned | Intent | Deterministic parsing of class, length, language and format. |
 | Image generation and 3D processing | Worker-owned; not reliably recorded in this repo | Worker-owned | Asset/media schemas | Queued to Leo/Mig. Version worker prompts, model revisions, preprocessing and postprocessing in the worker registry, then return provenance with outputs. |
 | Speech recognition, synthesis, and tutor responses | No complete LessonCloud content registry entry | Service-owned | Session/transcript/audio contracts | Add entries when integrated into LessonCloud; record STT, LLM and TTS versions independently. |
@@ -100,6 +100,14 @@ For each new or revised durable AI job, the target envelope is:
 The worker must echo the resolved provider/model revision and the exact contract versions in its result. Retry the version pinned on the original job, not the latest registry entry. Keep the job payload compatible with deployed workers during rolling releases.
 
 ## Current change recorded
+
+### School grade from attached material (2026-12-31)
+
+`home.intent` 1.5.0 returns an optional audience when the extracted passages agree on one explicit school grade or range. The teacher’s stated class takes priority. Missing or conflicting grades still prompt a question. This runs alongside excerpt selection, with no new model call, prompt change or stored schema change.
+
+### Attached files in chat (2026-12-31)
+
+`home.intent` 1.4.0 and `lesson.chat` 1.1.0 accept optional `sourceIds` (up to 20). The server checks ownership and supplies up to 8,000 characters of relevant excerpts as reference data. Initial requests with files use the existing metered intent call to identify the subject, even for explicit lesson requests. Follow-up questions use the existing planner call. Mentioning a PDF in a question leaves the lesson format unchanged. Unavailable text prompts a retry or removal. Output shapes, saved lessons and queued jobs stay compatible.
 
 ### Readable sources (2026-12-30)
 

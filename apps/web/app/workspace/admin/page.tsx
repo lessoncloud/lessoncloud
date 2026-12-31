@@ -10,6 +10,7 @@ import { ROLES, type Role } from '@lessoncloud/types';
 
 import { ApiRequestError, apiFetch } from '../../../lib/api';
 import { formatNumber, formatRelative } from '../../../lib/format';
+import { StudentConsent } from '../../../components/student-consent';
 import { Panel } from '../../../components/ui/card';
 import { ErrorNote, LoadingBlock } from '../../../components/ui/feedback';
 import { RequirePermission } from '../../../components/permission-gate';
@@ -278,6 +279,7 @@ function TeamAdministration() {
                     email: inviteEmail,
                     fullName: inviteName,
                     role: inviteRole,
+                    ...(inviteRole === 'Learner' ? { consentConfirmed: true } : {}),
                   },
                   'POST',
                 ).then(() => {
@@ -320,6 +322,7 @@ function TeamAdministration() {
                   ))}
                 </select>
               </label>
+              {inviteRole === 'Learner' && <StudentConsent key={inviteEmail === '' ? 'new' : 'typing'} />}
               <button
                 type="submit"
                 disabled={busy !== null}

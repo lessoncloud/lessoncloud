@@ -1,8 +1,9 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { Filters } from '@/components/filters';
-import { Empty, PageHead, Pages, roleName } from '@/components/ui';
-import { actionLabel, dateTime, PLATFORM_ACTIONS } from '@/lib/format';
+import { Empty, Notice, PageHead, Pages, roleName } from '@/components/ui';
+import { checkAuditCopy, DIFFERENCES_SHOWN, type AuditCheck, type AuditDifference } from '@lessoncloud/db/audit-copy';
+import { actionLabel, count, dateTime, PLATFORM_ACTIONS, plural, VIEW_ACTIONS } from '@/lib/format';
 import { isPlatformRole, ROLE_LABEL } from '@/lib/permissions';
 import { secured } from '@/server/auth';
 import { EXPORT_LIMIT, listActivity, listEvents, param, type PlatformEvent, type Search } from '@/server/queries';
@@ -24,14 +25,37 @@ function summary(event: PlatformEvent) {
 const targetLink = (event: PlatformEvent) =>
   event.targetKind === 'user' ? `/accounts/${event.targetId}` : event.targetKind === 'workspace' ? `/workspaces/${event.targetId}` : null;
 
+const PROBLEM: Record<AuditDifference['problem'], string> = {
+  deleted: 'Deleted from the log', changed: 'Changed in the log', not_copied: 'Added without being copied',
+};
+/** Whether the log still matches the copy that no app can change. */
+function Protection({ check }: { check: AuditCheck | null }) {
+  if (!check) return <div className="mb-5"><Notice>Run database migration 18 to keep a protected copy of this log.</Notice></div>;
+  const { differences: list } = check;
+  if (!list.length) return <p className="mb-5 text-ink-dim">Matches its protected copy: {plural(check.copied, 'record')} checked just now.</p>;
+  return (
+    <section role="alert" className="mb-5 rounded-card border border-bad bg-bad-tint p-5">
+      <h2 className="font-semibold text-bad">{list.length >= DIFFERENCES_SHOWN ? `At least ${count(list.length)} records don’t` : list.length === 1 ? '1 record doesn’t' : `${count(list.length)} records don’t`} match the protected copy</h2>
+      <p className="mt-1">This portal never changes these records, so find out who had access to the database at that time.</p>
+      <ul className="mt-3 max-h-64 overflow-auto">
+        {list.map((d) => <li key={d.problem + d.id} className="py-1">{PROBLEM[d.problem]}: <strong className="font-semibold">{actionLabel(d.action)}</strong> by {d.actor ?? 'Unknown'}, {dateTime(d.at)}</li>)}
+      </ul>
+    </section>
+  );
+}
+
 export default async function Page({ searchParams }: { searchParams: Promise<Search> }) {
   const search = await searchParams;
   const workspaces = param(search, 'source') === 'workspaces';
-  const [, data] = await secured('audit.read', async () =>
-    workspaces ? { activity: await listActivity(search), events: null } : { events: await listEvents(search), activity: null });
-  const actions = data.activity?.actions ?? PLATFORM_ACTIONS;
+  const views = param(search, 'source') === 'views';
+  const [, data] = await secured('audit.read', async () => {
+    if (workspaces) return { activity: await listActivity(search), events: null, check: null };
+    const [events, check] = await Promise.all([listEvents(search), checkAuditCopy()]);
+    return { events, check, activity: null };
+  });
+  const actions = data.activity?.actions ?? (views ? VIEW_ACTIONS : PLATFORM_ACTIONS.filter((action) => !VIEW_ACTIONS.includes(action)));
   const workspace = param(search, 'workspace');
-  const keep: Record<string, string> = { ...(workspaces && { source: 'workspaces' }), ...(workspaces && workspace && { workspace }) };
+  const keep: Record<string, string> = { ...(workspaces && { source: 'workspaces' }), ...(views && { source: 'views' }), ...(workspaces && workspace && { workspace }) };
   const query = new URLSearchParams(Object.entries(search).filter((e): e is [string, string] => typeof e[1] === 'string' && e[0] !== 'page'));
   const page = data.events ?? data.activity!.page;
   const tab = (href: string, label: string, current: boolean) => (
@@ -43,9 +67,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         <a className="btn btn-plain" href={`/api/audit/export?${query}`} download>Download CSV</a>
       </PageHead>
       <nav aria-label="Log" className="mb-5 flex gap-6 border-b border-line">
-        {tab('/audit', 'Admin portal', !workspaces)}
+        {tab('/audit', 'Admin portal', !workspaces && !views)}
+        {tab('/audit?source=views', 'Who looked at whom', views)}
         {tab('/audit?source=workspaces', 'Workspaces', workspaces)}
       </nav>
+      {!workspaces && <Protection check={data.check} />}
+      {views && <p className="mb-4 text-ink-dim">Opening an account or a workspace is recorded once an hour for each person. Exports of personal data are under Admin portal.</p>}
       <Filters
         keep={keep}
         filters={[

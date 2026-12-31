@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import { prompt as promptOf } from '@lessoncloud/db/ai-prompt-store';
+import { pausedMessage } from '@lessoncloud/db/platform-switches';
 import { THUMBNAIL_CREDITS } from '@/lib/credit-rates';
 import { aiConfig, runAiJob } from './ai';
 import { chargeCredits, creditBalanceOf } from './credit-ledger';
@@ -155,7 +156,7 @@ export async function createThumbnail(input: {
   const { who, type, targetId } = input;
   if (!input.replace && (await hasThumbnail(type, targetId))) return false;
   const ai = aiConfig({ AI_JOBS: process.env.AI_JOBS }, who, { checkBalance: false });
-  if (!ai) return false;
+  if (!ai || pausedMessage('pictures')) return false;
   if (input.charge && (await creditBalanceOf(who)) < THUMBNAIL_CREDITS) return false;
   // Lessons: the text model first turns the lesson into a concrete picture description.
   const brief = type === 'lesson' ? await pictureBrief(ai, input.prompt) : null;

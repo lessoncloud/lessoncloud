@@ -1,5 +1,6 @@
 -- 02_db_migration: passkeys for the admin portal (apps/admin-app, server/passkeys.ts).
--- Not yet applied to lc_staging (checked 2026-12-29: the table was missing, so `site` was added here).
+-- A table made by the first version of this file has no `site`, and rerunning this won't add it:
+-- run migration 14 as well.
 -- `site` is the portal address a passkey was made on; it can't be used on any other.
 -- Its default lets the portal version from before this column keep adding passkeys on the live address.
 -- Run as root (the gateway user lc_stage_rw cannot CREATE). Safe to rerun.

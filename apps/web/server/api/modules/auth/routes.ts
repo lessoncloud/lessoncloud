@@ -40,7 +40,9 @@ import {
 } from '@lessoncloud/types';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { workspaceQuestions } from './workspace-profile';
+import { consentReady } from '@lessoncloud/db/guardian-consent';
+import { consentUnavailable, guardianFor, workspaceQuestions } from './workspace-profile';
+import { askGuardianAtSignup } from '../consent/routes';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
 import type { ApiEnv } from '../../env';
@@ -184,6 +186,8 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
           'This email already has an account. Sign in to continue.',
           'ACCOUNT_EXISTS',
         );
+      const guardian = guardianFor(input, input.email);
+      if (guardian && !(await consentReady())) throw consentUnavailable();
       await verifySignupEmail(input.email, input.emailCode);
       const result = await auth.register(
         {
@@ -194,7 +198,8 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
         requestContext(request),
         input.persona,
       );
-      await welcome(result);
+      if (guardian) await askGuardianAtSignup(env, result.session, guardian);
+      else await welcome(result);
       return completeAuth(reply, result, 201);
     });
 
@@ -334,6 +339,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
   app.get('/me', async (request, reply) => {
     if ((request.query as { optional?: string }).optional === 'true') {
       await app.optionalAuth(request);
+      if (request.consentClosed) return reply.status(200).send(null);
       if (!request.principal) {
         // The browser drops vs_access when it expires, but the refresh cookie (scoped to
         // /api/v1/auth, so it reaches this route) may still be good. Answering null here made

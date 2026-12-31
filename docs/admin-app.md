@@ -4,27 +4,36 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 
 ## What it does
 
-| Page | For | Administrators | Moderators |
-| --- | --- | --- | --- |
-| Overview | What needs attention, growth, AI job health | Yes | Yes |
-| Workspaces | Add an institution, invite people, suspend, restore | Yes | View only |
-| Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No |
-| Public lessons | Review and take down | Yes | Yes |
-| Feedback | Read and resolve | Yes | Yes |
-| Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV | Yes | View only |
-| Announcements | Send to and withdraw from people's notifications | Yes | No |
-| AI jobs | Retry, cancel, close stale jobs | Yes | Yes |
-| How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No |
-| AI prompts | Read, compare, edit and roll back the AI's prompts | Yes | No |
-| System | Web app, AI worker and database health | Yes | No |
-| Audit log | Every admin change and workspace event, with CSV download | Yes | No |
-| Admin team | Roles, authenticator resets, removal | Yes | No |
+| Page | For | Administrators | Moderators | Support |
+| --- | --- | --- | --- | --- |
+| Overview | What needs attention, growth, AI job health | Yes | Yes | Yes, without AI job or report alerts |
+| Analytics | Who joins, stays and pays, and how institutions are doing | Yes | No | No |
+| Workspaces | Add an institution, invite people, suspend, restore | Yes | View only | View only |
+| Accounts | Find and sort people, act on several at once, download the list as CSV (after a fresh code), add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No | View and sign people out only |
+| Plans | Requests for a paid plan, plans that end soon, everyone on a paid plan; activate, renew, set an end date | Yes | No | No |
+| Reports | What people reported about public lessons, simulations and 3D models; take down or dismiss | Yes | Yes | No |
+| Public content | Public lessons and simulations: review, take down, and allow again | Yes | Yes | No |
+| Student consent | See and record a parent's or guardian's consent for students under 18 | Yes | No | No |
+| Privacy requests | Track requests about personal data and their deadlines, download a person's data, close an account | Yes | No | No |
+| Feedback | Read, reply, resolve, set an owner and priority, add internal notes | Yes | Yes | Yes |
+| Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download | No |
+| Academy | Workshops, certificates and hosts: edit, cancel, change host, release Day 2, correct or withdraw a certificate, stop someone hosting | Yes | No | No |
+| Announcements | Send now or schedule, and withdraw from people's notifications | Yes | No | No |
+| Approvals | Approve or decline another administrator's risky changes, withdraw your own | Yes | No | No |
+| AI jobs | Retry, cancel, close stale jobs | Yes | Yes | No |
+| AI costs | Credits spent on AI by feature, plan and person, and unusual use | Yes | No | No |
+| How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No | No |
+| AI prompts | Read, compare, edit and roll back the AI's prompts | Yes | No | No |
+| Service controls | Maintenance mode, and pausing sign-ups, AI, pictures, the AI voice, uploads or public sharing | Yes | No | No |
+| System | Web app, AI worker and database health, the daily job's history, backups | Yes | No | No |
+| Audit log | Every admin change and workspace event, with CSV download | Yes | No | No |
+| Admin team | Roles, authenticator resets, removal | Yes | No | No |
 
-`lib/permissions.ts` is the list the code uses. What people ask the AI, private files and private lessons are never shown. *How Leo works* leaves out lesson titles, except for the administrator's own lessons. *AI prompts* shows LessonCloud's own instructions, not what people typed; saving and switching needs migration 13 and is recorded in the audit log.
+`lib/permissions.ts` is the list the code uses. Support can't change credits, plans, roles or suspensions, message people except to answer their feedback, handle privacy requests, or sign out anyone on the admin team. Give or change a role from the person's account or from *Admin team*; they sign in again after a change. What people ask the AI, private files and private lessons are never shown. *How Leo works* leaves out lesson titles, except for the administrator's own lessons. *AI prompts* shows LessonCloud's own instructions, not what people typed; saving and switching needs migration 13 and is recorded in the audit log.
 
 ## Run it locally
 
-`npm run dev` starts the web app and this portal together; the portal is on http://localhost:3001, and the web app's "Admin Panel" link opens it. `npm run dev:admin` starts only the portal. Both read the root `.env.local`. It uses whichever database `DB_GATEWAY_*` points to; the sidebar says which.
+`npm run dev` starts the web app and this portal together; the portal is on http://localhost:3001, and the web app's "Admin Panel" link opens it. `npm run dev:admin` starts only the portal. Both read the root `.env.local`. It uses whichever database `DB_GATEWAY_*` points to. The sidebar says Live data unless `ADMIN_TEST_DATA=true`.
 
 ## Deploy
 
@@ -38,14 +47,17 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
    | `PUBLIC_WEB_ORIGIN` | `https://lessoncloud.app` (the default in Vercel Production; http or localhost is refused there) |
    | `DB_GATEWAY_URL`, `DB_GATEWAY_ENV`, `DB_GATEWAY_SECRET` | same as the web app |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | same as the web app; leave out to turn Google sign-in off |
+   | `ADMIN_TEST_DATA` | leave unset. `true` only on a portal whose database holds no real people; the sidebar then says Test data instead of Live data |
    | `ADMIN_IP_ALLOWLIST` | optional, e.g. `203.0.113.7,198.51.100.0/24` |
+   | `CRON_SECRET` | random characters, for the daily check that the web app's daily job finished. Without it that one alert is off |
+   | `Microsoft_Graph_API_*` | same as the web app; needed for emails, alerts included |
    | `JWT_ACCESS_SECRET` | optional: the web app's own value, to offer "Continue as …" (below) |
 
 3. In Google Cloud Console, add `https://admin.lessoncloud.app/api/auth/google/callback` to the OAuth client's redirect URIs (and `http://localhost:3001/api/auth/google/callback` for local use).
 4. Give the first administrator access, from a machine whose `DB_GATEWAY_*` points at that database:
    `npm run admin:bootstrap -- --email person@example.com`
    They need an existing LessonCloud account and have 72 hours to sign in and set up a passkey or authenticator. The command refuses once one administrator is set up.
-5. On a database without the `platform_passkeys` table, run `cpanel/database/migrations/02_db_migration_platform_passkeys.sql` as a user who may create tables (the gateway's own user may not). Until then the portal works with authenticator codes only, and **My access** says so.
+5. On a database without the `platform_passkeys` table, run `cpanel/database/migrations/02_db_migration_platform_passkeys.sql` as a user who may create tables (the gateway's own user may not). If the table exists without a `site` column, run `14_db_migration_passkey_site.sql` too. Until then the portal works with authenticator codes only, and **My access** says so.
 6. Add a second administrator from Accounts, so a lost phone cannot lock everyone out.
 7. The web app's Admin Panel link opens `https://admin.lessoncloud.app` (`http://localhost:3001` in development) without any setting. Set `ADMIN_APP_ORIGIN` on the web app's project only if the portal is at another address. The old `/workspace/platform` address redirects here; the web app has no admin pages or admin API of its own.
 
@@ -63,6 +75,14 @@ To turn it on:
 
 Locally the cookie already reaches http://localhost:3001, because cookies ignore the port.
 
+## Maintenance mode, paused features and backups
+
+*Service controls* writes to `platform_switches` (migration 21). The web app reads it for each API request and keeps the answer for up to a minute (`packages/db/src/platform-switches.ts`, applied in `apps/web/server/api/lib/switches.ts`), so nothing is deployed. These act at once, without a second approval, because they are for emergencies and can be undone; each asks for a fresh code and a reason, and maintenance mode emails every administrator.
+
+- **Maintenance mode** refuses every API request except health, status and signing out, with 503 `MAINTENANCE`, and covers the site with a maintenance page. It also stops the daily job, which doesn't run again until the next day. Lesson builds already running can save for about 5 more minutes, and the AI workers on the database PC keep going: stop them before restoring a database.
+- **If the database can't be reached** before a server has read the switches, it assumes that everything is on. The site then shows its usual "can't reach its database" message.
+- **Backups** are made by `cpanel/gateway/worker/backup.php` on the database PC, set up with `cpanel/gateway/worker/WINDOWS-BACKUP-SETUP.md`. The daily check raises an alert when the last one failed or is over 30 hours old, but only once a first backup has run.
+
 ## Security model
 
 - **Sign-in:** password or linked Google account, then always a passkey or an authenticator code. Codes and recovery codes work once. Five wrong tries lock that person from that address for 15 minutes.
@@ -73,11 +93,87 @@ Locally the cookie already reaches http://localhost:3001, because cookies ignore
 - **Every change** goes through `commit()` in `server/db.ts`, or a transaction, together with its audit event. The rules that protect the last administrator are checked inside the same transaction.
 - **Changing `ADMIN_AUTH_SECRET`** makes all authenticators unreadable. If every administrator is locked out, set `revoked_at` on their `platform_access` rows and run the bootstrap command again.
 
+## Audit log
+
+- **Protected copy:** MySQL copies each admin event to `lc_audit.platform_events` with a trigger (migration 18). The gateway's user may only read it, so neither app, nor anyone with the gateway's secret, can change or delete the copy. Someone with the database's root password still can. *Audit log* compares the two on each visit, and the daily check emails administrators about records that were deleted, changed or never copied. The code is `packages/db/src/audit-copy.ts`.
+- **What the copy holds:** who, what, whom, when, and the details without names, emails, addresses and free text, plus a hash of the full details. Erasing a person's data therefore never touches it. Failed sign-ins and alert emails aren't copied, because the portal removes some of them itself. The workspaces' own log (`audit_logs`) isn't copied either.
+- **Who looked at whom:** opening an account or a workspace is recorded, once an hour for each person (`recordView` in `server/audit.ts`). Lists and searches aren't.
+- **Access review:** every 90 days an administrator checks the *Admin team* list and chooses **Record a review**; Overview says when it is due. People who haven't signed in for 60 days are marked.
+
+## Alerts
+
+Every administrator who has finished setup is emailed when:
+
+| Problem | Noticed by |
+| --- | --- |
+| No AI worker is taking work | the web app, when someone's AI request goes unclaimed |
+| The AI service can't be reached (3 failures in 15 minutes) | the web app, when a request fails |
+| Part of the daily job failed | the daily job itself |
+| The daily job didn't finish in 26 hours | this portal's own daily check, `/api/cron/checks`, at 05:00 UTC |
+| Sign-ins blocked, or over 15 failed in 15 minutes | this portal's sign-in |
+| Someone asked for a paid plan, or to renew one | the web app, when the request is saved |
+| Someone reported public content | the web app, when a new report is saved |
+| The audit log doesn't match its protected copy | this portal's own daily check |
+
+Each kind is sent once per quiet period (3 to 20 hours) and recorded in the audit log. The wording is the *Alert for administrators* email. The code is `packages/db/src/team-alerts.ts`.
+
+If the database, the web app or Vercel itself is down, no alert can be sent: use an outside uptime monitor on `https://lessoncloud.app/api/v1/health` for that. A stopped AI worker is noticed at the next AI request, not before.
+
+## Plans
+
+There is no payment provider. People ask on the pricing page, an administrator agrees payment with them and then activates the plan on *Plans* or on the person's account, for 1, 3, 6 or 12 months or without an end date. Renewing adds time to what is left.
+
+- A request is a `plan.requested` audit record. It stays open until the person's plan is changed or renewed, or the request is closed.
+- A week before the end the person is reminded once, by notification and email. At the end the web app's daily job moves them to Free, so it needs `CRON_SECRET` there. Lessons and remaining credits stay; leaving Pro pauses their teaching team.
+- A Pioneer's free Plus ends by its own rule and gets no reminder. Renewing it here makes it an ordinary plan.
+- The code is `packages/db/src/plan-requests.ts` and `server/plan-actions.ts`.
+
+## Second approval
+
+Three changes wait on *Approvals* until another administrator approves them (table `admin_approvals`, migration 17; without it they work as before):
+
+- more than 100,000 credits for one person, counting what the same administrator gave them in the last 24 hours
+- an announcement to everyone (the two narrower audiences are sent at once)
+- putting a saved AI prompt version in use (going back to the built-in text is immediate, so a bad prompt can be undone)
+
+Nobody approves their own request or credits for themselves. A request runs out after 7 days, and one per person, prompt or announcement can wait at a time. Approving makes the change in the same transaction; the audit log records it under the person who asked, with `approvedBy`. It is refused if the person who asked is no longer an administrator, or if the prompt in use has changed since. The other administrators are emailed (*Second approval* under Emails). The code is `server/approvals.ts`; it takes two administrators who can sign in.
+
+## AI costs
+
+Shows what AI work cost in credits, from the credit records, for the last 7, 30 or 90 days. Refunds are taken off. It is what people were charged, not money: the AI runs on LessonCloud's own computer. Three things make the real use a little higher than shown: work done after a balance ran out is charged only up to that balance, failed requests aren't charged, and some covers are drawn free. The split by plan uses the plan people have now.
+
+The daily check emails administrators when, in 24 hours, one person used at least 15,000 credits and 5 times their usual day, or everyone together used at least 50,000 and 3 times the usual. "Usual" is the average of the 28 days before. The limits are in `server/ai-usage.ts`. A new AI feature needs a name in `lib/ai-features.ts`.
+
+## Student consent
+
+Needs migration 19; until then students aged 13 to 17 can't sign up. Sign-up asks students for an age group. Under 13 is refused. From 13 to 17 the account is made but stays closed until a parent or guardian agrees on `/guardian`, opened from an emailed link that works for 30 days. They can withdraw there later, which closes the account again. An institution confirms consent when it invites a student, and that account opens straight away.
+
+*Student consent* lists who is waiting, who agreed and who refused or withdrew. On the person's account, *Record consent* is for consent that arrived another way, such as a signed form (say how it was checked), and *Withdraw consent* is for requests that come by email. Both ask for a passkey or code. A refusal or withdrawal alerts administrators and deletes nothing: close the account through a privacy request if its data should go.
+
+Every answer is also an audit event without names or addresses, so the proof stays after an account is erased. The emailed link shows that someone with that address agreed, not that they are the parent or an adult.
+
+## Privacy requests
+
+Needs migration 15. Requests arrive by email at support@lessoncloud.app; log each one on *Privacy requests* so its deadlines count: a reply within 30 days and deletion within 90, as the privacy policy promises. Administrators get an alert five days before either date.
+
+- **Check who is asking.** Act only on a request sent from the address the account uses. One request covers every account with that address.
+- **See their data.** *Download their data* makes a JSON file to send to the person. It lists pictures, 3D models and documents by name without including them, and leaves out passwords and sign-in tokens. Each download is in the audit log.
+- **Close the account.** *Schedule deletion* emails the person and waits 14 days; cancel any time before. The web app's daily job then closes it, so it needs `CRON_SECRET` there. A run that fails is tried again the next day and raises the daily job alert. People with admin access, and the only administrator of an institution others still use, must be dealt with first.
+- **After closing.** Personal data is deleted or anonymised. Credit and audit records stay without the name, and the request keeps only its dates. Database backups, the AI service's own logs and email mailboxes are outside this and follow their own retention. Uploaded 3D models are unlinked in model storage, which doesn't delete the file itself.
+
+## Reports
+
+Needs migration 16; until it is run, the Report form points people to support@lessoncloud.app and nothing is saved. Anyone can report a lesson that is public on Discover, or a simulation or 3D model behind a public link, without an account. The same person counts once per item, and there are limits on how many reports one person can send in a day and one item can collect.
+
+- **Take down** makes the item private and closes its open reports. **Dismiss** closes the reports and leaves the item public. Signed-in reporters are told the outcome in their notifications; the author never sees who reported.
+- **A simulation or 3D model taken down** loses its public link and its public listing, and its author can't share it again until someone allows it. Lessons that already use it aren't changed. A copy is a new item and isn't blocked.
+- The code is `packages/db/src/content-reports.ts` and `server/reports.ts`. Every path that shares a simulation or model publicly must call `assertSharingAllowed` in the web app's `model-shares.ts`.
+
 ## Known limits
 
 - Someone who set up with only a passkey can add more passkeys, but needs a reset by another administrator to switch to an authenticator app.
 - Suspending or signing someone out ends their web session, but a web access token already issued works for up to 15 minutes.
 - **Credits:** added credits stay until used and are kept on top of the monthly allowance; if this month's top-up is still due, it is applied first. Removing never takes a balance below zero. The person is notified (and emailed) when credits are added, not when they are removed. Nobody can change their own credits, and every change keeps its reason in the audit log and in the account's credit history.
 - Someone on the admin team can't be suspended until their admin access is removed.
-- An author can publish a lesson again after it is taken down. Suspend the account if that matters.
+- Taking a lesson down covers all its public versions, takes back credits refilled for it, and stops its author making it public again until someone chooses **Allow publishing** (Public content > Show: lessons taken down). A copy of the lesson is a new lesson and isn't blocked; suspend the account if that matters.
 - Invitations are links to send yourself; the platform has no outgoing email.

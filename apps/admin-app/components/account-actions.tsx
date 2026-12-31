@@ -19,7 +19,7 @@ export function AddCredits({ account: a, small }: { account: Account; small?: bo
       action={addCredits} input={{ id: a.id }}
       text={`They have ${count(a.credits)} credits now. Added credits stay until used, on top of the monthly plan. A lesson uses about 1,500.`}
       fields={[
-        AMOUNT,
+        { ...AMOUNT, hint: 'More than 100,000 for one person in a day waits for another administrator’s approval.' },
         REASON,
         { name: 'note', label: 'Message to them (optional)', type: 'textarea', maxLength: 300, optional: true, hint: 'Shown in their notification and email.' },
       ]}

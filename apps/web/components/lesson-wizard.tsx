@@ -392,7 +392,7 @@ function Composer({
 
 type Entry =
   | { id: string; kind: 'user'; text: string }
-  | { id: string; kind: 'agent'; text: string; links?: { label: string; href?: string; lesson?: string }[] }
+  | { id: string; kind: 'agent'; text: string; links?: { label: string; href?: string; lesson?: string; audience?: string }[] }
   | {
       id: string;
       kind: 'activity';
@@ -634,10 +634,11 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       return;
     }
     const q = new URLSearchParams(location.search);
+    if (q.get('attach') === 'sources') setAttach('sources');
     const lesson = q.get('lesson');
     const saved = q.get('session');
     const start = sessionStorage.getItem('void-start-prompt');
-    if (start) {
+    if (start !== null) {
       setDraft(start.slice(0, 2000));
       sessionStorage.removeItem('void-start-prompt');
     }
@@ -783,7 +784,9 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     setSide('chat');
     // Clear requests and greetings are recognised here, so nobody waits for an AI to read them.
     const quick = promptIntent(message);
-    if (quick.sure && quick.intent === 'lesson') return startLesson(message);
+    const sourceIds = live.current.sources.map((source) => source.id);
+    const readFiles = sourceIds.length > 0 && quick.intent !== 'simulation' && !(quick.sure && quick.intent === 'chat');
+    if (!readFiles && quick.sure && quick.intent === 'lesson') return startLesson(message);
     const buildSimulation = () =>
       say('I can build that as an interactive 3D simulation. It opens in the Scene Builder, where you can change it by asking.', [
         {
@@ -796,7 +799,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       .slice(-6)
       .map((e) => ({ role: e.kind === 'user' ? 'teacher' : 'leo', text: e.text.slice(0, 1500) }));
     // The answer to "What should it be about?".
-    if (wanted.current && quick.intent === 'lesson' && !lacksTopic(message)) return startLesson(message);
+    if (!readFiles && wanted.current && quick.intent === 'lesson' && !lacksTopic(message)) return startLesson(message);
     const id = uid();
     setTalk((t) => [...t, { id, kind: 'user', text: message }]);
     if (quick.sure && quick.intent === 'simulation') return buildSimulation();
@@ -804,7 +807,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       wanted.current = message;
       say('Sure. What should it be about?');
     };
-    if (quick.intent === 'lesson' && lacksTopic(message)) {
+    if (!readFiles && quick.intent === 'lesson' && lacksTopic(message)) {
       const model = live.current.chosen[0];
       if (model) {
         setTalk((t) => t.filter((e) => e.id !== id));
@@ -813,7 +816,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       // With something said before, the topic may be there; the AI reads the conversation.
       if (!talk.length) return askTopic();
     }
-    if (quick.sure)
+    if (!readFiles && quick.sure)
       return say(
         /thank|ok/i.test(message)
           ? 'You’re welcome. Ask me anything, or tell me what to teach next.'
@@ -822,17 +825,17 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     sending.current = true;
     setBusy(true);
     const at = epoch.current;
-    let routed: { intent: string; topic: string | null; reply?: string | null } = { intent: quick.intent, topic: null };
+    let routed: { intent: string; audience?: string; topic: string | null; reply?: string | null } = { intent: quick.intent, topic: null };
     try {
-      routed = await apiFetch<typeof routed>('/learning/home/intent', { method: 'POST', body: { prompt: message, history } });
+      routed = await apiFetch<typeof routed>('/learning/home/intent', { method: 'POST', body: { prompt: message, history, sourceIds } });
     } catch (error) {
-      if (quick.intent !== 'lesson') routed = { intent: 'chat', topic: null, reply: `I couldn’t answer that: ${(error as Error).message}` };
+      if (readFiles || quick.intent !== 'lesson') routed = { intent: 'chat', topic: null, reply: `I couldn’t answer that: ${(error as Error).message}` };
     } finally {
       sending.current = false;
       setBusy(false);
     }
     if (epoch.current !== at) return;
-    const lessonOn = routed.topic ? [{ label: `Make a lesson on ${routed.topic}`, lesson: routed.topic }] : [];
+    const lessonOn = routed.topic ? [{ label: `Make a lesson on ${routed.topic}`, lesson: routed.topic, audience: routed.audience }] : [];
     if (routed.intent === 'simulation') buildSimulation();
     else if (routed.intent === 'model')
       say('That’s a job for the model lab, where you can label and prepare 3D models.', [{ label: 'Open the model lab', href: modelLabPath }, ...lessonOn]);
@@ -847,12 +850,12 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     else {
       // The request opens the lesson, so it moves from the talk into it.
       setTalk((t) => t.filter((e) => e.id !== id));
-      startLesson(message, routed.topic);
+      startLesson(message, routed.topic, routed.audience);
     }
   }
 
   /** Start working on a lesson straight away. Only a missing class is asked for. */
-  function startLesson(message: string, topic?: string | null) {
+  function startLesson(message: string, topic?: string | null, sourceAudience?: string) {
     const read = mergeBrief(undefined, message);
     // "Create a lesson for class 8", then "light": the class was in the first message.
     const first = wanted.current ? mergeBrief(undefined, wanted.current) : undefined;
@@ -860,7 +863,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     const brief: LessonBrief = {
       ...read,
       topic: topic || read.topic,
-      audience: read.audience ?? first?.audience ?? null,
+      audience: read.audience ?? first?.audience ?? sourceAudience ?? null,
       minutes: read.minutes ?? first?.minutes ?? 40,
       language: read.language ?? first?.language ?? 'en',
       format: read.format ?? first?.format ?? 'presentation',
@@ -972,7 +975,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     try {
       const turn = await apiFetch<LessonTurn>('/learning/lesson-wizard/turn', {
         method: 'POST',
-        body: { message, stage, brief, context: turnContext(before) },
+        body: { message, stage, brief, context: turnContext(before), sourceIds: before.sources.map((s) => s.id) },
       });
       // Goals may have arrived while Leo was reading.
       const goal = turn.brief.goal ?? live.current.brief?.goal;
@@ -1737,7 +1740,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
                               {link.label}
                             </Link>
                           ) : entry === newest ? (
-                            <button key={link.label} type="button" onClick={() => startLesson(link.label, link.lesson)}>
+                            <button key={link.label} type="button" onClick={() => startLesson(link.label, link.lesson, link.audience)}>
                               {link.label}
                             </button>
                           ) : null,
@@ -2563,11 +2566,19 @@ function ReferencePicker({
     setError('');
     setNote('');
     const failed: string[] = [];
+    // Kept here, so that several files added together don't replace each other.
+    const selected = [...chosen];
     for (const f of files) {
+      if (selected.length >= 20) {
+        failed.push('You can attach up to 20 sources at a time.');
+        setError(failed.join('\n'));
+        break;
+      }
       setWorking(`Reading ${f.name}…`);
       try {
         const source = await uploadSource(f);
-        add({ id: source.id, title: source.title.slice(0, 300) });
+        selected.push({ id: source.id, title: source.title.slice(0, 300) });
+        onChange([...selected]);
         if (source.note) setNote(source.note);
       } catch (e) {
         failed.push(`${f.name}: ${(e as Error).message}`);

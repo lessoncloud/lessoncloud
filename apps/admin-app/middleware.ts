@@ -7,6 +7,8 @@ import { clientIp, ipAllowed } from './lib/ip';
  * action checks the session in the database (server/auth.ts).
  */
 export function middleware(request: NextRequest) {
+  // Vercel's scheduler has no fixed address and no cookie; the route checks CRON_SECRET itself.
+  if (request.nextUrl.pathname === '/api/cron/checks') return secure(NextResponse.next());
   if (!ipAllowed(process.env.ADMIN_IP_ALLOWLIST, clientIp(request.headers)))
     return new NextResponse('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
 

@@ -1,14 +1,17 @@
+import { Backups, DailyJobDays } from '@/components/service-history';
 import { Badge, Facts, PageHead, Section } from '@/components/ui';
 import { ago, bytes, count, duration } from '@/lib/format';
 import { secured } from '@/server/auth';
 import { env } from '@/server/env';
+import { mailConfigured } from '@/server/mail';
 import { systemStatus } from '@/server/queries';
+import { backupHistory, dailyJobHistory } from '@/server/service';
 
 export const metadata = { title: 'System' };
 const NAMES: Record<string, string> = { database: 'Its database connection', storage: 'Its file storage' };
 
 export default async function Page() {
-  const [, s] = await secured('system.read', systemStatus);
+  const [, [s, days, backups]] = await secured('system.read', () => Promise.all([systemStatus(), dailyJobHistory(), backupHistory()]));
   const settings = env();
   return (
     <>
@@ -32,7 +35,8 @@ export default async function Page() {
         </Section>
         <Section title="Database" aside={<Badge tone="good">Working</Badge>}>
           <Facts items={[
-            ['Data', settings.database === 'prod' ? 'Production' : 'Staging'],
+            ['Data', settings.liveData ? 'Live' : 'Test'],
+            ['Gateway environment', settings.database],
             ['Answered in', `${count(s.database.ms)} ms`],
             ['Server version', s.database.version],
             ['Size', bytes(s.database.bytes)],
@@ -44,6 +48,19 @@ export default async function Page() {
               <tbody>{s.database.tables.slice(0, 12).map((t) => <tr key={t.name}><td className="!py-1.5 font-mono text-xs">{t.name}</td><td className="!py-1.5 text-right tabular-nums">{count(t.rows)}</td><td className="!py-1.5 text-right tabular-nums">{bytes(t.bytes)}</td></tr>)}</tbody>
             </table>
           </details>
+        </Section>
+        <Section title="Daily job" aside={s.dailyJob.late ? <Badge tone="bad">{s.dailyJob.at ? 'Overdue' : 'No run on record'}</Badge> : <Badge tone="good">Working</Badge>}>
+          <Facts items={[['Last finished', s.dailyJob.at ? ago(s.dailyJob.at) : 'Never']]} />
+          <p className="mt-3 text-ink-dim">Releases refilled credits, refunds abandoned AI work, updates Pioneers and sends publishing reminders.</p>
+          <DailyJobDays days={days} />
+        </Section>
+        <Backups data={backups} />
+        <Section title="Alerts" aside={mailConfigured() ? <Badge tone="good">Emails on</Badge> : <Badge tone="bad">Email isn’t set up</Badge>}>
+          {s.alerts.length ? (
+            <ul className="-my-2 divide-y divide-line">
+              {s.alerts.map((a) => <li key={a.id} className="flex flex-wrap justify-between gap-x-4 py-2.5"><span>{a.title}</span><time dateTime={a.at} className="text-ink-dim">{ago(a.at)}</time></li>)}
+            </ul>
+          ) : <p className="text-ink-dim">No alerts sent. Administrators are emailed when AI stops working, the daily job fails or is missed, or admin sign-ins are blocked.</p>}
         </Section>
         <Section title="Portal security">
           <Facts items={[
