@@ -442,6 +442,22 @@ export async function closeStaleJobs(): Promise<Result> {
 
 // ------------------------------------------------- feedback & announcements
 
+export async function resolveContact(input: unknown): Promise<Result> {
+  return run({ permission: 'feedback.manage', schema: onlyId }, input, async (me, data) => {
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.contact.resolved', targetId: data.id },
+      { from: 'feedback', where: "id = ? AND feature = 'contact' AND status = 'new'", params: [data.id] },
+      (event) => [sql(
+        `UPDATE feedback SET status = 'seen', updated_at = UTC_TIMESTAMP(3)
+          WHERE id = ? AND feature = 'contact' AND status = 'new' AND ${APPLIED}`,
+        [data.id, event],
+      )],
+    );
+    if (!done) throw new Refused('This enquiry is no longer open.');
+    return { message: 'Enquiry resolved.' };
+  });
+}
+
 export async function sendAnnouncement(input: unknown): Promise<Result> {
   const schema = z
     .object({

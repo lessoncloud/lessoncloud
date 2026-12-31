@@ -48,6 +48,7 @@ export default async function Page() {
     if (plans.requests) todo.push({ href: '/plans', text: `${plural(plans.requests, 'person', 'people')} asked for a paid plan.` });
     if (plans.ending) todo.push({ href: '/plans?show=ending', text: `${plural(plans.ending, 'paid plan')} ${plans.ending === 1 ? 'ends' : 'end'} within 7 days.` });
   }
+  if (data.contacts && can(me.role, 'feedback.read')) todo.push({ href: '/contact', text: `${plural(data.contacts, 'contact enquiry', 'contact enquiries')} to read.` });
   if (data.feedback) todo.push({ href: '/feedback', text: `${plural(data.feedback, 'feedback message')} to read.` });
   if (data.pioneers && can(me.role, 'pioneers.read')) todo.push({ href: '/pioneers', text: `${plural(data.pioneers, 'Pioneer application')} to decide.` });
   if (review?.due) todo.push({ href: '/team', text: review.at ? `Admin access was last reviewed ${ago(review.at).toLowerCase()}. Check who still needs it.` : 'Check who has admin access, and record the review.' });

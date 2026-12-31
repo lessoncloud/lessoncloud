@@ -161,6 +161,7 @@ export async function overview() {
            FROM jobs WHERE created_at >= UTC_DATE() - INTERVAL 13 DAY GROUP BY d`),
     QUEUE,
     sql(`SELECT
+      (SELECT COUNT(*) FROM feedback WHERE feature = 'contact' AND status = 'new') AS contacts,
       (SELECT COUNT(*) FROM audit_logs f WHERE f.action = 'feedback.submitted' AND ${UNRESOLVED}) AS feedback,
       (SELECT COUNT(*) FROM pioneers WHERE status = 'applied') AS pioneers,
       (SELECT COUNT(*) FROM platform_events WHERE action = 'platform.signin.failed' AND created_at > UTC_TIMESTAMP(3) - INTERVAL 1 DAY) AS failed_signins,
@@ -181,6 +182,7 @@ export async function overview() {
     signups: series(signups!, 30, ['n']),
     jobs: series(jobs!, 14, ['completed', 'failed']),
     queue: queueHealth(queue),
+    contacts: num(attention?.contacts),
     feedback: num(attention?.feedback),
     pioneers: num(attention?.pioneers),
     failedSignins: num(attention?.failed_signins),
@@ -601,6 +603,28 @@ export async function listJobs(search: Search) {
     read(QUEUE),
   ]);
   return { jobs, queue: queueHealth(queueRow) };
+}
+
+// ------------------------------------------------------------------ feedback
+
+export function listContacts(search: Search) {
+  const where = new Where();
+  where.add("f.feature = 'contact'");
+  const status = param(search, 'status');
+  if (status !== 'all') where.add('f.status = ?', status === 'resolved' ? 'seen' : 'new');
+  const q = param(search, 'q');
+  if (q) where.add('(f.message LIKE ? OR CAST(f.answers AS CHAR) LIKE ?)', like(q), like(q));
+  return paged({
+    select: 'f.id, f.message, CAST(f.answers AS CHAR) AS sender, f.status, f.created_at, f.updated_at',
+    from: 'feedback f', where, page: pageOf(search), order: 'f.created_at DESC, f.id',
+  }, (row) => {
+    const sender = json(row.sender);
+    return {
+      id: str(row.id), name: String(sender.name ?? ''), email: String(sender.email ?? ''),
+      topic: String(sender.topic ?? 'General question'), message: str(row.message),
+      createdAt: isoOf(row.created_at), resolvedAt: row.status === 'seen' ? iso(row.updated_at) : null,
+    };
+  });
 }
 
 // ------------------------------------------------------------- announcements

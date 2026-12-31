@@ -26,6 +26,7 @@ const NAV: { title: string; items: Item[] }[] = [
     items: [
       { href: '/reports', label: 'Reports', icon: Flag, permission: 'content.read' },
       { href: '/lessons', label: 'Public content', icon: BookOpen, permission: 'content.read' },
+      { href: '/contact', label: 'Contact inbox', icon: Mail, permission: 'feedback.read' },
       { href: '/feedback', label: 'Feedback', icon: MessageSquare, permission: 'feedback.read' },
       { href: '/privacy', label: 'Privacy requests', icon: FileLock2, permission: 'privacy.manage' },
       { href: '/consents', label: 'Student consent', icon: UserCheck, permission: 'privacy.manage' },

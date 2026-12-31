@@ -61,7 +61,7 @@ export function TurnstileWidget({
   resetKey = 0,
 }: {
   /** Must match the server's expected action for this form (server/api/lib/turnstile.ts). */
-  action: 'login' | 'signup' | 'password_reset';
+  action: 'login' | 'signup' | 'password_reset' | 'contact';
   onToken: (token: string | null) => void;
   resetKey?: number;
 }) {

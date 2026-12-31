@@ -109,6 +109,7 @@ const ACTIONS: Record<string, string> = {
   'platform.job.retried': 'Retried a job',
   'platform.job.cancelled': 'Cancelled a job',
   'platform.jobs.stale_closed': 'Closed stale jobs',
+  'platform.contact.resolved': 'Resolved contact enquiry',
   'platform.feedback.resolved': 'Resolved feedback',
   'platform.feedback.assigned': 'Set the owner or priority of feedback',
   'platform.feedback.replied': 'Replied to feedback',

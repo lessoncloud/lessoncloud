@@ -1,0 +1,29 @@
+.contact-main { display:grid; grid-template-columns: 4fr 5fr; gap:6vw; align-items:start; padding:clamp(32px,6vw,88px) 0; }
+.contact-intro { padding-top:24px; }
+.contact-intro h1 { margin:16px 0; font-size:clamp(40px,5vw,68px); letter-spacing:-.055em; font-weight:800; line-height:1.06; max-width: 10ch; }
+.contact-intro > p:not(.legal-kicker) { max-width:39ch; font-size:17px; line-height:1.65; color:#4b5168; }
+.contact-email { display:flex; align-items:center; gap:10px; margin-top:24px; font-weight:700; }
+.contact-main a { color:#4338ca; text-decoration:underline; text-underline-offset:3px; }
+.contact-panel { display:grid; min-width:0; padding:clamp(18px,3vw,38px); gap:20px; border:1px solid #dedff2; border-radius:22px; background:#f7f7ff; }
+.contact-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.contact-panel label { display:grid; min-width:0; gap:7px; font-size:14px; font-weight:700; }
+.contact-panel :is(input,select,textarea) { width:100%; min-width:0; border:1px solid #cdd0e2; border-radius:10px; background:white; color:#161b2e; padding:11px 12px; font-weight:400; font-size:16px; }
+.contact-panel textarea { resize:vertical; min-height:110px; }
+.contact-panel :focus-visible { outline:3px solid #766cf4; outline-offset:2px; }
+.contact-panel p { font-size:14px; color:#4b5168; line-height:1.6; }
+.contact-panel [role=alert] { color:#a22121; }
+.contact-panel h2 { font-size:26px; font-weight:800; }
+.contact-panel button { display:flex; align-items:center; gap:12px; justify-content:center; justify-self:start; background:#4338ca; color:white; padding:13px 22px; border-radius:12px; font-weight:700; }
+.contact-panel button:hover { background:#342ba4; }
+.contact-panel button:disabled { opacity:.65; cursor:wait; }
+@media(max-width:800px) {
+  .contact-main,.contact-pair { grid-template-columns:minmax(0,1fr); }
+  .contact-intro { padding:0; }
+  .contact-intro h1 { max-width:none; }
+  .contact-panel button { justify-self:stretch; }
+}
+@media(min-width:801px) and (max-height:720px) {
+  .contact-main { padding:20px 0 40px; }
+  .contact-panel { padding:24px; gap:14px; }
+  .contact-panel textarea { height:112px; }
+}

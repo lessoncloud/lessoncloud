@@ -11,7 +11,7 @@ import { ForbiddenError, ServiceUnavailableError } from './errors';
 const VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 /** One action per protected form; the browser widget is rendered with the same value. */
-export type TurnstileAction = 'login' | 'signup' | 'password_reset';
+export type TurnstileAction = 'login' | 'signup' | 'password_reset' | 'contact';
 
 export function createTurnstile(options: {
   secret: string | undefined;

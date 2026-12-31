@@ -52,6 +52,7 @@ export function MarketFooter() {
           <Link href="/privacy">Privacy Policy</Link>
           <Link href="/credits">Credits</Link>
           <Link href="/brand">Brand</Link>
+          <Link href="/contact">Contact us</Link>
           <a href="mailto:support@lessoncloud.app">support@lessoncloud.app</a>
         </nav>
         <span>
