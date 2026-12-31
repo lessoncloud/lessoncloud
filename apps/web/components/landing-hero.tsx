@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Box, ChevronLeft, ChevronRight, Coins, Glasses, Languages, Orbit, Sparkles, Zap } from 'lucide-react';
+import { NewYearWish } from './new-year-wish';
 import { SaturnDemo } from './saturn-demo';
 
 /** How long each slide stays before the next one, unless the visitor is using it. */
@@ -22,14 +23,25 @@ type Slide = {
  * The landing page's opening banners: one idea each, with something to try on the right.
  * They advance on their own and stop as soon as the visitor points at, focuses or touches them.
  */
-export function LandingHero({ onPrompt }: { onPrompt: (prompt: string) => void }) {
+export function LandingHero({ onPrompt, newYear }: { onPrompt: (prompt: string) => void; newYear?: boolean }) {
   // Start in English on the server, then switch to the visitor's region once in the browser.
   const [lang, setLang] = useState(0);
   useEffect(() => setLang(guessLanguage()), []);
   const language = (LANGS[lang] ?? LANGS[0]).english;
   const moonLesson = 'Teach the phases of the Moon to Class 5';
 
+  const wish: Slide = {
+    key: 'new-year',
+    kicker: 'One more trip around the sun',
+    icon: <Orbit size={18} />,
+    title: ['Happy', 'New Year.'],
+    body: 'Here’s to curious classrooms, and the teachers who make them. What will your class explore in 2027?',
+    primary: { label: 'Create a 3D Lesson', href: '#plan' },
+    secondary: { label: 'Explore lessons', href: '/learn/discover?tab=lessons' },
+    visual: <NewYearWish />,
+  };
   const slides: Slide[] = [
+    ...(newYear ? [wish] : []),
     {
       key: 'mission',
       kicker: 'Our mission',

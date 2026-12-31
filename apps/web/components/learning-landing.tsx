@@ -20,7 +20,7 @@ const audiences = [
   [GraduationCap, 'Universities', 'Undergraduate and postgraduate teaching, from first-year anatomy to research seminars, with your own papers and notes.', 'Teach the cardiac cycle to 1st year MBBS students using my lecture notes, 60 minutes.'],
 ] as const;
 
-export function LearningLanding() {
+export function LearningLanding({ newYear = false }: { newYear?: boolean }) {
   const [prompt, setPrompt] = useState('');
   function start(attach = false) {
     if (attach) sessionStorage.setItem('void-start-attachments', 'true');
@@ -32,6 +32,7 @@ export function LearningLanding() {
     <MarketHeader />
     <main id="main" className="mission-home">
       <LandingHero
+        newYear={newYear}
         onPrompt={(text) => {
           setPrompt(text);
           document.getElementById('plan')?.scrollIntoView({ behavior: 'smooth' });

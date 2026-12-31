@@ -306,3 +306,5 @@ when it stops being true. Never put secrets here.
   Contact us belongs in the public top menu and the main footer links, not only in the small legal line (user's request).
 - **Public header and footer (since 2026-12-31):** every public page, Explore included, uses `MarketHeader` and `MarketFooter` unchanged (user's request); their only styles are in
   `apps/web/components/market-shell.css`. Put them outside the page's own padded wrapper and never restyle them from a page.
+- **New Year wish (since 2027-01-01):** the landing page's first banner (`new-year-wish.tsx`) shows until the end of 15 January 2027 in India (`lib/new-year.ts`),
+  then goes by itself because the page is redrawn every hour. After that, the component, its test and `public/new-year/` can be deleted.

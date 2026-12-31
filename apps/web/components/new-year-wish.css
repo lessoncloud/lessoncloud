@@ -1,0 +1,11 @@
+/* The film is drawn larger than its place and its edges fade into the banner, so it has no visible frame. */
+.new-year-wish {
+  --w: min(118%, 680px);
+  display: block; width: var(--w); max-width: none; height: auto; aspect-ratio: 6 / 5; margin: -45px calc((100% - var(--w)) / 2); pointer-events: none;
+  --x: linear-gradient(90deg, transparent, #0006 9%, #000 20%, #000 80%, #0006 91%, transparent);
+  --y: linear-gradient(transparent, #0006 7%, #000 15%, #000 85%, #0006 93%, transparent);
+  -webkit-mask-image: var(--x), var(--y); -webkit-mask-composite: source-in;
+  mask-image: var(--x), var(--y); mask-composite: intersect;
+}
+/* Below the words on small screens, so it must not reach over the buttons. */
+@media (max-width: 900px) { .new-year-wish { --w: min(108%, 560px); margin-block: 0; } }
