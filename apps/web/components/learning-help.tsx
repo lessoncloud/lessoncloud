@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { LearningLayout } from './learning-ui';
+import { WelcomeReplay } from './welcome-video';
 import { ArrowUpRight, BookOpen, Box, MessageCircle, Share2 } from 'lucide-react';
 const steps = [
   {
@@ -33,6 +34,7 @@ export default function HelpPage() {
       title="Help and support"
       description="Start with an idea, build an interactive lesson and choose who can learn from it."
     >
+      <WelcomeReplay />
       <div className="grid gap-5 sm:grid-cols-2">
         {steps.map(({ title, icon: Icon, href, text }, i) => (
           <Link

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ArrowUp, ArrowRight, BookOpen, Building2, GraduationCap, Languages, Lock, Plus, Presentation, School, Sparkles, Orbit, PencilLine, ScanEye } from 'lucide-react';
 import { MarketHeader, MarketFooter } from './market-shell';
 import { LandingHero } from './landing-hero';
+import { LandingFilm } from './landing-film';
 import './learning-landing.css';
 
 const values = [
@@ -33,6 +34,12 @@ export function LearningLanding() {
         onPrompt={(text) => {
           setPrompt(text);
           document.getElementById('plan')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+      />
+      <LandingFilm
+        onStart={() => {
+          document.getElementById('plan')?.scrollIntoView({ behavior: 'smooth' });
+          document.getElementById('landing-question')?.focus({ preventScroll: true });
         }}
       />
       <section className="principles" aria-label="Our values">
@@ -124,7 +131,10 @@ export function LearningLanding() {
       </section>
       <section className="join">
         <h2>What will your class explore?</h2>
-        <Link className="primary" href="/learn/signup">Create a free account <ArrowRight size={18}/></Link>
+        <div className="join-actions">
+          <Link className="join-contact" href="/contact">Questions? Contact us</Link>
+          <Link className="primary" href="/learn/signup">Create a free account <ArrowRight size={18}/></Link>
+        </div>
       </section>
       <MarketFooter/>
     </main>

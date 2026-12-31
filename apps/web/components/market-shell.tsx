@@ -22,6 +22,7 @@ export function MarketHeader() {
           <Link href="/pioneers">Pioneers</Link>
           <a href="https://academy.lessoncloud.app">Academy</a>
           <Link href="/pricing">Pricing</Link>
+          <Link href="/contact">Contact us</Link>
         </div>
         <Link className="learning-outline" href="/login?next=/workspace">
           Sign in
@@ -42,6 +43,7 @@ export function MarketFooter() {
         <Link href="/pioneers">Pioneers</Link>
         <a href="https://academy.lessoncloud.app">Academy</a>
         <Link href="/pricing">Pricing</Link>
+        <Link href="/contact">Contact us</Link>
         <Link href="/login">Sign in</Link>
         <Link href="/workspace">Workspace</Link>
       </nav>
@@ -52,7 +54,6 @@ export function MarketFooter() {
           <Link href="/privacy">Privacy Policy</Link>
           <Link href="/credits">Credits</Link>
           <Link href="/brand">Brand</Link>
-          <Link href="/contact">Contact us</Link>
           <a href="mailto:support@lessoncloud.app">support@lessoncloud.app</a>
         </nav>
         <span>

@@ -22,6 +22,7 @@ import { createLessonPath } from '../lib/workspace-nav';
 import { promptIntent, simulationRequest } from '@lessoncloud/types';
 import { orderQuickstarts, quickstartLevels, type QuickstartLevel } from '../lib/quickstarts';
 import { CardsSkeleton } from './skeletons';
+import { FirstVisitWelcome } from './welcome-video';
 import { useSession } from '../lib/session';
 import { usePioneer } from '../lib/use-pioneer';
 import { PIONEER_PLUS_DAYS, PIONEER_WELCOME, type PioneerMe } from '../lib/pioneers';
@@ -242,6 +243,7 @@ export function WorkspaceHome() {
 
   return (
     <div className="home">
+      <FirstVisitWelcome />
       <section className="home-hero" aria-labelledby="home-title">
         <h1 id="home-title">
           What shall we teach today{firstName ? `, ${firstName}` : ''}?

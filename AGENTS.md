@@ -300,3 +300,7 @@ when it stops being true. Never put secrets here.
   `scheduled_announcements` (migration 22, `packages/db/src/announcements.ts`) and are sent when anyone's notifications are next read, because nothing here runs every minute.
 - **Personal accounts (2026-12-31):** Keep workspace terminology out of signup and personal navigation for now. Preserve existing tenant IDs, account switching and links.
   Teachers and students share the sidebar and breadcrumb: call that area LessonCloud, never "Learning", which makes no sense to teachers (user's correction).
+- **Welcome video (since 2026-12-31):** new teachers see it once over Home (`FirstVisitWelcome` in `apps/web/components/welcome-video.tsx`); the account remembers it in
+  `learning_profile.welcomeSeenAt` (`GET /auth/welcome`, `POST /auth/welcome/seen`). Accounts made before 2026-12-31 and students don't get it. Help replays it, and the landing page
+  shows it in `landing-film.tsx`. Files are in `apps/web/public/welcome/`: new footage gets a new file name, and its part times go in `lib/welcome-video.ts`.
+  Contact us belongs in the public top menu and the main footer links, not only in the small legal line (user's request).

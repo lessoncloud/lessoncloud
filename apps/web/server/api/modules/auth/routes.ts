@@ -1,5 +1,6 @@
 import { sendTemplateEmail } from '../../lib/emails';
 import { regionalRoutes } from './regional-settings';
+import { welcomeRoutes } from './welcome';
 import { accountCredits } from './credits';
 import { creditHistory } from '../../lib/credit-ledger';
 import { personalWorkspaceName } from '@/lib/workspace-name';
@@ -317,6 +318,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
   });
 
   regionalRoutes(app);
+  welcomeRoutes(app);
 
   app.get('/credits', { preHandler: app.authenticate }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
