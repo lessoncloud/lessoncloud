@@ -5,9 +5,6 @@
   font-family: 'Plus Jakarta Sans',sans-serif;
 }
 .mission-home > * { max-width: 1320px; margin-inline:auto; }
-.mission-home .public-site-header { padding: 22px 1%; border:0; }
-.mission-home .learning-site-links, .mission-home .learning-outline { font-size:14px; font-weight:600; }
-.mission-home .learning-outline { gap:10px; min-height:40px; border-color:#d7d9e5; }
 .mission-home :where(a,button,input,textarea):focus-visible { outline:3px solid #908cff; outline-offset:4px; }
 .mission-home a:hover { text-decoration:underline; text-underline-offset:4px; }
 .mission-home .universe {
@@ -61,6 +58,10 @@
 .workshop li::marker,.workshop a { color:#4338ca; font-weight:700; }
 #plan { scroll-margin:100px; min-width:0; }
 .lesson-draft { border-radius:20px; padding:24px; background:white; box-shadow:0 12px 44px #36327a12; }
+/* No ring around the text box: the cursor shows, and the card lifts a little. */
+.mission-home .lesson-draft textarea:focus-visible { outline:none !important; box-shadow:none !important; }
+.lesson-draft { transition:box-shadow .2s ease; }
+.lesson-draft:has(textarea:focus-visible) { box-shadow:0 16px 56px #36327a2e; }
 .lesson-draft label { font-size:18px; font-weight:700; }
 .lesson-draft label svg { color:#5040e0; }
 .lesson-draft textarea { width:100%; resize:vertical; min-height:132px; line-height:1.6; padding:12px 0; margin:14px 0; font:inherit; }
@@ -69,7 +70,6 @@
 .lesson-draft .learning-submit:hover,.join .primary:hover { background:#312e81; }
 #plan p { justify-content:center; font-size:13px; margin-top:16px; }
 .mission-home .join { padding:6vw 3%; justify-content:space-between; }
-.mission-home .public-site-footer { padding-inline:1%; }
 .audiences { padding:0 3% 5vw; }
 .audiences > h2 { font-size:clamp(26px,2.4vw,36px); font-weight:800; letter-spacing:-.04em; margin-bottom:24px; }
 .audiences > div { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
@@ -91,8 +91,6 @@
   .mission-home .join { padding-block:44px; }
 }
 @media(max-width:520px) {
-  .mission-home .public-site-header { padding:16px 0 4px; }
-  .mission-home .learning-outline { padding:6px 12px; }
   .mission-home .universe,.mission-home .workshop { border-radius:20px; }
   .mission-home .choices, .mission-home .choices .primary { font-size:13px; }
   .mission-home .choices .primary { padding:14px 12px; gap:6px; }

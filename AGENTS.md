@@ -304,3 +304,5 @@ when it stops being true. Never put secrets here.
   `learning_profile.welcomeSeenAt` (`GET /auth/welcome`, `POST /auth/welcome/seen`). Accounts made before 2026-12-31 and students don't get it. Help replays it, and the landing page
   shows it in `landing-film.tsx`. Files are in `apps/web/public/welcome/`: new footage gets a new file name, and its part times go in `lib/welcome-video.ts`.
   Contact us belongs in the public top menu and the main footer links, not only in the small legal line (user's request).
+- **Public header and footer (since 2026-12-31):** every public page, Explore included, uses `MarketHeader` and `MarketFooter` unchanged (user's request); their only styles are in
+  `apps/web/components/market-shell.css`. Put them outside the page's own padded wrapper and never restyle them from a page.

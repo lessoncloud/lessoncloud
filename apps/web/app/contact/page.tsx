@@ -11,8 +11,9 @@ export const metadata = {
 
 export default function ContactPage() {
   return (
-    <div className="legal">
+    <>
       <MarketHeader />
+      <div className="legal">
       <main id="main" className="contact-main">
         <div className="contact-intro">
           <p className="legal-kicker">Contact us</p>
@@ -22,7 +23,8 @@ export default function ContactPage() {
         </div>
         <ContactForm />
       </main>
+      </div>
       <MarketFooter />
-    </div>
+    </>
   );
 }

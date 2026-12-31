@@ -28,8 +28,9 @@ export function LearningLanding() {
     location.assign(attach ? '/workspace/lesson-builder?attach=true' : '/workspace/lessons?create=1');
   }
   return (
+    <>
+    <MarketHeader />
     <main id="main" className="mission-home">
-      <MarketHeader />
       <LandingHero
         onPrompt={(text) => {
           setPrompt(text);
@@ -136,7 +137,8 @@ export function LearningLanding() {
           <Link className="primary" href="/learn/signup">Create a free account <ArrowRight size={18}/></Link>
         </div>
       </section>
-      <MarketFooter/>
     </main>
+    <MarketFooter />
+    </>
   );
 }

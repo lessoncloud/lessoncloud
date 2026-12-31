@@ -1,0 +1,46 @@
+/* The one header and footer of every public page. Pages must not restyle them. */
+.site-header, .site-footer {
+  width: 100%; padding-inline: max(4vw, 16px); background: #fff; color: #161b2e;
+  font-family: 'Plus Jakarta Sans', sans-serif; line-height: 1.5;
+}
+.site-header > nav, .site-footer > div { max-width: 1320px; margin-inline: auto; }
+.site-header a:focus-visible, .site-footer a:focus-visible { outline: 3px solid #908cff; outline-offset: 4px; border-radius: 4px; }
+
+.site-header > nav { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding-block: 22px; }
+.site-links { display: flex; align-items: center; gap: 24px; font-size: 14px; font-weight: 600; }
+.site-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.site-links [aria-current] { color: #4338ca; }
+.site-signin {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 45px; padding: 10px 22px;
+  border: 1px solid #d7d9e5; border-radius: 28px; font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.site-signin:hover { background: #eff0fa; }
+
+.site-footer { color: #565e73; font-size: 14px; }
+.site-footer > div {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px;
+  padding-block: 30px; border-top: 1px solid #e8e8ef;
+}
+.site-footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.site-footer a:hover { color: #161b2e; text-decoration: underline; text-underline-offset: 3px; }
+.site-footer .learning-site-brand { font-size: 16px; color: #161b2e; }
+.site-tagline { font-size: 13px; }
+.site-legal {
+  flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px;
+  padding-top: 16px; border-top: 1px solid #e8e8ef; font-size: 12.5px;
+}
+.site-legal nav { gap: 8px 18px; }
+
+@media (max-width: 760px) {
+  .site-header > nav { flex-wrap: wrap; gap: 6px 14px; padding-block: 16px 6px; }
+  .site-links { order: 3; width: 100%; justify-content: space-between; gap: 8px; }
+  .site-links a { padding-block: 10px; }
+  .site-signin { min-height: 44px; padding: 8px 14px; }
+  .site-footer > div { gap: 16px; padding-block: 24px; }
+  .site-footer > div > nav { width: 100%; }
+  .site-footer nav a { padding-block: 9px; }
+  .site-legal { flex-direction: column; }
+}
+/* Very narrow phones: let the menu slide rather than wrap or overflow the page. */
+@media (max-width: 370px) { .site-links { overflow-x: auto; white-space: nowrap; justify-content: flex-start; gap: 16px; } }
+@media print { .site-header, .site-footer { display: none; } }

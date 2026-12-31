@@ -36,8 +36,9 @@ export function LegalPage({
   related: { href: string; label: string }[];
 }) {
   return (
-    <div className="legal">
+    <>
       <MarketHeader />
+      <div className="legal">
       <main id="main">
         <header className="legal-head">
           <p className="legal-kicker">{kicker}</p>
@@ -96,7 +97,8 @@ export function LegalPage({
           </article>
         </div>
       </main>
+      </div>
       <MarketFooter />
-    </div>
+    </>
   );
 }
