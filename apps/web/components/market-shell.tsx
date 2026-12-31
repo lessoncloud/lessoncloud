@@ -45,7 +45,6 @@ export function MarketFooter() {
         <Link href="/pricing">Pricing</Link>
         <Link href="/contact">Contact us</Link>
         <Link href="/login">Sign in</Link>
-        <Link href="/workspace">Workspace</Link>
       </nav>
       <span>Learn through exploration.</span>
       <div className="public-site-legal">
