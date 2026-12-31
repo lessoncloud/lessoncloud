@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   base32, hashRecoveryCode, newRecoveryCodes, newSessionToken, newTotpSecret, readSessionToken, sealer, totp, totpStep,
 } from './crypto';
 import { csvCell } from './csv';
+import { PLATFORM_ACTIONS } from './format';
 import { clientIp, ipAllowed } from './ip';
 import { can } from './permissions';
 
@@ -61,7 +63,7 @@ test('the IP allow-list handles ranges and fails closed', () => {
 });
 
 test('moderators cannot reach accounts, access, announcements or audit', () => {
-  for (const permission of ['accounts.read', 'accounts.manage', 'team.manage', 'audit.read', 'workspaces.manage', 'announcements.manage'] as const)
+  for (const permission of ['accounts.read', 'accounts.manage', 'team.manage', 'audit.read', 'workspaces.manage', 'announcements.manage', 'pioneers.export'] as const)
     assert.equal(can('PlatformModerator', permission), false, permission);
   assert.equal(can('PlatformModerator', 'content.moderate'), true);
   assert.equal(can('SomethingElse', 'overview.read'), false);
@@ -78,4 +80,14 @@ test('an IPv4 visitor is recorded the plain way', () => {
   const from = (ip: string) => clientIp(new Headers({ 'x-forwarded-for': ip }));
   assert.equal(from('::ffff:203.0.113.7'), '203.0.113.7');
   assert.equal(from('2001:db8::1'), '2001:db8::1');
+});
+
+test('every action the portal records can be filtered in the audit log', () => {
+  const recorded = ['actions.ts', 'auth.ts', 'auth-actions.ts', 'passkeys.ts', '../app/api/audit/export/route.ts', '../app/api/pioneers/export/route.ts']
+    .flatMap((file) => readFileSync(new URL(`../server/${file}`, import.meta.url), 'utf8').match(/'platform\.[a-z_]+\.[a-z_]+'/g) ?? [])
+    .map((name) => name.slice(1, -1))
+    // Kinds of notification, not audit events.
+    .filter((name) => !['platform.announcement', 'platform.message'].includes(name));
+  assert.ok(recorded.length > 20);
+  assert.deepEqual([...new Set(recorded)].filter((name) => !PLATFORM_ACTIONS.includes(name)), []);
 });

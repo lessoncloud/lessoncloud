@@ -32,7 +32,8 @@ export default async function Page() {
         </Section>
         <Section title="Database" aside={<Badge tone="good">Working</Badge>}>
           <Facts items={[
-            ['Data', settings.database === 'prod' ? 'Production' : 'Staging'],
+            ['Data', settings.liveData ? 'Live' : 'Test'],
+            ['Gateway environment', settings.database],
             ['Answered in', `${count(s.database.ms)} ms`],
             ['Server version', s.database.version],
             ['Size', bytes(s.database.bytes)],

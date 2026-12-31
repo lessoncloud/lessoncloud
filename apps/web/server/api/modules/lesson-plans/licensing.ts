@@ -9,9 +9,31 @@ import {
   type LessonLicense,
   type LessonLicenseType,
 } from '@lessoncloud/types';
-import { ConflictError } from '../../lib/errors';
+import { gatewayQuery } from '@lessoncloud/db/db-gateway';
+import { ConflictError, ForbiddenError } from '../../lib/errors';
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const hash = (value: string) => `0x${createHash('sha256').update(value).digest('hex')}`;
+
+/**
+ * Refuses to make a lesson public after the LessonCloud team took it down, until they allow it. The
+ * newest such event on any version of the lesson decides (the admin portal's `STILL_TAKEN_DOWN`).
+ * Call it before anything is written.
+ */
+export async function assertPublishAllowed(planId: string) {
+  const [latest] = await gatewayQuery([
+    {
+      sql: `SELECT e.action FROM lesson_plan_releases r JOIN platform_events e ON e.target_id = r.id
+        WHERE r.plan_id = ? AND e.action IN ('platform.lesson.taken_down', 'platform.lesson.publish_allowed')
+        ORDER BY e.created_at DESC, e.id DESC LIMIT 1`,
+      params: [planId],
+    },
+  ]);
+  if (latest?.rows?.[0]?.[0] === 'platform.lesson.taken_down')
+    throw new ForbiddenError(
+      'The LessonCloud team took this lesson down, so it can’t be made public. You can still use it privately. To ask for a review, write to support@lessoncloud.app.',
+      'LESSON_TAKEN_DOWN',
+    );
+}
 
 /**
  * Called with the release locked, in the same transaction as its visibility change.

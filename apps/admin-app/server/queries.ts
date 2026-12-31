@@ -465,6 +465,46 @@ export function listLessons(search: Search) {
   );
 }
 
+/**
+ * A lesson is blocked while the newest of these two events on any of its versions is a take-down.
+ * The web app checks the same rule before publishing (`assertPublishAllowed` in lesson-plans/licensing.ts).
+ */
+export const LESSON_TAKEN_DOWN = 'platform.lesson.taken_down';
+export const LESSON_ALLOWED = 'platform.lesson.publish_allowed';
+export const TAKEN_DOWN_FROM = 'platform_events e JOIN lesson_plan_releases rel ON rel.id = e.target_id';
+export const STILL_TAKEN_DOWN = `e.action = '${LESSON_TAKEN_DOWN}' AND NOT EXISTS (
+  SELECT 1 FROM platform_events n JOIN lesson_plan_releases nr ON nr.id = n.target_id
+   WHERE nr.plan_id = rel.plan_id AND n.action IN ('${LESSON_TAKEN_DOWN}', '${LESSON_ALLOWED}')
+     AND (n.created_at > e.created_at OR (n.created_at = e.created_at AND n.id > e.id)))`;
+
+export function listTakenDown(search: Search) {
+  const where = new Where();
+  where.add(STILL_TAKEN_DOWN);
+  const q = param(search, 'q');
+  if (q) where.add("(JSON_UNQUOTE(JSON_EXTRACT(e.details, '$.title')) LIKE ? OR u.full_name LIKE ?)", like(q), like(q));
+  return paged(
+    {
+      select: 'e.target_id, e.details, e.created_at, rel.owner_id, u.full_name, a.full_name AS actor',
+      from: `${TAKEN_DOWN_FROM} LEFT JOIN users u ON u.id = rel.owner_id LEFT JOIN users a ON a.id = e.actor_id`,
+      where,
+      order: 'e.created_at DESC, e.id',
+      page: pageOf(search),
+    },
+    (row) => {
+      const details = json(row.details);
+      return {
+        id: str(row.target_id),
+        title: String(details.title ?? 'Untitled lesson'),
+        reason: String(details.reason ?? ''),
+        author: maybe(row.full_name) ?? 'Unknown',
+        authorId: str(row.owner_id),
+        by: maybe(row.actor),
+        at: isoOf(row.created_at),
+      };
+    },
+  );
+}
+
 // ---------------------------------------------------------------------- jobs
 
 export const JOB_STATUSES = ['queued', 'active', 'completed', 'failed', 'delayed'] as const;

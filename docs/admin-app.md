@@ -9,9 +9,9 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Overview | What needs attention, growth, AI job health | Yes | Yes |
 | Workspaces | Add an institution, invite people, suspend, restore | Yes | View only |
 | Accounts | Find people, add or remove credits, message, change plan or role, sign out, suspend, restore, give admin access | Yes | No |
-| Public lessons | Review and take down | Yes | Yes |
+| Public lessons | Review, take down, and allow a taken-down lesson to be public again | Yes | Yes |
 | Feedback | Read and resolve | Yes | Yes |
-| Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV | Yes | View only |
+| Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download |
 | Announcements | Send to and withdraw from people's notifications | Yes | No |
 | AI jobs | Retry, cancel, close stale jobs | Yes | Yes |
 | How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No |
@@ -24,7 +24,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 
 ## Run it locally
 
-`npm run dev` starts the web app and this portal together; the portal is on http://localhost:3001, and the web app's "Admin Panel" link opens it. `npm run dev:admin` starts only the portal. Both read the root `.env.local`. It uses whichever database `DB_GATEWAY_*` points to; the sidebar says which.
+`npm run dev` starts the web app and this portal together; the portal is on http://localhost:3001, and the web app's "Admin Panel" link opens it. `npm run dev:admin` starts only the portal. Both read the root `.env.local`. It uses whichever database `DB_GATEWAY_*` points to. The sidebar says Live data unless `ADMIN_TEST_DATA=true`.
 
 ## Deploy
 
@@ -38,6 +38,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
    | `PUBLIC_WEB_ORIGIN` | `https://lessoncloud.app` (the default in Vercel Production; http or localhost is refused there) |
    | `DB_GATEWAY_URL`, `DB_GATEWAY_ENV`, `DB_GATEWAY_SECRET` | same as the web app |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | same as the web app; leave out to turn Google sign-in off |
+   | `ADMIN_TEST_DATA` | leave unset. `true` only on a portal whose database holds no real people; the sidebar then says Test data instead of Live data |
    | `ADMIN_IP_ALLOWLIST` | optional, e.g. `203.0.113.7,198.51.100.0/24` |
    | `JWT_ACCESS_SECRET` | optional: the web app's own value, to offer "Continue as …" (below) |
 
@@ -79,5 +80,5 @@ Locally the cookie already reaches http://localhost:3001, because cookies ignore
 - Suspending or signing someone out ends their web session, but a web access token already issued works for up to 15 minutes.
 - **Credits:** added credits stay until used and are kept on top of the monthly allowance; if this month's top-up is still due, it is applied first. Removing never takes a balance below zero. The person is notified (and emailed) when credits are added, not when they are removed. Nobody can change their own credits, and every change keeps its reason in the audit log and in the account's credit history.
 - Someone on the admin team can't be suspended until their admin access is removed.
-- An author can publish a lesson again after it is taken down. Suspend the account if that matters.
+- Taking a lesson down covers all its public versions, takes back credits refilled for it, and stops its author making it public again until someone chooses **Allow publishing** (Public lessons > Taken down). A copy of the lesson is a new lesson and isn't blocked; suspend the account if that matters.
 - Invitations are links to send yourself; the platform has no outgoing email.

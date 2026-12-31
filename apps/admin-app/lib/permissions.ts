@@ -16,6 +16,7 @@ export type Permission =
   | 'feedback.manage'
   | 'pioneers.read'
   | 'pioneers.manage'
+  | 'pioneers.export'
   | 'announcements.manage'
   | 'emails.manage'
   | 'ai.read'

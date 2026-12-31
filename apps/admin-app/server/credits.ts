@@ -58,6 +58,47 @@ export function creditStatements(userId: string, change: number, eventId: string
   ];
 }
 
+/**
+ * A lesson left Discover: cancels its pending refills and takes released ones back, as the web app's
+ * `withdrawLessonRefills` does (`server/api/lib/lesson-refill.ts`). For use inside `commit`, with the
+ * ids of the lesson's pending and released refills.
+ */
+export function withdrawRefillStatements(userId: string, planId: string, refillIds: string[], eventId: string): GatewayStatement[] {
+  const refill = `credit_refills r JOIN (SELECT u.id, ${BALANCE} AS b FROM users u WHERE u.id = ?) h ON h.id = r.user_id
+    WHERE r.id = ? AND r.user_id = ? AND r.plan_id = ? AND r.status = 'released'`;
+  const params = (id: string) => [userId, id, userId, planId];
+  return [
+    sql('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]),
+    sql(
+      `UPDATE credit_refills SET status = 'cancelled', closed_at = UTC_TIMESTAMP(3) WHERE user_id = ? AND plan_id = ? AND status = 'pending' AND ${APPLIED}`,
+      [userId, planId, eventId],
+    ),
+    ...refillIds.flatMap((id) => [
+      // What the balance can't cover is owed, worked out from the balance before the take-back.
+      sql(
+        `INSERT INTO credit_debts (user_id, owed) SELECT r.user_id, r.amount - LEAST(h.b, r.amount) FROM ${refill} AND r.amount > h.b AND ${APPLIED}
+         ON DUPLICATE KEY UPDATE owed = owed + VALUES(owed)`,
+        [...params(id), eventId],
+      ),
+      sql(
+        `INSERT IGNORE INTO credit_transactions (user_id, event_key, event_type, delta, balance_after)
+         SELECT r.user_id, CONCAT('takeback:', r.id), 'adjustment', -CAST(LEAST(h.b, r.amount) AS SIGNED), h.b - LEAST(h.b, r.amount) FROM ${refill} AND ${APPLIED}`,
+        [...params(id), eventId],
+      ),
+      sql(
+        `UPDATE credit_refills SET status = 'taken_back', closed_at = UTC_TIMESTAMP(3)
+          WHERE id = ? AND user_id = ? AND plan_id = ? AND status = 'released' AND ${APPLIED}`,
+        [id, userId, planId, eventId],
+      ),
+    ]),
+    sql(
+      `UPDATE users u SET u.learning_profile = JSON_SET(COALESCE(u.learning_profile, JSON_OBJECT()), '$.freeCredits', ${BALANCE})
+       WHERE u.id = ? AND ${APPLIED}`,
+      [userId, eventId],
+    ),
+  ];
+}
+
 const LABELS: Record<string, string> = {
   ai: 'AI answer',
   task: 'Background AI task',

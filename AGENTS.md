@@ -225,6 +225,10 @@ when it stops being true. Never put secrets here.
 - **Admin account controls (since 2026-12-29):** the Accounts list has Add credits and Suspend/Restore on each row; the account page adds Remove
   credits, Message and the credit history. Ledger keys are `admin-grant:<eventId>` and `admin-remove:<eventId>`, written by
   `apps/admin-app/server/credits.ts`, which repeats the plan allowances of `apps/web/lib/free-credits.ts`: change both together.
+- **Lesson takedowns (since 2026-12-31):** the newest `platform.lesson.taken_down` or `platform.lesson.publish_allowed` event on a lesson's
+  versions decides whether it may be public. Every path that makes a lesson public must call `assertPublishAllowed` before writing. Takedowns
+  repeat the refill take-back of `lesson-refill.ts` in `apps/admin-app/server/credits.ts`: change both together. The admin sidebar says
+  Live data unless `ADMIN_TEST_DATA=true`, because the live site's gateway is named `staging`.
 - **Lesson editor panels (since 2026-12-29):** the user wants this editor flexible. The outline, slide list, slide options and assistant are resized,
   closed and reopened through `apps/web/lib/editor-panels.ts` and `<PanelHandle>`, and remembered in the browser; Focus closes them all.
   The slide gets the most room. Children of the scrolling middle column need `flex-shrink: 0`, or they are squashed and cut off with

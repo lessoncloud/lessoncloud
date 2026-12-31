@@ -4,11 +4,11 @@ import { z } from 'zod';
 import { hashRecoveryCode, newRecoveryCodes } from '@/lib/crypto';
 import { plural } from '@/lib/format';
 import { can, PLATFORM_ROLES, ROLE_LABEL } from '@/lib/permissions';
-import { BALANCE, creditStatements, MAX_CREDITS } from './credits';
+import { BALANCE, creditStatements, MAX_CREDITS, withdrawRefillStatements } from './credits';
 import { APPLIED, commit, eventStatement, maybe, read, sql, stamp, str, transaction, workspaceAudit } from './db';
 import { env } from './env';
 import { deletePasskey } from './passkeys';
-import { AUDIENCES, searchEverything, type Audience } from './queries';
+import { AUDIENCES, LESSON_ALLOWED, LESSON_TAKEN_DOWN, searchEverything, STILL_TAKEN_DOWN, TAKEN_DOWN_FROM, type Audience } from './queries';
 import { Refused, run, type Result } from './run';
 import { aiPrompt, checkPrompt, PROMPT_LIMIT } from '@lessoncloud/db/ai-prompts';
 import { keepBuiltIn, promptHash } from '@lessoncloud/db/ai-prompt-store';
@@ -276,31 +276,47 @@ export async function inviteMember(input: unknown): Promise<Result<{ link: strin
 
 // ------------------------------------------------------------------- content
 
+/** Takes every public version of the lesson down. Its author can't make it public again until allowLesson. */
 export async function takeDownLesson(input: unknown): Promise<Result> {
   return run({ permission: 'content.moderate', sensitive: true, schema: withReason }, input, async (me, data) => {
-    const [[lesson]] = await read(
+    const [[lesson], refills] = await read(
       sql(
-        `SELECT p.title, p.tenant_id, rel.owner_id FROM public_lesson_entries p LEFT JOIN lesson_plan_releases rel ON rel.id = p.id WHERE p.id = ?`,
+        `SELECT p.title, p.tenant_id, rel.owner_id, rel.plan_id FROM public_lesson_entries p LEFT JOIN lesson_plan_releases rel ON rel.id = p.id WHERE p.id = ?`,
         [data.id],
       ),
-  );
+      // Pending ones too: one may be released between this read and the change below.
+      sql(
+        `SELECT r.id, r.status FROM credit_refills r JOIN lesson_plan_releases rel ON rel.plan_id = r.plan_id AND rel.owner_id = r.user_id
+          WHERE rel.id = ? AND r.status IN ('pending', 'released')`,
+        [data.id],
+      ),
+    );
     if (!lesson) throw new Refused('This lesson is no longer public.');
     const tenantId = str(lesson.tenant_id);
+    const ownerId = str(lesson.owner_id);
+    const planId = str(lesson.plan_id);
+    const refilled = refills.some((row) => row.status === 'released');
     const done = await commit(
       {
         actorId: me.userId,
-        action: 'platform.lesson.taken_down',
+        action: LESSON_TAKEN_DOWN,
         targetId: data.id,
-        details: { title: str(lesson.title), reason: data.reason },
+        details: { title: str(lesson.title), reason: data.reason, planId },
       },
       { from: 'public_lesson_entries', where: 'id = ?', params: [data.id] },
       (event) => [
+        // A listing can outlive its lesson; then only the listing is left to remove.
+        ...(!planId ? [] : withdrawRefillStatements(ownerId, planId, refills.map((row) => str(row.id)), event)),
+        sql(
+          `DELETE FROM public_lesson_entries WHERE (id = ? OR id IN (SELECT rel.id FROM lesson_plan_releases rel WHERE rel.plan_id = ?)) AND ${APPLIED}`,
+          [data.id, planId, event],
+        ),
         sql(
           `UPDATE lesson_plan_releases SET visibility = 'private',
-              licensing = JSON_SET(licensing, '$.status', 'revoked', '$.intent', 'private', '$.revokedAt', ?) WHERE id = ? AND ${APPLIED}`,
-          [new Date().toISOString(), data.id, event],
+              licensing = JSON_SET(licensing, '$.status', 'revoked', '$.intent', 'private', '$.revokedAt', ?)
+            WHERE plan_id = ? AND visibility = 'public' AND ${APPLIED}`,
+          [new Date().toISOString(), planId, event],
         ),
-        sql(`DELETE FROM public_lesson_entries WHERE id = ? AND ${APPLIED}`, [data.id, event]),
         workspaceAudit(event, {
           tenantId,
           action: 'lesson.license_withdrawn',
@@ -308,28 +324,42 @@ export async function takeDownLesson(input: unknown): Promise<Result> {
           entityId: data.id,
           after: { visibility: 'private', reason: data.reason },
         }),
-        ...(lesson.owner_id
-          ? [
-              sql(
-                `INSERT INTO notifications (id, tenant_id, user_id, type, payload, created_at)
-                 SELECT ?, ?, ?, 'lesson.taken_down', ?, UTC_TIMESTAMP(3) FROM DUAL WHERE ${APPLIED}`,
-                [
-                  randomUUID(),
-                  tenantId,
-                  str(lesson.owner_id),
-                  JSON.stringify({
-                    title: `“${str(lesson.title)}” is no longer public`,
-                    body: `The LessonCloud team removed it from the public library. Reason: ${data.reason}`,
-                  }),
-                  event,
-                ],
-              ),
-            ]
-          : []),
+        tell(ownerId, 'lesson.taken_down', {
+          title: `“${str(lesson.title)}” is no longer public`,
+          body: `The LessonCloud team removed it from the public library, and it can’t be made public again without their approval. Reason: ${data.reason}${refilled ? ' The credits refilled for it were taken back.' : ''}`,
+        }, event),
       ],
     );
     if (!done) throw new Refused('This lesson is no longer public.');
     return { message: 'Lesson taken down. Its author was notified.' };
+  });
+}
+
+/** Lets the author of a taken-down lesson make it public again. It stays private until they do. */
+export async function allowLesson(input: unknown): Promise<Result> {
+  return run({ permission: 'content.moderate', sensitive: true, schema: withReason }, input, async (me, data) => {
+    const [[lesson]] = await read(
+      sql(
+        `SELECT rel.owner_id, rel.plan_id, JSON_UNQUOTE(JSON_EXTRACT(e.details, '$.title')) AS title
+           FROM ${TAKEN_DOWN_FROM} WHERE e.target_id = ? AND ${STILL_TAKEN_DOWN} LIMIT 1`,
+        [data.id],
+      ),
+    );
+    if (!lesson) throw new Refused('This lesson isn’t blocked.');
+    const title = str(lesson.title);
+    const done = await commit(
+      { actorId: me.userId, action: LESSON_ALLOWED, targetId: data.id, details: { title, reason: data.reason, planId: str(lesson.plan_id) } },
+      { from: TAKEN_DOWN_FROM, where: `e.target_id = ? AND ${STILL_TAKEN_DOWN}`, params: [data.id] },
+      (event) => [
+        tell(str(lesson.owner_id), 'lesson.publish_allowed', {
+          title: `You can publish “${title}” again`,
+          body: 'The LessonCloud team reviewed it. It stays private until you make it public.',
+          href: `/workspace/drafts/${str(lesson.plan_id)}`,
+        }, event),
+      ],
+    );
+    if (!done) throw new Refused('This lesson isn’t blocked.');
+    return { message: 'The author can publish it again, and was notified.' };
   });
 }
 
@@ -832,6 +862,11 @@ export async function removePioneer(input: unknown): Promise<Result> {
     await sendTemplateEmail('pioneer_removed', { userId: data.id });
     return { message: 'Pioneer status removed.' };
   });
+}
+
+/** Confirms who is asking before the teaching profiles are downloaded (app/api/pioneers/export). */
+export async function prepareProfileExport(): Promise<Result> {
+  return run({ permission: 'pioneers.export', sensitive: true, schema: z.undefined(), refresh: false }, undefined, async () => undefined);
 }
 
 // ------------------------------------------------- email templates

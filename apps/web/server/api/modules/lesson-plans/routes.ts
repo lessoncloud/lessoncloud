@@ -2,7 +2,7 @@ import { teamRoutes } from './teams';
 import { redirectModel } from '../learning-agent/model-storage';
 import { isScene, sendScene } from '../learning-agent/scenes';
 import { isPicture, sendPicture } from '../learning-agent/pictures';
-import { changeLessonAudience } from './licensing';
+import { assertPublishAllowed, changeLessonAudience } from './licensing';
 import { lessonLicenseTypeSchema } from '@lessoncloud/types';
 import { sendAssetContent } from '../content/routes';
 import { sendPrivateFile } from '../../lib/private-files';
@@ -684,6 +684,7 @@ export async function lessonPlanRoutes(
       throw new ValidationError(
         'Confirm or remove proposed annotation positions in the lesson before publishing.',
       );
+    if (visibility === 'public') await assertPublishAllowed(id);
     const release = await withTenant(p.tenantId, async (db) => {
       const plan = await ownedPlan(db, p, id);
       if (plan.revision !== input.revision || plan.revision !== before.revision)

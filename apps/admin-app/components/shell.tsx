@@ -47,7 +47,7 @@ const NAV: { title: string; items: Item[] }[] = [
   },
 ];
 
-export function Shell({ name, role, database, webOrigin, children }: { name: string; role: PlatformRole; database: 'prod' | 'staging'; webOrigin: string; children: ReactNode }) {
+export function Shell({ name, role, liveData, webOrigin, children }: { name: string; role: PlatformRole; liveData: boolean; webOrigin: string; children: ReactNode }) {
   const pathname = usePathname();
   const [menu, setMenu] = useState(false);
   const [finding, setFinding] = useState(false);
@@ -90,8 +90,8 @@ export function Shell({ name, role, database, webOrigin, children }: { name: str
           <img src="/logo/lessoncloud-mark-dark.svg" alt="" width={30} height={30} />
           <span className="text-base font-bold">LessonCloud Admin</span>
         </div>
-        <p className={clsx('mb-4 rounded-control px-3 py-2 text-xs font-semibold', database === 'prod' ? 'bg-[#4a2520] text-[#ffc9c1]' : 'bg-night-raised text-[#c3c7d6]')}>
-          {database === 'prod' ? 'Live data. Changes affect real people.' : 'Staging data'}
+        <p className={clsx('mb-4 rounded-control px-3 py-2 text-xs font-semibold', liveData ? 'bg-[#4a2520] text-[#ffc9c1]' : 'bg-night-raised text-[#c3c7d6]')}>
+          {liveData ? 'Live data. Changes affect real people.' : 'Test data'}
         </p>
         <nav aria-label="Main" className="grid gap-5">
           {NAV.map((group) => {
