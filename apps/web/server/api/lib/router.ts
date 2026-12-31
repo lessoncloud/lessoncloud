@@ -84,6 +84,8 @@ export interface ApiRequest {
   readonly signal: AbortSignal;
   readonly log: ApiLogger;
   principal?: AuthPrincipal;
+  /** Signed in, but the account is closed until a parent or guardian agrees; set by `optionalAuth`. */
+  consentClosed?: boolean;
   parts(): AsyncIterable<MultipartPart>;
   file(options?: {
     limits?: { fileSize?: number; files?: number };
@@ -156,6 +158,8 @@ export interface ApiApp {
   };
   authenticate: (request: ApiRequest) => Promise<void>;
   optionalAuth: (request: ApiRequest) => Promise<void>;
+  /** Like `authenticate`, but lets in a student whose parent or guardian hasn't agreed. */
+  authenticateWaiting: (request: ApiRequest) => Promise<void>;
   requirePermission: (permission: Permission) => (request: ApiRequest) => Promise<void>;
   signAccessToken: (payload: AccessTokenPayload) => string;
   signOnboardingToken: (identity: {
@@ -629,6 +633,9 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
       optionalAuth: async () => {
         throw new Error('authPlugin not registered');
       },
+      authenticateWaiting: async () => {
+        throw new Error('authPlugin not registered');
+      },
       requirePermission: () => async () => {
         throw new Error('authPlugin not registered');
       },
@@ -668,6 +675,7 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
         // Share decorated auth methods from the parent app down into plugin child scopes.
         childApp.authenticate = scopedApp.authenticate;
         childApp.optionalAuth = scopedApp.optionalAuth;
+        childApp.authenticateWaiting = scopedApp.authenticateWaiting;
         childApp.requirePermission = scopedApp.requirePermission;
         childApp.signAccessToken = scopedApp.signAccessToken;
         childApp.signOnboardingToken = scopedApp.signOnboardingToken;
@@ -676,6 +684,7 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
         // Re-sync auth methods onto current app if plugin acted as a decorator provider (authPlugin).
         scopedApp.authenticate = childApp.authenticate;
         scopedApp.optionalAuth = childApp.optionalAuth;
+        scopedApp.authenticateWaiting = childApp.authenticateWaiting;
         scopedApp.requirePermission = childApp.requirePermission;
         scopedApp.signAccessToken = childApp.signAccessToken;
         scopedApp.signOnboardingToken = childApp.signOnboardingToken;

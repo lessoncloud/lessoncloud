@@ -6,6 +6,8 @@ export const inviteUserSchema = z.object({
   email: z.string().email().max(254).toLowerCase(),
   fullName: z.string().min(2).max(120),
   role: roleSchema,
+  /** For students: the institution has the consent of a parent or guardian of anyone under 18. */
+  consentConfirmed: z.boolean().optional(),
 });
 export type InviteUserInput = z.infer<typeof inviteUserSchema>;
 

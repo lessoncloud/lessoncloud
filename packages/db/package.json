@@ -16,6 +16,7 @@
     "./email-template-store": "./src/email-template-store.ts",
     "./team-alerts": "./src/team-alerts.ts",
     "./privacy": "./src/privacy.ts",
+    "./guardian-consent": "./src/guardian-consent.ts",
     "./content-reports": "./src/content-reports.ts",
     "./admin-approvals": "./src/admin-approvals.ts",
     "./audit-copy": "./src/audit-copy.ts",

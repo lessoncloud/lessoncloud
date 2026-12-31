@@ -1191,3 +1191,28 @@ model AdminApproval {
   @@index([action, subject], map: "ix_approval_subject")
   @@map("admin_approvals")
 }
+
+/// Consent for students under 18 (migration 19). Read and written with raw SQL.
+model GuardianConsent {
+  id             String    @id @db.Char(36)
+  tenantId       String    @map("tenant_id") @db.Char(36)
+  userId         String?   @unique(map: "uq_consent_user") @map("user_id") @db.Char(36)
+  inviteId       String?   @unique(map: "uq_consent_invite") @map("invite_id") @db.Char(36)
+  route          String    @db.VarChar(20)
+  status         String    @default("waiting") @db.VarChar(20)
+  guardianEmail  String?   @map("guardian_email") @db.VarChar(254)
+  guardianName   String?   @map("guardian_name") @db.VarChar(120)
+  relationship   String?   @db.VarChar(20)
+  tokenHash      String?   @unique(map: "uq_consent_token") @map("token_hash") @db.Char(64)
+  tokenExpiresAt DateTime? @map("token_expires_at")
+  emailsSent     Int       @default(0) @map("emails_sent")
+  lastEmailAt    DateTime? @map("last_email_at")
+  confirmedBy    String?   @map("confirmed_by") @db.Char(36)
+  note           String?   @db.VarChar(500)
+  termsVersion   String?   @map("terms_version") @db.VarChar(20)
+  requestedAt    DateTime  @map("requested_at")
+  decidedAt      DateTime? @map("decided_at")
+
+  @@index([status, requestedAt], map: "ix_consent_list")
+  @@map("guardian_consents")
+}

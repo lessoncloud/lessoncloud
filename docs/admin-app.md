@@ -12,6 +12,7 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Plans | Requests for a paid plan, plans that end soon, everyone on a paid plan; activate, renew, set an end date | Yes | No | No |
 | Reports | What people reported about public lessons, simulations and 3D models; take down or dismiss | Yes | Yes | No |
 | Public content | Public lessons and simulations: review, take down, and allow again | Yes | Yes | No |
+| Student consent | See and record a parent's or guardian's consent for students under 18 | Yes | No | No |
 | Privacy requests | Track requests about personal data and their deadlines, download a person's data, close an account | Yes | No | No |
 | Feedback | Read and resolve | Yes | Yes | Yes |
 | Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download | No |
@@ -124,6 +125,14 @@ Three changes wait on *Approvals* until another administrator approves them (tab
 - putting a saved AI prompt version in use (going back to the built-in text is immediate, so a bad prompt can be undone)
 
 Nobody approves their own request or credits for themselves. A request runs out after 7 days, and one per person, prompt or announcement can wait at a time. Approving makes the change in the same transaction; the audit log records it under the person who asked, with `approvedBy`. It is refused if the person who asked is no longer an administrator, or if the prompt in use has changed since. The other administrators are emailed (*Second approval* under Emails). The code is `server/approvals.ts`; it takes two administrators who can sign in.
+
+## Student consent
+
+Needs migration 19; until then students aged 13 to 17 can't sign up. Sign-up asks students for an age group. Under 13 is refused. From 13 to 17 the account is made but stays closed until a parent or guardian agrees on `/guardian`, opened from an emailed link that works for 30 days. They can withdraw there later, which closes the account again. An institution confirms consent when it invites a student, and that account opens straight away.
+
+*Student consent* lists who is waiting, who agreed and who refused or withdrew. On the person's account, *Record consent* is for consent that arrived another way, such as a signed form (say how it was checked), and *Withdraw consent* is for requests that come by email. Both ask for a passkey or code. A refusal or withdrawal alerts administrators and deletes nothing: close the account through a privacy request if its data should go.
+
+Every answer is also an audit event without names or addresses, so the proof stays after an account is erased. The emailed link shows that someone with that address agreed, not that they are the parent or an adult.
 
 ## Privacy requests
 

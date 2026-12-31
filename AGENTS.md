@@ -266,3 +266,7 @@ when it stops being true. Never put secrets here.
 - **Protected audit copy (since 2026-12-31):** a trigger copies `platform_events` to the database `lc_audit`, which `lc_stage_rw` may only read (migration 18, checked by
   `packages/db/src/audit-copy.ts`). Never update or delete `platform_events` rows, except failed sign-ins, unsent alerts and `eraseStatements`; anything else raises an alert.
   A new details key that holds a name, email or free text goes in the migration's list and in `KEPT` together. A new page that shows one person's data calls `recordView`.
+- **Student consent (since 2026-12-31):** students aged 13 to 17 sign up but stay closed until a parent or guardian agrees through an emailed link (`/guardian`);
+  institutions confirm it when they invite a Learner. Records are in `guardian_consents` (migration 19, `packages/db/src/guardian-consent.ts`).
+  `learning_profile.guardianConsent` repeats the status for the sign-in check: write both together, and never drop that key from a profile. A closed account
+  gets 403 `GUARDIAN_CONSENT_REQUIRED` everywhere except routes using `authenticateWaiting`. Accounts made before this were not asked and still work.

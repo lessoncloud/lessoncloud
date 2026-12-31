@@ -53,6 +53,12 @@ export const ALERTS = {
     message: 'A public lesson, simulation or 3D model was reported. Review it, starting with anything unsafe for students.',
     path: '/reports',
   },
+  consent_stopped: {
+    quietHours: 3,
+    title: 'A parent or guardian refused or withdrew consent',
+    message: 'A student’s account is closed because their parent or guardian said no. Decide whether to delete the account’s data.',
+    path: '/consents?show=stopped',
+  },
   plan_requested: {
     quietHours: 3,
     title: 'Someone asked for a paid plan',

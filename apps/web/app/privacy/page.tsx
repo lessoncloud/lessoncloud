@@ -54,6 +54,13 @@ const sections: LegalSection[] = [
             </td>
           </tr>
           <tr>
+            <td>Students under 18</td>
+            <td>
+              Your age group, and your parent’s or guardian’s name, email address, relationship to you, and whether and
+              when they agreed. If your institution invited you, who there confirmed that consent was given.
+            </td>
+          </tr>
+          <tr>
             <td>Workspace</td>
             <td>The workspaces and teams you belong to, your role in each, and invitations.</td>
           </tr>
@@ -234,6 +241,11 @@ const sections: LegalSection[] = [
             for obtaining that consent.
           </li>
           <li>
+            When a student aged 13 to 17 creates an account, we email the parent or guardian they name. The account stays
+            closed until that person agrees. They can withdraw their consent at any time with the link in our email; the
+            account then closes, and they can ask us to delete its data.
+          </li>
+          <li>
             We don’t track children’s behaviour across sites, show them targeted advertising, or use their data in ways
             likely to harm their well-being.
           </li>
@@ -328,6 +340,10 @@ const sections: LegalSection[] = [
         </p>
         <h3>Change log</h3>
         <ul>
+          <li>
+            Version 1.2, 31 December 2026. Explained how a parent or guardian gives and withdraws consent, and what we
+            keep about it.
+          </li>
           <li>Version 1.1, 28 December 2026. Added Academy workshop hosting, participation and certificates.</li>
           <li>Version 1.0, 27 December 2026: first published.</li>
         </ul>

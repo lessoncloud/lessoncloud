@@ -20,6 +20,8 @@ import {
   type TenantUserSummary,
 } from '@lessoncloud/types';
 
+import { consentReady, schoolConfirmed } from '@lessoncloud/db/guardian-consent';
+import { TERMS_VERSION } from '@/lib/legal';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
 import { generateInviteToken, revokeSessionsForUser } from '../auth/sessions';
 
@@ -135,9 +137,12 @@ export function createUsersService(): UsersService {
 
   async function invite(
     principal: AuthPrincipal,
-    input: { email: string; fullName: string; role: Role },
+    input: { email: string; fullName: string; role: Role; consentConfirmed?: boolean | undefined },
   ): Promise<{ id: string; email: string; role: Role; expiresAt: string; token: string }> {
     assertMayAssignRole(principal, input.role);
+    const student = input.role === 'Learner';
+    if (student && !input.consentConfirmed)
+      throw new ConflictError('Confirm that you have the consent of a parent or guardian if this student is under 18.', 'CONSENT_NOT_CONFIRMED');
 
     const { token, tokenHash } = generateInviteToken(principal.tenantId);
     const expiresAt = new Date(Date.now() + INVITE_TTL_SECONDS * 1000);
@@ -182,13 +187,20 @@ export function createUsersService(): UsersService {
           entityId: row.id,
           actorId: principal.userId,
           actorLabel,
-          afterState: { email: row.email, role: row.role, expiresAt: expiresAt.toISOString() },
+          afterState: {
+            email: row.email,
+            role: row.role,
+            expiresAt: expiresAt.toISOString(),
+            ...(student ? { consentConfirmed: true } : {}),
+          },
         },
         db,
       );
 
       return row;
     });
+    if (student && (await consentReady()))
+      await schoolConfirmed({ id: created.id, tenantId: principal.tenantId, invitedBy: principal.userId }, TERMS_VERSION);
 
     return {
       id: created.id,

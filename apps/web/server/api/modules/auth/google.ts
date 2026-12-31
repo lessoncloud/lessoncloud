@@ -20,7 +20,7 @@
 import { FREE_CREDITS } from '../../../../lib/free-credits';
 import { googlePhoto, profilePhoto } from './google-photo';
 import { personalWorkspaceName } from '@/lib/workspace-name';
-import type { WorkspaceInput } from './workspace-profile';
+import { ageProfile, type WorkspaceInput } from './workspace-profile';
 import { randomUUID } from 'node:crypto';
 
 import { ensureRole, recordAudit, withPlatform, withTenant } from '@lessoncloud/db';
@@ -286,6 +286,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
             subjects: input.subjects,
             goal: input.goal,
             language: 'en',
+            ...ageProfile(input),
             ...(identity.avatarUrl ? { googlePhoto: identity.avatarUrl } : {}),
           },
           status: 'active',
@@ -308,6 +309,7 @@ export function createGoogleSsoService(deps: GoogleSsoDeps): GoogleSsoService {
             persona: input.persona,
             via: 'google_sso',
             termsVersion: input.termsVersion ?? null,
+            ...ageProfile(input),
           },
         },
         db,

@@ -64,6 +64,8 @@ const ACADEMY: EmailVariable = { key: 'academyUrl', label: 'Academy link', sampl
 const CODE: EmailVariable = { key: 'code', label: 'Six-digit code', sample: '482913' };
 const LESSON: EmailVariable = { key: 'lessonTitle', label: 'Lesson title', sample: 'How seeds sprout' };
 const LESSON_URL: EmailVariable = { key: 'lessonUrl', label: 'Lesson link', sample: 'https://lessoncloud.app/workspace/lessons/1' };
+const STUDENT: EmailVariable = { key: 'studentName', label: 'Student’s name', sample: 'Riya Das' };
+const CONSENT_URL: EmailVariable = { key: 'consentUrl', label: 'Permission page link', sample: 'https://lessoncloud.app/guardian' };
 const CREDITS: EmailVariable = { key: 'credits', label: 'Credits', sample: '2,400' };
 const PLAN: EmailVariable = { key: 'plan', label: 'Plan', sample: 'Plus' };
 const END_DATE: EmailVariable = { key: 'endDate', label: 'End date', sample: '31 Jan 2027' };
@@ -484,6 +486,55 @@ Day 1 is open now. Your host releases Day 2 when the group is ready.`,
 
 An attendee has completed **{{workshopName}}**, so {{credits}} hosting credits are now in your account.`,
     button: { label: 'See your workshops', url: '{{academyUrl}}/workshops#host' },
+  },
+  // --------------------------------------------------------- guardian consent
+  {
+    key: 'guardian_request',
+    group: 'Account',
+    name: 'Parent or guardian: consent request',
+    trigger: 'A student aged 13 to 17 signs up and gives a parent’s or guardian’s email.',
+    variables: [STUDENT, CONSENT_URL],
+    subject: '{{studentName}} needs your permission to use LessonCloud',
+    heading: 'Your permission is needed',
+    body: `Hello,
+
+**{{studentName}}** signed up for LessonCloud, a website for studying lessons, 3D models and simulations, and gave us your email as their parent or guardian.
+
+They are under 18, so they can’t use their account until you agree. The page below explains what we collect, and lets you say yes or no. The link works for 30 days.
+
+**Don’t know this person?** Choose No on the page, or ignore this email. The account stays closed.`,
+    button: { label: 'Review the request', url: '{{consentUrl}}' },
+    note: 'Questions? Just reply to this email.',
+    required: true,
+  },
+  {
+    key: 'guardian_receipt',
+    group: 'Account',
+    name: 'Parent or guardian: consent recorded',
+    trigger: 'A parent or guardian agrees to a student using LessonCloud.',
+    variables: [NAME, STUDENT, CONSENT_URL],
+    subject: 'You gave permission for {{studentName}} to use LessonCloud',
+    heading: 'Your permission is recorded',
+    body: `Hi {{firstName}},
+
+You agreed that **{{studentName}}** can use LessonCloud. Please keep this email: the link below lets you withdraw your permission at any time.
+
+To see, correct or delete their data, reply to this email.`,
+    button: { label: 'Manage your permission', url: '{{consentUrl}}' },
+    required: true,
+  },
+  {
+    key: 'guardian_approved',
+    group: 'Account',
+    name: 'Student: account is open',
+    trigger: 'A student’s parent or guardian agrees, so the account opens.',
+    variables: [NAME, APP],
+    subject: 'Your LessonCloud account is ready',
+    heading: 'You’re all set',
+    body: `Hi {{firstName}},
+
+Your parent or guardian agreed, so your LessonCloud account is open. Study a lesson, explore a 3D model or ask Leo a question.`,
+    button: { label: 'Open LessonCloud', url: '{{appUrl}}/workspace' },
   },
   // ------------------------------------------------------------------ privacy
   {

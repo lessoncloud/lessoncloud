@@ -106,6 +106,8 @@ export interface AuthPrincipal {
   readonly authMethod: 'jwt' | 'apikey';
   readonly apiKeyId?: string;
   readonly isSuperAdmin: boolean;
+  /** Set only where a closed student account is let in: why it is closed. */
+  readonly consent?: 'waiting' | 'refused' | 'withdrawn';
   /** Viewer-role tokens are restricted to idempotent reads (§3.6). */
   readonly readOnly: boolean;
   /** Convenience fields for audit labels and UI headers. */

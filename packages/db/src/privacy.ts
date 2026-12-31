@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { approvalsReady } from './admin-approvals';
 import { reportsReady } from './content-reports';
+import { consentReady } from './guardian-consent';
 import { gatewayQuery, type GatewayParam, type GatewayStatement } from './db-gateway';
 
 /** What the privacy policy promises, in days from receiving the request. */
@@ -74,7 +75,7 @@ interface Person {
 /** `text` as it appears inside a JSON string. */
 const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
 
-function eraseStatements(p: Person, reports: boolean, approvals: boolean): GatewayStatement[] {
+function eraseStatements(p: Person, reports: boolean, approvals: boolean, consents: boolean): GatewayStatement[] {
   const me = [p.id];
   // A one-word name can be an ordinary word in a lesson, so only fuller names are replaced in texts.
   const fullName = p.name.length >= 6 && /\s/.test(p.name.trim());
@@ -178,6 +179,9 @@ function eraseStatements(p: Person, reports: boolean, approvals: boolean): Gatew
           sql('UPDATE content_reports SET title = NULL, link = NULL, details = NULL WHERE owner_id = ?', me),
         ]
       : []),
+
+    // Their parent's or guardian's details. That consent was given, and when, stays in platform_events.
+    ...(consents ? [mine('guardian_consents', 'user_id')] : []),
 
     // Credits asked for them: that it happened stays, not what was written about them.
     ...(approvals
@@ -288,8 +292,8 @@ export async function eraseRequest(id: string, detachModel: (sourceId: string) =
   for (const [model] of (models?.rows ?? []) as string[][]) await detachModel(model!);
 
   // One transaction per account, so a large one can't hold up or undo another.
-  const [reports, approvals] = await Promise.all([reportsReady(), approvalsReady()]);
-  for (const person of persons) await gatewayQuery(eraseStatements(person, reports, approvals), { transaction: true });
+  const [reports, approvals, consents] = await Promise.all([reportsReady(), approvalsReady(), consentReady()]);
+  for (const person of persons) await gatewayQuery(eraseStatements(person, reports, approvals, consents), { transaction: true });
   const [closed] = await gatewayQuery(
     [
       sql(

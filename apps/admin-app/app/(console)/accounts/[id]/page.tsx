@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AddCredits, RemoveCredits, SuspendOrRestore } from '@/components/account-actions';
 import { ActionButton, REASON } from '@/components/actions';
+import { ConsentStatus, RecordConsent, WithdrawConsent } from '@/components/consent';
 import { ChangePlan, planLabel, RenewPlan } from '@/components/plan-actions';
 import { PrivacyRequestButton } from '@/components/privacy-request';
 import { Badge, Facts, PageHead, Section, Status, roleName } from '@/components/ui';
@@ -11,6 +12,7 @@ import { can, PLATFORM_ROLES, ROLE_ABOUT, ROLE_LABEL, type PlatformRole } from '
 import { changeMemberRole, grantAccess, messageAccount, signOutAccount } from '@/server/actions';
 import { recordView } from '@/server/audit';
 import { secured } from '@/server/auth';
+import { consentOf } from '@/server/consents';
 import { getAccount } from '@/server/queries';
 
 export const metadata = { title: 'Account' };
@@ -25,6 +27,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const manage = can(me.role, 'accounts.manage');
   const access = can(me.role, 'team.manage');
   const plans = can(me.role, 'plans.manage');
+  const consent = can(me.role, 'privacy.manage') ? await consentOf(a.id) : null;
   return (
     <>
       <PageHead
@@ -89,6 +92,25 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             </div>
           ) : <p className="text-ink-dim">No credit history yet.</p>}
         </Section>
+        {consent && (
+          <Section title="Consent of a parent or guardian" aside={!self && !a.erased && <div className="flex flex-wrap gap-2">{consent.status !== 'given' && <RecordConsent id={id} name={a.name} />}{consent.status === 'given' && <WithdrawConsent id={id} name={a.name} />}</div>}>
+            {consent.status === 'none' ? (
+              <p className="text-ink-dim">No record. This student joined before LessonCloud asked for an age.</p>
+            ) : (
+              <Facts
+                items={[
+                  ['Status', <ConsentStatus key="s" value={consent.status} />],
+                  ['Given by', consent.by],
+                  ['Email', consent.email ?? 'Not recorded'],
+                  ['Asked', dateOnly(consent.requestedAt)],
+                  ['Answered', consent.decidedAt ? dateOnly(consent.decidedAt) : 'Not yet'],
+                  ['Terms version', consent.termsVersion ?? 'Not recorded'],
+                  ...(consent.note ? ([['How it was checked', consent.note]] as [string, string][]) : []),
+                ]}
+              />
+            )}
+          </Section>
+        )}
         {a.others.length > 0 && (
           <Section title="Other accounts with this email">
             <ul className="-my-2 divide-y divide-line">

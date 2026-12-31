@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { StudentConsent } from '../../../../components/student-consent';
 import { InstitutionMembers } from '../../../../components/institution-members';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../../../../lib/api';
@@ -113,7 +114,7 @@ export default function Page() {
                       void work(async () => {
                         const r = await apiFetch<{ invite: { token: string } }>('/users/invite', {
                           method: 'POST',
-                          body: { email, fullName, role },
+                          body: { email, fullName, role, ...(role === 'Learner' ? { consentConfirmed: true } : {}) },
                         });
                         await client.invalidateQueries({
                           queryKey: ['institution-invites'],
@@ -162,6 +163,7 @@ export default function Page() {
                         <option value="Creator">Educator · authoring access</option>
                       </select>
                     </label>
+                    {role === 'Learner' && <StudentConsent key={link} />}
                     <button
                       className={action}
                       disabled={busy || !email || fullName.trim().length < 2}
