@@ -158,7 +158,7 @@ when it stops being true. Never put secrets here.
   refusal signs them out.
 - **Terms, Privacy and Credits (since 2026-12-27):** public pages `/terms`, `/privacy` (India's DPDP Act
   2023; minimum age 13, under-18s need parent/guardian or school consent) and `/credits` (Sketchfab thanks,
-  "3D models provided by Sketchfab", no implied partnership), built on `apps/web/components/legal/`. The
+  "", no implied partnership), built on `apps/web/components/legal/`. The
   version is `TERMS_VERSION` in `apps/web/lib/legal.ts`; sign-up (`/auth/individuals`, `/auth/learners`,
   `/auth/google/complete`) refuses without the current version ticked (`TERMS_REQUIRED`) and records it in
   the audit log. Login has no checkbox. Plan, refill and Pioneer numbers on `/terms` come from the code
