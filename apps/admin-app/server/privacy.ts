@@ -111,6 +111,7 @@ const PARTS: { name: string; text: string }[] = [
   { name: 'filesModelsAndPictures', text: `SELECT title, mime, status, created_at FROM learning_sources WHERE owner_id = ? ORDER BY created_at, id` },
   { name: 'folders', text: `SELECT title, created_at FROM learning_folders WHERE owner_id = ? ORDER BY created_at, id` },
   { name: 'feedback', text: `SELECT kind, rating, message, answers, page, reply, created_at FROM feedback WHERE user_id = ? ORDER BY created_at, id` },
+  { name: 'contactMessages', text: `SELECT message, answers, page, created_at FROM feedback WHERE feature = 'contact' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(answers, '$.email'))) = (SELECT LOWER(email) FROM users WHERE id = ?) ORDER BY created_at, id` },
   { name: 'feedbackSent', text: `SELECT JSON_UNQUOTE(JSON_EXTRACT(after_state, '$.mood')) AS mood, JSON_UNQUOTE(JSON_EXTRACT(after_state, '$.message')) AS message, JSON_UNQUOTE(JSON_EXTRACT(after_state, '$.page')) AS page, created_at FROM audit_logs WHERE actor_id = ? AND action = 'feedback.submitted' ORDER BY created_at, id` },
   { name: 'feedbackReplies', text: `SELECT m.body AS reply, m.created_at FROM feedback_messages m JOIN audit_logs f ON f.id = m.feedback_id AND f.action = 'feedback.submitted' WHERE f.actor_id = ? AND m.kind = 'reply' ORDER BY m.created_at, m.id` },
   { name: 'guardianConsent', text: `SELECT route, status, guardian_name, guardian_email, relationship, terms_version, requested_at, decided_at FROM guardian_consents WHERE user_id = ? ORDER BY id` },

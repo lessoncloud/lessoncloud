@@ -232,7 +232,7 @@ when it stops being true. Never put secrets here.
   daily job adds its name to `failed` when it fails.
 - **Privacy requests (since 2026-12-31):** admin `/privacy` (table from migration 15); erasure is `packages/db/src/privacy.ts`, run by the daily job 14 days
   after an administrator schedules it. A new table or column that holds personal data must be added to `eraseStatements` there and to `PARTS` in
-  `apps/admin-app/server/privacy.ts`. By the user's decision, an erased person's public lessons leave the public list and stay stored without the
+  `apps/admin-app/server/privacy.ts`. Contact page messages (`feedback` rows with `feature='contact'`) have no account id and are matched by email. By the user's decision, an erased person's public lessons leave the public list and stay stored without the
   author's identity; product text and emails don't mention it, and must not claim that every lesson is deleted. The `users` row stays, anonymised.
 - **Lesson takedowns (since 2026-12-31):** the newest `platform.lesson.taken_down` or `platform.lesson.publish_allowed` event on a lesson's
   versions decides whether it may be public. Every path that makes a lesson public must call `assertPublishAllowed` before writing. Takedowns

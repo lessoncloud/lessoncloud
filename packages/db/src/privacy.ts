@@ -166,6 +166,8 @@ function eraseStatements(p: Person, reports: boolean, approvals: boolean, consen
 
     // Profile, messages and feedback.
     ...['notifications', 'user_preferences', 'teacher_profiles', 'feedback', 'user_roles'].map((t) => mine(t, 'user_id')),
+    // Messages from the public Contact page carry the address the sender typed, never an account.
+    sql(`DELETE FROM feedback WHERE feature = 'contact' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(answers, '$.email'))) = LOWER(?)`, [p.email]),
     // The row holds the Pioneer number, which must not be given out again.
     sql(`UPDATE pioneers SET status = 'removed', motivation = '', decision_note = NULL, plus_until = NULL WHERE user_id = ?`, me),
     sql(`UPDATE subscriptions SET status = 'cancelled', provider_subscription_id = NULL WHERE user_id = ?`, me),
