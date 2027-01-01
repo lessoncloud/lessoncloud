@@ -87,15 +87,20 @@ export const EMAIL_TEMPLATES: readonly EmailTemplateDef[] = [
     trigger: 'Sent once by the team to say thank you. Nothing sends it by itself.',
     variables: [NAME, APP],
     subject: 'Happy New Year, and thank you',
-    heading: 'Thank you for being here.',
-    banner: { path: '/new-year/email-banner-v1.gif', alt: 'Happy New Year 2027', height: 300 },
+    heading: 'You bring our values to life.',
+    banner: { path: '/new-year/email-banner-v2.jpg', alt: 'Happy New Year 2027. Thank you for a curious year.', height: 320 },
     body: `Hi {{firstName}},
 
-Before 2027 gets busy, we want to say **thank you**.
+As a new year begins, we want to say **thank you**. Three values guide LessonCloud, and it is people like you who make them real.
 
-LessonCloud is still young, and you joined us early. Every lesson made, every model turned around and every note about what didn’t work helps us make it better.
+**Curiosity comes first.**
+Thank you for every question, and for every model turned around to find the answer.
 
-We believe some things are easier to understand when you can turn them, look closer and ask why. Thank you for believing it with us.
+**Teach in familiar words.**
+Thank you for helping ideas make sense in words the class knows.
+
+**Educators have the final say.**
+Thank you for every draft checked, corrected and made better.
 
 We wish you a year of good health, curious questions and some well-earned rest.
 

@@ -13,7 +13,7 @@ test('every email renders with its sample values and leaves nothing unfilled', (
 
 test('a banner shows only where a template has one, and its picture exists', () => {
   const wish = emailTemplate('new_year_2027')!;
-  assert.match(renderEmail(wish, sampleValues(wish)).html, /email-banner-v1\.gif" width="560"[^>]*alt="Happy New Year 2027"/);
+  assert.match(renderEmail(wish, sampleValues(wish)).html, /email-banner-v2\.jpg" width="560"[^>]*alt="Happy New Year 2027\. Thank you/);
   assert.doesNotMatch(renderEmail(emailTemplate('welcome')!, {}).html, /width="560"/);
   for (const def of EMAIL_TEMPLATES) if (def.banner) assert.ok(existsSync(new URL(`../../../apps/web/public${def.banner.path}`, import.meta.url)), def.key);
 });
