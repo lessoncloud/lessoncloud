@@ -3,51 +3,73 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, BookOpen, Building2, ChartColumn, CheckCheck, Coins, Compass, CreditCard, ExternalLink, FileLock2, Flag, Gauge, GraduationCap, History, LogOut, Mail, Megaphone, Newspaper, Menu, MessageSquare, Power, ScrollText, Search, Server, ShieldCheck, UserCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, LayoutDashboard, UsersRound, MessagesSquare, Headphones, Library, Shield, Cpu, Settings, QrCode, Activity, BookOpen, Building2, ChartColumn, CheckCheck, Coins, Compass, CreditCard, ExternalLink, FileLock2, Flag, Gauge, GraduationCap, History, LogOut, Mail, Megaphone, Newspaper, Menu, MessageSquare, Power, ScrollText, Search, Server, ShieldCheck, UserCheck, UserCog, Users, Workflow, X, type LucideIcon } from 'lucide-react';
 import { can, ROLE_LABEL, type Permission, type PlatformRole } from '@/lib/permissions';
 import { endSession, keepAlive } from '@/server/auth-actions';
 import { search, type SearchResults } from '@/server/actions';
 import { Modal } from './actions';
 
 interface Item { href: string; label: string; icon: LucideIcon; permission: Permission }
-const NAV: { title: string; items: Item[] }[] = [
+const NAV: { title: string; icon: LucideIcon; items: Item[] }[] = [
   {
-    title: 'Platform',
+    title: 'Insights', icon: LayoutDashboard,
     items: [
       { href: '/', label: 'Overview', icon: Gauge, permission: 'overview.read' },
       { href: '/analytics', label: 'Analytics', icon: ChartColumn, permission: 'analytics.read' },
-      { href: '/workspaces', label: 'Workspaces', icon: Building2, permission: 'workspaces.read' },
+      { href: '/analytics/activity', label: 'Product activity', icon: Activity, permission: 'analytics.read' },
+    ],
+  },
+  {
+    title: 'Accounts & plans', icon: UsersRound,
+    items: [
       { href: '/accounts', label: 'Accounts', icon: Users, permission: 'accounts.read' },
+      { href: '/workspaces', label: 'Workspaces', icon: Building2, permission: 'workspaces.read' },
       { href: '/plans', label: 'Plans', icon: CreditCard, permission: 'plans.manage' },
     ],
   },
   {
-    title: 'Content and support',
+    title: 'Communications', icon: MessagesSquare,
     items: [
-      { href: '/reports', label: 'Reports', icon: Flag, permission: 'content.read' },
-      { href: '/lessons', label: 'Public content', icon: BookOpen, permission: 'content.read' },
-      { href: '/contact', label: 'Contact inbox', icon: Mail, permission: 'feedback.read' },
-      { href: '/feedback', label: 'Feedback', icon: MessageSquare, permission: 'feedback.read' },
-      { href: '/privacy', label: 'Privacy requests', icon: FileLock2, permission: 'privacy.manage' },
-      { href: '/consents', label: 'Student consent', icon: UserCheck, permission: 'privacy.manage' },
-      { href: '/pioneers', label: 'Pioneers', icon: Compass, permission: 'pioneers.read' },
-      { href: '/academy', label: 'Academy', icon: GraduationCap, permission: 'academy.manage' },
-      { href: '/announcements', label: 'Announcements', icon: Megaphone, permission: 'announcements.manage' },
-      { href: '/newsletters', label: 'Newsletters', icon: Newspaper, permission: 'newsletters.manage' },
       { href: '/emails', label: 'Emails', icon: Mail, permission: 'emails.manage' },
+      { href: '/newsletters', label: 'Newsletters', icon: Newspaper, permission: 'newsletters.manage' },
+      { href: '/announcements', label: 'Announcements', icon: Megaphone, permission: 'announcements.manage' },
+      { href: '/analytics/campaigns', label: 'Campaigns & QR codes', icon: QrCode, permission: 'analytics.read' },
     ],
   },
   {
-    title: 'AI',
+    title: 'Support & reports', icon: Headphones,
     items: [
-      { href: '/ai-costs', label: 'AI costs', icon: Coins, permission: 'ai.read' },
+      { href: '/contact', label: 'Contact inbox', icon: Mail, permission: 'feedback.read' },
+      { href: '/feedback', label: 'Feedback', icon: MessageSquare, permission: 'feedback.read' },
+      { href: '/reports', label: 'Reports', icon: Flag, permission: 'content.read' },
+    ],
+  },
+  {
+    title: 'Content & programs', icon: Library,
+    items: [
+      { href: '/lessons', label: 'Public content', icon: BookOpen, permission: 'content.read' },
+      { href: '/academy', label: 'Academy', icon: GraduationCap, permission: 'academy.manage' },
+      { href: '/pioneers', label: 'Pioneers', icon: Compass, permission: 'pioneers.read' },
+    ],
+  },
+  {
+    title: 'Privacy & consent', icon: Shield,
+    items: [
+      { href: '/privacy', label: 'Privacy requests', icon: FileLock2, permission: 'privacy.manage' },
+      { href: '/consents', label: 'Student consent', icon: UserCheck, permission: 'privacy.manage' },
+    ],
+  },
+  {
+    title: 'AI tools', icon: Cpu,
+    items: [
       { href: '/ai', label: 'How Leo works', icon: Workflow, permission: 'ai.read' },
       { href: '/prompts', label: 'AI prompts', icon: ScrollText, permission: 'prompts.manage' },
       { href: '/jobs', label: 'AI jobs', icon: Activity, permission: 'jobs.read' },
+      { href: '/ai-costs', label: 'AI costs', icon: Coins, permission: 'ai.read' },
     ],
   },
   {
-    title: 'Operations',
+    title: 'Operations', icon: Settings,
     items: [
       { href: '/service', label: 'Service controls', icon: Power, permission: 'service.manage' },
       { href: '/system', label: 'System', icon: Server, permission: 'system.read' },
@@ -58,15 +80,41 @@ const NAV: { title: string; items: Item[] }[] = [
   },
 ];
 
+// Prefer the deepest route so a campaign never highlights Analytics as well.
+const routes = [...NAV.flatMap(group => group.items.map(item => item.href)), '/account']
+  .sort((a, b) => b.length - a.length);
+type Expanded = Record<string, boolean>;
+
 export function Shell({ name, role, liveData, webOrigin, children }: { name: string; role: PlatformRole; liveData: boolean; webOrigin: string; children: ReactNode }) {
   const pathname = usePathname();
+  const active = routes.find(href => pathname === href || pathname.startsWith(href + '/'));
+  const storageKey = 'lc.admin.navigation.' + role;
+  const [expanded, setExpanded] = useState<Expanded>({});
+  const [collapsedPage, setCollapsedPage] = useState('');
+  useEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+      if (Array.isArray(saved)) setExpanded(Object.fromEntries(NAV.map(({ title }) => [title, saved.includes(title)])));
+    } catch { /* Preferences are optional. */ }
+  }, [storageKey]);
+  function toggle(title: string, open: boolean, current: boolean) {
+    const next = { ...expanded, [title]: !open };
+    setExpanded(next);
+    if (current) setCollapsedPage(open ? pathname : '');
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(Object.keys(next).filter(key => next[key])));
+    } catch { /* Still allow toggling when browser storage is blocked. */ }
+  }
   const [menu, setMenu] = useState(false);
   const [finding, setFinding] = useState(false);
-  useEffect(() => setMenu(false), [pathname]);
+  useEffect(() => {
+    setMenu(false);
+    setCollapsedPage('');
+  }, [pathname]);
   // The menu is longer than a small screen, so the current page is brought into view in it.
   useEffect(() => {
-    document.querySelector('#menu [aria-current]')?.scrollIntoView({ block: 'nearest' });
-  }, [pathname, menu]);
+    if (collapsedPage !== pathname) document.querySelector('#menu [aria-current]')?.scrollIntoView({ block: 'nearest' });
+  }, [pathname, menu, collapsedPage]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -79,7 +127,7 @@ export function Shell({ name, role, liveData, webOrigin, children }: { name: str
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const link = (item: { href: string; label: string; icon: LucideIcon }) => {
-    const current = pathname === item.href || (item.href !== '/' && pathname.startsWith(`${item.href}/`));
+    const current = active === item.href;
     return (
       <Link
         key={item.href}
@@ -87,9 +135,11 @@ export function Shell({ name, role, liveData, webOrigin, children }: { name: str
         // Every page is a live database read, so nothing is loaded before it is asked for.
         prefetch={false}
         aria-current={current ? 'page' : undefined}
-        className={clsx('flex min-h-9 items-center gap-3 rounded-control px-3 font-semibold', current ? 'bg-night-raised text-white' : 'text-[#c3c7d6] hover:bg-night-raised hover:text-white')}
+        onClick={() => setMenu(false)}
+        className={clsx('flex min-h-10 items-center gap-2.5 rounded-control px-2.5 text-[13px] font-semibold lg:min-h-9',
+          current ? 'bg-[#373566] text-white' : 'text-[#c3c7d6] hover:bg-night-raised hover:text-white')}
       >
-        <item.icon size={18} aria-hidden /> {item.label}
+        <item.icon size={16} className="shrink-0" aria-hidden /> {item.label}
       </Link>
     );
   };
@@ -106,20 +156,39 @@ export function Shell({ name, role, liveData, webOrigin, children }: { name: str
           <span className="text-base font-bold">LessonCloud Admin</span>
         </div>
         <p className={clsx('mb-4 rounded-control px-3 py-2 text-xs font-semibold', liveData ? 'bg-[#4a2520] text-[#ffc9c1]' : 'bg-night-raised text-[#c3c7d6]')}>
-          {liveData ? 'Live data. Changes affect real people.' : 'Test data'}
+          {liveData ? 'Live Mode' : 'Test data'}
         </p>
-        <nav aria-label="Main" className="grid gap-5">
+        <nav aria-label="Main" className="mb-3 grid shrink-0 gap-1">
           {NAV.map((group) => {
             const items = group.items.filter((item) => can(role, item.permission));
-            return items.length ? (
-              <div key={group.title} className="grid gap-0.5">
-                <p className="px-3 pb-1 text-xs text-[#9aa0b5]">{group.title}</p>
-                {items.map(link)}
+            if (!items.length) return null;
+            const current = items.some(item => item.href === active);
+            const open = current ? collapsedPage !== pathname : !!expanded[group.title];
+            const id = 'menu-' + group.title.split(' ')[0]!.toLowerCase();
+            return (
+              <div key={group.title}>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={id}
+                  onClick={() => toggle(group.title, open, current)}
+                  className={clsx('flex min-h-11 w-full items-center gap-2.5 rounded-control px-2.5 text-left font-semibold hover:bg-night-raised lg:min-h-10',
+                    current ? 'bg-night-raised text-white' : 'text-[#d6daea]')}
+                >
+                  <group.icon aria-hidden size={18} className={current ? 'text-[#b6b5ff]' : 'text-[#9fa9c4]'} />
+                  {group.title}
+                  <ChevronDown aria-hidden size={15} className={clsx('ml-auto shrink-0 text-[#adb6d0] motion-safe:transition-transform', !open && '-rotate-90')} />
+                </button>
+                <div id={id} hidden={!open}>
+                  <div className="my-1 ml-[18px] grid gap-0.5 border-l border-[#373e58] pl-2">
+                    {items.map(link)}
+                  </div>
+                </div>
               </div>
-            ) : null;
+            );
           })}
         </nav>
-        <div className="mt-auto grid gap-0.5 border-t border-night-raised pt-3">
+        <div className="mt-auto grid shrink-0 gap-0.5 border-t border-night-raised pt-3">
           <a href={webOrigin} target="_blank" rel="noreferrer" className="flex min-h-9 items-center gap-3 rounded-control px-3 font-semibold text-[#c3c7d6] hover:bg-night-raised hover:text-white">
             <ExternalLink size={18} aria-hidden /> Open LessonCloud
           </a>
