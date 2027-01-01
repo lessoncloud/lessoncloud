@@ -143,7 +143,7 @@ const sections: LegalSection[] = [
           </li>
           <li>
             to send you our newsletter, only if you ask for it. It is for people aged 18 or older, and you
-            can stop it at any time on the Notifications page of your account, or by writing to us. We count how often its links are opened, not who opens them;
+            can stop it at any time in your account, under Settings &gt; Notifications, or by writing to us. We count how often its links are opened, not who opens them;
           </li>
           <li>to answer support questions and feedback, and to improve LessonCloud;</li>
           <li>to meet our legal obligations.</li>

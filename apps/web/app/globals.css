@@ -3605,7 +3605,7 @@ input[type='checkbox'] {
   display: flex;
   gap: 7px;
 }
-.learning-inbox-toolbar button {
+.learning-inbox-toolbar :is(button, a) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3980,7 +3980,7 @@ input[type='checkbox'] {
 }
 @media (max-width: 740px) {
   .learning-component,
-  .learning-inbox-toolbar button,
+  .learning-inbox-toolbar :is(button, a),
   .learning-inbox article > button {
     min-height: 44px;
   }
@@ -16845,13 +16845,30 @@ body:has(.slide-model-dialog[open]) { overflow: hidden; }
 .file-status-badge[data-audience='private'] { background:#fff4e0; color:#9a5b00; }
 .file-publish-link { padding:2px 9px; border:1px solid #c7c9f5; border-radius:999px; color:#3730a3; font-size:11.5px; font-weight:650; line-height:1.5; white-space:nowrap; text-decoration:none; }
 .file-publish-link:hover { background:#eef0ff; }
-.learning-reminder-setting { display:flex; align-items:flex-start; gap:10px; margin:0 0 14px; padding:12px 14px; border:1px solid #eceef3; border-radius:12px; background:#fafbfd; cursor:pointer; }
+.notification-settings { display:grid; gap:12px; max-width:720px; }
+.learning-reminder-setting { display:flex; align-items:flex-start; gap:10px; padding:12px 14px; border:1px solid #eceef3; border-radius:12px; background:#fafbfd; cursor:pointer; }
 .learning-reminder-setting input { margin-top:3px; }
 .learning-reminder-setting span { display:grid; gap:2px; }
 .learning-reminder-setting strong { font-size:14px; }
 .learning-reminder-setting small { color:#6b6d78; font-size:12.5px; }
 .learning-reminder-setting:has(input:disabled) { cursor:default; }
-.learning-leaving { margin:0 0 14px; padding:14px; border:1px solid #eceef3; border-radius:12px; }
+.learning-leaving { padding:14px; border:1px solid #eceef3; border-radius:12px; }
+/* The question after signing in: switch browser notifications on? */
+.notify-ask { position:fixed; right:24px; bottom:24px; z-index:60; display:grid; gap:14px; width:min(380px, calc(100vw - 32px)); max-height:calc(100dvh - 48px); overflow-y:auto; padding:20px; border:1px solid #e3e5ee; border-radius:16px; background:#fff; color:#161b2e; box-shadow:0 18px 50px rgb(22 27 46 / 0.18); animation:notify-ask-in 0.3s ease-out both; }
+.notify-ask header { display:flex; align-items:center; gap:10px; }
+.notify-ask header > svg { flex:none; color:#4338ca; }
+.notify-ask h2 { flex:1; margin:0; font-size:16px; font-weight:650; line-height:1.3; }
+.notify-ask-close { display:grid; flex:none; place-items:center; width:44px; height:44px; margin:-12px -12px -12px 0; border-radius:10px; color:#5b6070; }
+.notify-ask-close:hover { background:#f4f4f7; }
+.notify-ask p { margin:0; color:#5b6070; font-size:13.5px; line-height:1.5; }
+.notify-ask ul { display:grid; gap:9px; margin:0; padding:0; list-style:none; font-size:14px; line-height:1.4; }
+.notify-ask li { display:flex; gap:9px; }
+.notify-ask li svg { flex:none; margin-top:2px; color:#4338ca; }
+.notify-ask footer { display:flex; gap:10px; }
+.notify-ask footer button { flex:1; }
+@keyframes notify-ask-in { from { opacity:0; transform:translateY(16px); } }
+@media (max-width:640px) { .notify-ask { right:16px; bottom:16px; } }
+@media (prefers-reduced-motion:reduce) { .notify-ask { animation:none; } }
 /* "Notify me when it's ready", beside work that takes a while. */
 .notify-offer { display:inline-flex; align-items:center; gap:6px; margin:0; color:#5b6070; font-size:13px; }
 button.notify-offer { min-height:36px; padding:0 12px; border:1px solid #dcdfe8; border-radius:10px; background:#fff; color:#1f2430; font-weight:600; cursor:pointer; }

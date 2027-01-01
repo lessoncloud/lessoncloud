@@ -299,7 +299,7 @@ export async function advanceIssues(compress: (picture: Buffer) => Promise<Buffe
 // ---------------------------------------------------------------- sending
 
 /** People manage the newsletter in their own account, after signing in (the owner's decision, 2027-01-01). */
-export const managePage = (origin: string) => `${origin}/workspace/notifications`;
+export const managePage = (origin: string) => `${origin}/workspace/settings?section=notifications`;
 export const bannerUrl = (origin: string, issueId: string, revision: number | string) => `${origin}/api/v1/newsletter/banner/${issueId}?v=${revision}`;
 
 /** Why sending must not go on, in words for an administrator, or null. */

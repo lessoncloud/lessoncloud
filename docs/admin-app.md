@@ -130,7 +130,7 @@ The database PC asks `/api/v1/internal/newsletter-delivery` every minute on Mond
 - From Thursday it asks Leo for a draft and Mig for a banner, if anyone is subscribed. Administrators are emailed. Nothing is sent until one of them approves it on *Newsletters*; an issue that isn't approved within two days of its Monday is closed.
 - Each copy is recorded in `newsletter_sends` before it is sent. A copy with an unknown result is never sent again. Two accounts with the same email get one copy.
 - Maintenance mode or *Newsletters* under Service controls stops sending. Pausing the AI stops writing.
-- People subscribe with an unticked box at sign-up or under Notifications, and unsubscribe under Notifications after signing in. They are then asked why; answering is optional.
+- People subscribe with an unticked box at sign-up or under Settings > Notifications, and unsubscribe there after signing in. They are then asked why; answering is optional.
 - Tables: migrations 24 and 25. Code: `packages/db/src/newsletter*.ts`, `apps/web/server/api/modules/newsletter`, `server/newsletters.ts` and `server/newsletter-actions.ts`.
 
 ## Plans

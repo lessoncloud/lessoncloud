@@ -7,7 +7,7 @@
  * kept in the browser under their own id, so the next person on a shared computer starts with "off".
  */
 import { useCallback, useSyncExternalStore } from 'react';
-import { useSession } from './session';
+import { NOTIFY_LATER_KEY, useSession } from './session';
 import type { Message, WatchedJob } from './notify-messages';
 
 export type NotifyState = 'unsupported' | 'blocked' | 'off' | 'on';
@@ -77,10 +77,15 @@ export async function turnOn(userId: string): Promise<NotifyState> {
   window.dispatchEvent(new Event(CHANGED));
   return notifyState(userId);
 }
+/** Also the answer "No thanks": a person who said no isn't asked again on this device. */
 export function turnOff(userId: string) {
-  write(choiceKey(userId), null);
+  write(choiceKey(userId), 'off');
   window.dispatchEvent(new Event(CHANGED));
 }
+/** Ask after each sign-in until the person switches them on or says no. Closing the question waits for the next sign-in. */
+export const shouldAsk = (userId: string) =>
+  notifyState(userId) === 'off' && read(choiceKey(userId)) !== 'off' && read(NOTIFY_LATER_KEY) !== userId;
+export const askLater = (userId: string) => write(NOTIFY_LATER_KEY, userId);
 
 /** Someone looking at LessonCloud needs no notification. */
 export const isAway = () => document.visibilityState === 'hidden' || !document.hasFocus();

@@ -214,7 +214,7 @@ Publish it on Discover and the credits it used come back to you.`,
 
 **{{lessonTitle}}** is finished but still private. Publish it on Discover and other teachers can use it — and the credits it used come back to you.`,
     button: { label: 'Publish the lesson', url: '{{lessonUrl}}' },
-    note: 'Don’t want these reminders? Turn them off in Notifications: {{appUrl}}/workspace/notifications',
+    note: 'Don’t want these reminders? Turn them off in Settings: {{appUrl}}/workspace/settings?section=notifications',
   },
   {
     key: 'lesson_published',

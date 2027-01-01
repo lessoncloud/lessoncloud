@@ -17,7 +17,7 @@ test('signup clears previous user data and replaces the signup document even wit
       value: { removeItem: (key: string) => removed.push(key), setItem() {} },
     });
     openNewWorkspace('/workspace/join?invite=example');
-    assert.deepEqual(removed, ['lc-session-cache', 'lc-pioneer-cache']);
+    assert.deepEqual(removed, ['lc-session-cache', 'lc-pioneer-cache', 'lc-notify-later']);
     Object.defineProperty(globalThis, 'localStorage', {
       configurable: true,
       get() { throw new Error('Storage blocked'); },

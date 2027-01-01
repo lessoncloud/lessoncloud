@@ -1,7 +1,7 @@
 /**
  * Sends one newsletter through Microsoft Graph. Unlike the service emails it goes as a complete MIME
  * message, because Graph's JSON format can't carry the List-Unsubscribe header. Mail apps use it for
- * their own Unsubscribe button, which here opens the person's Notifications page.
+ * their own Unsubscribe button, which here opens the person's notification settings.
  */
 import { randomUUID } from 'node:crypto';
 

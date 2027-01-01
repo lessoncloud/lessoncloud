@@ -53,8 +53,10 @@ interface SessionContextValue {
  * moment of loading. Signing in, signing out and an ended session all clear it.
  */
 const SESSION_CACHE_KEY = 'lc-session-cache';
+/** Set when someone closes the question about browser notifications; the next sign-in asks again. */
+export const NOTIFY_LATER_KEY = 'lc-notify-later';
 /** Other per-person copies that must go with the session (the Pioneer status). */
-const PERSONAL_CACHE_KEYS = [SESSION_CACHE_KEY, 'lc-pioneer-cache'];
+const PERSONAL_CACHE_KEYS = [SESSION_CACHE_KEY, 'lc-pioneer-cache', NOTIFY_LATER_KEY];
 
 export function forgetCachedSession(): void {
   reshuffleQuickstarts();

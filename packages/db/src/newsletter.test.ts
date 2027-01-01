@@ -41,12 +41,12 @@ test('numbers and claims that were not given to Leo are pointed out', () => {
 
 test('the email is safe, and its links stay on our own site', () => {
   const content = { ...readNewsletter(JSON.stringify(answer), facts), news: '- One\n\n- <script>' };
-  const links = { origin: 'https://lessoncloud.app', issueId: 'i', banner: null, manage: 'https://lessoncloud.app/workspace/notifications' };
+  const links = { origin: 'https://lessoncloud.app', issueId: 'i', banner: null, manage: 'https://lessoncloud.app/workspace/settings?section=notifications' };
   const mail = renderNewsletter(content, facts.lesson, { name: 'Asha Rao' }, links);
   assert.match(mail.html, /Hi Asha,/);
   assert.match(mail.html, /Volcanoes &lt;b&gt;/);
   assert.ok(!mail.html.includes('<script>'));
-  assert.match(mail.text, /workspace\/notifications/);
+  assert.match(mail.text, /workspace\/settings\?section=notifications/);
   // A lesson that isn't public any more is left out.
   assert.ok(!renderNewsletter(content, null, { name: null }, links).html.includes('A lesson to open'));
   assert.equal(linkTarget('idea1', content), '/workspace/create?prompt=Moon%20%26%20more%2C%20Class%206');
@@ -78,7 +78,7 @@ test('UTC defaults and draft changes use the correct Indian calendar day', async
 
 test('the weekly layout retains tracked actions, the optional banner and account unsubscribe', () => {
   const content = readNewsletter(JSON.stringify(answer), facts);
-  const links = { origin: 'https://lessoncloud.app', issueId: 'demo', banner: 'https://lessoncloud.app/banner?x=1&y=2', manage: 'https://lessoncloud.app/workspace/notifications' };
+  const links = { origin: 'https://lessoncloud.app', issueId: 'demo', banner: 'https://lessoncloud.app/banner?x=1&y=2', manage: 'https://lessoncloud.app/workspace/settings?section=notifications' };
   const mail = renderNewsletter(content, facts.lesson, { name: 'Priya' }, links);
   for (const action of ['lesson','idea1','idea2','idea3','start']) {
     const url = links.origin + '/api/v1/newsletter/go/demo/' + action;

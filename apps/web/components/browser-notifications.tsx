@@ -87,12 +87,12 @@ function useSwitch() {
   return { state, busy, error, set };
 }
 
-/** On the Notifications page. */
+/** In Settings > Notifications. */
 export function BrowserNotificationSetting() {
   const { state, busy, error, set } = useSwitch();
   if (!state) return null;
   const help = {
-    unsupported: 'This browser can’t show notifications from websites. Your updates are still listed here.',
+    unsupported: 'This browser can’t show notifications from websites. Your updates are still listed on the Notifications page.',
     blocked: 'Your browser blocks notifications from LessonCloud. Allow them in its settings for this site, then switch this on.',
     off: 'Hear when a lesson, picture or simulation is ready, or an update arrives, while you work in another tab.',
     on: 'You’ll hear when your work is ready or an update arrives, as long as LessonCloud is open in a tab.',

@@ -102,7 +102,7 @@ export interface NewsletterLinks {
   issueId: string;
   /** The headline stands alone when there is no banner. */
   banner: string | null;
-  /** The signed-in Notifications page. */
+  /** Settings > Notifications, signed in. */
   manage: string;
 }
 

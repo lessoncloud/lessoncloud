@@ -2,6 +2,7 @@ import { NewsletterTime } from '@/components/newsletter-time';
 import { inIndia } from '@lessoncloud/db/newsletter-time';
 import { notFound } from 'next/navigation';
 import { LIMITS, renderNewsletter } from '@lessoncloud/db/newsletter-email';
+import { managePage } from '@lessoncloud/db/newsletter';
 import { newsletterMailConfigured } from '@lessoncloud/db/newsletter-mail';
 import { ActionButton } from '@/components/actions';
 import { AutoRefresh } from '@/components/auto-refresh';
@@ -25,7 +26,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { content, status } = issue;
   const origin = env().webOrigin;
   const input = { id: issue.id, revision: issue.revision };
-  const preview = content && renderNewsletter(content, issue.lesson, { name: 'Asha' }, { origin, issueId: issue.id, banner: issue.banner, manage: `${origin}/workspace/notifications` });
+  const preview = content && renderNewsletter(content, issue.lesson, { name: 'Asha' }, { origin, issueId: issue.id, banner: issue.banner, manage: managePage(origin) });
   const draft = status === 'draft' && !issue.drawing;
   return (
     <>

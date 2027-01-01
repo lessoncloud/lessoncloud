@@ -1,16 +1,14 @@
 'use client';
-import { LeavingQuestion } from './leaving-question';
 import { useListQuery } from '../lib/use-list-query';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '../lib/session';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellOff, CheckCheck, BookOpen, Users, Box, ArrowUpRight } from 'lucide-react';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { BellOff, CheckCheck, BookOpen, Users, Box, ArrowUpRight, Settings } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useRegionalSettings } from '../lib/regional-settings';
 import { LearningLayout, Notice } from './learning-ui';
 import { RowsSkeleton } from './skeletons';
-import { BrowserNotificationSetting } from './browser-notifications';
 interface Item {
   id: string;
   type: string;
@@ -60,7 +58,7 @@ export function LearningNotifications() {
   return (
     <LearningLayout
       title="Notifications"
-      description="Updates from your learning and workspace, in one place."
+      description="Your latest updates, in one place."
     >
       <div className="learning-inbox-toolbar">
         <div role="group" aria-label="Notification filter">
@@ -71,14 +69,16 @@ export function LearningNotifications() {
             Unread {first?.unreadCount}
           </button>
         </div>
-        <button disabled={busy || !first?.unreadCount} onClick={() => void read()}>
-          <CheckCheck size={17} />
-          Mark all read
-        </button>
+        <div>
+          <button disabled={busy || !first?.unreadCount} onClick={() => void read()}>
+            <CheckCheck size={17} />
+            Mark all read
+          </button>
+          <Link href="/workspace/settings?section=notifications" aria-label="Notification settings" title="Notification settings">
+            <Settings size={17} aria-hidden />
+          </Link>
+        </div>
       </div>
-      <BrowserNotificationSetting />
-      <ReminderSetting />
-      <NewsletterSetting />
       {error && <Notice error>{error}</Notice>}
       {q.error && !q.isFetchNextPageError && (
         <Notice error>
@@ -98,7 +98,7 @@ export function LearningNotifications() {
           <p>
             {unreadOnly
               ? 'There are no unread updates.'
-              : 'Your learning and workspace updates will appear here.'}
+              : 'Your updates will appear here.'}
           </p>
           <Link href="/workspace/lessons">
             Explore your lessons <ArrowUpRight size={16} />
@@ -172,69 +172,5 @@ export function LearningNotifications() {
         </div>
       )}
     </LearningLayout>
-  );
-}
-
-/** Email and in-app reminders about lessons that were created but never published. */
-function ReminderSetting() {
-  const { session } = useSession();
-  const client = useQueryClient();
-  const key = ['notification-preferences', session?.tenant.id, session?.user.id];
-  const prefs = useQuery({
-    queryKey: key,
-    enabled: !!session,
-    queryFn: () => apiFetch<{ publishReminders: boolean }>('/notifications/preferences'),
-  });
-  const save = useMutation({
-    mutationFn: (publishReminders: boolean) =>
-      apiFetch<{ publishReminders: boolean }>('/notifications/preferences', {
-        method: 'PUT',
-        body: { publishReminders },
-      }),
-    onSuccess: (data) => client.setQueryData(key, data),
-  });
-  if (!prefs.data) return null;
-  return (
-    <label className="learning-reminder-setting">
-      <input
-        type="checkbox"
-        checked={prefs.data.publishReminders}
-        disabled={save.isPending || !!session?.readOnly}
-        onChange={(e) => save.mutate(e.target.checked)}
-      />
-      <span>
-        <strong>Remind me about unpublished lessons</strong>
-        <small>One reminder per lesson, at most once a week, here and by email.</small>
-      </span>
-      {save.isError && <small role="alert">Couldn’t save. Try again.</small>}
-    </label>
-  );
-}
-
-function NewsletterSetting() {
-  const { session } = useSession();
-  const client = useQueryClient();
-  const key = ['newsletter-subscription', session?.tenant.id, session?.user.id];
-  type Choice = { offered: boolean; weekly: boolean; askWhy?: boolean };
-  const mine = useQuery({ queryKey: key, enabled: !!session, queryFn: () => apiFetch<Choice>('/newsletter/subscription') });
-  const save = useMutation({
-    mutationFn: (weekly: boolean) => apiFetch<Choice>('/newsletter/subscription', { method: 'PUT', body: { weekly } }),
-    onSuccess: (data) => client.setQueryData(key, data),
-  });
-  if (!mine.data?.offered) return null;
-  return (
-    <>
-    <label className="learning-reminder-setting">
-      <input type="checkbox" checked={mine.data.weekly} disabled={save.isPending || !!session?.readOnly} onChange={(e) => save.mutate(e.target.checked)} />
-      <span>
-        <strong>Email me “Plan Your Week”</strong>
-        <small>A short newsletter each week: a lesson to open, three ideas and a teaching tip.</small>
-      </span>
-      {save.isError && <small role="alert">Couldn’t save. Try again.</small>}
-    </label>
-    {mine.data.askWhy && !mine.data.weekly && (
-      <div className="learning-leaving"><LeavingQuestion /></div>
-    )}
-    </>
   );
 }

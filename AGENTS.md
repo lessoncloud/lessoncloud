@@ -259,7 +259,7 @@ when it stops being true. Never put secrets here.
   on them throws. Only parse when `typeof value === 'string'`, or select `CAST(... AS CHAR)`.
 - **`npm install` and Prisma (since 2026-12-29):** `packages/db/scripts/generate-client.mjs` generates the client only when the schema or the
   Prisma version changed. If it says a program has the client open, stop the dev servers and run it again. Use Node 20 to 24.
-- **Browser notifications (since 2026-12-30):** off until a person switches them on, per device (Notifications page, or "Notify me when it's ready"
+- **Browser notifications (since 2026-12-30):** off until a person switches them on, per device (Settings > Notifications, or "Notify me when it's ready"
   beside a build). The device shows them itself while LessonCloud is open in a tab; there is no push service and no table. Work with a task id
   calls `useWatchJob()`, work that ends on its own page calls `useNotify()` (`apps/web/lib/browser-notify.ts`), and every new row in `notifications`
   is announced by itself. Wording is in `notify-messages.ts`. `public/notify-sw.js` only shows and opens them; keep page requests out of it.
@@ -317,8 +317,10 @@ when it stops being true. Never put secrets here.
 - **Acquisition and alerts (2027-01-01):** public arrivals are independent daily category totals in activity_daily_stats. Admin daily checks use frictionSignals for signup, PDFs, builds and optional lesson activity. See docs/admin-app.md.
 - **Weekly newsletter (since 2027-01-01):** “Plan Your Week”, admin `/newsletters` (migrations 24 and 25, `packages/db/src/newsletter.ts`). Leo drafts it from Thursday for Monday at the UTC time saved in Admin (initially 02:30 UTC, 8 am IST). The latest platform.newsletter.scheduled event stores the default.
   The database PC asks the site every minute on Mondays whether one is due (`worker/newsletter.php`, its own config file); Vercel is on the Hobby plan, which refuses a release with any schedule that runs more than once a day. Times display in IST, Mig draws the banner, and nothing is
-  sent until an administrator approves it. Opt-in only, never for under-18s. By the user's decision people unsubscribe only in their signed-in account (Notifications), not with one click from the email, and are
+  sent until an administrator approves it. Opt-in only, never for under-18s. By the user's decision people unsubscribe only in their signed-in account (Settings > Notifications), not with one click from the email, and are
   then asked why. Leo never writes product news, and lesson authors aren't named. Monthly, then daily (at about 50 requests) come later; at about 1,000 subscribers move to a bulk email service.
+- **Notification settings (since 2027-01-01, user's request):** every switch is in Settings > Notifications (`notification-settings.tsx`); the Notifications page shows only notifications. Home asks people to switch browser
+  notifications on after each sign-in (`notification-ask.tsx`) until they do or say No thanks; closing it waits for the next sign-in. The answer is kept per device.
 - **Campaigns (2027-01-01):** Admin Analytics → Campaigns creates public links and QR codes. Definitions are platform.campaign.created events. Migration 23 stores only aggregate campaign totals. Teacher conversions use a tab-scoped receipt. See docs/admin-app.md.
 - **Editors need a bigger screen (since 2027-01-01, user's request):** phones only view. Build Simulation, 3D Model Lab and adding labels in a lesson show `<BiggerScreen>`
   (laptop, PC or tablet); a saved simulation or model opens in its viewer instead. `useEditorRoom()` (`apps/web/lib/small-screen.ts`) decides. A laptop window made narrow

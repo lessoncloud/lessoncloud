@@ -4,6 +4,7 @@ import { StorageUsage } from './storage-usage';
 import { CreditBalance } from './credit-balance';
 import { RegionalSettingsPanel } from './regional-settings';
 import { VoiceSettingsPanel } from './voice-settings';
+import { NotificationSettings } from './notification-settings';
 import { PasswordSettings } from './password-settings';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -24,7 +25,7 @@ const sections = [
   { id: 'security', title: 'Privacy & security', icon: ShieldCheck },
   { id: 'billing', title: 'Subscriptions & billing', icon: CreditCard },
   { id: 'data', title: 'Your Data', icon: Database },
-  { id: 'notifications', title: 'Notifications', icon: Bell, href: '/workspace/notifications' },
+  { id: 'notifications', title: 'Notifications', icon: Bell },
   { id: 'appearance', title: 'Appearance', icon: Palette, disabled: true },
   { id: 'language', title: 'Language & region', icon: Globe },
   { id: 'voice', title: 'Voice', icon: Volume2 },
@@ -99,6 +100,7 @@ export function LearningSettings() {
           )}
           {active.id === 'apps' && <SketchfabConnector onError={setError} />}
           {active.id === 'language' && <RegionalSettingsPanel key={session?.user.id} />}
+          {active.id === 'notifications' && <NotificationSettings />}
           {active.id === 'voice' && <VoiceSettingsPanel />}
           {error && <ErrorNote message={error} />}
         </section>
