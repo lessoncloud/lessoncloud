@@ -5,6 +5,10 @@ import { SceneLabel } from './scene-label';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { buildExperience, type Experience } from '../lib/experience-playback';
+import { hasContent as drawnContent } from './xr/xr-content';
+import { wantedXR } from './xr/xr-start';
+import { BiggerScreen } from './bigger-screen';
+import { useEditorRoom } from '../lib/small-screen';
 import { ExperiencePlayer } from './experience-player';
 import { MotionInspector, TeacherGuide, SceneTimeline } from './experience-teaching';
 import { SceneBuilderIcon } from './studio-tools';
@@ -181,10 +185,15 @@ function openProblem(error: unknown) {
 export default function ExperienceStudio() {
   const { session } = useSession();
   const key = session ? session.tenant.id + '/' + session.user.id : '';
-  return key ? <Editor key={key} storageKey={key} /> : <p>Opening studio…</p>;
+  const room = useEditorRoom();
+  if (!key || room === 'unknown') return <p>Opening studio…</p>;
+  // A phone only views: a saved simulation opens in the viewer, and there is nothing to view without one.
+  if (room === 'phone' && !new URLSearchParams(window.location.search).get('scene'))
+    return <BiggerScreen tool="Build Simulation" href={experienceGalleryPath} back="Explore simulations" />;
+  return <Editor key={key} storageKey={key} viewOnly={room !== 'open'} />;
 }
 
-function Editor({ storageKey }: { storageKey: string }) {
+function Editor({ storageKey, viewOnly }: { storageKey: string; viewOnly: boolean }) {
   const { session } = useSession();
   const [doc, setDoc] = useState(empty),
     [view, setView] = useState(home);
@@ -803,6 +812,30 @@ function Editor({ storageKey }: { storageKey: string }) {
       tell('Could not prepare preview. Check the model clips and simulation details.');
     }
   }
+  // A QR code for AR or VR, and any phone, opens the finished simulation, not the builder.
+  const openPreview = useRef(() => {});
+  openPreview.current = () => {
+    if (!student) toggle();
+  };
+  const sceneOpen = !busy && !!doc.sceneId && hasContent;
+  // Simulation objects are drawn outside this group, so only parts are waited for.
+  const hasParts = doc.parts.some((o) => o.visible);
+  useEffect(() => {
+    if (!sceneOpen || !(viewOnly || wantedXR())) return;
+    // A slow phone draws the models a while after the simulation opens: wait until nothing more appears.
+    let last = -1;
+    const timer = setInterval(() => {
+      const size = drawnContent(scene.current);
+      if (!scene.current || (hasParts && !size) || size !== last) {
+        last = size;
+        return;
+      }
+      clearInterval(timer);
+      openPreview.current();
+    }, 300);
+    return () => clearInterval(timer);
+    // Only when it opens: narrowing a window later must not start the viewer.
+  }, [sceneOpen, hasParts]);
   function reorder(offset: number) {
     const shots = [...doc.shots];
     const [moved] = shots.splice(shot, 1);
@@ -815,6 +848,15 @@ function Editor({ storageKey }: { storageKey: string }) {
   const credits = Array.from(new Set(doc.parts.map((o) => o.credit).filter(Boolean)));
   return (
     <div className={css.studio}>
+      {viewOnly && !preview && !busy && (
+        <BiggerScreen
+          cover
+          tool="Build Simulation"
+          onView={hasContent ? toggle : undefined}
+          href={experienceGalleryPath}
+          back="Explore simulations"
+        />
+      )}
       <header>
         <a href={experienceGalleryPath} aria-label="Back to Experience Gallery" onClick={guard}>
           <ArrowLeft size={18} />

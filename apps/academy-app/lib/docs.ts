@@ -1639,7 +1639,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
               ['iPhone in a Cardboard viewer', 'VR in split screen, using the motion sensor', 'Look at it for a moment, or tap. Allow motion access when asked.'],
               ['Android phone or tablet with ARCore', 'AR on a real table or floor, with labels and controls', 'Tap the floor to place. Buttons turn, resize, move and switch to real size.'],
               ['iPhone or iPad', 'AR in Apple’s viewer', 'The shape only: no labels, notes or simulation controls.'],
-              ['Laptop or desktop', 'A QR code to open the same page on a phone or headset', '—'],
+              ['Laptop or desktop', 'A QR code that starts AR or VR on a phone or headset with one tap', '—'],
             ],
           ),
         ],
@@ -1649,7 +1649,7 @@ const HANDBOOK_DOCS: AcademyDoc[] = [
         blocks: [
           steps(
             'Open the model, scene or lesson on the device the students will use.',
-            'Choose VR, Cardboard or AR at the corner of the 3D view. On a laptop, choose VR / AR and scan the QR code instead.',
+            'Choose VR, Cardboard or AR at the corner of the 3D view. On a laptop, choose VR / AR, pick AR or VR, scan the QR code and tap once to start.',
             'In AR, point at a table or the floor and tap. Start at Table size; switch to Real size when the real scale is the point, such as a skeleton or a heart.',
             'Give one job before the headset goes on: “Find the part where the current is strongest.”',
             'Choose Exit on the panel, or the Exit button at the top of the screen, when the job is done.',

@@ -50,6 +50,7 @@ const guides = [
     steps: [
       'On Home, type what you want to see, for example “Simulate a pendulum with a length slider”. AI builds it in the Scene Builder.',
       'Or open Build Simulation to arrange models into a guided experience yourself.',
+      'Build on a laptop, PC or tablet. On a phone, saved simulations open in the viewer.',
       'Select Save, then Use in lesson. Share gives you a public link or a GLB file. Visit Experience Gallery to explore ready-made examples.',
     ],
     href: sceneBuilderPath,
@@ -60,7 +61,7 @@ const guides = [
     icon: Glasses,
     title: 'View models and simulations in VR or AR',
     steps: [
-      'Open a model, a simulation or a lesson with one, and choose VR or AR at the corner of the 3D view. On a laptop, choose VR / AR to get a QR code for a phone or headset.',
+      'Open a model, a simulation or a lesson with one, and choose VR or AR at the corner of the 3D view. On a laptop, choose VR / AR, pick AR or VR, scan the QR code with a phone or headset and tap once to start.',
       'Headsets (Quest, Pico, Vision Pro): open LessonCloud in the headset browser. Point and press the trigger, or pinch, to open labels and use the panel. Use the thumbstick to walk and turn.',
       'Google Cardboard: choose Cardboard or VR on the phone, turn it sideways and put it in the viewer. Look at a label or button for a moment to select it, or tap the screen.',
       'AR on Android: point at the floor or a table and tap to place, then turn, resize or switch to real size with the buttons. iPhone and iPad open Apple’s AR viewer, which shows the shapes without labels or controls.',

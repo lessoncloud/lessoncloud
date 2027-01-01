@@ -15,14 +15,15 @@ import {
   RotateCcw,
   RotateCw,
   ScanLine,
-  Smartphone,
   X,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { brandQr } from '../../lib/brand-qr';
+import { xrLink, type XRWant } from '../../lib/xr-link';
 import type { XRKit } from './xr-kit';
 import { ARCubeIcon, VRARIcon, VRHeadsetIcon } from './xr-icons';
+import { viewIndex, XRStart } from './xr-start';
 import s from './xr.module.css';
 
 /** "View in VR", "View in AR" and "Open on phone / headset", as this device allows. */
@@ -42,14 +43,16 @@ export function XRButtons({
   handoffUrl?: string;
 }) {
   const [qr, setQr] = useState(false);
+  const mark = useRef<HTMLSpanElement>(null);
   const { support, mode } = kit;
-  if (mode !== 'none') return null;
   const vr = support.vr || support.cardboard;
   const ar = support.ar || support.quickLook;
-  if (!vr && !ar && !support.handoff) return null;
+  const shown = mode === 'none' && (vr || ar || support.handoff);
   return (
     <>
-      <div className={`${s.buttons} ${className ?? ''}`} role="group" aria-label="Immersive view">
+      <span ref={mark} data-xr-view hidden />
+      <XRStart kit={kit} mark={mark} />
+      {shown && <div className={`${s.buttons} ${className ?? ''}`} role="group" aria-label="Immersive view">
         {vr && (
           <button
             type="button"
@@ -77,8 +80,8 @@ export function XRButtons({
             {!compact && <span>VR / AR</span>}
           </button>
         )}
-      </div>
-      {qr && <HandoffDialog note={handoffNote} link={handoffUrl} onClose={() => setQr(false)} />}
+      </div>}
+      {shown && qr && <HandoffDialog note={handoffNote} link={handoffUrl} view={viewIndex(mark.current)} onClose={() => setQr(false)} />}
     </>
   );
 }
@@ -152,10 +155,33 @@ export function XROverlay({ kit, children }: { kit: XRKit; children?: ReactNode 
   );
 }
 
-/** A QR code for this page, to open it on a phone or headset. */
-function HandoffDialog({ note, link, onClose }: { note?: string; link?: string; onClose: () => void }) {
+const CHOICES = {
+  ar: {
+    label: 'AR',
+    about: 'In your room',
+    steps: [
+      { title: 'Scan with a phone or tablet', text: 'The start page opens with the model ready.' },
+      { title: 'Tap the screen', text: 'One tap starts AR. Phones don’t let a link open the camera without it.' },
+      { title: 'Place it', text: 'Point at the floor or a table and tap. On an iPhone it opens in Apple’s viewer.' },
+    ],
+  },
+  vr: {
+    label: 'VR',
+    about: 'Headset or Cardboard',
+    steps: [
+      { title: 'Scan with the phone', text: 'On a headset, open the copied link in its browser instead.' },
+      { title: 'Tap the screen', text: 'One tap starts VR. Allow motion access if the phone asks.' },
+      { title: 'Look around', text: 'Put the phone sideways into the viewer. Look at a label to open it.' },
+    ],
+  },
+} as const;
+
+/** A QR code that opens this view's AR or VR start page on a phone or headset. */
+function HandoffDialog({ note, link, view, onClose }: { note?: string; link?: string; view: number; onClose: () => void }) {
   const [svg, setSvg] = useState('');
-  const url = link ?? (typeof window === 'undefined' ? '' : window.location.href);
+  const [want, setWant] = useState<XRWant>('ar');
+  // Another page (a public link) has its own count of 3D views.
+  const url = typeof window === 'undefined' ? '' : xrLink(link ?? window.location.href, want, link ? 0 : view);
   useEffect(() => {
     let alive = true;
     void brandQr(url)
@@ -167,37 +193,6 @@ function HandoffDialog({ note, link, onClose }: { note?: string; link?: string; 
   }, [url]);
   const [copied, setCopied] = useState(false);
   const [big, setBig] = useState(false);
-  const steps = [
-    {
-      icon: <VRHeadsetIcon size={20} aria-hidden />,
-      title: 'Headset',
-      note: 'Quest, Pico, Vision Pro',
-      text: (
-        <>
-          Open this page in the headset&apos;s browser and choose <b>VR</b> or <b>AR</b>.
-        </>
-      ),
-    },
-    {
-      icon: <Smartphone size={18} aria-hidden />,
-      title: 'Phone in Cardboard',
-      text: (
-        <>
-          Scan, choose <b>Cardboard</b>, turn the phone sideways into the viewer. Look at a label to
-          open it.
-        </>
-      ),
-    },
-    {
-      icon: <ARCubeIcon size={20} aria-hidden />,
-      title: 'AR on a phone or tablet',
-      text: (
-        <>
-          Scan, choose <b>AR</b>, point at the floor or a table and tap.
-        </>
-      ),
-    },
-  ];
   // Rendered on <body> so the page's own dialog styles (Scene Builder, lessons) don't stretch it.
   return createPortal(
     <dialog
@@ -218,7 +213,7 @@ function HandoffDialog({ note, link, onClose }: { note?: string; link?: string; 
         </span>
         <div>
           <h2>Open on a phone or headset</h2>
-          <p>Same page, same model, in VR or AR.</p>
+          <p>Scan, tap once, and you’re in.</p>
         </div>
         <button
           type="button"
@@ -228,6 +223,15 @@ function HandoffDialog({ note, link, onClose }: { note?: string; link?: string; 
           <X size={18} />
         </button>
       </header>
+      <div className={s.choices} role="group" aria-label="What the code opens">
+        {(['ar', 'vr'] as const).map((id) => (
+          <button key={id} type="button" aria-pressed={want === id} onClick={() => setWant(id)}>
+            {id === 'ar' ? <ARCubeIcon size={18} aria-hidden /> : <VRHeadsetIcon size={18} aria-hidden />}
+            <strong>{CHOICES[id].label}</strong>
+            <span>{CHOICES[id].about}</span>
+          </button>
+        ))}
+      </div>
       <div className={s.dialogBody}>
         <figure className={s.qrCard}>
           {/* SVG made locally from this page's address. Click it to show it large, for scanning across a room. */}
@@ -268,14 +272,11 @@ function HandoffDialog({ note, link, onClose }: { note?: string; link?: string; 
         </figure>
         {!big && (
           <ol className={s.steps}>
-            {steps.map((step) => (
+            {CHOICES[want].steps.map((step, i) => (
               <li key={step.title}>
-                <span className={s.stepIcon}>{step.icon}</span>
+                <span className={s.stepIcon}>{i + 1}</span>
                 <div>
-                  <strong>
-                    {step.title}
-                    {step.note && <small> · {step.note}</small>}
-                  </strong>
+                  <strong>{step.title}</strong>
                   <p>{step.text}</p>
                 </div>
               </li>

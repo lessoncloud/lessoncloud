@@ -17,6 +17,8 @@ import { ArQrDialog, ModelShareDialog, arPlatform, launchAr, sharedModelUrl } fr
 import { LibraryModelPreview } from './library-model-preview';
 import { LoadingState } from './orbit-loader';
 import { CardsSkeleton } from './skeletons';
+import { BiggerScreen } from './bigger-screen';
+import { useEditorRoom } from '../lib/small-screen';
 type Saved = {
   canShare?: boolean;
   shared?: boolean;
@@ -31,6 +33,9 @@ export function AnnotationStudioWorkspace({
   createExperience?: boolean;
 }) {
   const creating = createExperience;
+  const room = useEditorRoom();
+  // A phone only views a saved model; labels are added on a bigger screen.
+  const viewing = room === 'phone';
   const [shared, setShared] = useState(false);
   const toast = useToast();
   const router = useRouter(),
@@ -479,7 +484,9 @@ export function AnnotationStudioWorkspace({
                   </span>
                   <strong>{m.title}</strong>
                   <span>
-                    {m.metadata.studioRevision
+                    {viewing
+                      ? 'View in 3D'
+                      : m.metadata.studioRevision
                       ? 'Continue editing annotations'
                       : 'Add labels and a quiz'}{' '}
                     →
@@ -489,6 +496,8 @@ export function AnnotationStudioWorkspace({
             </div>
           )}
         </section>
+      ) : creating && viewing ? (
+        <BiggerScreen tool="3D Model Lab" href={modelLabPath} back="See my 3D models" />
       ) : studio.error ? (
         <LoadFailure
           resource="this studio"
@@ -497,7 +506,7 @@ export function AnnotationStudioWorkspace({
           href={modelLabPath}
           back="3D Model Lab"
         />
-      ) : modelId && studio.isPending ? (
+      ) : room === 'unknown' || (modelId && studio.isPending) ? (
         <>
           <h1 className="sr-only">3D Model Lab</h1>
           <LoadingState label="Opening your saved studio…" />
@@ -508,9 +517,10 @@ export function AnnotationStudioWorkspace({
           title={studio.data?.document?.scene.title ?? modelInfo.data?.item.title ?? '3D Model'}
           document={studio.data?.document}
           modelUrl={modelId ? `${API_PUBLIC_BASE}/learning/library/${modelId}/file` : undefined}
-          onChange={(...args) => void save(...args)}
+          mode={viewing ? 'play' : 'edit'}
+          onChange={viewing ? undefined : (...args) => void save(...args)}
           toolbarStart={toolbarStart}
-          toolbarEnd={toolbarEnd}
+          toolbarEnd={viewing ? undefined : toolbarEnd}
           saveFailed={status === 'Not saved'}
           onAr={savedId ? () => void openAr() : undefined}
           onClose={() => {
@@ -518,6 +528,11 @@ export function AnnotationStudioWorkspace({
             else setError('Wait for the workspace save, or download a backup before leaving.');
           }}
         />
+      )}
+      {room === 'covered' && (modelId || creating) && (
+        <BiggerScreen cover tool="3D Model Lab">
+          Make this window wider, or open it on a laptop, PC or tablet. Your work is still here.
+        </BiggerScreen>
       )}
     </div>
   );

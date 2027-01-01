@@ -62,9 +62,19 @@ export function PublicLearningLesson({ id }: { id: string }) {
   const sections = d?.sections ?? [];
   const s = sections[Math.min(index, Math.max(0, sections.length - 1))];
   const go = (i: number) => {
-    setIndex(Math.max(0, Math.min(sections.length - 1, i)));
+    const next = Math.max(0, Math.min(sections.length - 1, i));
+    setIndex(next);
     setSelected(null);
+    // The address names the section, so a copied link or a QR code opens the same one.
+    const url = new URL(window.location.href);
+    if (sections[next]) url.searchParams.set('section', sections[next].id);
+    window.history.replaceState(window.history.state, '', url);
   };
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get('section');
+    const at = d?.sections.findIndex((x) => x.id === asked) ?? -1;
+    if (at > 0) setIndex(at);
+  }, [d]);
   const visualUrl = (x: Section) =>
     `${API_PUBLIC_BASE}/learning/public-lessons/${id}/visual?section=${x.id}`;
 

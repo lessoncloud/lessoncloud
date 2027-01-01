@@ -191,7 +191,7 @@
 
 .dialogBody {
   display: grid;
-  grid-template-columns: 300px 1fr;
+  grid-template-columns: 248px 1fr;
   gap: 20px;
   padding: 20px;
   align-items: stretch;
@@ -209,8 +209,8 @@
 }
 
 .qr {
-  width: 268px;
-  height: 268px;
+  width: 216px;
+  height: 216px;
   padding: 8px;
   border-radius: 12px;
   background: #fff;
@@ -332,4 +332,144 @@
   .dialogBody {
     grid-template-columns: 1fr;
   }
+}
+
+/* AR or VR: what the QR code opens. */
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 16px 20px 0;
+}
+
+.choices button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #d9d9ea;
+  border-radius: 12px;
+  background: #fff;
+  color: #3f414a;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.choices button[aria-pressed='true'] {
+  border-color: #4f46e5;
+  background: #eef0ff;
+  color: #3b2fb0;
+}
+
+.choices button:focus-visible {
+  outline: 3px solid #a99ff5;
+  outline-offset: 2px;
+}
+
+/* The page that code opens: the whole screen is one button. */
+.start.start[open] {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  overflow: auto;
+  border: 0;
+  background: rgba(17, 20, 46, 0.82);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  text-align: center;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.start:focus {
+  outline: none;
+}
+
+.start::backdrop {
+  background: transparent;
+}
+
+.startIcon {
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 104px;
+  border-radius: 30px;
+  background: #4338ca;
+}
+
+.start h2 {
+  margin: 6px 0 0;
+  font-size: 28px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.start p {
+  max-width: 320px;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  text-wrap: balance;
+  color: #dfe1f5;
+}
+
+.start .startNote {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 14px;
+}
+
+.startButton {
+  width: min(320px, 100%);
+  min-height: 60px;
+  margin-top: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #312e81;
+  font-family: inherit;
+  font-size: 19px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.startButton:disabled {
+  background: rgba(255, 255, 255, 0.7);
+  cursor: progress;
+}
+
+.startSkip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.startButton:focus-visible,
+.startSkip:focus-visible {
+  outline: 3px solid #a99ff5;
+  outline-offset: 3px;
 }

@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { asNumber, fillTemplate, type SimLayer } from '@lessoncloud/types/scene';
 import type { SimStore } from '../../lib/sim/runtime';
+import { SMALL_SCREEN } from '../../lib/small-screen';
 import { ListenButton } from '../listen-button';
 import css from './sim.module.css';
 
@@ -21,7 +22,10 @@ export function SimPanel({
   store: SimStore;
   className?: string;
 }) {
-  const [folded, setFolded] = useState(false);
+  // On a phone the controls would cover the simulation and its steps, so they open on request.
+  const [folded, setFolded] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(SMALL_SCREEN).matches,
+  );
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
   // Readings and captions can depend on time, so refresh a few times a second.
   const [, tick] = useState(0);

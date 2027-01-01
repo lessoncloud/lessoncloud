@@ -48,6 +48,8 @@ function track(event: string, kind: Kind) {
 
 export function useXRKit(kind: Kind) {
   const [support, setSupport] = useState<XRSupport>(NO_SUPPORT);
+  /** False until the device has been asked what it can do. */
+  const [checked, setChecked] = useState(false);
   const [mode, setMode] = useState<XRMode>('none');
   const [size, setSize] = useState<XRSize>('table');
   const [placed, setPlaced] = useState(false);
@@ -56,6 +58,8 @@ export function useXRKit(kind: Kind) {
   const [zoom, setZoom] = useState(1);
   const [busy, setBusy] = useState(false);
   const exportRoot = useRef<T.Object3D | null>(null);
+  /** The iPhone AR file, when it was made before the tap. */
+  const prepared = useRef<{ url: string; size: XRSize } | null>(null);
 
   const store = useMemo(() => {
     if (typeof window === 'undefined') return null;
@@ -75,7 +79,11 @@ export function useXRKit(kind: Kind) {
 
   useEffect(() => {
     let alive = true;
-    const check = () => detectXRSupport().then((s) => alive && setSupport(s));
+    const check = () => detectXRSupport().then((s) => {
+        if (!alive) return;
+        setSupport(s);
+        setChecked(true);
+      });
     check();
     // Emulator extensions can install WebXR a moment after the page loads.
     const t = setTimeout(check, 1500);
@@ -100,22 +108,23 @@ export function useXRKit(kind: Kind) {
     setZoom(1);
   };
 
-  const enterVR = useCallback(async () => {
+  /** Starts VR. Call it inside a tap; false when the device or the person refused. */
+  const enterVR = useCallback(async (): Promise<boolean> => {
     reset();
     if (store && support.vr) {
       const session = await store.enterVR().catch(() => undefined);
       if (session) {
         setMode('vr');
         track('vr', kind);
-        return;
+        return true;
       }
     }
-    if (!support.cardboard && !support.vr) return;
+    if (!support.cardboard && !support.vr) return false;
     // Cardboard without WebXR: full screen, landscape, motion sensor.
     const D = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
     if (typeof D.requestPermission === 'function') {
       const ok = await D.requestPermission().catch(() => 'denied');
-      if (ok !== 'granted') return;
+      if (ok !== 'granted') return false;
     }
     // Full screen and landscape are best effort: some browsers refuse or never answer.
     const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
@@ -125,9 +134,26 @@ export function useXRKit(kind: Kind) {
       .catch(() => undefined);
     setMode('cardboard');
     track('cardboard', kind);
+    return true;
   }, [store, support, kind]);
 
-  const enterAR = useCallback(async () => {
+  /** Makes the iPhone AR file ahead of the tap, so the tap opens it at once. */
+  const prepareAR = useCallback(async () => {
+    if (support.ar || !support.quickLook || !exportRoot.current) return;
+    const url = await makeUsdz(exportRoot.current, size);
+    if (prepared.current) URL.revokeObjectURL(prepared.current.url);
+    prepared.current = { url, size };
+  }, [support, size]);
+  useEffect(
+    () => () => {
+      if (prepared.current) URL.revokeObjectURL(prepared.current.url);
+      prepared.current = null;
+    },
+    [],
+  );
+
+  /** Starts AR. Call it inside a tap; false when the device or the person refused. */
+  const enterAR = useCallback(async (): Promise<boolean> => {
     reset();
     if (store && support.ar) {
       const root = overlayRoot();
@@ -137,19 +163,28 @@ export function useXRKit(kind: Kind) {
         setOverlay(!!(session as XRSession & { domOverlayState?: unknown }).domOverlayState);
         setMode('ar');
         track('ar', kind);
-        return;
+        return true;
       }
       root.style.display = 'none';
     }
     if (support.quickLook && exportRoot.current) {
+      const ready = prepared.current;
+      if (ready?.size === size) {
+        prepared.current = null;
+        openQuickLook(ready.url);
+        track('quicklook', kind);
+        return true;
+      }
       setBusy(true);
       try {
-        await openQuickLook(exportRoot.current, size);
+        openQuickLook(await makeUsdz(exportRoot.current, size));
         track('quicklook', kind);
+        return true;
       } finally {
         setBusy(false);
       }
     }
+    return false;
   }, [store, support, size, kind]);
 
   const exit = useCallback(async () => {
@@ -166,6 +201,7 @@ export function useXRKit(kind: Kind) {
     kind,
     store,
     support,
+    checked,
     mode,
     size,
     setSize,
@@ -180,6 +216,7 @@ export function useXRKit(kind: Kind) {
     exportRoot,
     enterVR,
     enterAR,
+    prepareAR,
     exit,
   };
 }
@@ -630,8 +667,8 @@ function CardboardRig({ onCamera }: { onCamera: (c: T.Camera | null) => void }) 
   return null;
 }
 
-/** iPhone/iPad: export what's on screen to USDZ and open Apple's AR viewer. */
-async function openQuickLook(root: T.Object3D, size: XRSize) {
+/** iPhone/iPad: what's on screen as a USDZ file, for Apple's AR viewer. */
+async function makeUsdz(root: T.Object3D, size: XRSize) {
   const { USDZExporter } = await import('three/examples/jsm/exporters/USDZExporter.js');
   const scene = new T.Scene();
   const copy = root.clone(true);
@@ -667,7 +704,10 @@ async function openQuickLook(root: T.Object3D, size: XRSize) {
   }
   scene.add(group);
   const data = await new USDZExporter().parseAsync(scene);
-  const url = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: 'model/vnd.usdz+zip' }));
+  return URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: 'model/vnd.usdz+zip' }));
+}
+
+function openQuickLook(url: string) {
   const a = document.createElement('a');
   a.rel = 'ar';
   a.href = url;

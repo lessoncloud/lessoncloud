@@ -8,6 +8,8 @@ import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { uploadStudioModel } from '../lib/annotation-studio';
 import { Notice } from './learning-ui';
 import { LoadingState } from './orbit-loader';
+import { BiggerScreen } from './bigger-screen';
+import { useEditorRoom } from '../lib/small-screen';
 import { ArQrDialog, arPlatform, launchAr, sharedModelUrl } from './model-ar';
 type Section = LessonPlan['sections'][number];
 export function LessonAnnotationStudio({
@@ -19,6 +21,7 @@ export function LessonAnnotationStudio({
   plan: LessonPlan;
   onChange: (section: Section) => void;
 }) {
+  const room = useEditorRoom();
   const visual = section.visual,
     scene = section.activity?.scene;
   const privateId = visual
@@ -56,6 +59,13 @@ export function LessonAnnotationStudio({
     : asset
       ? `${API_PUBLIC_BASE}/content/${asset.media.cid}`
       : undefined;
+  if (room === 'phone')
+    return (
+      <BiggerScreen tool="Labelling a 3D model">
+        Please open this lesson on a laptop, PC or tablet to add or change labels. You can edit the rest of the
+        lesson here.
+      </BiggerScreen>
+    );
   const locked = section.activity?.steps.some((s) => s.kind === 'identify' || s.kind === 'operate');
   return (
     <section className="lesson-annotation-studio" aria-label="Lesson annotation studio">
@@ -201,6 +211,11 @@ export function LessonAnnotationStudio({
             });
           }}
         />
+      )}
+      {room === 'covered' && (
+        <BiggerScreen cover tool="Labelling a 3D model">
+          Make this window wider, or open the lesson on a laptop, PC or tablet. Your work is still here.
+        </BiggerScreen>
       )}
       {arCode && (
         <ArQrDialog

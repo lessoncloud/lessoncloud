@@ -1,6 +1,7 @@
 'use client';
 import type { LessonModelCache } from '../lib/lesson-model-cache';
 import { getExperience } from '../lib/experience-playback';
+import { wantedXR } from './xr/xr-start';
 import { ExperiencePlayer } from './experience-player';
 
 import { ModelLabIcon } from './studio-tools';
@@ -2751,7 +2752,8 @@ export function AnnotationStudioNative({
   const saveLabel = saveFailed ? 'Not saved' : saveStatus === 'saving' ? 'Saving changes…' : 'Saved to workspace';
 
   const tour = useMemo(() => loaded && getExperience(loaded.scene, loaded.animations), [loaded]);
-  const [openTour, setOpenTour] = useState(false);
+  // Only the experience player can start AR or VR, so a QR code for either opens it first.
+  const [openTour, setOpenTour] = useState(() => !!wantedXR());
   const hasActivities = ordered.length || document?.quizQuestions.length;
   if (mode === 'play' && tour && (openTour || !hasActivities)) {
     return (

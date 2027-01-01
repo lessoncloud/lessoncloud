@@ -2,7 +2,7 @@
 /** The read-only page a model's share link opens: explore the labels, or view it in AR. */
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Smartphone } from 'lucide-react';
 import type { AnnotationStudioDocument } from '@lessoncloud/types';
@@ -12,7 +12,8 @@ import { LazyAnnotationFrame } from './lazy-annotation-frame';
 import { Notice } from './learning-ui';
 import { ReportContent } from './report-content';
 import { LoadingState } from './orbit-loader';
-import { ArQrDialog, arPlatform, launchAr, sharedModelUrl } from './model-ar';
+import { ArQrDialog, arPlatform, launchAr, prepareAr, sharedModelUrl } from './model-ar';
+import { XRStartScreen } from './xr/xr-start';
 
 export function SharedModelViewer({ code }: { code: string }) {
   const arRequested = useSearchParams().get('ar') === '1';
@@ -44,6 +45,28 @@ export function SharedModelViewer({ code }: { code: string }) {
       setLaunching(false);
     }
   }
+  // The AR code opens a start page: the model is made ready first, so one tap opens it.
+  const [start, setStart] = useState<'wait' | 'ready' | 'off'>('wait');
+  const open = useRef<(() => void) | null>(null);
+  const opening = arRequested && !!model.data;
+  useEffect(() => {
+    if (!opening || !arPlatform()) return;
+    let alive = true;
+    prepareAr(fileUrl, title)
+      .then((go) => {
+        if (!alive) return;
+        open.current = go;
+        setStart('ready');
+      })
+      .catch(() => {
+        if (!alive) return;
+        setStart('off');
+        setArError('This model couldn’t be prepared for AR. You can still explore it here.');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [opening, fileUrl, title]);
   return (
     <main id="main" className="shared-model">
       <header className="shared-model-header">
@@ -63,10 +86,16 @@ export function SharedModelViewer({ code }: { code: string }) {
         </button>
       </header>
       {arError && <Notice error>{arError}</Notice>}
-      {arRequested && arPlatform() && model.data && (
-        <p className="shared-model-hint">
-          Tap <strong>View in your space</strong> to place the model in your room.
-        </p>
+      {opening && start !== 'off' && arPlatform() && (
+        <XRStartScreen
+          how={arPlatform() === 'ios' ? 'quickLook' : 'ar'}
+          ready={start === 'ready'}
+          onStart={() => {
+            open.current?.();
+            setStart('off');
+          }}
+          onSkip={() => setStart('off')}
+        />
       )}
       <section className="shared-model-stage">
         {model.isPending ? (

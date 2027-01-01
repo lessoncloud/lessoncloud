@@ -24,16 +24,25 @@ export function arPlatform(): ArPlatform {
 
 /** Opens the model in the phone's AR viewer. `glbUrl` must be reachable without signing in. */
 export async function launchAr(glbUrl: string, title: string) {
+  (await prepareAr(glbUrl, title))();
+}
+
+/** Gets the phone's AR viewer ready. Call what it returns inside a tap, and it opens at once. */
+export async function prepareAr(glbUrl: string, title: string): Promise<() => void> {
   const url = new URL(glbUrl, window.location.href).href;
   const platform = arPlatform();
   if (platform === 'android') {
-    const fallback = encodeURIComponent(window.location.href);
+    // Without an AR viewer the phone comes back here, to the ordinary page and not to the start page again.
+    const back = new URL(window.location.href);
+    back.searchParams.delete('ar');
+    const fallback = encodeURIComponent(back.href);
     const params = new URLSearchParams({ file: url, mode: 'ar_preferred', title });
-    window.location.href =
-      `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;` +
-      `package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;` +
-      `S.browser_fallback_url=${fallback};end;`;
-    return;
+    return () => {
+      window.location.href =
+        `intent://arvr.google.com/scene-viewer/1.0?${params}#Intent;scheme=https;` +
+        `package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;` +
+        `S.browser_fallback_url=${fallback};end;`;
+    };
   }
   if (platform === 'ios') {
     const [{ GLTFLoader }, { USDZExporter }, { withSpecularGlossiness }] = await Promise.all([
@@ -49,9 +58,7 @@ export async function launchAr(glbUrl: string, title: string) {
     link.rel = 'ar';
     link.href = URL.createObjectURL(blob);
     link.appendChild(document.createElement('img'));
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-    return;
+    return () => link.click();
   }
   throw new Error('Augmented reality opens on a phone or tablet.');
 }
@@ -99,7 +106,7 @@ export function ArQrDialog({
         </button>
       </header>
       <p>
-        Scan with a phone or tablet camera, then tap <strong>View in your space</strong> to place{' '}
+        Scan with a phone or tablet camera, tap <strong>Start AR</strong> and place{' '}
         {title} in the room. Works on Android with Google Play Services for AR, and on iPhone and
         iPad.
       </p>

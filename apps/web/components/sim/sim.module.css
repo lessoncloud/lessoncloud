@@ -341,3 +341,11 @@
     box-shadow: none;
   }
 }
+
+/* The bar above is taller on a phone. */
+@media (max-width: 700px) {
+  .panel,
+  .unfold.unfold {
+    top: 76px;
+  }
+}
