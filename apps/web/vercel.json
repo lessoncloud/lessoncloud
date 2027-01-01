@@ -11,11 +11,7 @@
     },
     {
       "path": "/api/v1/internal/newsletter",
-      "schedule": "30 2 * * 0,2-6"
-    },
-    {
-      "path": "/api/v1/internal/newsletter-delivery",
-      "schedule": "* * * * 1"
+      "schedule": "30 2 * * *"
     }
   ]
 }

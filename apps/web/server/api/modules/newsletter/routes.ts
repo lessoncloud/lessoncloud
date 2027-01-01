@@ -109,7 +109,7 @@ export async function newsletterRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
     return reply.code(302).send();
   });
 
-  // Monday ticks only check delivery. Drafting, cleanup and alerts stay on the daily run.
+  // The database PC asks newsletter-delivery every minute on Mondays; it only checks delivery. Drafting, cleanup and alerts stay on the daily run.
   for (const deliveryOnly of [false, true]) {
     app.get(deliveryOnly ? '/internal/newsletter-delivery' : '/internal/newsletter', async (request, reply) => {
       const secret = env.CRON_SECRET;

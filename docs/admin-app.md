@@ -125,7 +125,7 @@ If the database, the web app or Vercel itself is down, no alert can be sent: use
 
 “Plan Your Week” goes out on Monday UTC to adults who asked for it. Enter the default in UTC under Newsletters. The initial 02:30 UTC is 8 am IST. The live preview and approval times use India time, including Tuesday for UTC times from 18:30 onward.
 The list changes future issues only. Saving on a draft changes its slot and the default together, including moving an old Sunday draft to Monday. Approved issues keep their times. The latest `platform.newsletter.scheduled` audit event supplies the default.
-The web app checks `/api/v1/internal/newsletter-delivery` every minute on Monday UTC. This requires Vercel Pro or Enterprise. The other days, `/api/v1/internal/newsletter` runs at 02:30 UTC for preparation, reminders, and retries. Both use `CRON_SECRET` and the web email settings.
+The database PC asks `/api/v1/internal/newsletter-delivery` every minute on Monday UTC (`cpanel/gateway/worker/WINDOWS-NEWSLETTER-SETUP.md`), because Vercel's Hobby plan refuses a release with a schedule that runs more than once a day. Vercel runs `/api/v1/internal/newsletter` once a day at about 02:30 UTC for preparation, reminders, retries, and as the fallback when the PC is off. Both use `CRON_SECRET` and the web email settings.
 
 - From Thursday it asks Leo for a draft and Mig for a banner, if anyone is subscribed. Administrators are emailed. Nothing is sent until one of them approves it on *Newsletters*; an issue that isn't approved within two days of its Monday is closed.
 - Each copy is recorded in `newsletter_sends` before it is sent. A copy with an unknown result is never sent again. Two accounts with the same email get one copy.
