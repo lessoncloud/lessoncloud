@@ -307,4 +307,6 @@ when it stops being true. Never put secrets here.
 - **Public header and footer (since 2026-12-31):** every public page, Explore included, uses `MarketHeader` and `MarketFooter` unchanged (user's request); their only styles are in
   `apps/web/components/market-shell.css`. Put them outside the page's own padded wrapper and never restyle them from a page.
 - **New Year wish (since 2027-01-01):** the landing page's first banner (`new-year-wish.tsx`) shows until the end of 15 January 2027 in India (`lib/new-year.ts`),
-  then goes by itself because the page is redrawn every hour. After that, the component, its test and `public/new-year/` can be deleted.
+  then goes by itself because the page is redrawn every hour. The numbers, planet and moon must keep moving (user's request).
+  After that, the component, its test and the `2027-*` files in `public/new-year/` can be deleted, but keep `email-banner-v1.gif`: sent emails load it. The email is the
+  template `new_year_2027`; nothing sends it by itself. A template's `banner` picture must be live on lessoncloud.app before the email is sent.
