@@ -1,9 +1,11 @@
+import { NewsletterTime } from '@/components/newsletter-time';
+import { inIndia } from '@lessoncloud/db/newsletter-time';
 import Link from 'next/link';
 import { ActionButton } from '@/components/actions';
 import { AutoRefresh } from '@/components/auto-refresh';
 import { issueBadge } from '@/components/newsletter-status';
 import { Empty, Notice, PageHead, Section } from '@/components/ui';
-import { dateOnly, dateTime, plural } from '@/lib/format';
+import { dateOnly, plural } from '@/lib/format';
 import { secured } from '@/server/auth';
 import { writeIssue } from '@/server/newsletter-actions';
 import { newsletters } from '@/server/newsletters';
@@ -22,22 +24,23 @@ export default async function Page() {
     );
   return (
     <>
-      <PageHead title="Newsletters" note="“Plan Your Week” goes out on Sundays at 5:00 pm in India. Leo writes a draft every Thursday, and nothing is sent until you approve it.">
+      <PageHead title="Newsletters" note="“Plan Your Week” is scheduled on Mondays in UTC. Leo writes a draft every Thursday, and nothing is sent until you approve it.">
         {!data.hasNext && (
-          <ActionButton label="Write this week’s issue" tone="primary" title="Write this week’s issue?" confirm="Ask Leo" action={writeIssue} text={`Leo writes a draft for ${dateOnly(data.next)} and Mig draws its banner. You can change everything before you approve it.`} />
+          <ActionButton label="Write this week’s issue" tone="primary" title="Write this week’s issue?" confirm="Ask Leo" action={writeIssue} text={`Leo writes a draft for ${inIndia(data.next)} and Mig draws its banner. You can change everything before you approve it.`} />
         )}
       </PageHead>
       {data.issues.some((i) => i.status === 'writing' || i.drawing) && <AutoRefresh />}
       <div className="grid gap-5">
+        <NewsletterTime key={data.utc} utc={data.utc} />
         <p><b>{plural(data.readers, 'subscriber')}</b>{data.left > 0 && <span className="text-ink-dim"> · {data.left} unsubscribed in the last 90 days</span>}</p>
         {data.issues.length ? (
           <ul className="divide-y divide-line rounded-card border border-line bg-surface">
             {data.issues.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
                 <div className="min-w-0 flex-1 basis-72">
-                  <Link href={`/newsletters/${i.id}`} prefetch={false} className="link break-words text-base">{i.subject ?? `Issue for ${dateOnly(i.sendAt)}`}</Link>
+                  <Link href={`/newsletters/${i.id}`} prefetch={false} className="link break-words text-base">{i.subject ?? `Issue for ${inIndia(i.sendAt)}`}</Link>
                   <p className="mt-1 text-xs text-ink-dim">
-                    {i.sentAt ? `Sent ${dateTime(i.sentAt)} · ${plural(i.copies, 'copy', 'copies')} · links opened ${plural(i.clicks, 'time')}` : `For ${dateTime(i.sendAt)}`}
+                    {i.sentAt ? `Sent ${inIndia(i.sentAt)} · ${plural(i.copies, 'copy', 'copies')} · links opened ${plural(i.clicks, 'time')}` : `For ${inIndia(i.sendAt)}`}
                     {i.error && ` · ${i.error}`}
                   </p>
                 </div>

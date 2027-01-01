@@ -49,7 +49,7 @@ The `LESSON_CONTENT_GENERATION_VERSION` constant in `packages/types/src/dto/ai-g
 | `thumbnail.cover` | `1.1.0` | `1.1.0` | One 1024×576 WebP picture, no text | `apps/web/server/api/lib/thumbnails.ts` (`THUMBNAIL_PROMPT_VERSION`), routes `GET /thumbnails/:type/:id` and `POST /thumbnails/:type/:id/regenerate`. Cover pictures for lessons and simulations, drawn by the AI worker's image job (`qwen-image-2.1-turbo`) from the title, audience, subject and summary (lessons) or the objects and first caption (simulations). Compressed with `sharp` to WebP, highest quality under 1 MB (typically 20–60 KB), stored in `content_thumbnails` with provenance (`service`, `promptVersion`, `quality`, `createdAt`). Made once when a lesson or simulation is first saved, charged `THUMBNAIL_CREDITS` after it is saved. |
 | `voice.read` | `1.0.0` | None (the text is read as it is) | `{ mime, audio }`, WAV | `apps/web/server/api/modules/voice/routes.ts` (`VOICE_VERSION`, route `POST /voice`), voices in `apps/web/lib/voice-text.ts`. Reads lesson text, labels, simulation notes and Leo's replies aloud with the worker's `speech` job. |
 | `studio.labels` | `1.1.0` | `1.1.0` | Label ideas (`summary`, three `ideas`) and labels | `apps/web/server/api/modules/learning-agent/studio-suggest.ts` (`STUDIO_LABELS_VERSION`, route `POST /learning/studio/labels/suggest`) and `studio-ai.ts` (`POST /learning/studio/labels`). Leo looks at a small picture of the model, its name and part names, suggests what its labels could teach, then writes them. |
-| `newsletter.weekly` | `1.0.0` | `1.0.0` | JSON: `subject`, `intro`, `lesson`, three `ideas` (`title`, `text`, `prompt`), `tip`, `picture` | `packages/db/src/newsletter.ts` (`startIssue`, `advanceIssues`), read by `readNewsletter` in `newsletter-email.ts`. Writes the weekly “Plan Your Week” draft from one public lesson. Not charged. The prompt version is stored in `newsletter_issues.prompts`. An administrator edits and approves every issue. |
+| `newsletter.weekly` | `1.0.0` | `1.0.1` | JSON: `subject`, `intro`, `lesson`, three `ideas` (`title`, `text`, `prompt`), `tip`, `picture` | `packages/db/src/newsletter.ts` (`startIssue`, `advanceIssues`), read by `readNewsletter` in `newsletter-email.ts`. Writes the weekly “Plan Your Week” draft from one public lesson. Not charged. The prompt version is stored in `newsletter_issues.prompts`. An administrator edits and approves every issue. |
 | `newsletter.picture` | `1.0.0` | `1.0.0` | One 1024×576 picture, saved as a JPG | Same file (`redraw` draws it again). The banner of one issue, drawn by the worker's image job. The prompt version is in the job's `prompts`. |
 
 `presentationEditorVersion` is an editor-format marker. It is intentionally independent from `generationProvenance`; changing the slide editor does not claim that the model generated the content again.
@@ -102,6 +102,10 @@ For each new or revised durable AI job, the target envelope is:
 The worker must echo the resolved provider/model revision and the exact contract versions in its result. Retry the version pinned on the original job, not the latest registry entry. Keep the job payload compatible with deployed workers during rolling releases.
 
 ## Current change recorded
+
+### Weekly newsletter prompt 1.0.1 (2027-01-01)
+
+Leo now writes for Monday morning readers. The response schema and queued jobs are unchanged.
 
 ### Weekly newsletter: `newsletter.weekly` 1.0.0 and `newsletter.picture` 1.0.0 (2027-01-01)
 

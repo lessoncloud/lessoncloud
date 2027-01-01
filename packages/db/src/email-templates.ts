@@ -14,6 +14,9 @@
  * follows the message). Values are escaped; the template text is too.
  */
 
+import { ASSETS, BRAND, DIM, FONT, LINE, copyStyle, emailButton, emailLayout, escapeHtml, eyebrow, numberMark, table, titleStyle } from './email-layout';
+export { ASSETS, BRAND, DIM, FONT, INK, LINE, escapeHtml } from './email-layout';
+
 export type EmailGroup = 'Account' | 'Lessons' | 'Pioneers' | 'Academy' | 'Team';
 
 export interface EmailVariable {
@@ -699,16 +702,34 @@ export function sampleValues(def: EmailTemplateDef): Record<string, string> {
 
 // ------------------------------------------------------------------ rendering
 
-export const BRAND = '#4338ca';
-export const INK = '#161b2e';
-export const DIM = '#62646d';
-export const LINE = '#e5e5e9';
-/** Images load from the live site, so they show even in emails sent from a development server. */
-export const ASSETS = 'https://lessoncloud.app';
-export const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+function theme(def: EmailTemplateDef) {
+  const { key, group } = def;
+  if (key === 'welcome') return ['Getting started', 'welcome', '#edf4ff'] as const;
+  if (key === 'team_alert' || key === 'workshop_cancelled') return [group === 'Team' ? 'Admin alert' : 'Academy update', 'team', '#fff1e7'] as const;
+  if (key === 'team_message' || key === 'feedback_reply') return ['From our team', 'team', '#eef2ff'] as const;
+  if (group === 'Team') return ['Admin review', 'team', '#eef2ff'] as const;
+  if (group === 'Pioneers') return ['LessonCloud Pioneers', 'pioneers', '#fff4df'] as const;
+  if (group === 'Academy') return [key === 'workshop_certificate' ? 'Workshop completion' : 'LessonCloud Academy',
+    key === 'workshop_certificate' ? 'academy' : 'lessons', key === 'workshop_certificate' ? '#fff5df' : '#edf4ff'] as const;
+  if (/^(plan_|credits_|refill_|ai_task_)/.test(key)) return ['Plans & credits', 'credits', '#eaf6f7'] as const;
+  if (group === 'Lessons') return ['Teaching materials', 'lessons', '#edf4ff'] as const;
+  if (key.startsWith('guardian')) return ['Family permissions', 'security', '#eff1ff'] as const;
+  return [key.startsWith('privacy') ? 'Account privacy' : 'Account security', 'security', '#eff1ff'] as const;
+}
 
-export const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+function mailHeading(def: EmailTemplateDef, heading: string) {
+  const title = `<h1 class="headline" style="${titleStyle};overflow-wrap:anywhere">${escapeHtml(heading)}</h1>`;
+  if (def.banner) return `<tr><td align="center" bgcolor="#211e52">
+    <img src="${ASSETS}${def.banner.path}" width="560" height="${def.banner.height}" alt="${escapeHtml(def.banner.alt)}" style="display:block;width:100%;height:auto;border:0;color:white;font:700 24px/32px ${FONT}"></td></tr>
+    <tr><td class="pad" style="padding:32px 36px 0">${title}</td></tr>`;
+  const [label, image, tint] = theme(def);
+  return `<tr><td bgcolor="${tint}" class="pad" style="padding:20px 36px">
+    <table ${table} width="100%" style="table-layout:fixed"><tr>
+      <td valign="middle" style="padding:12px 8px 12px 0"><p style="${eyebrow}">${escapeHtml(label)}</p>${title}</td>
+      <td valign="middle" class="illustration" width="112"><img src="${ASSETS}/email/v1/${image}.png" width="112" height="112" alt="" style="display:block;border:0"></td>
+    </tr></table>
+  </td></tr>`;
+}
 
 function fill(text: string, values: Record<string, string>): string {
   return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key: string) => values[key] ?? '');
@@ -730,7 +751,8 @@ function inline(text: string): string {
     .replace(/(https?:\/\/[^\s<]+)/g, `<a href="$1" style="color:${BRAND};word-break:break-all">$1</a>`);
 }
 
-function bodyHtml(text: string): string {
+function bodyHtml(text: string, steps = false): string {
+  if (!text.trim()) return '';
   return text
     .trim()
     .split(/\n\s*\n/)
@@ -739,6 +761,9 @@ function bodyHtml(text: string): string {
       const items = lines.filter((l) => /^\s*-\s+/.test(l));
       if (items.length && items.length === lines.length - (lines[0] && !/^\s*-\s+/.test(lines[0]) ? 1 : 0)) {
         const lead = /^\s*-\s+/.test(lines[0]!) ? '' : `<p style="margin:0 0 8px">${inline(lines[0]!)}</p>`;
+        if (steps) return `${lead}<table ${table} width="100%" style="margin-bottom:6px;table-layout:fixed">${items.map((item,n) =>
+          `<tr><td width="44" valign="top">${numberMark(n+1)}</td>
+            <td style="${copyStyle};padding:1px 0 12px">${inline(item.replace(/^\s*-\s+/, ''))}</td></tr>`).join('')}</table>`;
         return `${lead}<ul style="margin:0 0 16px;padding-left:20px">${items
           .map((l) => `<li style="margin:0 0 6px">${inline(l.replace(/^\s*-\s+/, ''))}</li>`)
           .join('')}</ul>`;
@@ -769,36 +794,30 @@ export function renderEmail(
   const body = dropEmptyLabels(fill(bodyT, values), bodyT, values);
   const note = fill(noteT, values);
   const highlight = def.highlight ? fill(def.highlight, values) : '';
-  const codeBox = highlight
-    ? `<div style="margin:8px 0 20px;padding:16px;border:1px dashed #c9c6f2;border-radius:12px;background:#f7f6ff;text-align:center;font:700 30px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:8px;color:#3730a3">${escapeHtml(highlight)}</div>`
-    : '';
-  const [beforeCode, afterCode] = body.split(/\n\s*\[code\]\s*(?:\n|$)/);
+  const [beforeCode, afterCode] = body.split(/(?:^|\n)\s*\[code\]\s*(?:\n|$)/);
   const placed = afterCode !== undefined;
   const buttonUrl = def.button ? fill(def.button.url, values) : '';
   const label = buttonLabel ? fill(buttonLabel, values) : '';
-
-  const html = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(subject)}</title></head>
-<body style="margin:0;padding:0;background:#f4f4f7;font-family:${FONT};color:${INK}">
-<span style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(plain(body.replace(/\[code\]/, '')).split('\n').find((l) => l.trim() && !/^hi\b/i.test(l.trim())) ?? '')}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f7"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
-<tr><td style="padding:0 4px 18px"><a href="${origin}" style="text-decoration:none;color:${INK}"><img src="${ASSETS}/logo/icon-192.png" width="32" height="32" alt="" style="vertical-align:middle;border-radius:8px;border:0"> <span style="vertical-align:middle;font-size:18px;font-weight:700;letter-spacing:-0.02em;color:${INK}">LessonCloud</span></a></td></tr>
-<tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:16px;overflow:hidden">
-${def.banner ? `<img src="${ASSETS}${def.banner.path}" width="560" height="${def.banner.height}" alt="${escapeHtml(def.banner.alt)}" style="display:block;width:100%;max-width:560px;height:auto;border:0;background:#211e52;color:#ffffff;font-size:26px;font-weight:700;text-align:center">` : `<div style="height:4px;background:linear-gradient(90deg,${BRAND},#6366f1,#f97316)"></div>`}
-<div style="padding:32px 32px 28px;font-size:15px;line-height:1.6">
-<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:-0.02em;color:${INK}">${escapeHtml(heading)}</h1>
-${bodyHtml(beforeCode ?? '')}
-${codeBox}
-${placed ? bodyHtml(afterCode!) : ''}
-${label && buttonUrl ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="border-radius:10px;background:${BRAND}"><a href="${escapeHtml(buttonUrl)}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px">${escapeHtml(label)}</a></td></tr></table>` : ''}
-${note.trim() ? `<p style="margin:4px 0 0;font-size:13px;line-height:1.5;color:${DIM}">${inline(note)}</p>` : ''}
-</div></td></tr>
-<tr><td style="padding:20px 8px 0;font-size:12px;line-height:1.6;color:${DIM};text-align:center">
-LessonCloud · Developed by MotionWave Studios<br>
-<a href="mailto:support@lessoncloud.app" style="color:${DIM}">support@lessoncloud.app</a> · <a href="${origin}/terms" style="color:${DIM}">Terms</a> · <a href="${origin}/privacy" style="color:${DIM}">Privacy</a>
-</td></tr>
-</table></td></tr></table></body></html>`;
+  const button = emailButton(label, buttonUrl);
+  const codeBox = highlight ? `<table ${table} width="100%" style="margin:6px 0 22px;table-layout:fixed">
+    <tr><td align="center" bgcolor="#f5f7ff" style="border:1px solid #c8d3fb;border-radius:12px;padding:19px 8px">
+    <p style="${eyebrow};margin-bottom:6px">${def.key === 'workshop_created' ? 'Workshop code' : 'Verification code'}</p>
+    <div class="digits" dir="ltr" style="color:#252477;font:700 36px/44px Consolas,Menlo,monospace;letter-spacing:9px;overflow-wrap:anywhere">${escapeHtml(highlight)}</div>
+    </td></tr></table>` : '';
+  const preheader = plain(body.replace(/\[code\]/, '')).split('\n').find(line => line.trim() && !/^hi\b/i.test(line.trim())) ?? heading;
+  const html = emailLayout({
+    origin, subject, preheader,
+    rows: `${mailHeading(def, heading)}
+      <tr><td class="pad" style="padding:28px 36px ${note.trim() ? 6 : 20}px;${copyStyle}">
+        ${bodyHtml(beforeCode ?? '', def.key === 'welcome')}
+        ${codeBox}
+        ${placed ? bodyHtml(afterCode!) : ''}
+        ${button ? `<div style="padding:8px 0 16px">${button}</div>` : ''}
+      </td></tr>
+      ${note.trim() ? `<tr><td class="pad" style="padding:0 36px 28px">
+        <p style="margin:0;padding-top:18px;border-top:1px solid ${LINE};font:400 14px/22px ${FONT};color:${DIM};overflow-wrap:anywhere">${inline(note)}</p>
+      </td></tr>` : ''}`,
+  });
 
   const text = [
     plain(heading),

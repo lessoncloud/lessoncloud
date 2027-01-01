@@ -1,3 +1,5 @@
+import { NewsletterTime } from '@/components/newsletter-time';
+import { inIndia } from '@lessoncloud/db/newsletter-time';
 import { notFound } from 'next/navigation';
 import { LIMITS, renderNewsletter } from '@lessoncloud/db/newsletter-email';
 import { newsletterMailConfigured } from '@lessoncloud/db/newsletter-mail';
@@ -7,7 +9,7 @@ import { NewsletterEditor } from '@/components/newsletter-editor';
 import { issueBadge } from '@/components/newsletter-status';
 import { QuickAction } from '@/components/quick-action';
 import { Notice, PageHead, Section } from '@/components/ui';
-import { dateTime, plural } from '@/lib/format';
+import { plural } from '@/lib/format';
 import { secured } from '@/server/auth';
 import { env } from '@/server/env';
 import { approveIssue, cancelIssue, redrawBanner, sendNow, testIssue, unapproveIssue, writeIssue } from '@/server/newsletter-actions';
@@ -29,19 +31,20 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     <>
       <PageHead
         title={content?.subject ?? 'This week’s newsletter'} back={{ href: '/newsletters', label: 'Newsletters' }}
-        note={<span className="flex flex-wrap items-center gap-2">{issueBadge(status, issue.drawing)}{issue.sentAt ? `Sent ${dateTime(issue.sentAt)}` : `For ${dateTime(issue.sendAt)}`}{issue.approver && ` · Approved by ${issue.approver}`}</span>}
+        note={<span className="flex flex-wrap items-center gap-2">{issueBadge(status, issue.drawing)}{issue.sentAt ? `Sent ${inIndia(issue.sentAt)}` : `For ${inIndia(issue.sendAt)}`}{issue.approver && ` · Approved by ${issue.approver}`}</span>}
       >
         {content && newsletterMailConfigured() && status !== 'sent' && <QuickAction action={testIssue} input={input}>Send me a test</QuickAction>}
         {status === 'approved' && <ActionButton label="Take back approval" title="Take back approval?" confirm="Take back" action={unapproveIssue} input={input} text="It becomes a draft again and isn’t sent until someone approves it." />}
         {(status === 'approved' || status === 'sending') && (
           <ActionButton label="Send now" tone="primary" title="Send it now?" confirm="Send now" action={sendNow} input={input} text={`It goes to ${plural(issue.readers, 'subscriber')} straight away${status === 'sending' ? ', except those who already have it' : ''}. This can’t be undone.`} />
         )}
-        {['writing', 'draft', 'approved', 'failed'].includes(status) && <ActionButton label="Cancel issue" tone="danger" title="Cancel this issue?" confirm="Cancel issue" action={cancelIssue} input={input} text="It won’t be sent. You can ask Leo for a new one until Sunday." />}
+        {['writing', 'draft', 'approved', 'failed'].includes(status) && <ActionButton label="Cancel issue" tone="danger" title="Cancel this issue?" confirm="Cancel issue" action={cancelIssue} input={input} text="It won’t be sent. You can ask Leo for a new one until Monday." />}
         {status === 'failed' && <QuickAction action={writeIssue} input={{}}>Ask Leo again</QuickAction>}
-        {draft && <ActionButton label="Approve" tone="primary" title="Approve this issue?" confirm="Approve" action={approveIssue} input={input} text={`It goes to ${plural(issue.readers, 'subscriber')} at ${dateTime(issue.sendAt)}. You can take back approval until then.`} />}
+        {draft && <ActionButton label="Approve" tone="primary" title="Approve this issue?" confirm="Approve" action={approveIssue} input={input} text={`${issue.readers} of ${issue.eligible} eligible email addresses are subscribed now. Only people subscribed at send time will receive it. You can take back approval until ${inIndia(issue.sendAt)}.`} />}
       </PageHead>
       {(status === 'writing' || issue.drawing) && <AutoRefresh />}
       <div className="grid gap-5">
+        {draft && <NewsletterTime key={issue.utc + issue.revision} utc={issue.utc} draft={{ ...input, sendAt: issue.sendAt }} />}
         {status === 'writing' && <Notice>Leo is writing this issue. The page updates by itself.</Notice>}
         {issue.drawing && <Notice>Mig is drawing the banner. You can read the text meanwhile; editing and approving open when it’s ready.</Notice>}
         {issue.error && <Notice>{issue.error}</Notice>}

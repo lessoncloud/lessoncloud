@@ -10,7 +10,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';
 import {
-  advanceIssues, closeUnapproved, dueIssues, issuesWaiting, newslettersReady, nextSunday, readerCount, reasonsReady, saveLeavingReason,
+  advanceIssues, closeUnapproved, dueIssues, issuesWaiting, newslettersReady, newsletterTime, nextMonday, readerCount, reasonsReady, saveLeavingReason,
   sendingStopped, sendIssue, startIssue, subscribe, subscription, timeToWrite, unsubscribe, writingAllowed,
 } from '@lessoncloud/db/newsletter';
 import { LEAVING_REASONS, linkTarget, type LeavingReason, type NewsletterContent } from '@lessoncloud/db/newsletter-email';
@@ -41,7 +41,7 @@ export async function runNewsletter(origin: string, until: number, now = new Dat
     did.sent += r.sent;
     did.failed += r.failed;
   }
-  if (timeToWrite(now) && (await writingAllowed()) && (await readerCount())) did.started = !!(await startIssue(nextSunday(now)));
+  if (timeToWrite(now) && (await writingAllowed()) && (await readerCount())) did.started = !!(await startIssue(nextMonday(now, await newsletterTime())));
   // Leo takes a minute or two and the banner another; what isn't ready by then is picked up by the portal's page.
   while ((await advanceIssues(compressBanner)) && Date.now() < until - 30_000) await new Promise((r) => setTimeout(r, 6000));
   const { drafts, failed } = await issuesWaiting();
@@ -109,12 +109,26 @@ export async function newsletterRoutes(app: ApiApp, { env }: { env: ApiEnv }) {
     return reply.code(302).send();
   });
 
-  app.get('/internal/newsletter', async (request, reply) => {
-    const secret = env.CRON_SECRET;
-    const given = Buffer.from(String(request.headers.authorization ?? ''));
-    const wanted = Buffer.from(`Bearer ${secret ?? ''}`);
-    if (!secret || given.length !== wanted.length || !timingSafeEqual(given, wanted)) throw new NotFoundError('Route');
-    reply.header('Cache-Control', 'no-store');
-    return runNewsletter(appOrigin(env), Date.now() + 270_000);
-  });
+  // Monday ticks only check delivery. Drafting, cleanup and alerts stay on the daily run.
+  for (const deliveryOnly of [false, true]) {
+    app.get(deliveryOnly ? '/internal/newsletter-delivery' : '/internal/newsletter', async (request, reply) => {
+      const secret = env.CRON_SECRET;
+      const given = Buffer.from(String(request.headers.authorization ?? ''));
+      const wanted = Buffer.from(`Bearer ${secret ?? ''}`);
+      if (!secret || given.length !== wanted.length || !timingSafeEqual(given, wanted)) throw new NotFoundError('Route');
+      reply.header('Cache-Control', 'no-store');
+      if (deliveryOnly) {
+        if (!(await newslettersReady())) return { sent: 0 };
+        const due = await dueIssues();
+        if (!due.length || (await sendingStopped())) return { sent: 0 };
+        let sent = 0;
+        const deadline = Date.now() + 180_000;
+        for (const id of due) {
+          sent += (await sendIssue(id, { origin: appOrigin(env), send: await openNewsletterMail(), deadline })).sent;
+        }
+        return { sent };
+      }
+      return runNewsletter(appOrigin(env), Date.now() + 270_000);
+    });
+  }
 }

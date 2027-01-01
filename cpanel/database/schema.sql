@@ -1176,9 +1176,9 @@ CREATE TABLE IF NOT EXISTS newsletter_subscribers (
   user_id CHAR(36) NOT NULL PRIMARY KEY,
   weekly BOOLEAN NOT NULL DEFAULT TRUE,
   token CHAR(43) NOT NULL,
-  source ENUM('signup','settings','email') NOT NULL,
+  source ENUM('signup','settings','email','manual') NOT NULL,
   policy_version VARCHAR(20) NOT NULL,
-  consented_at DATETIME(3) NOT NULL,
+  consented_at DATETIME(3) NULL,
   unsubscribed_at DATETIME(3) NULL,
   UNIQUE KEY uq_newsletter_token (token)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

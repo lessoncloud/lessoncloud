@@ -17,6 +17,7 @@ import {
   type LeavingReason, type NewsletterContent, type NewsletterFacts, type NewsletterLesson,
 } from './newsletter-email';
 import { MailBusy, type SendNewsletter } from './newsletter-mail';
+import { defaultUtc, utcPattern } from './newsletter-time';
 import { pausedMessage, switches } from './platform-switches';
 
 const sql = (text: string, params: GatewayParam[] = []): GatewayStatement => ({ sql: text, params });
@@ -48,8 +49,9 @@ export async function reasonsReady(): Promise<boolean> {
 const ADULT = `(JSON_UNQUOTE(JSON_EXTRACT(u.learning_profile, '$.ageGroup')) = '18_plus'
   OR (JSON_EXTRACT(u.learning_profile, '$.guardianConsent') IS NULL
     AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id WHERE ur.user_id = u.id AND ro.name <> 'Learner')))`;
+const ELIGIBLE = `u.status = 'active' AND t.status = 'active' AND u.email NOT LIKE '%@example.com' AND u.email NOT LIKE '%.invalid' AND ${ADULT}`;
 const READERS = `newsletter_subscribers s JOIN users u ON u.id = s.user_id JOIN tenants t ON t.id = u.tenant_id
-  WHERE s.weekly = 1 AND u.status = 'active' AND t.status = 'active' AND u.email NOT LIKE '%@example.com' AND u.email NOT LIKE '%.invalid' AND ${ADULT}`;
+  WHERE s.weekly = 1 AND ${ELIGIBLE}`;
 
 /** Null when this account can't be offered the newsletter. */
 export async function subscription(userId: string): Promise<{ weekly: boolean } | null> {
@@ -99,6 +101,14 @@ export async function saveLeavingReason(userId: string, reason: LeavingReason, n
   return (done?.affectedRows ?? 0) > 0;
 }
 
+export async function newsletterAudience() {
+  const [r] = await rows(sql(`SELECT COUNT(DISTINCT LOWER(u.email)) AS eligible,
+    COUNT(DISTINCT IF(s.weekly = 1, LOWER(u.email), NULL)) AS subscribed
+    FROM users u JOIN tenants t ON t.id = u.tenant_id LEFT JOIN newsletter_subscribers s ON s.user_id = u.id
+    WHERE ${ELIGIBLE}`));
+  return { eligible: Number(r?.[0]?.eligible ?? 0), readers: Number(r?.[0]?.subscribed ?? 0) };
+}
+
 export async function readerCount(): Promise<number> {
   const [r] = await rows(sql(`SELECT COUNT(DISTINCT LOWER(u.email)) AS n FROM ${READERS}`));
   return Number(r?.[0]?.n ?? 0);
@@ -106,16 +116,21 @@ export async function readerCount(): Promise<number> {
 
 // ---------------------------------------------------------------- dates
 
-const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** An approved issue that couldn't go out is still sent this long after its time; later it needs a person. */
 export const LATE_DAYS = 2;
-/** The next Sunday, 5:00 pm in India (11:30 UTC), after `now`. */
-export function nextSunday(now: Date): Date {
-  const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((7 - now.getUTCDay()) % 7), 11, 30));
-  return at.getTime() > now.getTime() ? at : new Date(at.getTime() + 7 * DAY);
+export { nextMonday } from './newsletter-time';
+
+/** The last audited change is the shared default for Admin and Cron. */
+export async function newsletterTime(): Promise<string> {
+  const [result] = await rows(sql(`SELECT JSON_UNQUOTE(JSON_EXTRACT(details,'$.utc')) AS utc
+    FROM platform_events WHERE action='platform.newsletter.scheduled'
+    ORDER BY created_at DESC, id DESC LIMIT 1`));
+  const value = String(result?.[0]?.utc ?? '');
+  return utcPattern.test(value) ? value : defaultUtc;
 }
-/** From Thursday on, so there is time to read it. */
-export const timeToWrite = (now: Date) => nextSunday(now).getTime() - now.getTime() <= 3 * DAY + 2 * HOUR;
+
+// The daily preparation run starts on Thursday, independently of the delivery hour.
+export const timeToWrite = (now: Date) => [4,5,6,0].includes(now.getUTCDay());
 const stamp = (date: Date) => date.toISOString().slice(0, 23).replace('T', ' ');
 
 // ---------------------------------------------------------------- making an issue
@@ -169,6 +184,12 @@ export const drawingAllowed = async () => (await writingAllowed()) && !pausedMes
 /** Starts the issue for `sendAt`, or starts a failed or cancelled one again. Null when there already is one. */
 export async function startIssue(sendAt: Date): Promise<string | null> {
   const at = stamp(sendAt);
+  // A changed default must not generate a second issue for the same week.
+  // Include the preceding Sunday for drafts created before Monday delivery.
+  const [existing] = await rows(sql(`SELECT id FROM newsletter_issues WHERE kind='weekly'
+    AND send_at >= DATE(?) - INTERVAL 1 DAY AND send_at < DATE(?) + INTERVAL 1 DAY
+    AND status NOT IN ('failed','cancelled') LIMIT 1`, [at, at]));
+  if (existing?.length) return null;
   // The newest public lesson that hasn't been in an issue. A featured one doesn't come back.
   const [lessons] = await rows(
     sql(`${LESSON} WHERE NOT EXISTS (SELECT 1 FROM newsletter_issues i WHERE i.status IN ('draft', 'approved', 'sending', 'sent') AND JSON_UNQUOTE(JSON_EXTRACT(i.content, '$.lessonId')) = e.id) ORDER BY e.created_at DESC LIMIT 1`),

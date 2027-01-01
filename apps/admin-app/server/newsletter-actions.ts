@@ -1,10 +1,11 @@
 'use server';
 import { z } from 'zod';
-import { bannerUrl, drawingAllowed, managePage, newslettersReady, nextSunday, publicLesson, redraw, sendingStopped, sendIssue, startIssue, writingAllowed } from '@lessoncloud/db/newsletter';
+import { bannerUrl, drawingAllowed, managePage, newslettersReady, newsletterTime, nextMonday, publicLesson, redraw, sendingStopped, sendIssue, startIssue, writingAllowed } from '@lessoncloud/db/newsletter';
 import { IDEAS, LIMITS, renderNewsletter, type NewsletterContent } from '@lessoncloud/db/newsletter-email';
 import { newsletterMailConfigured, openNewsletterMail } from '@lessoncloud/db/newsletter-mail';
-import { dateTime, plural } from '@/lib/format';
-import { APPLIED, commit, eventStatement, json, read, sql, str, transaction } from './db';
+import { inIndia, mondaySlot, utcPattern } from '@lessoncloud/db/newsletter-time';
+import { plural } from '@/lib/format';
+import { APPLIED, commit, eventStatement, json, read, sql, stamp, str, transaction } from './db';
 import { env } from './env';
 import { Refused, run, type Result } from './run';
 
@@ -27,9 +28,9 @@ export async function writeIssue(input: unknown): Promise<Result> {
     await open();
     await mayGoOn();
     if (!(await writingAllowed())) throw new Refused('The AI is paused under Service controls.');
-    const at = nextSunday(new Date());
+    const at = nextMonday(new Date(), await newsletterTime());
     const id = await startIssue(at);
-    if (!id) throw new Refused('There already is an issue for this Sunday.');
+    if (!id) throw new Refused('There already is an issue for this Monday.');
     await transaction([eventStatement({ actorId: me.userId, action: 'platform.newsletter.started', targetId: id, details: { sendAt: at.toISOString() } })]);
     return { message: 'Leo is writing it. This takes a few minutes.' };
   });
@@ -77,7 +78,7 @@ export async function approveIssue(input: unknown): Promise<Result> {
     );
     if (!done) throw new Refused(CHANGED);
     const [[i]] = await read(sql('SELECT send_at, send_at <= UTC_TIMESTAMP(3) AS due FROM newsletter_issues WHERE id = ?', [data.id]));
-    return { message: Number(i?.due) ? 'Approved. Its time has passed, so choose Send now.' : `Approved. It goes out ${dateTime(new Date(`${str(i?.send_at).replace(' ', 'T')}Z`).toISOString())}.` };
+    return { message: Number(i?.due) ? 'Approved. Its time has passed, so choose Send now.' : `Approved. It goes out ${inIndia(new Date(`${str(i?.send_at).replace(' ', 'T')}Z`).toISOString())}.` };
   });
 }
 
@@ -121,7 +122,7 @@ export async function testIssue(input: unknown): Promise<Result> {
   });
 }
 
-/** For an approved issue that shouldn't wait for Sunday, or the rest of one that stopped halfway. */
+/** For an approved issue that shouldn't wait for Monday, or the rest of one that stopped halfway. */
 export async function sendNow(input: unknown): Promise<Result> {
   return run({ permission, sensitive: true, schema: one }, input, async (me, data) => {
     await open();
@@ -133,5 +134,34 @@ export async function sendNow(input: unknown): Promise<Result> {
     await transaction([eventStatement({ actorId: me.userId, action: 'platform.newsletter.send_now', targetId: data.id })]);
     const r = await sendIssue(data.id, { origin: env().webOrigin, send, deadline: Date.now() + 200_000 });
     return { message: `${plural(r.sent, 'copy', 'copies')} sent.${r.failed ? ` ${r.failed} refused.` : ''}${r.finished ? '' : ' Not finished; choose Send now again to send the rest.'}` };
+  });
+}
+
+
+export async function setNewsletterTime(input: unknown): Promise<Result> {
+  const schema = z.object({
+    utc: z.string().regex(utcPattern), previous: z.string().regex(utcPattern),
+    draft: one.extend({ sendAt: z.string().datetime() }).optional(),
+  }).strict();
+  return run({ permission, schema }, input, async (me, { utc, previous, draft }) => {
+    await open();
+    if (await newsletterTime() !== previous) throw new Refused('The default changed. Reload and check the new time.');
+    const slot = draft && mondaySlot(new Date(draft.sendAt), utc);
+    if (slot && slot.getTime() <= Date.now()) throw new Refused('Choose a future time for this draft.');
+    const done = await commit(
+      { actorId: me.userId, action: 'platform.newsletter.scheduled', targetId: draft?.id,
+        details: { utc, previous, sendAt: slot?.toISOString() } },
+      draft && slot ? {
+        from: 'newsletter_issues i',
+        where: `i.id=? AND i.revision=? AND i.status='draft' AND i.kind='weekly' AND i.send_at=?
+          AND i.picture_job_id IS NULL AND ? > UTC_TIMESTAMP(3)
+          AND NOT EXISTS (SELECT 1 FROM newsletter_issues n WHERE n.kind='weekly' AND n.send_at=? AND n.id<>i.id)`,
+        params: [draft.id, draft.revision, stamp(new Date(draft.sendAt)), stamp(slot), stamp(slot)],
+      } : { from: 'DUAL', where: '1=1', params: [] },
+      (event) => draft && slot ? [sql(`UPDATE newsletter_issues SET send_at=?, revision=revision+1
+        WHERE id=? AND status='draft' AND revision=? AND ${APPLIED}`, [stamp(slot), draft.id, draft.revision, event])] : [],
+    );
+    if (!done) throw new Refused('The draft changed or the time is taken. Reload before trying again.');
+    return { message: slot ? 'Default saved. Draft scheduled for ' + inIndia(slot) + ' pending approval.' : 'Default saved for new issues.' };
   });
 }

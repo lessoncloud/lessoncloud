@@ -25,6 +25,7 @@
     "./admin-approvals": "./src/admin-approvals.ts",
     "./audit-copy": "./src/audit-copy.ts",
     "./announcements": "./src/announcements.ts",
+    "./newsletter-time": "./src/newsletter-time.ts",
     "./newsletter": "./src/newsletter.ts",
     "./newsletter-email": "./src/newsletter-email.ts",
     "./newsletter-mail": "./src/newsletter-mail.ts",

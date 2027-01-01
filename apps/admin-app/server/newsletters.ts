@@ -1,5 +1,6 @@
 import 'server-only';
-import { advanceIssues, newslettersReady, nextSunday, publicLesson, publicLessons, readerCount, reasonsReady } from '@lessoncloud/db/newsletter';
+import { mondaySlot } from '@lessoncloud/db/newsletter-time';
+import { advanceIssues, newslettersReady, newsletterTime, nextMonday, publicLesson, publicLessons, newsletterAudience, readerCount, reasonsReady } from '@lessoncloud/db/newsletter';
 import { LEAVING_REASONS, newsletterWarnings, type LeavingReason, type NewsletterContent, type NewsletterFacts } from '@lessoncloud/db/newsletter-email';
 import { isoOf, iso, json, maybe, num, read, sql, str } from './db';
 
@@ -16,9 +17,9 @@ const COPIES = (status: string) => `(SELECT COUNT(*) FROM newsletter_sends n WHE
 export async function newsletters() {
   if (!(await newslettersReady())) return { ready: false as const };
   await catchUp();
-  const [readers, asked, [issues, left]] = await Promise.all([
+  const [readers, asked, utc, [issues, left]] = await Promise.all([
     readerCount(),
-    reasonsReady(),
+    reasonsReady(), newsletterTime(),
     read(
       sql(`SELECT i.id, i.status, i.send_at, i.sent_at, i.clicks, i.error, i.picture_job_id IS NOT NULL AS drawing, JSON_UNQUOTE(JSON_EXTRACT(i.content, '$.subject')) AS subject, ${COPIES('sent')} AS copies
              FROM newsletter_issues i ORDER BY i.send_at DESC LIMIT 30`),
@@ -32,11 +33,11 @@ export async function newsletters() {
         sql(`SELECT reason, note, created_at FROM newsletter_reasons WHERE note IS NOT NULL AND created_at > UTC_TIMESTAMP(3) - INTERVAL 90 DAY ORDER BY created_at DESC LIMIT 20`),
       )
     : [[], []];
-  const next = nextSunday(new Date()).toISOString();
+  const next = nextMonday(new Date(), utc).toISOString();
   const label = (value: unknown) => LEAVING_REASONS[value as LeavingReason] ?? 'Something else';
   return {
-    ready: true as const, asked, readers, next, left: num(left[0]?.n),
-    hasNext: issues.some((i) => isoOf(i.send_at) === next && !['failed', 'cancelled'].includes(str(i.status))),
+    ready: true as const, asked, readers, next, utc, left: num(left[0]?.n),
+    hasNext: issues.some((i) => mondaySlot(new Date(isoOf(i.send_at)), utc).toISOString() === next && !['failed', 'cancelled'].includes(str(i.status))),
     reasons: reasons.map((r) => ({ label: label(r.reason), count: num(r.n) })),
     notes: notes.map((r) => ({ label: label(r.reason), note: str(r.note), at: isoOf(r.created_at) })),
     issues: issues.map((i) => ({
@@ -59,12 +60,12 @@ export async function newsletterIssue(id: string) {
   if (!i) return null;
   const content = i.content ? (json(i.content) as unknown as NewsletterContent) : null;
   const facts = json(i.facts) as unknown as NewsletterFacts;
-  const [lessons, lesson, readers] = await Promise.all([publicLessons(), publicLesson(content?.lessonId ?? null), readerCount()]);
+  const [utc, lessons, lesson, audience] = await Promise.all([newsletterTime(), publicLessons(), publicLesson(content?.lessonId ?? null), newsletterAudience()]);
   return {
     id: str(i.id), status: str(i.status) as IssueStatus, revision: num(i.revision), drawing: !!i.picture_job_id, sendAt: isoOf(i.send_at), sentAt: iso(i.sent_at),
     error: maybe(i.error), approver: maybe(i.approver), clicks: num(i.clicks), copies: num(i.copies), refused: num(i.refused), unclear: num(i.unclear),
     banner: i.banner ? `data:image/jpeg;base64,${str(i.banner)}` : null,
-    content, lesson, readers,
+    content, lesson, utc, ...audience,
     lessons: lesson && !lessons.some((l) => l.id === lesson.id) ? [lesson, ...lessons] : lessons,
     warnings: content ? [...newsletterWarnings(content, facts), ...(content.lessonId && !lesson ? ['The lesson isn’t public any more, so it will be left out.'] : [])] : [],
   };

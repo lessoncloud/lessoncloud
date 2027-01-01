@@ -1266,13 +1266,20 @@ model BackupRun {
 }
 
 /// Who asked for the newsletter (migration 24). Read and written by packages/db/src/newsletter.ts.
+enum NewsletterSource {
+  signup
+  settings
+  email
+  manual
+}
+
 model NewsletterSubscriber {
   userId         String    @id @map("user_id") @db.Char(36)
   weekly         Boolean   @default(true)
   token          String    @unique(map: "uq_newsletter_token") @db.Char(43)
-  source         String    @db.VarChar(20)
+  source         NewsletterSource
   policyVersion  String    @map("policy_version") @db.VarChar(20)
-  consentedAt    DateTime  @map("consented_at")
+  consentedAt    DateTime? @map("consented_at") @db.DateTime(3)
   unsubscribedAt DateTime? @map("unsubscribed_at")
 
   @@map("newsletter_subscribers")

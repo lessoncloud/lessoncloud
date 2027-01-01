@@ -123,9 +123,11 @@ If the database, the web app or Vercel itself is down, no alert can be sent: use
 
 ## Newsletters
 
-“Plan Your Week” goes out on Sundays at 5:00 pm in India to adults who asked for it. The web app's `/api/v1/internal/newsletter` runs every day at 11:30 UTC and needs `CRON_SECRET` and the email settings there.
+“Plan Your Week” goes out on Monday UTC to adults who asked for it. Enter the default in UTC under Newsletters. The initial 02:30 UTC is 8 am IST. The live preview and approval times use India time, including Tuesday for UTC times from 18:30 onward.
+The list changes future issues only. Saving on a draft changes its slot and the default together, including moving an old Sunday draft to Monday. Approved issues keep their times. The latest `platform.newsletter.scheduled` audit event supplies the default.
+The web app checks `/api/v1/internal/newsletter-delivery` every minute on Monday UTC. This requires Vercel Pro or Enterprise. The other days, `/api/v1/internal/newsletter` runs at 02:30 UTC for preparation, reminders, and retries. Both use `CRON_SECRET` and the web email settings.
 
-- From Thursday it asks Leo for a draft and Mig for a banner, if anyone is subscribed. Administrators are emailed. Nothing is sent until one of them approves it on *Newsletters*; an issue that isn't approved within two days of its Sunday is closed.
+- From Thursday it asks Leo for a draft and Mig for a banner, if anyone is subscribed. Administrators are emailed. Nothing is sent until one of them approves it on *Newsletters*; an issue that isn't approved within two days of its Monday is closed.
 - Each copy is recorded in `newsletter_sends` before it is sent. A copy with an unknown result is never sent again. Two accounts with the same email get one copy.
 - Maintenance mode or *Newsletters* under Service controls stops sending. Pausing the AI stops writing.
 - People subscribe with an unticked box at sign-up or under Notifications, and unsubscribe under Notifications after signing in. They are then asked why; answering is optional.

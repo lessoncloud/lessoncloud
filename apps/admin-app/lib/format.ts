@@ -123,6 +123,7 @@ const ACTIONS: Record<string, string> = {
   'platform.announcement.scheduled': 'Scheduled an announcement',
   'platform.announcement.unscheduled': 'Cancelled a scheduled announcement',
   'platform.announcement.withdrawn': 'Withdrew an announcement',
+  'platform.newsletter.scheduled': 'Changed newsletter delivery time',
   'platform.newsletter.started': 'Asked Leo to write a newsletter',
   'platform.newsletter.edited': 'Edited a newsletter',
   'platform.newsletter.approved': 'Approved a newsletter',

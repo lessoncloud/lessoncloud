@@ -2,7 +2,8 @@
  * What a weekly newsletter contains and how it looks as an email. Pure: no database or network, so the
  * admin portal can check and preview an issue with the same code that sends it.
  */
-import { ASSETS, BRAND, DIM, FONT, INK, LINE, escapeHtml, firstNameOf } from './email-templates';
+import { BRAND, DIM, FONT, INK, LINE, copyStyle, emailButton, emailLayout, escapeHtml, eyebrow, numberMark, table, titleStyle } from './email-layout';
+import { firstNameOf } from './email-templates';
 
 export const NEWSLETTER_NAME = 'Plan Your Week';
 
@@ -99,7 +100,7 @@ export interface NewsletterLinks {
   /** The web app, e.g. https://lessoncloud.app. */
   origin: string;
   issueId: string;
-  /** Null shows a coloured line instead of a picture. */
+  /** The headline stands alone when there is no banner. */
   banner: string | null;
   /** The signed-in Notifications page. */
   manage: string;
@@ -114,9 +115,8 @@ export function linkTarget(key: string, content: NewsletterContent): string {
   return prompt ? `/workspace/create?prompt=${encodeURIComponent(prompt)}` : '/workspace';
 }
 
-const H2 = `margin:0 0 6px;font-size:12px;line-height:1.4;font-weight:700;letter-spacing:.04em;color:${BRAND}`;
-const H3 = `margin:0 0 6px;font-size:17px;line-height:1.35;font-weight:700;color:${INK}`;
-const P = 'margin:0 0 10px;font-size:15px;line-height:1.6';
+const H3 = `margin:0 0 7px;font:700 19px/1.35 ${FONT};letter-spacing:-.35px;color:${INK}`;
+const P = 'margin:0 0 10px';
 
 export function renderNewsletter(
   content: NewsletterContent,
@@ -127,36 +127,43 @@ export function renderNewsletter(
   const { origin } = links;
   const go = (key: LinkKey) => `${origin}/api/v1/newsletter/go/${links.issueId}/${key}`;
   const e = escapeHtml;
-  const link = (key: LinkKey, label: string) => `<a href="${go(key)}" style="font-size:15px;font-weight:600;color:${BRAND};text-decoration:underline">${e(label)}</a>`;
-  const section = (title: string, body: string) => `<tr><td style="padding:22px 32px;border-top:1px solid ${LINE}"><h2 style="${H2}">${e(title)}</h2>${body}</td></tr>`;
+  const link = (key: LinkKey, label: string) =>
+    `<a href="${e(go(key))}" style="font:700 15px/23px ${FONT};color:${BRAND};text-decoration:underline">${e(label)}</a>`;
   const news = content.news.split('\n').map((l) => l.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean);
   const hello = `Hi ${firstNameOf(person.name)},`;
   const shown = lesson && lesson.id === content.lessonId ? lesson : null;
+  const section = (title: string, body: string, color = '#ffffff') =>
+    `<tr><td class="pad" bgcolor="${color}" style="padding:28px 36px;border-top:1px solid ${LINE};${copyStyle}">
+      <h2 style="${eyebrow};margin-bottom:14px">${e(title)}</h2>${body}</td></tr>`;
+  const ideas = content.ideas.map((idea, n) =>
+    `<tr>
+      <td class="idea-index" width="48" valign="top" style="padding-top:${n ? 22 : 0}px">${numberMark(n+1)}</td>
+      <td valign="top" style="${copyStyle};${n ? 'padding:22px 0 0;border-top:1px solid ' + LINE : ''}">
+        <h3 style="${H3}">${e(idea.title)}</h3>
+        ${idea.text ? `<p style="${P}">${e(idea.text)}</p>` : ''}
+        ${link(`idea${n+1}` as LinkKey, 'Plan this lesson')}
+        ${n < content.ideas.length - 1 ? '<div style="height:20px;line-height:20px">&nbsp;</div>' : ''}
+      </td>
+    </tr>`).join('');
 
-  const html = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${e(content.subject)}</title></head>
-<body style="margin:0;padding:0;background:#f4f4f7;font-family:${FONT};color:${INK}">
-<span style="display:none;max-height:0;overflow:hidden;opacity:0">${e(content.intro)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f7"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
-<tr><td style="padding:0 4px 18px"><a href="${origin}" style="text-decoration:none;color:${INK}"><img src="${ASSETS}/logo/icon-192.png" width="32" height="32" alt="" style="vertical-align:middle;border-radius:8px;border:0"> <span style="vertical-align:middle;font-size:18px;font-weight:700;letter-spacing:-0.02em;color:${INK}">LessonCloud</span></a></td></tr>
-<tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:16px;overflow:hidden">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td>${links.banner ? `<img src="${e(links.banner)}" width="600" height="338" alt="" style="display:block;width:100%;max-width:600px;height:auto;border:0;background:#211e52">` : `<div style="height:6px;background:${BRAND}"></div>`}</td></tr>
-<tr><td style="padding:28px 32px 22px"><p style="margin:0 0 6px;font-size:14px;font-weight:600;color:${DIM}">${NEWSLETTER_NAME}</p>
-<h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-0.02em;color:${INK}">${e(content.subject)}</h1>
-<p style="${P}">${e(hello)}</p><p style="${P}">${e(content.intro)}</p></td></tr>
-${shown ? section('A lesson to open', `<h3 style="${H3}">${e(shown.title)}</h3><p style="margin:0 0 8px;font-size:13px;color:${DIM}">${e(shown.audience)}</p>${content.lessonText ? `<p style="${P}">${e(content.lessonText)}</p>` : ''}${link('lesson', 'Open the lesson')}`) : ''}
-${section('Three ideas for your classes', content.ideas.map((i, n) => `<div style="margin:${n ? 18 : 0}px 0 0"><h3 style="${H3}">${e(i.title)}</h3>${i.text ? `<p style="${P}">${e(i.text)}</p>` : ''}${link(`idea${n + 1}` as LinkKey, 'Plan this lesson')}</div>`).join(''))}
-${section('One thing to try in class', `<h3 style="${H3}">${e(content.tipTitle)}</h3><p style="${P}">${e(content.tip)}</p>`)}
-${news.length ? section('New on LessonCloud', `<ul style="margin:0;padding-left:20px;font-size:15px;line-height:1.6">${news.map((n) => `<li style="margin:0 0 6px">${e(n)}</li>`).join('')}</ul>`) : ''}
-<tr><td style="padding:4px 32px 32px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:10px;background:${BRAND}"><a href="${go('start')}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px">Plan your week</a></td></tr></table></td></tr>
-</table></td></tr>
-<tr><td style="padding:20px 8px 0;font-size:12px;line-height:1.7;color:${DIM};text-align:center">
-You get this on Sundays because you asked for it. <a href="${e(links.manage)}" style="color:${DIM}">Unsubscribe in your account</a><br>
-LessonCloud · Developed by MotionWave Studios<br>
-<a href="mailto:support@lessoncloud.app" style="color:${DIM}">support@lessoncloud.app</a> · <a href="${origin}/privacy" style="color:${DIM}">Privacy</a>
-</td></tr></table></td></tr></table></body></html>`;
+  const html = emailLayout({
+    origin, subject: content.subject, preheader: content.intro, manage: links.manage,
+    rows: `<tr><td class="pad" bgcolor="#17255a" style="padding:30px 36px 34px">
+      <p style="${eyebrow};color:#ffc581">${NEWSLETTER_NAME}</p>
+      <h1 class="headline" style="${titleStyle};color:white;overflow-wrap:anywhere">${e(content.subject)}</h1>
+    </td></tr>
+    ${links.banner ? `<tr><td><img src="${e(links.banner)}" width="600" alt="" style="display:block;width:100%;height:auto;border:0"></td></tr>` : ''}
+    <tr><td class="pad" style="padding:28px 36px;${copyStyle}"><p style="${P}">${e(hello)}</p><p style="margin:0">${e(content.intro)}</p></td></tr>
+    ${shown ? section('A lesson to open', `
+      <h3 style="${H3};font-size:24px">${e(shown.title)}</h3>
+      <p style="margin:0 0 12px;font-size:14px;color:${DIM}">${e(shown.audience)}</p>
+      ${content.lessonText ? `<p style="margin:0 0 18px">${e(content.lessonText)}</p>` : ''}
+      ${emailButton('Open the lesson', go('lesson'))}`, '#eef3ff') : ''}
+    ${section('Three ideas for your classes', `<table ${table} width="100%" style="table-layout:fixed">${ideas}</table>`)}
+    ${section('One thing to try in class', `<h3 style="${H3}">${e(content.tipTitle)}</h3><p style="margin:0">${e(content.tip)}</p>`, '#fff5e3')}
+    ${news.length ? section('New on LessonCloud', `<ul style="margin:0;padding-left:20px">${news.map(item => `<li style="margin:0 0 6px">${e(item)}</li>`).join('')}</ul>`) : ''}
+    <tr><td class="pad" style="padding:26px 36px 32px;border-top:1px solid ${LINE}">${emailButton('Plan your week', go('start'))}</td></tr>`,
+  });
 
   const text = [
     content.subject, '', hello, '', content.intro, '',
@@ -166,7 +173,7 @@ LessonCloud · Developed by MotionWave Studios<br>
     'ONE THING TO TRY IN CLASS', content.tipTitle, content.tip, '',
     ...(news.length ? ['NEW ON LESSONCLOUD', ...news.map((n) => `- ${n}`), ''] : []),
     `Plan your week: ${go('start')}`, '', '—',
-    'You get this on Sundays because you asked for it.', `Unsubscribe in your account: ${links.manage}`,
+    'You get this each week because you asked for it.', `Unsubscribe in your account: ${links.manage}`,
     'LessonCloud · support@lessoncloud.app',
   ].join('\n');
   return { subject: content.subject, html, text };

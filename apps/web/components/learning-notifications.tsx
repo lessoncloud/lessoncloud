@@ -228,7 +228,7 @@ function NewsletterSetting() {
       <input type="checkbox" checked={mine.data.weekly} disabled={save.isPending || !!session?.readOnly} onChange={(e) => save.mutate(e.target.checked)} />
       <span>
         <strong>Email me “Plan Your Week”</strong>
-        <small>A short newsletter every Sunday: a lesson to open, three ideas and a teaching tip.</small>
+        <small>A short newsletter each week: a lesson to open, three ideas and a teaching tip.</small>
       </span>
       {save.isError && <small role="alert">Couldn’t save. Try again.</small>}
     </label>
