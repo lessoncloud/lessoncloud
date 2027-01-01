@@ -6,7 +6,8 @@ This version may differ from your training data — APIs, conventions, and file 
 
 # LessonCloud
 
-npm workspaces monorepo. Work on `main`; change branches only when asked.
+npm workspaces monorepo. Work on `main`; change branches only when asked. Push only to `main` (user's request, 2027-01-01): each push of
+another branch makes Vercel build a second, unneeded preview.
 
 - `apps/web` — the Next.js app (pages, UI, and the `/api/v1` API in `server/`). Deployed to Vercel with Root Directory `apps/web`.
 - `apps/admin-app` — the platform team's portal at admin.lessoncloud.app, a separate Vercel project. Pages read through `secured()`, changes go through `run()` and `commit()`. See `docs/admin-app.md`.
