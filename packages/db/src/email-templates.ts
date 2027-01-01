@@ -31,6 +31,8 @@ export interface EmailTemplateDef {
   readonly variables: readonly EmailVariable[];
   readonly subject: string;
   readonly heading: string;
+  /** A wide picture across the top of the message, 560 pixels wide as shown. Not editable. */
+  readonly banner?: { readonly path: string; readonly alt: string; readonly height: number };
   readonly body: string;
   /** A value shown large and spaced out, like a code. Not editable. */
   readonly highlight?: string;
@@ -78,6 +80,30 @@ const WORKSHOP_URL: EmailVariable = { key: 'workshopUrl', label: 'Workshop link'
 
 export const EMAIL_TEMPLATES: readonly EmailTemplateDef[] = [
   // ------------------------------------------------------------------ account
+  {
+    key: 'new_year_2027',
+    group: 'Account',
+    name: 'New Year 2027',
+    trigger: 'Sent once by the team to say thank you. Nothing sends it by itself.',
+    variables: [NAME, APP],
+    subject: 'Happy New Year, and thank you',
+    heading: 'Thank you for being here.',
+    banner: { path: '/new-year/email-banner-v1.gif', alt: 'Happy New Year 2027', height: 300 },
+    body: `Hi {{firstName}},
+
+Before 2027 gets busy, we want to say **thank you**.
+
+LessonCloud is still young, and you joined us early. Every lesson made, every model turned around and every note about what didn’t work helps us make it better.
+
+We believe some things are easier to understand when you can turn them, look closer and ask why. Thank you for believing it with us.
+
+We wish you a year of good health, curious questions and some well-earned rest.
+
+With gratitude,
+**The LessonCloud team**`,
+    button: { label: 'Visit LessonCloud', url: '{{appUrl}}' },
+    note: 'Is there something you’d like to see in 2027? Just reply to this email. We’d love to hear it.',
+  },
   {
     key: 'welcome',
     group: 'Account',
@@ -754,7 +780,7 @@ export function renderEmail(
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
 <tr><td style="padding:0 4px 18px"><a href="${origin}" style="text-decoration:none;color:${INK}"><img src="${ASSETS}/logo/icon-192.png" width="32" height="32" alt="" style="vertical-align:middle;border-radius:8px;border:0"> <span style="vertical-align:middle;font-size:18px;font-weight:700;letter-spacing:-0.02em;color:${INK}">LessonCloud</span></a></td></tr>
 <tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:16px;overflow:hidden">
-<div style="height:4px;background:linear-gradient(90deg,${BRAND},#6366f1,#f97316)"></div>
+${def.banner ? `<img src="${ASSETS}${def.banner.path}" width="560" height="${def.banner.height}" alt="${escapeHtml(def.banner.alt)}" style="display:block;width:100%;max-width:560px;height:auto;border:0;background:#211e52;color:#ffffff;font-size:26px;font-weight:700;text-align:center">` : `<div style="height:4px;background:linear-gradient(90deg,${BRAND},#6366f1,#f97316)"></div>`}
 <div style="padding:32px 32px 28px;font-size:15px;line-height:1.6">
 <h1 style="margin:0 0 18px;font-size:22px;line-height:1.3;font-weight:700;letter-spacing:-0.02em;color:${INK}">${escapeHtml(heading)}</h1>
 ${bodyHtml(beforeCode ?? '')}
