@@ -1,4 +1,5 @@
 'use client';
+import { noteActivity } from '../lib/activity';
 import { LessonReferences } from './lesson-references';
 import { useLessonModels } from '../lib/use-lesson-models';
 import { returnPath } from '../lib/return-path';
@@ -186,6 +187,9 @@ export function LessonPlanPlayer({ id }: { id: string }) {
     def = r?.definition,
     s = def?.sections.find((s) => s.id === sectionId) ?? def?.sections[0],
     index = def?.sections.findIndex((x) => x.id === s?.id) ?? 0;
+  useEffect(() => {
+    if (present && r?.id) noteActivity('lesson_presented');
+  }, [present, r?.id]);
   useEffect(() => {
     if (!sectionId || !def?.sections.some((section) => section.id === sectionId)) return;
     const url = new URL(location.href);

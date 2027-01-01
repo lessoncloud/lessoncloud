@@ -9,6 +9,7 @@
  * "delete or anonymise", as the privacy policy does: never promise more than that.
  */
 import { randomUUID } from 'node:crypto';
+import { activityReady } from './activity';
 import { approvalsReady } from './admin-approvals';
 import { reportsReady } from './content-reports';
 import { newslettersReady, reasonsReady } from './newsletter';
@@ -77,7 +78,7 @@ interface Person {
 /** `text` as it appears inside a JSON string. */
 const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
 
-function eraseStatements(p: Person, reports: boolean, approvals: boolean, consents: boolean, cases: boolean): GatewayStatement[] {
+function eraseStatements(p: Person, reports: boolean, approvals: boolean, consents: boolean, cases: boolean, activity: boolean): GatewayStatement[] {
   const me = [p.id];
   // A one-word name can be an ordinary word in a lesson, so only fuller names are replaced in texts.
   const fullName = p.name.length >= 6 && /\s/.test(p.name.trim());
@@ -99,6 +100,7 @@ function eraseStatements(p: Person, reports: boolean, approvals: boolean, consen
   return [
     // Sign-in, first, so nothing new is written while the rest goes.
     mine('sessions', 'user_id'),
+    ...(activity ? [mine('activity_sessions', 'user_id'), mine('activity_events', 'user_id')] : []),
     mine('platform_access', 'user_id'),
 
     // Lessons: off the public list, then kept without a name, or deleted.
@@ -305,8 +307,8 @@ export async function eraseRequest(id: string, detachModel: (sourceId: string) =
     await gatewayQuery(['newsletter_subscribers', 'newsletter_sends', ...((await reasonsReady()) ? ['newsletter_reasons'] : [])].map((table) => sql(`DELETE FROM ${table} WHERE user_id IN (${marks(ids)})`, ids)));
 
   // One transaction per account, so a large one can't hold up or undo another.
-  const [reports, approvals, consents, cases] = await Promise.all([reportsReady(), approvalsReady(), consentReady(), feedbackCasesReady()]);
-  for (const person of persons) await gatewayQuery(eraseStatements(person, reports, approvals, consents, cases), { transaction: true });
+  const [reports, approvals, consents, cases, activity] = await Promise.all([reportsReady(), approvalsReady(), consentReady(), feedbackCasesReady(), activityReady()]);
+  for (const person of persons) await gatewayQuery(eraseStatements(person, reports, approvals, consents, cases, activity), { transaction: true });
   const [closed] = await gatewayQuery(
     [
       sql(

@@ -34,6 +34,7 @@ import { publishReminderRoutes } from './modules/notifications/publish-reminders
 import { planRoutes } from './modules/plans/routes';
 import { reportRoutes } from './modules/reports/routes';
 import { consentRoutes } from './modules/consent/routes';
+import { activityRoutes } from './modules/activity/routes';
 import { contactRoutes } from './modules/contact/routes';
 import { feedbackRoutes } from './modules/feedback/routes';
 import { pioneerRoutes } from './modules/pioneers/routes';
@@ -304,6 +305,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(sketchfabRoutes, { prefix: '/api/v1', env });
   await app.register(notificationRoutes, { prefix: '/api/v1' });
   await app.register(publishReminderRoutes, { prefix: '/api/v1', env });
+  await app.register(activityRoutes, { prefix: '/api/v1' });
   await app.register(contactRoutes, { prefix: '/api/v1', env });
   await app.register(feedbackRoutes, { prefix: '/api/v1' });
   await app.register(planRoutes, { prefix: '/api/v1' });

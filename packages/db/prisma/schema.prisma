@@ -1344,3 +1344,35 @@ model ScheduledAnnouncement {
   @@index([status, sendAt], map: "ix_announcement_due")
   @@map("scheduled_announcements")
 }
+
+model ActivitySession {
+  userId        String   @map("user_id") @db.Char(36)
+  visitId       String   @map("visit_id") @db.Char(36)
+  startedAt     DateTime @map("started_at") @db.DateTime(3)
+  lastSeen      DateTime @map("last_seen") @db.DateTime(3)
+  activeSeconds Int      @default(0) @map("active_seconds") @db.UnsignedInt
+
+  @@id([userId, visitId])
+  @@index([lastSeen], map: "ix_activity_seen")
+  @@map("activity_sessions")
+}
+
+model ActivityEvent {
+  id        String   @id @db.Char(36)
+  userId    String   @map("user_id") @db.Char(36)
+  eventName String   @map("event_name") @db.VarChar(40)
+  createdAt DateTime @map("created_at") @db.DateTime(3)
+
+  @@index([userId, createdAt], map: "ix_activity_user")
+  @@index([createdAt, eventName], map: "ix_activity_date")
+  @@map("activity_events")
+}
+
+model ActivityDailyStat {
+  day       DateTime @db.Date
+  eventName String   @map("event_name") @db.VarChar(40)
+  total     Int      @db.UnsignedInt
+
+  @@id([day, eventName])
+  @@map("activity_daily_stats")
+}

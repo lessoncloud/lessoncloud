@@ -14,9 +14,9 @@ export const INSTITUTIONS = 100;
  * while signed in: the browser's sign-in is renewed as a new `sessions` row every few minutes, and
  * those rows are kept, so they are the record of the days someone was here.
  */
-const PEOPLE = `u.email NOT LIKE '%${ERASED_DOMAIN}' AND NOT EXISTS (SELECT 1 FROM platform_access pa WHERE pa.user_id = u.id AND pa.revoked_at IS NULL)`;
+export const PEOPLE = `u.email NOT LIKE '%${ERASED_DOMAIN}' AND NOT EXISTS (SELECT 1 FROM platform_access pa WHERE pa.user_id = u.id AND pa.revoked_at IS NULL)`;
 const LEARNER = `EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND ur.tenant_id = u.tenant_id AND r.name = 'Learner')`;
-const TEACHERS = `${PEOPLE} AND NOT ${LEARNER}`;
+export const TEACHERS = `${PEOPLE} AND NOT ${LEARNER}`;
 const PAID = "s.plan_code <> 'free' AND s.status = 'active' AND COALESCE(s.provider, '') <> 'pioneer'";
 const yes = (condition: string) => `CAST(COALESCE(SUM(${condition}), 0) AS SIGNED)`;
 const MONDAY = (column: string) => `DATE(${column}) - INTERVAL WEEKDAY(${column}) DAY`;

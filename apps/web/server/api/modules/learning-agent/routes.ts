@@ -1,3 +1,4 @@
+import { lessonCampaign } from '../../lib/campaign';
 import { mssCatalog } from '../../lib/mss-catalog';
 import { MssClient, mssConfig } from '../../lib/mss';
 import { modelPickerRoutes } from './model-picker';
@@ -831,7 +832,7 @@ export async function learningAgentRoutes(
       },
     );
     // The LessonCloud AI service writes it straight away, once this response is sent.
-    if (task.status === 'queued') startAgentTurn(env, p, task.id);
+    if (task.status === 'queued') startAgentTurn(env, p, task.id, lessonCampaign(env.JWT_ACCESS_SECRET, p.userId, request.headers));
     return reply
       .code(202)
       .send({ taskId: task.id, threadId: id, status: task.status, mode: input.mode });

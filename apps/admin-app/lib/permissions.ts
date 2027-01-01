@@ -4,6 +4,7 @@ export type PlatformRole = (typeof PLATFORM_ROLES)[number];
 
 export type Permission =
   | 'overview.read'
+  | 'campaigns.manage'
   | 'analytics.read'
   | 'workspaces.read'
   | 'workspaces.manage'

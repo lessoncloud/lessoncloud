@@ -9,7 +9,9 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { rememberCampaign } from '../lib/campaign';
+import { landing } from '../lib/acquisition';
+import { useEffect, useRef, useState } from 'react';
 
 import { MaintenanceGate } from '../components/maintenance-gate';
 import { ToastProvider } from '../components/toast';
@@ -17,6 +19,25 @@ import { SessionProvider } from '../lib/session';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // Count only the first page of a document, including tabs first opened in the background.
+  const initialPath = useRef(pathname);
+  const counted = useRef(false);
+  useEffect(() => {
+    if (counted.current || navigator.doNotTrack === '1' ||
+        ('globalPrivacyControl' in navigator && navigator.globalPrivacyControl)) return;
+    const record = () => {
+      if (counted.current || document.visibilityState !== 'visible' || location.pathname !== initialPath.current) return;
+      counted.current = true;
+      const data = landing(new URL(location.href), document.referrer, navigator.userAgent);
+      if (data) void rememberCampaign(new URL(location.href)).then(campaign => fetch('/api/v1/activity/landing', {
+        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, campaign }),
+      })).catch(() => {});
+    };
+    record();
+    document.addEventListener('visibilitychange', record);
+    return () => document.removeEventListener('visibilitychange', record);
+  }, []);
   const managesSession = pathname === '/login' || pathname?.startsWith('/workspace');
   const [client] = useState(
     () =>

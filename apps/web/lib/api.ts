@@ -1,4 +1,5 @@
 /** Web API client using same-origin `/api/v1` calls with httpOnly session cookies. */
+import { campaignHeaders, rememberReceipt } from './campaign';
 import type { ApiError } from '@lessoncloud/types';
 
 export const API_PUBLIC_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? '/api/v1';
@@ -202,6 +203,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     canRefresh && (await refreshSession())
       ? await parse<T>(await send(path, options), path)
       : await parse<T>(response, path);
+  if (response.ok && path.startsWith('/auth/')) rememberReceipt(response);
   noteCreditChange(path, options.method ?? 'GET', result);
   return result;
 }
@@ -262,6 +264,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     method: options.method ?? 'GET',
     signal: options.signal,
     headers: {
+      ...(options.baseUrl ? {} : campaignHeaders(path, options.method)),
       accept: options.accept ?? 'application/json',
       ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
       ...(options.cookieHeader ? { cookie: options.cookieHeader } : {}),

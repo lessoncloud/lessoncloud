@@ -189,3 +189,56 @@ Needs migration 16; until it is run, the Report form points people to support@le
 - Someone on the admin team can't be suspended until their admin access is removed.
 - Taking a lesson down covers all its public versions, takes back credits refilled for it, and stops its author making it public again until someone chooses **Allow publishing** (Public content > Show: lessons taken down). A copy of the lesson is a new lesson and isn't blocked; suspend the account if that matters.
 - Invitations are links to send yourself; the platform has no outgoing email.
+
+## Product activity
+
+Open **Analytics → Product activity** for 7, 30 or 90 UTC days. Only administrators with
+`analytics.read` see it. The account page also checks `accounts.read` and logs each view.
+The timeline includes up to 40 events over 90 days. It never selects prompts, files, titles or raw error text.
+
+- Activation counts teachers whose first surviving lesson was saved within 24 hours. People still in their first day are excluded.
+- Seven-day return uses the previous complete signup cohort. A session renewal can happen in an idle tab, so this is an estimate.
+- Signup starts count verified email code requests (including resends) and Google onboarding redirects. Final submissions count attempts. These anonymous counts cannot identify individual drop-offs.
+- AI, PDF and lesson outcomes use the current state of retained service records. Unfinished tasks do not count in the success rate.
+- Teachers can opt in per browser under **Settings → Privacy & security**. Visible, focused tabs count time in five-second samples for one minute after interaction. A visit ends on reload or 30 minutes of inactivity. Batches are best effort and can arrive up to a minute late. An open browser with no recent activity stops sending updates.
+
+The three tables come from `23_db_migration_activity.sql`. The existing daily publish-reminders cron
+rolls up events, removes details after 90 days and removes daily counts after 12 months. Keep the
+authentication sessions table for historical return estimates. Account exports and erasure include the new records.
+
+### Daily product checks and public arrivals
+
+Admin Cron checks yesterday (UTC) at 05:00 UTC. It sends one combined team alert
+with a 20-hour quiet period for three failed signup submissions, two accounts with
+failed or empty PDFs, two accounts with failed lesson builds, three teachers asked
+for a grade with files attached, or three teachers with a request and no saved
+lesson within 24 hours. The last check uses requests from two days ago.
+The last two signals use voluntary activity. Neither proves an error or abandonment.
+Thresholds live in apps/admin-app/lib/friction.ts. Configure CRON_SECRET and
+the existing team alert email delivery before rollout.
+
+Home, Pricing, Pioneers and Contact record one visible entry per document load.
+The browser skips DNT and GPC. It posts five fixed categories without credentials
+or referrer to /api/v1/activity/landing. Each becomes a separate public: daily
+counter in migration 23 storage, expired by activityUpkeep. Counts include reloads,
+can include automated traffic and cannot measure unique visitors or attribute
+a signup to a source. Review privacy notices and consent settings before rollout.
+
+### Campaigns
+
+Analytics → Campaigns and QR codes uses the configured web origin. Administrators
+create links with campaigns.manage. The immutable platform.campaign.created event
+is the link definition. Use public tags only. Campaign, source and medium are required,
+with optional term and content. Each combination and destination has a separate row.
+A matching URL can be typed manually. The QR encodes exactly the copied link.
+
+Only registered combinations allocate utm:visit, utm:signup and utm:lesson daily
+totals. The browser keeps the most recent valid tag digest in sessionStorage
+for up to 24 hours of use. Email and Google teacher signup issue a signed receipt
+bound to that account for another 24 hours. No learner conversion is recorded.
+On creation, a lesson counts if it is the earliest surviving lesson for the owner.
+Deletion of that first lesson during the window can allow another to count.
+The receipt stays out of campaign records, job payloads and AI inputs.
+Reports compare UTC event totals, not unique people or fixed cohorts. Reloads
+can raise landing totals and blocking storage or changing tabs can lose conversions.
+The event definitions outlive the 12-month rolling counters.

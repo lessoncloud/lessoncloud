@@ -102,6 +102,20 @@ const sections: LegalSection[] = [
             <td>If you connect Sketchfab, a sign-in token that lets us search and download models for you.</td>
           </tr>
           <tr>
+            <td>Product activity</td>
+            <td>
+              On Home, Pricing, Pioneers and Contact we count page arrivals by page, referral category,
+              marketing channel, browser family and device type. These daily totals use no tracking cookies
+              or visitor IDs. Your browser skips this measurement when Do Not Track or Global Privacy Control is on.
+              We count signup attempts without recording names or email addresses in those counts.
+              We use existing service records to measure lesson creation, file processing and AI reliability.
+              Teachers can choose to share feature use and estimated active time in Settings under Privacy &amp; security.
+              This choice applies to the current account and browser. You can turn it off there at any time.
+              Administrators can see account activity to investigate problems. Optional activity records contain
+              no prompts or file contents. We keep those records for up to 90 days and daily counts for 12 months.
+            </td>
+          </tr>
+          <tr>
             <td>Technical and security</td>
             <td>
               IP address, browser and device type, sign-in times, error logs, and records of important actions (such
@@ -224,6 +238,13 @@ const sections: LegalSection[] = [
             you sign out.
           </li>
           <li>
+            <strong>Campaign links</strong> can save a campaign code in this tab for 24 hours. If you
+            register as a teacher, the tab can then use a signed receipt for 24 hours to count your first
+            saved lesson. We check the receipt against your signed-in account. The campaign report keeps
+            only daily counts, without account IDs. Closing the tab ends this attribution. Do Not Track
+            and Global Privacy Control disable it.
+          </li>
+          <li>
             <strong>Bot protection</strong> by Cloudflare Turnstile may run on sign-in and sign-up forms to stop
             automated abuse.
           </li>
@@ -344,6 +365,7 @@ const sections: LegalSection[] = [
         </p>
         <h3>Change log</h3>
         <ul>
+          <li>Version 1.3, 1 January 2027. Added campaign attribution, anonymous arrival counts, optional teacher activity sharing and retention periods.</li>
           <li>Version 1.3, 1 January 2027. Added the optional newsletter.</li>
           <li>
             Version 1.2, 31 December 2026. Explained how a parent or guardian gives and withdraws consent, and what we

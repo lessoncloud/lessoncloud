@@ -1,4 +1,5 @@
 'use client';
+import { ActivityTracker } from './activity-tracker';
 
 import { useClientReady } from '../lib/use-client-ready';
 import { AgentWorkspaceShell } from './agent-workspace-shell';
@@ -48,6 +49,7 @@ function Shell({ children, initialPath }: ShellProps) {
       key={`${session.tenant.id}:${session.user.id}`}
       initialPath={ready ? undefined : initialPath}
     >
+      <ActivityTracker />
       {children}
     </AgentWorkspaceShell>
   );

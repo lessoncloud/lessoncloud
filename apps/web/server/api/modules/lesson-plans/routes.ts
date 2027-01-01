@@ -1,3 +1,5 @@
+import { after } from 'next/server';
+import { firstLesson, lessonCampaign } from '../../lib/campaign';
 import { teamRoutes } from './teams';
 import { redirectModel } from '../learning-agent/model-storage';
 import { isScene, sendScene } from '../learning-agent/scenes';
@@ -217,6 +219,8 @@ export async function lessonPlanRoutes(
         },
       }),
     );
+    const campaign = lessonCampaign(env.JWT_ACCESS_SECRET, p.userId, request.headers);
+    if (campaign) after(() => firstLesson(campaign, p.userId, plan.id));
     thumbnailInBackground({
       who: p,
       type: 'lesson',
@@ -264,6 +268,8 @@ export async function lessonPlanRoutes(
         },
       }),
     );
+    const campaign = lessonCampaign(env.JWT_ACCESS_SECRET, p.userId, request.headers);
+    if (campaign) after(() => firstLesson(campaign, p.userId, plan.id));
     thumbnailInBackground({
       who: p,
       type: 'lesson',
@@ -293,6 +299,8 @@ export async function lessonPlanRoutes(
           },
         }),
       );
+      const campaign = lessonCampaign(env.JWT_ACCESS_SECRET, p.userId, request.headers);
+      if (campaign) after(() => firstLesson(campaign, p.userId, plan.id));
       thumbnailInBackground({
         who: p,
         type: 'lesson',

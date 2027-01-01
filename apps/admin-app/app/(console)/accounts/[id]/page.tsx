@@ -10,6 +10,7 @@ import { device } from '@/lib/device';
 import { actionLabel, ago, count, dateOnly, dateTime } from '@/lib/format';
 import { can, PLATFORM_ROLES, ROLE_ABOUT, ROLE_LABEL, type PlatformRole } from '@/lib/permissions';
 import { changeMemberRole, grantAccess, messageAccount, signOutAccount } from '@/server/actions';
+import { accountActivity } from '@/server/activity';
 import { recordView } from '@/server/audit';
 import { secured } from '@/server/auth';
 import { consentOf } from '@/server/consents';
@@ -27,6 +28,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const manage = can(me.role, 'accounts.manage');
   const access = can(me.role, 'team.manage');
   const plans = can(me.role, 'plans.manage');
+  const timeline = can(me.role, 'analytics.read') && !a.erased && !a.platformRole ? await accountActivity(a.id) : [];
   const consent = can(me.role, 'privacy.manage') ? await consentOf(a.id) : null;
   return (
     <>
@@ -125,6 +127,19 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             </ul>
           ) : <p className="text-ink-dim">Not signed in anywhere.</p>}
         </Section>
+        {!!timeline.length && (
+          <Section title="Product activity">
+            <p className="mb-2 text-xs text-ink-dim">Up to 40 recent events over 90 days. Includes service records and optional browser activity.</p>
+            <ol className="divide-y divide-line">
+              {timeline.map((event, i) => (
+                <li key={i} className="flex flex-wrap justify-between gap-2 py-2">
+                  <span>{event.name}</span>
+                  <time className="text-sm text-ink-dim" dateTime={event.at}>{dateTime(event.at)}</time>
+                </li>
+              ))}
+            </ol>
+          </Section>
+        )}
         <Section title="Recent activity">
           {a.activity.length ? (
             <ul className="-my-2 divide-y divide-line">

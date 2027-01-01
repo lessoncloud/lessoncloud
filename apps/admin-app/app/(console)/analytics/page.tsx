@@ -31,7 +31,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const weeks = Math.max(1, ...a.cohorts.map((c, age) => (c.joined ? age + 1 : 0)));
   return (
     <>
-      <PageHead title="Analytics" note="Who joins, who stays and who pays. The admin team and closed accounts are left out. Someone with accounts in several workspaces counts once in each." />
+      <PageHead title="Analytics" note="Activity here includes automatic sign-in renewals. Product activity shows visits shared by teachers. The admin team and closed accounts are left out. Someone with accounts in several workspaces counts once in each." />
+      <p className="mb-4"><Link className="link" href={'/analytics/activity?days=' + a.days} prefetch={false}>Product activity, first lessons and failures</Link>
+        <Link className="link ml-4" href={'/analytics/campaigns?days=' + a.days} prefetch={false}>Campaigns and QR codes</Link></p>
       <nav aria-label="Period" className="mb-5 inline-flex rounded-control border border-line bg-surface p-1">
         {PERIODS.map((days) => (
           <Link

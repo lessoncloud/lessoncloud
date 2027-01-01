@@ -1,3 +1,5 @@
+import { campaignSignup } from '../../lib/campaign';
+import { registrationEvent } from '../../lib/registration-event';
 import { sendTemplateEmail } from '../../lib/emails';
 import { regionalRoutes } from './regional-settings';
 import { welcomeRoutes } from './welcome';
@@ -199,6 +201,10 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
         requestContext(request),
         input.persona,
       );
+      if (path === '/individuals' && !guardian && input.persona === 'teacher') {
+        const receipt = campaignSignup(env.JWT_ACCESS_SECRET, result.session.id, request.headers);
+        if (receipt) reply.header('x-lc-first', receipt);
+      }
       await subscribeAtSignup(result.session.id, input, guardian);
       if (guardian) await askGuardianAtSignup(env, result.session, guardian);
       else await welcome(result);
@@ -227,6 +233,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
       request.ip,
     );
     if (input.purpose === 'signup') {
+      registrationEvent('signup_started');
       if ((await loadMemberships(input.email)).length)
         throw new ConflictError(
           'This email already has an account. Sign in to continue.',

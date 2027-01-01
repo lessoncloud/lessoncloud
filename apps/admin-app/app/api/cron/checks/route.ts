@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { checkAuditCopy } from '@lessoncloud/db/audit-copy';
 import { privacyOverdue } from '@lessoncloud/db/privacy';
 import { DAILY_JOB_LATE_HOURS, dailyJobAge } from '@lessoncloud/db/team-alerts';
+import { dailyFriction } from '@/server/activity';
 import { unusualUse } from '@/server/ai-usage';
 import { alertTeam } from '@/server/mail';
 import { backupNeedsAttention, serviceState } from '@/server/service';
@@ -31,5 +32,7 @@ export async function GET(request: NextRequest) {
   if (aiUse.people || aiUse.total)
     // Counts only: alerts are kept in the audit log, where names don't belong.
     await alertTeam('ai_usage', [aiUse.people && `People far above their usual: ${aiUse.people}.`, aiUse.total && 'Everyone together is far above the usual.'].filter(Boolean).join(' '));
-  return Response.json({ missed, alerted, privacyDue, backupLate, maintenance: !!maintenance, auditChanged, aiUse }, { headers: { 'Cache-Control': 'no-store' } });
+  const flags = (await dailyFriction()).filter(s => s.flagged);
+  if (flags.length) await alertTeam('product_friction', flags.map(s => s.label + ' (' + s.total + ')').join('. '));
+  return Response.json({ frictionFlags: flags.length, missed, alerted, privacyDue, backupLate, maintenance: !!maintenance, auditChanged, aiUse }, { headers: { 'Cache-Control': 'no-store' } });
 }

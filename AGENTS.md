@@ -96,6 +96,8 @@ when it stops being true. Never put secrets here.
   Look. `next.config.ts` sends `Permissions-Policy: xr-spatial-tracking=(self)` and allows
   cdn.jsdelivr.net for controller models. The library's emulator is off; test on a laptop with
   Meta's Immersive Web Emulator extension, or `iwer` with `installRuntime({ forceInstall: true })`.
+  QR links carry `xr=ar|vr` (`apps/web/lib/xr-link.ts`) and open a full-screen start page (`xr-start.tsx`): scan, tap once, in (since 2027-01-01).
+  Browsers refuse AR, VR and the motion sensor without a tap, so that tap can't be removed; load the model and the iPhone file before it.
 - **Colleges and universities (since 2026-12-27, branch `feature/vr-ar`):** the platform targets
   school teachers and college/university lecturers. `flowBandFor` (in
   `packages/types/src/dto/lesson-wizard.ts`) returns `'6–8' | '9–12' | 'higher'`; `parseLessonPrompt`
@@ -310,6 +312,12 @@ when it stops being true. Never put secrets here.
   then goes by itself because the page is redrawn every hour. The numbers, planet and moon must keep moving (user's request).
   After that, the component, its test and the `2027-*` files in `public/new-year/` can be deleted, but keep `email-banner-v2.jpg`: sent emails load it. The email is the
   template `new_year_2027`; nothing sends it by itself. Its banner shows our values, not the 3D 2027 (user's request). A template's `banner` picture must be live on lessoncloud.app before the email is sent.
+- **Product activity (2027-01-01):** migration `23_db_migration_activity.sql` is verified on lc_staging. Admin Analytics → Product activity uses service counts plus optional teacher browser events. Keep the event list closed, exclude learner browser activity and never record prompts, URLs or file contents. See `docs/admin-app.md`.
+- **Acquisition and alerts (2027-01-01):** public arrivals are independent daily category totals in activity_daily_stats. Admin daily checks use frictionSignals for signup, PDFs, builds and optional lesson activity. See docs/admin-app.md.
 - **Weekly newsletter (since 2027-01-01):** “Plan Your Week”, admin `/newsletters` (migrations 24 and 25, `packages/db/src/newsletter.ts`). Leo drafts it from Thursday, Mig draws the banner, and nothing is
   sent until an administrator approves it. Opt-in only, never for under-18s. By the user's decision people unsubscribe only in their signed-in account (Notifications), not with one click from the email, and are
   then asked why. Leo never writes product news, and lesson authors aren't named. Monthly, then daily (at about 50 requests) come later; at about 1,000 subscribers move to a bulk email service.
+- **Campaigns (2027-01-01):** Admin Analytics → Campaigns creates public links and QR codes. Definitions are platform.campaign.created events. Migration 23 stores only aggregate campaign totals. Teacher conversions use a tab-scoped receipt. See docs/admin-app.md.
+- **Editors need a bigger screen (since 2027-01-01, user's request):** phones only view. Build Simulation, 3D Model Lab and adding labels in a lesson show `<BiggerScreen>`
+  (laptop, PC or tablet); a saved simulation or model opens in its viewer instead. `useEditorRoom()` (`apps/web/lib/small-screen.ts`) decides. A laptop window made narrow
+  covers the open editor and never closes it, so unsaved work stays. The lesson text editor still works on phones.

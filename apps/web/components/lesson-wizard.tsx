@@ -1,4 +1,5 @@
 'use client';
+import { noteActivity } from '../lib/activity';
 /**
  * The lesson workspace: one conversation with Leo. A question gets an answer. A request for a lesson
  * starts the work at once, and a panel opens beside the chat only when there is something to pick or
@@ -881,6 +882,11 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
     confirmKey.current = '';
     // Saved in the background; the work doesn't wait for it.
     void ensureThread(next).catch((error) => setLoadError((error as Error).message));
+    noteActivity('lesson_requested');
+    if (!brief.audience) {
+      noteActivity('grade_requested');
+      if (next.sources.length) noteActivity('grade_with_files');
+    }
     if (brief.audience) void proceed(brief, !(read.minutes ?? first?.minutes));
     else
       push(
@@ -1087,6 +1093,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       ].filter(Boolean);
       if (about.length) push({ id: uid(), kind: 'agent', text: about.join(' ') });
       push({ id: uid(), kind: 'outline', open: true });
+      noteActivity('outline_ready');
       notifyHere('Your lesson plan is ready to check', `“${result.outline.title}”. Build it, or ask for changes.`);
     } catch (error) {
       patch(activity, {
@@ -1094,6 +1101,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
         done: true,
         failed: true,
       });
+      noteActivity('outline_failed');
       fail(error, 'outline');
     } finally {
       setBusy(false);

@@ -1,3 +1,5 @@
+import { campaignSignup } from '../../lib/campaign';
+import { registrationEvent } from '../../lib/registration-event';
 /**
  * Google SSO routes (FR-2.2).
  *
@@ -192,6 +194,7 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
 
     // No membership yet → FR-2.2's "prompt for tenant selection/creation".
     if ('googleId' in result) {
+      registrationEvent('signup_started');
       const token = app.signOnboardingToken(result);
       setOnboardingCookie(reply, token, {
         secure,
@@ -223,6 +226,10 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
     const guardian = guardianFor(input, identity.email);
     if (guardian && !(await consentReady())) throw consentUnavailable();
     const result = await google.completeOnboarding(identity, input, requestContext(request));
+    if (!guardian && input.persona === 'teacher') {
+      const receipt = campaignSignup(env.JWT_ACCESS_SECRET, result.session.id, request.headers);
+      if (receipt) reply.header('x-lc-first', receipt);
+    }
     await subscribeAtSignup(result.session.id, input, guardian);
     if (guardian) await askGuardianAtSignup(env, result.session, guardian);
     else await sendTemplateEmail(env, 'welcome', { email: result.session.email, name: result.session.fullName });

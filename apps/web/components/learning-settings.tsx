@@ -1,4 +1,5 @@
 'use client';
+import { ActivityPreference } from './activity-tracker';
 import { StorageUsage } from './storage-usage';
 import { CreditBalance } from './credit-balance';
 import { RegionalSettingsPanel } from './regional-settings';
@@ -85,6 +86,7 @@ export function LearningSettings() {
           )}
           {active.id === 'data' && <StorageUsage />}
           {(active.id === 'profile' || active.id === 'billing') && <CreditBalance billing={active.id === 'billing'} />}
+          {active.id === 'security' && <ActivityPreference />}
           {active.id === 'security' && <PasswordSettings email={session?.user.email} />}
           {active.id === 'security' && (
             <div className="learning-settings-connector">

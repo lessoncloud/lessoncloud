@@ -1,3 +1,4 @@
+import { registrationEvent } from './api/lib/registration-event';
 import { loadRootEnv } from '@lessoncloud/db/env';
 import type { buildApp } from './api/app';
 import type { ApiEnv } from './api/env';
@@ -74,5 +75,10 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       );
     }
   }
-  return app.fetch(request);
+  const response = await app.fetch(request);
+  // Aggregate attempts only. No address, email, cookies or request body are recorded.
+  if (request.method === 'POST' && ['/api/v1/auth/individuals', '/api/v1/auth/learners', '/api/v1/auth/google/complete'].includes(pathname)) {
+    registrationEvent(response.ok ? 'signup_completed' : 'signup_failed');
+  }
+  return response;
 }

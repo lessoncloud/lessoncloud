@@ -11,6 +11,7 @@
  */
 // The same daily job also releases Publish & Refill credits whose holding period ended, and closes
 // the accounts whose owners asked for it once the waiting time is over.
+import { activityUpkeep } from '@lessoncloud/db/activity';
 import { appOrigin, sendTemplateEmail } from '../../lib/emails';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { withTenant } from '@lessoncloud/db';
@@ -110,6 +111,7 @@ export async function publishReminderRoutes(app: ApiApp, { env }: { env: ApiEnv 
       throw new NotFoundError('Route');
     reply.header('Cache-Control', 'no-store');
     const failed: string[] = [];
+    await activityUpkeep().catch(() => failed.push('retaining activity statistics'));
     const started = Date.now();
     // Publish & Refill: give back credits for lessons whose holding period ended.
     const refillsReleased = await releaseDueRefills().catch((e: Error) => {

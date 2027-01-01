@@ -102,6 +102,7 @@ const ACTIONS: Record<string, string> = {
   'platform.consent.given': 'Consent given for a student',
   'platform.consent.refused': 'Parent or guardian refused consent',
   'platform.consent.withdrawn': 'Consent withdrawn for a student',
+  'platform.campaign.created': 'Created campaign link',
   'platform.service.maintenance_started': 'Turned on maintenance mode',
   'platform.service.maintenance_ended': 'Turned off maintenance mode',
   'platform.service.feature_paused': 'Paused a feature',

@@ -53,6 +53,12 @@ export const ALERTS = {
     message: 'The last backup or its second copy failed, or none has finished in the last 30 hours. Check the scheduled task “LessonCloud backup” on the database PC.',
     path: '/system',
   },
+  product_friction: {
+    quietHours: 20,
+    title: 'Check signup and lesson activity',
+    message: 'Daily counts reached the review threshold. File follow-ups and unfinished requests are estimates from teachers sharing activity.',
+    path: '/analytics/activity',
+  },
   ai_usage: {
     quietHours: 20,
     title: 'AI use is much higher than usual',

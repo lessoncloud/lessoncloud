@@ -15,6 +15,8 @@
     "./email-templates": "./src/email-templates.ts",
     "./email-template-store": "./src/email-template-store.ts",
     "./team-alerts": "./src/team-alerts.ts",
+    "./campaign": "./src/campaign.ts",
+    "./activity": "./src/activity.ts",
     "./privacy": "./src/privacy.ts",
     "./guardian-consent": "./src/guardian-consent.ts",
     "./platform-switches": "./src/platform-switches.ts",
