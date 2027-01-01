@@ -1,4 +1,6 @@
+import { subscribe } from '@lessoncloud/db/newsletter';
 import { z } from 'zod';
+import { TERMS_VERSION } from '../../../../lib/legal';
 import { AppError, ConflictError, ForbiddenError } from '../../lib/errors';
 
 export const AGE_GROUPS = ['under_13', '13_17', '18_plus'] as const;
@@ -11,6 +13,8 @@ export const workspaceQuestions = {
   /** Asked of students only; a teacher's form sends them empty. */
   ageGroup: z.union([blank, z.enum(AGE_GROUPS)]).optional(),
   guardianEmail: z.union([blank, z.string().trim().toLowerCase().email().max(254)]).optional(),
+  /** Ticked to get the weekly newsletter. Ignored for anyone under 18. */
+  newsletter: z.literal('weekly').optional(),
 };
 
 export const workspaceSchema = z.object({
@@ -53,3 +57,9 @@ export const consentUnavailable = () =>
 /** A student types their own name, and it goes to an address they chose: letters only, so it can't carry a message or a link. */
 export const nameForEmail = (name: string) =>
   name.replace(/[^\p{L}\p{M}\s'’.-]/gu, '').replace(/\.(?=\S)/g, '. ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'A student';
+
+/** Best effort: a problem with the newsletter never holds up sign-up. */
+export const subscribeAtSignup = (userId: string, input: Pick<WorkspaceInput, 'newsletter'>, guardian: string | null) =>
+  input.newsletter && !guardian
+    ? subscribe(userId, 'signup', TERMS_VERSION).catch((error: Error) => console.error('[newsletter] sign-up choice not saved', error.message))
+    : undefined;

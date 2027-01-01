@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { approvalsReady } from './admin-approvals';
 import { reportsReady } from './content-reports';
+import { newslettersReady, reasonsReady } from './newsletter';
 import { feedbackCasesReady } from './feedback-cases';
 import { consentReady } from './guardian-consent';
 import { gatewayQuery, type GatewayParam, type GatewayStatement } from './db-gateway';
@@ -300,6 +301,8 @@ export async function eraseRequest(id: string, detachModel: (sourceId: string) =
     }),
   );
   for (const [model] of (models?.rows ?? []) as string[][]) await detachModel(model!);
+  if (persons.length && (await newslettersReady()))
+    await gatewayQuery(['newsletter_subscribers', 'newsletter_sends', ...((await reasonsReady()) ? ['newsletter_reasons'] : [])].map((table) => sql(`DELETE FROM ${table} WHERE user_id IN (${marks(ids)})`, ids)));
 
   // One transaction per account, so a large one can't hold up or undo another.
   const [reports, approvals, consents, cases] = await Promise.all([reportsReady(), approvalsReady(), consentReady(), feedbackCasesReady()]);

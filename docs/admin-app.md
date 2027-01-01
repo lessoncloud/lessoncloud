@@ -19,12 +19,13 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 | Pioneers | Approve, decline and remove Pioneers; who teaches where; teaching profiles as CSV (administrators, after a fresh code) | Yes | View only, no download | No |
 | Academy | Workshops, certificates and hosts: edit, cancel, change host, release Day 2, correct or withdraw a certificate, stop someone hosting | Yes | No | No |
 | Announcements | Send now or schedule, and withdraw from people's notifications | Yes | No | No |
+| Newsletters | Leo's weekly draft: edit, redraw the banner, test, approve, cancel, send; subscribers and why people left | Yes | No | No |
 | Approvals | Approve or decline another administrator's risky changes, withdraw your own | Yes | No | No |
 | AI jobs | Retry, cancel, close stale jobs | Yes | Yes | No |
 | AI costs | Credits spent on AI by feature, plan and person, and unusual use | Yes | No | No |
 | How Leo works | AI requests of the last 24 hours on a map of the AI steps: timing, textbook pages and prompt versions used | Yes | No | No |
 | AI prompts | Read, compare, edit and roll back the AI's prompts | Yes | No | No |
-| Service controls | Maintenance mode, and pausing sign-ups, AI, pictures, the AI voice, uploads or public sharing | Yes | No | No |
+| Service controls | Maintenance mode, and pausing sign-ups, AI, pictures, the AI voice, uploads, public sharing or newsletters | Yes | No | No |
 | System | Web app, AI worker and database health, the daily job's history, backups | Yes | No | No |
 | Audit log | Every admin change and workspace event, with CSV download | Yes | No | No |
 | Admin team | Roles, authenticator resets, removal | Yes | No | No |
@@ -113,11 +114,22 @@ Every administrator who has finished setup is emailed when:
 | Sign-ins blocked, or over 15 failed in 15 minutes | this portal's sign-in |
 | Someone asked for a paid plan, or to renew one | the web app, when the request is saved |
 | Someone reported public content | the web app, when a new report is saved |
+| A newsletter waits for approval, or couldn't be written | the web app's newsletter job |
 | The audit log doesn't match its protected copy | this portal's own daily check |
 
 Each kind is sent once per quiet period (3 to 20 hours) and recorded in the audit log. The wording is the *Alert for administrators* email. The code is `packages/db/src/team-alerts.ts`.
 
 If the database, the web app or Vercel itself is down, no alert can be sent: use an outside uptime monitor on `https://lessoncloud.app/api/v1/health` for that. A stopped AI worker is noticed at the next AI request, not before.
+
+## Newsletters
+
+“Plan Your Week” goes out on Sundays at 5:00 pm in India to adults who asked for it. The web app's `/api/v1/internal/newsletter` runs every day at 11:30 UTC and needs `CRON_SECRET` and the email settings there.
+
+- From Thursday it asks Leo for a draft and Mig for a banner, if anyone is subscribed. Administrators are emailed. Nothing is sent until one of them approves it on *Newsletters*; an issue that isn't approved within two days of its Sunday is closed.
+- Each copy is recorded in `newsletter_sends` before it is sent. A copy with an unknown result is never sent again. Two accounts with the same email get one copy.
+- Maintenance mode or *Newsletters* under Service controls stops sending. Pausing the AI stops writing.
+- People subscribe with an unticked box at sign-up or under Notifications, and unsubscribe under Notifications after signing in. They are then asked why; answering is optional.
+- Tables: migrations 24 and 25. Code: `packages/db/src/newsletter*.ts`, `apps/web/server/api/modules/newsletter`, `server/newsletters.ts` and `server/newsletter-actions.ts`.
 
 ## Plans
 

@@ -1,5 +1,6 @@
 import 'server-only';
 import { reportsReady } from '@lessoncloud/db/content-reports';
+import { newslettersReady, reasonsReady } from '@lessoncloud/db/newsletter';
 import { feedbackCasesReady } from '@lessoncloud/db/feedback-cases';
 import { consentReady } from '@lessoncloud/db/guardian-consent';
 import { ERASURE_DAYS, privacyReady, REPLY_DAYS } from '@lessoncloud/db/privacy';
@@ -117,6 +118,9 @@ const PARTS: { name: string; text: string }[] = [
   { name: 'guardianConsent', text: `SELECT route, status, guardian_name, guardian_email, relationship, terms_version, requested_at, decided_at FROM guardian_consents WHERE user_id = ? ORDER BY id` },
   { name: 'reportsSent', text: `SELECT target_type, title, reason, details, status, created_at FROM content_reports WHERE reporter_id = ? ORDER BY created_at, id` },
   { name: 'notifications', text: `SELECT type, payload, read_at, created_at FROM notifications WHERE user_id = ? ORDER BY created_at, id` },
+  { name: 'newsletter', text: `SELECT weekly, source, policy_version, consented_at, unsubscribed_at FROM newsletter_subscribers WHERE user_id = ? ORDER BY user_id` },
+  { name: 'whyUnsubscribed', text: `SELECT reason, note, created_at FROM newsletter_reasons WHERE user_id = ? ORDER BY user_id` },
+  { name: 'newslettersSent', text: `SELECT i.kind, n.status, n.created_at FROM newsletter_sends n JOIN newsletter_issues i ON i.id = n.issue_id WHERE n.user_id = ? ORDER BY n.created_at, i.id` },
   { name: 'teachingTeams', text: `SELECT name, owner_id = ? AS owner FROM teaching_teams WHERE owner_id = ? OR JSON_CONTAINS_PATH(members, 'one', ?) ORDER BY owner_id` },
   { name: 'workshopsHosted', text: `SELECT title, institution, venue, city, country, starts_on, ends_on, created_at FROM academy_workshops WHERE host_id = ? ORDER BY created_at, id` },
   { name: 'workshopsAttended', text: `SELECT w.title, p.records, p.recipient, p.joined_at, p.completed_at FROM academy_progress p JOIN academy_workshops w ON w.id = p.workshop_id WHERE p.user_id = ? ORDER BY p.joined_at, w.id` },
@@ -141,10 +145,12 @@ const readable = (row: Row) =>
 export async function* personalData(accountIds: string[]): AsyncGenerator<string> {
   const [reports, consents, cases] = await Promise.all([reportsReady(), consentReady(), feedbackCasesReady()]);
   const parts = PARTS.filter((part) => (reports || part.name !== 'reportsSent') && (consents || part.name !== 'guardianConsent') && (cases || part.name !== 'feedbackReplies'));
+  const [newsletters, reasons] = await Promise.all([newslettersReady(), reasonsReady()]);
+  const shown = parts.filter((part) => (newsletters || !part.name.startsWith('newsletter')) && (reasons || part.name !== 'whyUnsubscribed'));
   yield `{"about":${JSON.stringify({ from: 'LessonCloud', preparedAt: new Date().toISOString(), howWeUseIt: 'https://lessoncloud.app/privacy' })},"accounts":[`;
   for (const [index, id] of accountIds.entries()) {
     yield index ? ',{' : '{';
-    for (const [n, part] of parts.entries()) {
+    for (const [n, part] of shown.entries()) {
       yield `${n ? ',' : ''}\n${JSON.stringify(part.name)}:[`;
       for (let offset = 0; ; offset += CHUNK) {
         const [rows] = await read(sql(`${part.text} LIMIT ${CHUNK} OFFSET ${offset}`, paramsOf(part.name, id)));

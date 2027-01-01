@@ -63,7 +63,7 @@ test('the IP allow-list handles ranges and fails closed', () => {
 });
 
 test('moderators cannot reach accounts, access, announcements or audit', () => {
-  for (const permission of ['accounts.read', 'accounts.manage', 'team.manage', 'audit.read', 'workspaces.manage', 'announcements.manage', 'pioneers.export', 'accounts.export', 'academy.manage', 'analytics.read', 'privacy.manage'] as const)
+  for (const permission of ['accounts.read', 'accounts.manage', 'team.manage', 'audit.read', 'workspaces.manage', 'announcements.manage', 'newsletters.manage', 'pioneers.export', 'accounts.export', 'academy.manage', 'analytics.read', 'privacy.manage'] as const)
     assert.equal(can('PlatformModerator', permission), false, permission);
   assert.equal(can('PlatformModerator', 'content.moderate'), true);
   assert.equal(can('SomethingElse', 'overview.read'), false);
@@ -90,7 +90,7 @@ test('an IPv4 visitor is recorded the plain way', () => {
 });
 
 test('every action the portal records can be filtered in the audit log', () => {
-  const recorded = ['actions.ts', 'auth.ts', 'auth-actions.ts', 'passkeys.ts', '../app/api/audit/export/route.ts', '../app/api/pioneers/export/route.ts', 'privacy.ts', 'report-actions.ts', '../../../packages/db/src/content-reports.ts', 'privacy-actions.ts', 'plan-actions.ts', 'approvals.ts', 'audit.ts', 'audit-actions.ts', 'consent-actions.ts', 'feedback-actions.ts', 'service-actions.ts', 'academy-actions.ts', 'announcement-actions.ts', '../app/api/accounts/export/route.ts', '../../../packages/db/src/announcements.ts', '../../../packages/db/src/academy-decisions.ts', '../../../packages/db/src/guardian-consent.ts', '../../../packages/db/src/plan-requests.ts', '../app/api/privacy/export/route.ts', '../../../packages/db/src/privacy.ts']
+  const recorded = ['actions.ts', 'auth.ts', 'auth-actions.ts', 'passkeys.ts', '../app/api/audit/export/route.ts', '../app/api/pioneers/export/route.ts', 'privacy.ts', 'report-actions.ts', '../../../packages/db/src/content-reports.ts', 'privacy-actions.ts', 'plan-actions.ts', 'approvals.ts', 'audit.ts', 'audit-actions.ts', 'consent-actions.ts', 'feedback-actions.ts', 'service-actions.ts', 'academy-actions.ts', 'announcement-actions.ts', 'newsletter-actions.ts', '../../../packages/db/src/newsletter.ts', '../app/api/accounts/export/route.ts', '../../../packages/db/src/announcements.ts', '../../../packages/db/src/academy-decisions.ts', '../../../packages/db/src/guardian-consent.ts', '../../../packages/db/src/plan-requests.ts', '../app/api/privacy/export/route.ts', '../../../packages/db/src/privacy.ts']
     .flatMap((file) => readFileSync(new URL(`../server/${file}`, import.meta.url), 'utf8').match(/'platform\.[a-z_]+\.[a-z_]+'/g) ?? [])
     .map((name) => name.slice(1, -1))
     // Kinds of notification, not audit events.

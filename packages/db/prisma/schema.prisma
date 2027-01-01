@@ -1265,6 +1265,68 @@ model BackupRun {
   @@map("backup_runs")
 }
 
+/// Who asked for the newsletter (migration 24). Read and written by packages/db/src/newsletter.ts.
+model NewsletterSubscriber {
+  userId         String    @id @map("user_id") @db.Char(36)
+  weekly         Boolean   @default(true)
+  token          String    @unique(map: "uq_newsletter_token") @db.Char(43)
+  source         String    @db.VarChar(20)
+  policyVersion  String    @map("policy_version") @db.VarChar(20)
+  consentedAt    DateTime  @map("consented_at")
+  unsubscribedAt DateTime? @map("unsubscribed_at")
+
+  @@map("newsletter_subscribers")
+}
+
+model NewsletterIssue {
+  id           String    @id @db.Char(36)
+  kind         String    @default("weekly") @db.VarChar(20)
+  sendAt       DateTime  @map("send_at")
+  status       String    @default("writing") @db.VarChar(20)
+  revision     Int       @default(1)
+  tries        Int       @default(1)
+  facts        Json
+  content      Json?
+  prompts      String?   @db.VarChar(200)
+  textJobId    String?   @map("text_job_id") @db.Char(36)
+  pictureJobId String?   @map("picture_job_id") @db.Char(36)
+  banner       String?   @db.MediumText
+  clicks       Int       @default(0)
+  error        String?   @db.VarChar(300)
+  approvedBy   String?   @map("approved_by") @db.Char(36)
+  createdAt    DateTime  @map("created_at")
+  approvedAt   DateTime? @map("approved_at")
+  sentAt       DateTime? @map("sent_at")
+
+  @@unique([kind, sendAt], map: "uq_newsletter_date")
+  @@index([status, sendAt], map: "ix_newsletter_status")
+  @@map("newsletter_issues")
+}
+
+model NewsletterSend {
+  issueId   String   @map("issue_id") @db.Char(36)
+  userId    String   @map("user_id") @db.Char(36)
+  claim     String   @db.Char(36)
+  status    String   @default("sending") @db.VarChar(20)
+  createdAt DateTime @map("created_at")
+
+  @@id([issueId, userId])
+  @@index([claim], map: "ix_newsletter_claim")
+  @@index([userId], map: "ix_newsletter_person")
+  @@map("newsletter_sends")
+}
+
+/// Why someone stopped the newsletter, when they chose to say (migration 25).
+model NewsletterReason {
+  userId    String   @id @map("user_id") @db.Char(36)
+  reason    String   @db.VarChar(20)
+  note      String?  @db.VarChar(500)
+  createdAt DateTime @map("created_at")
+
+  @@index([createdAt], map: "ix_newsletter_reason")
+  @@map("newsletter_reasons")
+}
+
 /// Announcements that are sent later (migration 22). Sent by packages/db/src/announcements.ts.
 model ScheduledAnnouncement {
   id         String    @id @db.Char(36)

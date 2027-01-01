@@ -42,7 +42,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { consentReady } from '@lessoncloud/db/guardian-consent';
-import { consentUnavailable, guardianFor, workspaceQuestions } from './workspace-profile';
+import { consentUnavailable, guardianFor, workspaceQuestions, subscribeAtSignup } from './workspace-profile';
 import { askGuardianAtSignup } from '../consent/routes';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
@@ -199,6 +199,7 @@ export async function authRoutes(app: ApiApp, options: AuthRoutesOptions): Promi
         requestContext(request),
         input.persona,
       );
+      await subscribeAtSignup(result.session.id, input, guardian);
       if (guardian) await askGuardianAtSignup(env, result.session, guardian);
       else await welcome(result);
       return completeAuth(reply, result, 201);

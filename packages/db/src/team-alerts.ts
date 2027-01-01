@@ -77,6 +77,12 @@ export const ALERTS = {
     message: 'A student’s account is closed because their parent or guardian said no. Decide whether to delete the account’s data.',
     path: '/consents?show=stopped',
   },
+  newsletter_waiting: {
+    quietHours: 20,
+    title: 'A newsletter needs you',
+    message: 'This week’s newsletter isn’t approved yet. Nothing is sent until an administrator approves it.',
+    path: '/newsletters',
+  },
   plan_requested: {
     quietHours: 3,
     title: 'Someone asked for a paid plan',

@@ -85,6 +85,8 @@ const FEATURE: Record<string, { node: string; label: string }> = {
   lesson_chat: { node: 'turn', label: 'Read the message' },
   lesson_writer: { node: 'write', label: 'Write the lesson' },
   scene_author: { node: 'elsewhere', label: 'Build a simulation' },
+  newsletter_text: { node: 'elsewhere', label: 'Write the newsletter' },
+  newsletter_picture: { node: 'elsewhere', label: 'Draw the newsletter banner' },
   lesson_picture: { node: 'slides', label: 'Draw a picture' },
   picture_plan: { node: 'slides', label: 'Plan a picture' },
   picture_check: { node: 'slides', label: 'Check a picture' },

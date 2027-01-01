@@ -699,15 +699,15 @@ export function sampleValues(def: EmailTemplateDef): Record<string, string> {
 
 // ------------------------------------------------------------------ rendering
 
-const BRAND = '#4338ca';
-const INK = '#161b2e';
-const DIM = '#62646d';
-const LINE = '#e5e5e9';
+export const BRAND = '#4338ca';
+export const INK = '#161b2e';
+export const DIM = '#62646d';
+export const LINE = '#e5e5e9';
 /** Images load from the live site, so they show even in emails sent from a development server. */
-const ASSETS = 'https://lessoncloud.app';
-const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+export const ASSETS = 'https://lessoncloud.app';
+export const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
-const escapeHtml = (value: string) =>
+export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 function fill(text: string, values: Record<string, string>): string {

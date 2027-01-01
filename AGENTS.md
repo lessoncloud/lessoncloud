@@ -310,3 +310,6 @@ when it stops being true. Never put secrets here.
   then goes by itself because the page is redrawn every hour. The numbers, planet and moon must keep moving (user's request).
   After that, the component, its test and the `2027-*` files in `public/new-year/` can be deleted, but keep `email-banner-v2.jpg`: sent emails load it. The email is the
   template `new_year_2027`; nothing sends it by itself. Its banner shows our values, not the 3D 2027 (user's request). A template's `banner` picture must be live on lessoncloud.app before the email is sent.
+- **Weekly newsletter (since 2027-01-01):** “Plan Your Week”, admin `/newsletters` (migrations 24 and 25, `packages/db/src/newsletter.ts`). Leo drafts it from Thursday, Mig draws the banner, and nothing is
+  sent until an administrator approves it. Opt-in only, never for under-18s. By the user's decision people unsubscribe only in their signed-in account (Notifications), not with one click from the email, and are
+  then asked why. Leo never writes product news, and lesson authors aren't named. Monthly, then daily (at about 50 requests) come later; at about 1,000 subscribers move to a bulk email service.

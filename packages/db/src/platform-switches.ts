@@ -40,6 +40,11 @@ export const FEATURES = {
     stops: 'Making a lesson public, and new public links or listings for simulations and models. What is already public stays public.',
     message: 'Public publishing is paused right now. Your work is saved. Please try again later.',
   },
+  newsletters: {
+    label: 'Newsletters',
+    stops: 'Writing and sending newsletters. An issue being sent stops after the copies already on their way. Service emails, such as sign-in codes, still go out.',
+    message: 'Newsletters are paused right now.',
+  },
 } as const;
 export type Feature = keyof typeof FEATURES;
 export const isFeature = (key: string): key is Feature => Object.hasOwn(FEATURES, key);

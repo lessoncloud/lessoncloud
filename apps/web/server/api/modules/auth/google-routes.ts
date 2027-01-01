@@ -15,7 +15,7 @@ import { type AuthResponse, type SessionUser } from '@lessoncloud/types';
 import { z } from 'zod';
 import { consentReady } from '@lessoncloud/db/guardian-consent';
 import { askGuardianAtSignup } from '../consent/routes';
-import { consentUnavailable, guardianFor, workspaceSchema } from './workspace-profile';
+import { consentUnavailable, guardianFor, workspaceSchema, subscribeAtSignup } from './workspace-profile';
 import { requireTerms } from './terms';
 import type { ApiApp, ApiReply } from '@/server/api/lib/router';
 
@@ -223,6 +223,7 @@ export async function googleRoutes(app: ApiApp, options: GoogleRoutesOptions): P
     const guardian = guardianFor(input, identity.email);
     if (guardian && !(await consentReady())) throw consentUnavailable();
     const result = await google.completeOnboarding(identity, input, requestContext(request));
+    await subscribeAtSignup(result.session.id, input, guardian);
     if (guardian) await askGuardianAtSignup(env, result.session, guardian);
     else await sendTemplateEmail(env, 'welcome', { email: result.session.email, name: result.session.fullName });
     return reply.status(201).send(completeAuth(reply, result));

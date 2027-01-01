@@ -127,6 +127,10 @@ const sections: LegalSection[] = [
             to send you service emails, such as sign-in codes, invitations, publishing reminders and important
             changes;
           </li>
+          <li>
+            to send you our newsletter, only if you ask for it. It is for people aged 18 or older, and you
+            can stop it at any time on the Notifications page of your account, or by writing to us. We count how often its links are opened, not who opens them;
+          </li>
           <li>to answer support questions and feedback, and to improve LessonCloud;</li>
           <li>to meet our legal obligations.</li>
         </ul>
@@ -340,6 +344,7 @@ const sections: LegalSection[] = [
         </p>
         <h3>Change log</h3>
         <ul>
+          <li>Version 1.3, 1 January 2027. Added the optional newsletter.</li>
           <li>
             Version 1.2, 31 December 2026. Explained how a parent or guardian gives and withdraws consent, and what we
             keep about it.

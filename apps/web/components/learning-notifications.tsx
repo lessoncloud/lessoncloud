@@ -1,4 +1,5 @@
 'use client';
+import { LeavingQuestion } from './leaving-question';
 import { useListQuery } from '../lib/use-list-query';
 import { useState } from 'react';
 import Link from 'next/link';
@@ -77,6 +78,7 @@ export function LearningNotifications() {
       </div>
       <BrowserNotificationSetting />
       <ReminderSetting />
+      <NewsletterSetting />
       {error && <Notice error>{error}</Notice>}
       {q.error && !q.isFetchNextPageError && (
         <Notice error>
@@ -206,5 +208,33 @@ function ReminderSetting() {
       </span>
       {save.isError && <small role="alert">Couldn’t save. Try again.</small>}
     </label>
+  );
+}
+
+function NewsletterSetting() {
+  const { session } = useSession();
+  const client = useQueryClient();
+  const key = ['newsletter-subscription', session?.tenant.id, session?.user.id];
+  type Choice = { offered: boolean; weekly: boolean; askWhy?: boolean };
+  const mine = useQuery({ queryKey: key, enabled: !!session, queryFn: () => apiFetch<Choice>('/newsletter/subscription') });
+  const save = useMutation({
+    mutationFn: (weekly: boolean) => apiFetch<Choice>('/newsletter/subscription', { method: 'PUT', body: { weekly } }),
+    onSuccess: (data) => client.setQueryData(key, data),
+  });
+  if (!mine.data?.offered) return null;
+  return (
+    <>
+    <label className="learning-reminder-setting">
+      <input type="checkbox" checked={mine.data.weekly} disabled={save.isPending || !!session?.readOnly} onChange={(e) => save.mutate(e.target.checked)} />
+      <span>
+        <strong>Email me “Plan Your Week”</strong>
+        <small>A short newsletter every Sunday: a lesson to open, three ideas and a teaching tip.</small>
+      </span>
+      {save.isError && <small role="alert">Couldn’t save. Try again.</small>}
+    </label>
+    {mine.data.askWhy && !mine.data.weekly && (
+      <div className="learning-leaving"><LeavingQuestion /></div>
+    )}
+    </>
   );
 }

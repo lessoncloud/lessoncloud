@@ -25,6 +25,7 @@ export type Permission =
   | 'privacy.manage'
   | 'announcements.manage'
   | 'emails.manage'
+  | 'newsletters.manage'
   | 'ai.read'
   | 'prompts.manage'
   | 'audit.read'

@@ -262,6 +262,13 @@ export function WorkspaceQuestions({
         )}
       </div>
       {last && feedback}
+      {/* Separate from the Terms and never ticked for them. Not offered to anyone under 18. */}
+      {last && answers.ageGroup !== '13_17' && (
+        <label className="terms-agreement">
+          <input type="checkbox" name="newsletter" value="weekly" disabled={disabled} />
+          <span>Send me “Plan Your Week”, a short email every Sunday with lesson ideas. Optional; stop it anytime in your account.</span>
+        </label>
+      )}
       <div className="flex items-center gap-3">
         {step > 0 && (
           <button

@@ -37,6 +37,7 @@ import { consentRoutes } from './modules/consent/routes';
 import { contactRoutes } from './modules/contact/routes';
 import { feedbackRoutes } from './modules/feedback/routes';
 import { pioneerRoutes } from './modules/pioneers/routes';
+import { newsletterRoutes } from './modules/newsletter/routes';
 import { thumbnailRoutes } from './modules/thumbnails/routes';
 import { academyRoutes } from './modules/academy/routes';
 import { sketchfabRoutes } from './modules/tools/sketchfab';
@@ -309,6 +310,7 @@ export async function buildApp(env: ApiEnv, options?: BuildAppOptions): Promise<
   await app.register(reportRoutes, { prefix: '/api/v1', env });
   await app.register(consentRoutes, { prefix: '/api/v1', env });
   await app.register(pioneerRoutes, { prefix: '/api/v1' });
+  await app.register(newsletterRoutes, { prefix: '/api/v1', env });
   await app.register(thumbnailRoutes, { prefix: '/api/v1' });
   await app.register(voiceRoutes, { prefix: '/api/v1', env });
   await app.register(academyRoutes, { prefix: '/api/v1', env });

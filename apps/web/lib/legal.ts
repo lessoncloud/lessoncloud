@@ -3,5 +3,5 @@
  * the policy change in substance: sign-up then refuses the old version, and the accepted version is
  * written to the audit log (`auth.register`, and `tenant.created` for Google sign-ups).
  */
-export const TERMS_VERSION = '1.2';
-export const TERMS_UPDATED = '31 December 2026';
+export const TERMS_VERSION = '1.3';
+export const TERMS_UPDATED = '1 January 2027';
