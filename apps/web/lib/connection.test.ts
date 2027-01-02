@@ -37,3 +37,14 @@ test('the Academy uses the same connection code', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
   assert.equal(read('../../academy-app/lib/connection.ts'), read('./connection.ts').replace('apps/academy-app/lib', 'apps/web/lib'));
 });
+
+test('waiting for LessonCloud ends when it answers again, and gives up after the limit', async () => {
+  let up = false;
+  const connection = createConnection(async () => up);
+  void connection.check();
+  assert.equal(await connection.restored(700), false);
+  up = true;
+  void connection.check();
+  assert.equal(await connection.restored(3_000), true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});

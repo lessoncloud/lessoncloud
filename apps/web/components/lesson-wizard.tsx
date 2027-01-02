@@ -1355,7 +1355,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
       push({
         id: uid(),
         kind: 'error',
-        text: `${failures.length} of ${pending.length} models failed to save. Press Plan the class to retry only the failed models, or deselect them to continue.`,
+        text: `${failures.length} of ${pending.length} models aren’t saved yet. Press Plan the class to try those again, or deselect them to go on without.`,
       });
       return false;
     }
@@ -3646,7 +3646,7 @@ const SAVE_LABEL: Record<SaveProgress['status'], string> = {
   waiting: 'Waiting its turn',
   saving: 'Bringing it in…',
   done: 'Wired in',
-  failed: 'Couldn’t bring it in',
+  failed: 'Not saved yet',
 };
 
 /** Re-renders on every progress report, and a few times a second for the estimated stage. */
@@ -3753,7 +3753,10 @@ function SaveOverlay({
 function SaveTray({ items, format }: { items: SaveProgress[]; format: string }) {
   useModelProgress();
   const done = items.filter((i) => i.status === 'done').length;
-  const failed = items.some((i) => i.status === 'failed');
+  const failures = items.filter((i) => i.status === 'failed');
+  const failed = failures.length > 0;
+  /** One reason for all of them is said once, not on every card. */
+  const reason = new Set(failures.map((i) => i.error)).size === 1 ? failures[0]!.error : undefined;
   // The bar is the average of every model's own progress.
   const percent = Math.round(
     items.reduce(
@@ -3772,7 +3775,7 @@ function SaveTray({ items, format }: { items: SaveProgress[]; format: string }) 
       <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
         <span className="mr-auto">
           {failed
-            ? `Failed to save ${items.filter(i => i.status === 'failed').length} of ${items.length} models`
+            ? `${failures.length === 1 ? '1 model isn’t' : `${failures.length} models aren’t`} saved yet`
             : done === items.length
               ? `All models saved`
               : `Saving 3D models for your ${format}`}
@@ -3781,15 +3784,18 @@ function SaveTray({ items, format }: { items: SaveProgress[]; format: string }) 
           {done} of {items.length}
         </span>
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white">
-        <div
-          className={cn(
-            'h-full rounded-full transition-[width] duration-700 ease-standard',
-            failed ? 'bg-[#b91c1c]' : 'bg-brand',
-          )}
-          style={{ width: `${percent}%` }}
-        />
-      </div>
+      {failed ? (
+        <p className="mt-1 text-[13px] text-ink-dim">
+          {reason ? `${reason} ` : ''}Your choices are kept.
+        </p>
+      ) : (
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white">
+          <div
+            className="h-full rounded-full bg-brand transition-[width] duration-700 ease-standard"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      )}
       <ul className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-2 pb-0.5">
         {items.map((item) => (
           <li
@@ -3819,7 +3825,7 @@ function SaveTray({ items, format }: { items: SaveProgress[]; format: string }) 
               >
                 {item.status === 'saving'
                   ? STAGE_LABEL[modelStage(uidOf(item.reference)) ?? 'fetching']
-                  : item.status === 'failed' && item.error
+                  : item.status === 'failed' && item.error && !reason
                     ? item.error
                     : SAVE_LABEL[item.status]}
               </span>

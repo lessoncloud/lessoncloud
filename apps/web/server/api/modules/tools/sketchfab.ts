@@ -10,7 +10,11 @@ import type { ApiEnv } from '../../env';
 import { issueSketchfabProof } from '../../lib/sketchfab-proof';
 import { recordSketchfabDownload } from '../../lib/sketchfab-downloads';
 import { AppError, ForbiddenError, ValidationError, ConflictError } from '../../lib/errors';
+import { oneAtATime } from '../../lib/one-at-a-time';
 import { sketchfabArchiveToGlb } from './sketchfab-archive';
+
+/** One model is downloaded, converted and stored at a time, for everyone. */
+const modelTurn = oneAtATime();
 
 const PATH = '/api/v1/tools/sketchfab';
 const SESSION = 'void_sketchfab';
@@ -339,7 +343,7 @@ export async function sketchfabRoutes(
         i * piece,
         Math.min(size, (i + 1) * piece) - 1,
       ]);
-      const parts: Uint8Array[] = new Array(ranges.length);
+      const whole = Buffer.allocUnsafe(size);
       let received = 0,
         next = 0;
       try {
@@ -348,13 +352,14 @@ export async function sketchfabRoutes(
             while (next < ranges.length) {
               const index = next++;
               const [from, to] = ranges[index]!;
-              parts[index] = await fetchRange(url, from!, to!);
-              received += parts[index]!.length;
+              const bytes = await fetchRange(url, from!, to!);
+              whole.set(bytes, from!);
+              received += bytes.length;
               onBytes(received);
             }
           }),
         );
-        return Buffer.concat(parts);
+        return whole;
       } catch {
         // The host refused byte ranges: fall back to one connection.
       }
@@ -475,23 +480,32 @@ export async function sketchfabRoutes(
           aiUseAllowed: model.aiUseAllowed,
         };
         // Downloading needs the user's own Sketchfab login; reusing MSS's copy does not.
+        let endTurn: (() => void) | undefined;
         const fetchGlb = async () => {
           if (!token)
             throw new ConflictError(
               'Connect your Sketchfab account in Settings first.',
               'SKETCHFAB_CONNECT_REQUIRED',
             );
+          // Waiting says so now and then: a connection that stays silent for minutes is closed.
+          const waiting = setInterval(() => progress('fetching', 0), 20_000);
+          endTurn = await modelTurn().finally(() => clearInterval(waiting));
           const { glb } = await downloadModel(uid, token, (fraction) =>
             progress('receiving', fraction),
           );
           return glb;
         };
         const client = modelClient(env);
-        return client
-          ? importModel(principal, client, model.name + '.glb', fetchGlb, provenance, (stage, f) =>
-              progress(stage === 'saving' ? 'uploading' : 'finishing', f),
-            )
-          : savePrivateLibraryModel(principal, env, await fetchGlb(), model.name + '.glb', provenance);
+        // The turn lasts until the model is stored, because its bytes stay in memory until then.
+        try {
+          return client
+            ? await importModel(principal, client, model.name + '.glb', fetchGlb, provenance, (stage, f) =>
+                progress(stage === 'saving' ? 'uploading' : 'finishing', f),
+              )
+            : await savePrivateLibraryModel(principal, env, await fetchGlb(), model.name + '.glb', provenance);
+        } finally {
+          endTurn?.();
+        }
       };
       if (request.headers.accept !== 'application/x-ndjson')
         return reply.code(201).send({ model: await run(() => {}) });
@@ -506,7 +520,7 @@ export async function sketchfabRoutes(
           try {
             const model = await run((stage, fraction) => {
               const key = `${stage}:${Math.floor(fraction * 100)}`;
-              if (key === last) return;
+              if (key === last && stage !== 'fetching') return;
               last = key;
               send({ stage, fraction });
             });

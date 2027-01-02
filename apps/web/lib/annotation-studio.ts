@@ -1,3 +1,4 @@
+import { connection } from './site-connection';
 import { sketchfabStudioDocument } from './sketchfab-studio-document';
 import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import type { ApiError } from '@lessoncloud/types';
@@ -130,6 +131,24 @@ export async function downloadSketchfabModel(
  * Then stores the studio document with the model's credit. Returns the library model's id.
  */
 export async function saveSketchfabModel(uid: string, fallbackTitle: string) {
+  try {
+    return await importSketchfabModel(uid, fallbackTitle);
+  } catch (error) {
+    // Interrupted on the way: once LessonCloud answers again, try once more. A copy that was stored
+    // after all is reused, so nothing is saved twice.
+    if (!(error instanceof ApiRequestError) || error.code !== 'UNREACHABLE') throw error;
+    track(uid, 'fetching');
+    void connection.check();
+    if (!(await connection.restored(RETRY_WITHIN_MS))) {
+      progress.delete(uid);
+      throw error;
+    }
+    return importSketchfabModel(uid, fallbackTitle);
+  }
+}
+const RETRY_WITHIN_MS = 90_000;
+
+async function importSketchfabModel(uid: string, fallbackTitle: string) {
   track(uid, 'fetching');
   try {
     const path = `${API_PUBLIC_BASE}/tools/sketchfab/models/${encodeURIComponent(uid)}/import`;
@@ -143,7 +162,10 @@ export async function saveSketchfabModel(uid: string, fallbackTitle: string) {
     let response = await request();
     if (response.status === 401 && (await refreshSession())) response = await request();
     if (!response.ok || !response.body) {
-      const body = (await response.json().catch(() => ({}))) as Partial<ApiError>;
+      // No JSON with a 502 to 504 is the host's own page: the app behind it is restarting.
+      const body = (await response
+        .json()
+        .catch(() => (response.status >= 502 ? { code: 'UNREACHABLE' } : {}))) as Partial<ApiError>;
       throw new ApiRequestError(response.status, body, 'The model couldn’t be saved. Try again in a moment.');
     }
     type Line =
@@ -164,13 +186,13 @@ export async function saveSketchfabModel(uid: string, fallbackTitle: string) {
         else track(uid, line.stage, line.fraction);
       }
     }
-    if (!outcome) throw new Error('The connection closed before the model was saved.');
+    if (!outcome) throw new ApiRequestError(0, { code: 'UNREACHABLE' }, 'The connection closed before the model was saved.');
     const model = outcome.result.model;
     if (outcome.status >= 400 || !model)
       throw new ApiRequestError(
         outcome.status,
         { message: outcome.result.error, code: outcome.result.code } as Partial<ApiError>,
-        'Saving the model failed',
+        'The model couldn’t be saved. Try again in a moment.',
       );
     track(uid, 'finishing', 1);
     const source = model.metadata?.provenance;

@@ -82,6 +82,19 @@ export function createConnection(reachable: () => Promise<boolean>) {
       restored.add(listener);
       return () => void restored.delete(listener);
     },
+    /** True as soon as LessonCloud answers; false if it hasn't within `ms`. */
+    restored(ms: number): Promise<boolean> {
+      return new Promise((resolve) => {
+        const finish = (ok: boolean) => {
+          clearInterval(poll);
+          clearTimeout(limit);
+          resolve(ok);
+        };
+        // The first check decides whether there is an interruption at all.
+        const poll = setInterval(() => void (!checking && (state === 'ok' || state === 'back') && finish(true)), 500);
+        const limit = setTimeout(() => finish(false), ms);
+      });
+    },
   };
 }
 

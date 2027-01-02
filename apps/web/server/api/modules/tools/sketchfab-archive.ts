@@ -35,70 +35,87 @@ interface Gltf {
   [key: string]: unknown;
 }
 
-/** Offline-only packing: a ZIP may never make the server fetch another URL. */
+/**
+ * Offline-only packing: a ZIP may never make the server fetch another URL.
+ *
+ * A model can unpack to 200 MB, so memory matters here: files are unpacked one at a time, straight
+ * into the finished GLB. Unpacking everything first held several copies and could stop the server.
+ */
 export function sketchfabArchiveToGlb(input: Uint8Array): Buffer {
   if (Buffer.from(input.subarray(0, 4)).toString() === 'glTF') {
-    const bytes = Buffer.from(input);
+    const bytes = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
     if (bytes.length < 20 || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length)
       fail('Invalid GLB header');
     return bytes;
   }
+  // Names and sizes only; nothing is unpacked yet.
+  const sizes = new Map<string, number>();
   let expanded = 0;
   let count = 0;
-  const files = unzipSync(input, {
+  unzipSync(input, {
     filter(file) {
       archivePath(file.name);
       expanded += file.originalSize;
       count++;
       if (expanded > LIMIT || count > 2000) fail('Sketchfab archive exceeds extraction limits');
-      return !file.name.endsWith('/');
+      if (!file.name.endsWith('/')) sizes.set(file.name, file.originalSize);
+      return false;
     },
   });
-  const actual = Object.values(files).reduce((sum, file) => sum + file.byteLength, 0);
-  if (actual > LIMIT) fail('Sketchfab archive exceeds extraction limits');
-  const entries = Object.entries(files);
-  const binaries = entries.filter(([name]) => name.toLowerCase().endsWith('.glb'));
-  if (binaries.length === 1) {
-    const binary = binaries[0]![1];
-    if (Buffer.from(binary.subarray(0, 4)).toString() !== 'glTF') fail('Invalid GLB in archive');
-    return Buffer.from(binary);
+  function unpack(name: string): Uint8Array {
+    const bytes = unzipSync(input, { filter: (file) => file.name === name })[name];
+    if (!bytes || bytes.byteLength !== sizes.get(name)) return fail('Damaged file in archive');
+    return bytes;
   }
-  const scenes = entries.filter(([name]) => name.toLowerCase().endsWith('.gltf'));
+  const names = [...sizes.keys()];
+  const binaries = names.filter((name) => name.toLowerCase().endsWith('.glb'));
+  if (binaries.length === 1) {
+    const bytes = unpack(binaries[0]!);
+    const binary = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (binary.subarray(0, 4).toString() !== 'glTF') fail('Invalid GLB in archive');
+    return binary;
+  }
+  const scenes = names.filter((name) => name.toLowerCase().endsWith('.gltf'));
   if (scenes.length !== 1) fail('Archive must contain exactly one glTF scene');
-  const [name, json] = scenes[0]!;
-  if (json.byteLength > 10 * 1024 * 1024) fail('glTF scene description is too large');
-  const scene = JSON.parse(Buffer.from(json).toString('utf8')) as Gltf;
+  const name = scenes[0]!;
+  if (sizes.get(name)! > 10 * 1024 * 1024) fail('glTF scene description is too large');
+  const scene = JSON.parse(Buffer.from(unpack(name)).toString('utf8')) as Gltf;
   if (JSON.stringify(scene.extensionsUsed ?? []).includes('EXT_meshopt_compression'))
     fail('Meshopt-compressed archives require external conversion');
   if (scene.asset?.version !== '2.0') fail('Only glTF 2.0 is supported');
   const directory = name.slice(0, name.lastIndexOf('/') + 1);
-  const resources = new Map(entries.map(([path, bytes]) => [archivePath(path), bytes]));
-  function resource(uri: string): Uint8Array {
+  const resources = new Map(names.map((path) => [archivePath(path), path]));
+  interface Resource {
+    size: number;
+    read: () => Uint8Array;
+  }
+  function resource(uri: string): Resource {
     if (uri.startsWith('data:')) {
       const match = uri.match(/^data:[a-z0-9.+/-]*;base64,([a-z0-9+/=\r\n]*)$/i);
       if (!match) return fail('Unsupported embedded resource');
-      return Buffer.from(match[1]!, 'base64');
+      const bytes = Buffer.from(match[1]!, 'base64');
+      return { size: bytes.length, read: () => bytes };
     }
-    const bytes = resources.get(archivePath(directory + archivePath(uri)));
-    return bytes ?? fail('A glTF texture or buffer is missing from the archive');
+    const path = resources.get(archivePath(directory + archivePath(uri)));
+    if (path === undefined) return fail('A glTF texture or buffer is missing from the archive');
+    return { size: sizes.get(path)!, read: () => unpack(path) };
   }
-  const chunks: Buffer[] = [];
+  // Decide where everything goes first, then write each file into its place.
+  const placed: { offset: number; length: number; read: () => Uint8Array }[] = [];
   let length = 0;
-  function append(bytes: Uint8Array): number {
+  function append(source: Resource, size = source.size): number {
     const offset = length;
-    const aligned = Buffer.alloc(Math.ceil(bytes.byteLength / 4) * 4);
-    aligned.set(bytes);
-    chunks.push(aligned);
-    length += aligned.byteLength;
+    placed.push({ offset, length: size, read: source.read });
+    length += Math.ceil(size / 4) * 4;
     if (length > LIMIT) fail('Packed model exceeds size limit');
     return offset;
   }
   const offsets = (scene.buffers ?? []).map((buffer) => {
     if (!buffer.uri || !Number.isSafeInteger(buffer.byteLength) || buffer.byteLength < 0)
       return fail('Invalid glTF buffer');
-    const bytes = resource(buffer.uri);
-    if (bytes.byteLength < buffer.byteLength) return fail('Truncated glTF buffer');
-    return append(bytes.subarray(0, buffer.byteLength));
+    const source = resource(buffer.uri);
+    if (source.size < buffer.byteLength) return fail('Truncated glTF buffer');
+    return append(source, buffer.byteLength);
   });
   scene.bufferViews ??= [];
   for (const view of scene.bufferViews) {
@@ -119,7 +136,7 @@ export function sketchfabArchiveToGlb(input: Uint8Array): Buffer {
   for (const image of scene.images ?? []) {
     if (!image.uri) continue;
     const uri = image.uri;
-    const bytes = resource(uri);
+    const source = resource(uri);
     const mime =
       image.mimeType ??
       (uri.startsWith('data:')
@@ -135,23 +152,24 @@ export function sketchfabArchiveToGlb(input: Uint8Array): Buffer {
                 : undefined);
     if (!mime) fail('Unknown texture format');
     image.bufferView = scene.bufferViews.length;
-    scene.bufferViews.push({ buffer: 0, byteOffset: append(bytes), byteLength: bytes.byteLength });
+    scene.bufferViews.push({ buffer: 0, byteOffset: append(source), byteLength: source.size });
     image.mimeType = mime;
     delete image.uri;
   }
   scene.buffers = [{ byteLength: length }];
   const jsonBytes = Buffer.from(JSON.stringify(scene));
-  const paddedJson = Buffer.alloc(Math.ceil(jsonBytes.length / 4) * 4, 0x20);
-  paddedJson.set(jsonBytes);
-  const bin = Buffer.concat(chunks);
-  const header = Buffer.alloc(20);
-  header.write('glTF');
-  header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(28 + paddedJson.length + bin.length, 8);
-  header.writeUInt32LE(paddedJson.length, 12);
-  header.writeUInt32LE(0x4e4f534a, 16);
-  const binHeader = Buffer.alloc(8);
-  binHeader.writeUInt32LE(bin.length);
-  binHeader.writeUInt32LE(0x004e4942, 4);
-  return Buffer.concat([header, paddedJson, binHeader, bin]);
+  const jsonLength = Math.ceil(jsonBytes.length / 4) * 4;
+  const start = 28 + jsonLength;
+  const glb = Buffer.alloc(start + length);
+  glb.write('glTF');
+  glb.writeUInt32LE(2, 4);
+  glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(jsonLength, 12);
+  glb.writeUInt32LE(0x4e4f534a, 16);
+  glb.fill(0x20, 20, 20 + jsonLength);
+  glb.set(jsonBytes, 20);
+  glb.writeUInt32LE(length, 20 + jsonLength);
+  glb.writeUInt32LE(0x004e4942, 24 + jsonLength);
+  for (const part of placed) glb.set(part.read().subarray(0, part.length), start + part.offset);
+  return glb;
 }
