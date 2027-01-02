@@ -1,5 +1,6 @@
 'use client';
 import { ActivityPreference } from './activity-tracker';
+import { ModelCacheSettings } from './model-cache-settings';
 import { StorageUsage } from './storage-usage';
 import { CreditBalance } from './credit-balance';
 import { RegionalSettingsPanel } from './regional-settings';
@@ -85,7 +86,12 @@ export function LearningSettings() {
               </div>
             </div>
           )}
-          {active.id === 'data' && <StorageUsage />}
+          {active.id === 'data' && (
+            <div className="settings-data">
+              <StorageUsage />
+              <ModelCacheSettings />
+            </div>
+          )}
           {(active.id === 'profile' || active.id === 'billing') && <CreditBalance billing={active.id === 'billing'} />}
           {active.id === 'security' && <ActivityPreference />}
           {active.id === 'security' && <PasswordSettings email={session?.user.email} />}

@@ -19,6 +19,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import type { Permission, Role } from '@lessoncloud/types';
 
 import { apiFetch, refreshSession } from './api';
+import { forgetKeptModels, setModelCacheOwner } from './model-browser-cache';
 import { reshuffleQuickstarts } from './quickstarts';
 import { safeNextPath } from './safe-next-path';
 import type { Membership, SessionTenant, SessionView } from './session-types';
@@ -60,6 +61,7 @@ const PERSONAL_CACHE_KEYS = [SESSION_CACHE_KEY, 'lc-pioneer-cache', NOTIFY_LATER
 
 export function forgetCachedSession(): void {
   reshuffleQuickstarts();
+  void forgetKeptModels();
   try {
     for (const key of PERSONAL_CACHE_KEYS) localStorage.removeItem(key);
   } catch {
@@ -140,6 +142,9 @@ export function SessionProvider({
       ? { initialData: initialSession, initialDataUpdatedAt: initialTimestamp }
       : {}),
   });
+
+  // While drawing, not in an effect: a model inside the page may start loading before effects here run.
+  if (typeof window !== 'undefined') setModelCacheOwner(query.data?.user.id ?? null);
 
   // Draw the workspace from the saved copy straight away; the query above confirms it meanwhile.
   useEffect(() => {

@@ -62,6 +62,7 @@ import {
   type Shape,
   type Draft,
 } from '../lib/experience-scene';
+import { openModel } from '../lib/model-browser-cache';
 import {
   LibraryModelPicker,
   SketchfabModelPicker,
@@ -433,9 +434,7 @@ function Editor({ storageKey, viewOnly }: { storageKey: string; viewOnly: boolea
       try {
         if (!assets.current[source]) {
           setBusy('Loading a model from your library…');
-          const r = await fetch(`${API_PUBLIC_BASE}/learning/library/${source}/file`, { credentials: 'same-origin' });
-          if (!r.ok) throw new Error();
-          const blob = await r.blob();
+          const blob = await openModel(`${API_PUBLIC_BASE}/learning/library/${source}/file`);
           assets.current[source] = await readModel(blob);
           files.current[source] = blob;
         }
@@ -694,26 +693,16 @@ function Editor({ storageKey, viewOnly }: { storageKey: string; viewOnly: boolea
     report();
     await Promise.all(
       sources.map(async (source) => {
-        const r = await fetch(`${API_PUBLIC_BASE}/learning/library/${source}/file`, {
-          credentials: 'same-origin',
-        });
-        if (r.ok) {
-          expected[source] = Number(r.headers.get('content-length')) || 0;
-          const reader = r.body?.getReader();
-          if (reader) {
-            const chunks: Uint8Array[] = [];
-            loaded[source] = 0;
-            for (;;) {
-              const { done: end, value } = await reader.read();
-              if (end) break;
-              chunks.push(value);
-              loaded[source] += value.byteLength;
+        try {
+          loadedFiles[source] = await openModel(`${API_PUBLIC_BASE}/learning/library/${source}/file`, {
+            onProgress: (bytes, total) => {
+              loaded[source] = bytes;
+              expected[source] = total;
               report();
-            }
-            loadedFiles[source] = new Blob(chunks as BlobPart[], {
-              type: r.headers.get('content-type') ?? 'model/gltf-binary',
-            });
-          } else loadedFiles[source] = await r.blob();
+            },
+          });
+        } catch {
+          // Said once below for all of them.
         }
         done += 1;
         report();

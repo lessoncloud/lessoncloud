@@ -5,9 +5,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Bell, BellRing } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import {
-  finishJob, isAway, notify, readSeen, turnOff, turnOn, useNotifyState, watchedJobs, writeSeen,
+  finishJob, isAway, notify, readSeen, remind, turnOff, turnOn, useNotifyState, watchedJobs, writeSeen,
 } from '../lib/browser-notify';
 import { freshUpdates, inboxMessages, jobEnded, jobMessage, WATCH_MS, type InboxItem, type JobState } from '../lib/notify-messages';
+import { formatBytes } from '../lib/format';
+import { clearKeptModels, onKeptModelsChange, reminderDue } from '../lib/model-browser-cache';
 import { useSession } from '../lib/session';
 import { useToast } from './toast';
 
@@ -63,6 +65,37 @@ export function BrowserNotifications({ updates }: { updates: readonly InboxItem[
     writeSeen(userId, seen);
     for (const { id, ...message } of inboxMessages(fresh)) notify(userId, message, `lc-update:${id}`);
   }, [userId, updates]);
+
+  // The browser is keeping more 3D models than this person wants.
+  useEffect(() => {
+    if (!userId) return;
+    let checking = false;
+    const check = async () => {
+      // Never over a lesson that is being presented; the next look says it.
+      if (checking || document.fullscreenElement) return;
+      checking = true;
+      const bytes = await reminderDue(userId).finally(() => { checking = false; });
+      if (bytes === null) return;
+      const title = `Your browser is keeping ${formatBytes(bytes)} of 3D models`;
+      const body = 'Clear them to free up space. Your work stays safe.';
+      if (await remind(userId, { title, body, href: '/workspace/settings?section=data' }, 'lc-models')) return;
+      const id = toast.info(title, body, {
+        label: 'Clear',
+        run: () => void clearKeptModels(userId).then(
+          () => toast.success('Browser cache cleared'),
+          () => toast.dismiss(id),
+        ),
+      });
+    };
+    const look = () => void check();
+    look();
+    const stop = onKeptModelsChange(look);
+    document.addEventListener('fullscreenchange', look);
+    return () => {
+      stop();
+      document.removeEventListener('fullscreenchange', look);
+    };
+  }, [userId, toast]);
   return null;
 }
 
@@ -111,6 +144,27 @@ export function BrowserNotificationSetting() {
       </span>
       {error && <small role="alert">{error}</small>}
     </label>
+  );
+}
+
+/** In Settings > Your Data, under the reminder about kept models. */
+export function CacheReminderSwitch() {
+  const { state, busy, error, set } = useSwitch();
+  if (!state) return null;
+  const help = {
+    unsupported: 'You’ll see the reminder inside LessonCloud. This browser can’t show notifications from websites.',
+    blocked: 'You’ll see the reminder inside LessonCloud. To get a browser notification, allow them for this site in your browser’s settings.',
+    off: 'You’ll see the reminder inside LessonCloud. Turn on browser notifications to get it from your browser too.',
+    on: 'The reminder comes as a browser notification.',
+  }[state];
+  return (
+    <div className="settings-cache-row">
+      <small>{help}</small>
+      {state === 'off' && (
+        <button type="button" disabled={busy} onClick={() => void set(true)}>{busy ? 'Turning on…' : 'Turn on'}</button>
+      )}
+      {error && <small role="alert">{error}</small>}
+    </div>
   );
 }
 

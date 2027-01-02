@@ -332,3 +332,8 @@ when it stops being true. Never put secrets here.
   `apps/web/components/ui/problem.tsx`: `LoadProblem` in the place of what didn't load, with Try again; `ActionProblem` floats when a click or save fails; `InlineProblem`
   beside a form's button (`Notice error` is the same). A lost connection is announced once by `connection-notice.tsx`, which reloads what failed when it's back. Requests outside
   `apiFetch` go through `answered()` (`lib/api.ts`). Academy has its own copies in `components/feedback.tsx` and `lib/connection.ts` (a test keeps that file equal); admin uses `components/problem.tsx`.
+- **Saving Sketchfab models (since 2027-01-02):** the server downloads, converts and stores one model at a time for everyone (`server/api/lib/one-at-a-time.ts`), and
+  `sketchfabArchiveToGlb` unpacks straight into the finished file: several large models at once probably ran the web service out of memory. Keep both.
+- **3D models kept in the browser (since 2027-01-02, user's request):** `apps/web/lib/model-browser-cache.ts`. Load a GLB through `openModel()` or a `withSpecularGlossiness` loader, never a plain
+  `fetch`. Signed-in people only; the server is asked for access on each opening, and signing in or out clears it. It relies on a model's file never changing under its id: a new file needs a new id.
+  Size, Clear and the reminder limit (300 MB unless changed) are in Settings > Your Data.

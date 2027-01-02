@@ -50,7 +50,8 @@ interface ToastApi {
   /** Returns an id for `dismiss`. */
   failure: (title: string, detail?: string, action?: ToastAction) => number;
   dismiss: (id: number) => void;
-  info: (title: string, detail?: string) => void;
+  /** With an action it stays until dismissed. Returns an id for `dismiss`. */
+  info: (title: string, detail?: string, action?: ToastAction) => number;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -91,9 +92,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     timers.current.delete(id);
   }, []);
   const resume = useCallback(
-    (toast: Pick<Toast, 'id' | 'tone'>) => {
+    (toast: Pick<Toast, 'id' | 'tone' | 'action'>) => {
       pause(toast.id);
-      const timeout = DISMISS_AFTER_MS[toast.tone];
+      const timeout = toast.action ? null : DISMISS_AFTER_MS[toast.tone];
       if (timeout !== null)
         timers.current.set(
           toast.id,
@@ -114,7 +115,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       for (const timer of timers.current.values()) clearTimeout(timer);
       timers.current.clear();
       setToasts([{ id, tone, title, detail, action }]);
-      resume({ id, tone });
+      resume({ id, tone, action });
       return id;
     },
     [resume],
@@ -126,7 +127,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       success: (title, detail) => push('ok', title, detail),
       failure: (title, detail, action) => push('error', title, detail, action),
       dismiss,
-      info: (title, detail) => push('info', title, detail),
+      info: (title, detail, action) => push('info', title, detail, action),
     }),
     [push, dismiss],
   );
@@ -203,7 +204,7 @@ const SILENT: ToastApi = {
   success: () => undefined,
   failure: () => 0,
   dismiss: () => undefined,
-  info: () => undefined,
+  info: () => 0,
 };
 
 /** Access to the toast queue. */

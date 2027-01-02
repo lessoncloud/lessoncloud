@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { buildExperience } from './experience-playback';
+import { openModel } from './model-browser-cache';
 import { readModel, type Part, type Project, type View } from './experience-scene';
 
 /**
@@ -114,9 +115,7 @@ export async function composeScene(
   await Promise.all(
     sources.map(async (id) => {
       try {
-        const r = await fetch(partUrl(sceneUrl, id), { credentials: 'same-origin', signal });
-        if (!r.ok) throw new Error();
-        assets[id] = await readModel(await r.blob());
+        assets[id] = await readModel(await openModel(partUrl(sceneUrl, id), signal ? { signal } : {}));
       } catch (error) {
         if (signal?.aborted) throw error;
         missing.push(id);

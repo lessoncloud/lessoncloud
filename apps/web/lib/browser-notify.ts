@@ -95,6 +95,11 @@ export function notify(userId: string | undefined, message: Message, tag: string
   if (!isAway() || notifyState(userId) !== 'on') return;
   void show(message, tag, from).catch((e: Error) => console.warn('[notify]', e.message));
 }
+/** For a reminder the person asked for: also shown while they look at LessonCloud. False when it can't be. */
+export async function remind(userId: string, message: Message, tag: string): Promise<boolean> {
+  if (notifyState(userId) !== 'on') return false;
+  return show(message, tag).then(() => true, () => false);
+}
 /** For work that ends on the page it was started on. */
 export function useNotify() {
   const userId = useSession().session?.user.id;

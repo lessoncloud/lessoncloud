@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isKeepable, openModel } from './model-browser-cache';
 import type { GLTFLoader, GLTFLoaderPlugin, GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 /**
@@ -101,8 +102,39 @@ function plugin(parser: GLTFParser): GLTFLoaderPlugin {
   };
 }
 
-/** Adds the plugin to a loader and returns the same loader. */
+const keeping = new WeakSet<object>();
+/** Our own models come from the browser's cache when it has them (lib/model-browser-cache.ts). */
+function keepModels(loader: GLTFLoader) {
+  if (keeping.has(loader)) return;
+  keeping.add(loader);
+  const download = loader.load.bind(loader);
+  loader.load = (url, onLoad, onProgress, onError) => {
+    if (!isKeepable(url)) return download(url, onLoad, onProgress, onError);
+    const { manager } = loader;
+    const fail = (error: unknown) => {
+      onError?.(error);
+      manager.itemError(url);
+      manager.itemEnd(url);
+    };
+    manager.itemStart(url);
+    openModel(url, {
+      onProgress: (loaded, total) =>
+        onProgress?.(new ProgressEvent('progress', { lengthComputable: total > 0, loaded, total })),
+    })
+      .then((model) => model.arrayBuffer())
+      .then((bytes) =>
+        loader.parse(bytes, THREE.LoaderUtils.extractUrlBase(url), (gltf) => {
+          onLoad(gltf);
+          manager.itemEnd(url);
+        }, fail),
+      )
+      .catch(fail);
+  };
+}
+
+/** Adds the plugin to a loader, and the browser's model cache. Returns the same loader. */
 export function withSpecularGlossiness(loader: GLTFLoader): GLTFLoader {
+  keepModels(loader);
   return loader.register(plugin);
 }
 

@@ -234,8 +234,9 @@ const sections: LegalSection[] = [
           </li>
           <li>
             <strong>Browser storage</strong> keeps a copy of basic account details (such as your name, workspace and
-            Pioneer status) so pages open quickly, plus settings such as your last-used options. It is cleared when
-            you sign out.
+            Pioneer status) so pages open quickly, and the 3D models you open so they load faster next time. Both are cleared when
+            you sign out, and you can clear the models at any time in Settings &gt; Your Data. It also keeps settings
+            such as your last-used options.
           </li>
           <li>
             <strong>Campaign links</strong> can save a campaign code in this tab for 24 hours. If you
@@ -365,7 +366,7 @@ const sections: LegalSection[] = [
         </p>
         <h3>Change log</h3>
         <ul>
-          <li>Version 1.3, 2 January 2027. Our hosting provider is now Railway.</li>
+          <li>Version 1.3, 2 January 2027. Our hosting provider is now Railway. Your browser can keep the 3D models you open.</li>
           <li>Version 1.3, 1 January 2027. Added campaign attribution, anonymous arrival counts, optional teacher activity sharing and retention periods.</li>
           <li>Version 1.3, 1 January 2027. Added the optional newsletter.</li>
           <li>

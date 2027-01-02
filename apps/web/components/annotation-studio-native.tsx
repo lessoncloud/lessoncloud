@@ -1,5 +1,6 @@
 'use client';
 import type { LessonModelCache } from '../lib/lesson-model-cache';
+import { openModel } from '../lib/model-browser-cache';
 import { getExperience } from '../lib/experience-playback';
 import { wantedXR } from './xr/xr-start';
 import { ExperiencePlayer } from './experience-player';
@@ -1456,13 +1457,7 @@ export function AnnotationStudioNative({
         if (modelCache) {
           blob = await modelCache.watch(modelUrl, controller.signal, setReceived);
         } else {
-          const response = await fetch(modelUrl, {
-            credentials: 'same-origin',
-            signal: controller.signal,
-          });
-          if (!response.ok)
-            throw new Error('The model could not be opened. Check access and try again.');
-          blob = await response.blob();
+          blob = await openModel(modelUrl, { signal: controller.signal });
         }
         if (controller.signal.aborted) return;
         setDecoding(true);

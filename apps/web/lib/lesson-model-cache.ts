@@ -1,3 +1,5 @@
+import { isKeepable, keepModel, keptModel } from './model-browser-cache';
+
 const MiB = 1024 * 1024;
 
 type Entry = {
@@ -9,7 +11,10 @@ type Entry = {
   listeners: Set<(bytes: number) => void>;
 };
 
-/** One open lesson owns the bytes. Never persist signed URLs or share private files across sessions. */
+/**
+ * One open lesson owns the bytes. What stays in the browser after that, and for whom, is decided in
+ * model-browser-cache.ts. Never persist signed URLs.
+ */
 export class LessonModelCache {
   private generation = 0;
   private entries = new Map<string, Entry>();
@@ -107,6 +112,8 @@ export class LessonModelCache {
     const expire = () => controller.abort(new Error('Model download stalled. Try again.'));
     let timeout = setTimeout(expire, this.idleMs);
     try {
+      const kept = isKeepable(url) ? await keptModel(url, controller.signal) : null;
+      if (kept) return kept;
       const response = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
       if (!response.ok)
         throw new Error('The model could not be opened. Check access and try again.');
@@ -131,9 +138,11 @@ export class LessonModelCache {
         clearTimeout(timeout);
         timeout = setTimeout(expire, this.idleMs);
       }
-      return new Blob(chunks, {
+      const model = new Blob(chunks, {
         type: response.headers.get('Content-Type') ?? 'model/gltf-binary',
       });
+      void keepModel(url, model);
+      return model;
     } catch (error) {
       throw controller.signal.aborted ? controller.signal.reason : error;
     } finally {
