@@ -6,7 +6,8 @@ This version may differ from your training data — APIs, conventions, and file 
 
 # LessonCloud
 
-npm workspaces monorepo. Work on `main`; change branches only when asked. Push only to `main` (user's request, 2027-01-01): each push of
+npm workspaces monorepo. Work on `main`; change branches only when asked. Never commit or push unless the user asks for it
+(user's request, 2027-01-01): leave finished work uncommitted and say so. Push only to `main` (user's request, 2027-01-01): each push of
 another branch makes Vercel build a second, unneeded preview.
 
 - `apps/web` — the Next.js app (pages, UI, and the `/api/v1` API in `server/`). Deployed to Vercel with Root Directory `apps/web`.
@@ -28,6 +29,8 @@ Claude Code and Codex both read this section. Record durable project facts and t
 preferences here (not in a tool's private memory), dated, one bullet each. Update or delete a bullet
 when it stops being true. Never put secrets here.
 
+- **Hosting (since 2027-01-02):** web, admin and Academy moved from Vercel to Railway, one service each; older notes that say Vercel describe the past. Railway ignores
+  `vercel.json`, so its schedules don't run there. Trust only `X-Real-IP` for a visitor's address. Each service needs its own variables; don't paste `.env.local` (it holds localhost addresses).
 - **Database (since 2026-12-23):** the `staging` gateway runs on a Windows server PC —
   `https://lc-db-server.lessoncloud.app/index.php` (workers: `/jobs.php`), database `lc_staging`,
   MySQL 26.10, set up from `cpanel/gateway/WINDOWS-SETUP.md`. It also serves the live site

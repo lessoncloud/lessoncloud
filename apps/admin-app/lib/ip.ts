@@ -30,10 +30,9 @@ export function ipAllowed(list: string | undefined, ip: string): boolean {
   });
 }
 
-/** Vercel overwrites these headers, so a visitor cannot choose their own address there. */
+/** Railway sets X-Real-IP itself. Any other forwarding header may come from the visitor, so it is only a fallback. */
 export function clientIp(headers: { get(name: string): string | null }): string {
   return (
-    headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() ||
     headers.get('x-real-ip')?.trim() ||
     headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     '127.0.0.1'

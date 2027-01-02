@@ -1107,8 +1107,9 @@ export function createApiApp(options?: { logger?: boolean }): ApiApp {
     const forwardedFor = webRequest.headers.get('x-forwarded-for');
     const ip =
       meta?.remoteAddress ??
-      forwardedFor?.split(',')[0]?.trim() ??
+      // Set by the host (Railway); X-Forwarded-For can come from the visitor.
       webRequest.headers.get('x-real-ip') ??
+      forwardedFor?.split(',')[0]?.trim() ??
       '127.0.0.1';
 
     let matchedRoute: CompiledRoute | null = null;

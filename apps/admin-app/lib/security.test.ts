@@ -89,6 +89,11 @@ test('an IPv4 visitor is recorded the plain way', () => {
   assert.equal(from('2001:db8::1'), '2001:db8::1');
 });
 
+test('a visitor cannot choose the address the portal sees', () => {
+  const sent = { 'x-real-ip': '203.0.113.7', 'x-forwarded-for': '10.0.0.1', 'x-vercel-forwarded-for': '10.0.0.1' };
+  assert.equal(clientIp(new Headers(sent)), '203.0.113.7');
+});
+
 test('every action the portal records can be filtered in the audit log', () => {
   const recorded = ['actions.ts', 'auth.ts', 'auth-actions.ts', 'passkeys.ts', '../app/api/audit/export/route.ts', '../app/api/pioneers/export/route.ts', 'privacy.ts', 'report-actions.ts', '../../../packages/db/src/content-reports.ts', 'privacy-actions.ts', 'plan-actions.ts', 'approvals.ts', 'audit.ts', 'audit-actions.ts', 'consent-actions.ts', 'feedback-actions.ts', 'service-actions.ts', 'campaign-actions.ts', 'newsletter-actions.ts', 'academy-actions.ts', 'announcement-actions.ts', '../app/api/accounts/export/route.ts', '../../../packages/db/src/announcements.ts', '../../../packages/db/src/academy-decisions.ts', '../../../packages/db/src/guardian-consent.ts', '../../../packages/db/src/plan-requests.ts', '../app/api/privacy/export/route.ts', '../../../packages/db/src/privacy.ts', 'newsletter-actions.ts', '../../../packages/db/src/newsletter.ts']
     .flatMap((file) => readFileSync(new URL(`../server/${file}`, import.meta.url), 'utf8').match(/'platform\.[a-z_]+\.[a-z_]+'/g) ?? [])

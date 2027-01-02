@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { portalOrigin, webOrigin } from './portal-origin';
+import { deployment, portalOrigin, webOrigin } from './portal-origin';
 
 test('production uses the public portal when unset and rejects explicit local addresses', () => {
   assert.equal(portalOrigin(undefined, 'production').origin, 'https://admin.lessoncloud.app');
@@ -18,4 +18,9 @@ test('the web origin follows the same rules', () => {
   assert.equal(webOrigin(undefined, undefined).origin, 'http://localhost:3000');
   assert.throws(() => webOrigin('http://lessoncloud.app', 'production'), /PUBLIC_WEB_ORIGIN/);
   assert.equal(webOrigin('https://lessoncloud.app/', 'production').origin, 'https://lessoncloud.app');
+});
+
+test('Railway production counts as production', () => {
+  assert.equal(portalOrigin(undefined, deployment({ RAILWAY_ENVIRONMENT_NAME: 'production' })).origin, 'https://admin.lessoncloud.app');
+  assert.equal(deployment({}), undefined);
 });

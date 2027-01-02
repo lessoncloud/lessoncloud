@@ -1,5 +1,5 @@
 import 'server-only';
-import { portalOrigin, webOrigin } from '../lib/portal-origin';
+import { deployment, portalOrigin, webOrigin } from '../lib/portal-origin';
 import { z } from 'zod';
 
 const blank = (value: unknown) => (value === '' ? undefined : value);
@@ -41,7 +41,7 @@ let cached: AdminEnv | undefined;
 export function env(): AdminEnv {
   if (cached) return cached;
   const value = schema.parse(process.env);
-  const origin = portalOrigin(value.ADMIN_APP_ORIGIN, process.env.VERCEL_ENV);
+  const origin = portalOrigin(value.ADMIN_APP_ORIGIN, deployment());
   const local = ['localhost', '127.0.0.1'].includes(origin.hostname);
   const problems: string[] = [];
   if (origin.protocol !== 'https:' && !local) problems.push('ADMIN_APP_ORIGIN must use https');
@@ -64,7 +64,7 @@ export function env(): AdminEnv {
       value.GOOGLE_CLIENT_ID && value.GOOGLE_CLIENT_SECRET
         ? { clientId: value.GOOGLE_CLIENT_ID, clientSecret: value.GOOGLE_CLIENT_SECRET }
         : null,
-    webOrigin: webOrigin(value.PUBLIC_WEB_ORIGIN, process.env.VERCEL_ENV).origin,
+    webOrigin: webOrigin(value.PUBLIC_WEB_ORIGIN, deployment()).origin,
     lessoncloudSecret: value.JWT_ACCESS_SECRET ?? null,
     database: value.DB_GATEWAY_ENV,
     liveData: value.ADMIN_TEST_DATA?.trim().toLowerCase() !== 'true',
