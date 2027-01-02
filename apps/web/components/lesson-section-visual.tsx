@@ -19,6 +19,7 @@ import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { action, control } from './learning-ui';
 import { LessonPicture } from './lesson-picture';
 import { PictureEditor } from './picture-editor';
+import { InlineProblem } from './ui/problem';
 
 type Section = LessonPlan['sections'][number];
 type Visual = NonNullable<Section['visual']>;
@@ -266,7 +267,7 @@ export function LessonSectionVisualPicker({
               : section.visual.title}
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <InlineProblem>{error}</InlineProblem>}
     </section>
   );
 }

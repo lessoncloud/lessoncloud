@@ -8,7 +8,8 @@ import { apiFetch } from '../lib/api';
 import { cn } from '../lib/cn';
 import { createLessonPath } from '../lib/workspace-nav';
 import { Button } from './ui/button';
-import { ErrorNote, Skeleton } from './ui/feedback';
+import { Skeleton } from './ui/feedback';
+import { ActionProblem, LoadProblem } from './ui/problem';
 
 /** Where a saved conversation opens. */
 export const chatPath = (item: LessonSessionSummary) =>
@@ -139,7 +140,7 @@ export function ChatHistory({
               ))}
             </div>
           ) : sessions.error ? (
-            <ErrorNote className="mx-2" message={(sessions.error as Error).message} />
+            <LoadProblem compact title="Your chats didn’t load" error={sessions.error} retry={() => void sessions.refetch()} pending={sessions.isFetching} />
           ) : items.length === 0 ? (
             <p className="px-2 py-6 text-center text-[14px] text-ink-dim">
               {query ? 'Nothing matches that.' : 'Your lesson conversations will show up here.'}
@@ -219,7 +220,7 @@ export function ChatHistory({
               ) : null,
             )
           )}
-          {error ? <ErrorNote className="mx-2" message={error} /> : null}
+          {error ? <ActionProblem message={error} /> : null}
         </div>
       </aside>
     </div>

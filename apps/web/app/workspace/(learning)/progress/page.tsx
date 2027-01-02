@@ -4,8 +4,9 @@ import { Route, ArrowUpRight } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useLearningProfile } from '../../../../lib/learning-profile';
 import { apiFetch } from '../../../../lib/api';
-import { LearningLayout, Notice } from '../../../../components/learning-ui';
+import { LearningLayout, } from '../../../../components/learning-ui';
 import { PanelsSkeleton } from '@/components/skeletons';
+import { LoadProblem } from '../../../../components/ui/problem';
 export default function Page() {
   const profile = useLearningProfile();
   const teacher = profile?.persona === 'teacher';
@@ -44,12 +45,7 @@ export default function Page() {
         <PanelsSkeleton label="Loading your learning journey…" />
       )}
       {q.error && (
-        <Notice error>
-          {q.error.message}{' '}
-          <button type="button" className="underline" onClick={() => void q.refetch()}>
-            Try again
-          </button>
-        </Notice>
+        <LoadProblem title="Your progress didn’t load" error={q.error} retry={() => void q.refetch()} pending={q.isFetching} />
       )}
       <div className="space-y-3">
         {q.data?.lessons.map((l) => (

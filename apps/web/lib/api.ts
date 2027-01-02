@@ -1,5 +1,7 @@
 /** Web API client using same-origin `/api/v1` calls with httpOnly session cookies. */
 import { campaignHeaders, rememberReceipt } from './campaign';
+import { connectionMessage, statusMessage, wasCancelled } from './connection';
+import { connection } from './site-connection';
 import type { ApiError } from '@lessoncloud/types';
 
 export const API_PUBLIC_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? '/api/v1';
@@ -42,34 +44,36 @@ function noteMaintenance(body: Partial<ApiError>) {
   window.dispatchEvent(new CustomEvent(MAINTENANCE_STARTED, { detail: { message: body.message ?? '', expectedEnd } }));
 }
 
-async function parse<T>(response: Response, path: string): Promise<T> {
+/** Waits for the network. No answer becomes words a person can use; a cancelled request stays as it is. */
+export async function answered<T>(waiting: Promise<T>): Promise<T> {
+  try {
+    return await waiting;
+  } catch (error) {
+    if (typeof window === 'undefined' || wasCancelled(error)) throw error;
+    void connection.check();
+    throw new ApiRequestError(0, { code: 'UNREACHABLE' }, connectionMessage());
+  }
+}
+
+async function parse<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
 
-  const text = await response.text();
+  const text = await answered(response.text());
   let payload: unknown;
   if (text.length > 0) {
     try {
       payload = JSON.parse(text) as unknown;
     } catch {
-      if (!response.ok) {
-        throw new ApiRequestError(
-          response.status,
-          {},
-          `The API returned a non-JSON error response (${response.status}) for ${path}`,
-        );
-      }
-      throw new ApiRequestError(response.status, {}, `The API returned invalid JSON for ${path}`);
+      // A page from the host instead of an answer: the app behind it is restarting.
+      if (typeof window !== 'undefined' && response.status >= 502) void connection.check();
+      throw new ApiRequestError(response.status, {}, statusMessage(response.ok ? 500 : response.status));
     }
   }
 
   if (!response.ok) {
     const body = (payload ?? {}) as Partial<ApiError>;
     noteMaintenance(body);
-    throw new ApiRequestError(
-      response.status,
-      body,
-      `${response.status} ${response.statusText} for ${path}`,
-    );
+    throw new ApiRequestError(response.status, body, statusMessage(response.status));
   }
 
   return payload as T;
@@ -201,8 +205,8 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
 
   const result =
     canRefresh && (await refreshSession())
-      ? await parse<T>(await send(path, options), path)
-      : await parse<T>(response, path);
+      ? await parse<T>(await send(path, options))
+      : await parse<T>(response);
   if (response.ok && path.startsWith('/auth/')) rememberReceipt(response);
   noteCreditChange(path, options.method ?? 'GET', result);
   return result;
@@ -234,11 +238,11 @@ export async function apiStream<T, Event>(path: string, body: unknown, onEvent: 
   const options: RequestOptions = { method: 'POST', body, accept: 'application/x-ndjson' };
   let response = await send(path, options);
   if (response.status === 401 && (await refreshSession())) response = await send(path, options);
-  if (!response.ok || !response.body) return parse<T>(response, path);
+  if (!response.ok || !response.body) return parse<T>(response);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffered = '';
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await answered(reader.read());
     if (done) break;
     buffered += value;
     let end: number;
@@ -249,7 +253,7 @@ export async function apiStream<T, Event>(path: string, body: unknown, onEvent: 
       else if (line.status < 400) {
         noteCreditChange(path, 'POST', line.result);
         return line.result as T;
-      } else throw new ApiRequestError(line.status, line.result as Partial<ApiError>, `Request failed (${line.status})`);
+      } else throw new ApiRequestError(line.status, line.result as Partial<ApiError>, statusMessage(line.status));
     }
   }
   throw new ApiRequestError(502, {}, 'The connection closed before the work was finished. Try again.');
@@ -260,7 +264,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
   const base = options.baseUrl ?? API_PUBLIC_BASE;
   const url = path.startsWith('http') ? path : `${base}${path}`;
 
-  return fetch(url, {
+  return answered(fetch(url, {
     method: options.method ?? 'GET',
     signal: options.signal,
     headers: {
@@ -272,7 +276,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
     cache: 'no-store',
     ...(options.cookieHeader ? {} : { credentials: 'include' as RequestCredentials }),
-  });
+  }));
 }
 
 /** Download a binary through the same cookie refresh and error handling as JSON requests. */
@@ -285,16 +289,16 @@ export async function apiDownload(
   if (response.status === 401 && typeof window !== 'undefined' && (await refreshSession())) {
     response = await send(path, {});
   }
-  if (!response.ok) return parse<never>(response, path);
+  if (!response.ok) return parse<never>(response);
   onHeaders?.(response.headers);
   const total = Number(response.headers.get('content-length'));
-  if (!onProgress || !response.body || !total) return response.blob();
+  if (!onProgress || !response.body || !total) return answered(response.blob());
   // Read the body piece by piece so the caller can show how much has arrived.
   const chunks: Uint8Array[] = [];
   let loaded = 0;
   const reader = response.body.getReader();
   for (;;) {
-    const next = await reader.read();
+    const next = await answered(reader.read());
     if (next.done) break;
     chunks.push(next.value);
     loaded += next.value.byteLength;
@@ -325,12 +329,12 @@ async function putPresignedFile(
         onProgress(Math.round((event.loaded / event.total) * 90));
     };
     request.onerror = () =>
-      reject(new ApiRequestError(0, {}, 'Network error during storage upload'));
+      reject(new ApiRequestError(0, {}, 'The upload was interrupted. Check your connection and try again.'));
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) resolve();
       else
         reject(
-          new ApiRequestError(request.status, {}, `Storage upload failed (${request.status})`),
+          new ApiRequestError(request.status, {}, 'The file couldn’t be uploaded. Try again in a moment.'),
         );
     };
     request.send(file);
@@ -435,19 +439,11 @@ export async function apiUploadLearningFile<T>(options: {
   if (!intent.directUpload) {
     const form = new FormData();
     form.append('file', options.file, options.fileName);
-    let response = await fetch(`${API_PUBLIC_BASE}${options.multipartPath}`, {
-      method: 'POST',
-      credentials: 'include',
-      body: form,
-    });
-    if (response.status === 401 && typeof window !== 'undefined' && (await refreshSession())) {
-      response = await fetch(`${API_PUBLIC_BASE}${options.multipartPath}`, {
-        method: 'POST',
-        credentials: 'include',
-        body: form,
-      });
-    }
-    return parse<T>(response, options.multipartPath);
+    const upload = () =>
+      answered(fetch(`${API_PUBLIC_BASE}${options.multipartPath}`, { method: 'POST', credentials: 'include', body: form }));
+    let response = await upload();
+    if (response.status === 401 && typeof window !== 'undefined' && (await refreshSession())) response = await upload();
+    return parse<T>(response);
   }
 
   if (!intent.sourceId || !intent.uploadUrl || !intent.headers) {

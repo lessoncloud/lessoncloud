@@ -1322,7 +1322,6 @@ input[type='checkbox'] {
 .studio-range,.studio-anim-deck input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:5px; margin:4px 0 2px; border-radius:999px; background:#e5e5e9; outline:none; cursor:pointer; }
 .studio-range::-webkit-slider-thumb,.studio-anim-deck input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:14px; height:14px; border-radius:50%; background:var(--vs-accent,#4338ca); border:2px solid #fff; box-shadow:0 1px 4px rgba(20,18,16,.24); cursor:pointer; }
 .studio-range::-moz-range-thumb,.studio-anim-deck input[type=range]::-moz-range-thumb { width:14px; height:14px; border-radius:50%; background:var(--vs-accent,#4338ca); border:2px solid #fff; box-shadow:0 1px 4px rgba(20,18,16,.24); cursor:pointer; }
-.studio-error-note { margin:0; padding:8px 10px; border-radius:7px; border:1px solid #f0c2bc; background:#fef2f0; color:#a62f21; font-size:11.5px; line-height:1.4; }
 .studio-btn-primary { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:36px; padding:0 14px; border:1px solid #3730a3; border-radius:8px; background:var(--vs-accent,#4338ca); color:#fff; font-size:12.5px; font-weight:650; cursor:pointer; }
 .studio-btn-primary:hover:not(:disabled) { background:var(--vs-accent-warm,#3730a3); }
 .studio-btn-primary:disabled { opacity:.45; cursor:default; }
@@ -1490,15 +1489,13 @@ input[type='checkbox'] {
 .annotation-learning-toolbar nav { display:flex; gap:4px; padding:3px; border:1px solid var(--vs-line,#e5e5e9); border-radius:9px; background:var(--vs-surface-2,#f7f7f7); }
 .annotation-learning-toolbar nav button { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:0 11px; border:0; border-radius:7px; background:transparent; color:var(--vs-fg-dim,#62646d); font-size:11.5px; font-weight:550; cursor:pointer; }
 .annotation-learning-toolbar nav button[aria-pressed=true] { background:#fff; color:var(--vs-accent,#4338ca); box-shadow:0 1px 3px rgba(0,0,0,.08); font-weight:650; }
-.annotation-native-error { display:flex; align-items:center; gap:9px; margin:12px; padding:10px 12px; border:1px solid var(--vs-line,#e5e5e9); border-radius:9px; background:#fff; font-size:12px; color:var(--vs-fg-dim,#62646d); }
 
+.annotation-native-error { position:absolute; z-index:41; right:16px; bottom:16px; left:16px; width:fit-content; max-width:min(480px, calc(100% - 32px)); margin:0 auto; box-shadow:0 12px 36px rgb(22 27 46 / .16); }
 /* Loading sits over the editor as a centred animated mark, so the layout never shifts. */
 .annotation-native-loading { position:absolute; inset:0; z-index:40; display:grid; place-items:center; background:rgb(245 243 239 / 55%); cursor:progress; }
 /* Blocks the editor while the model loads; only the small card in the middle shows progress. */
 .annotation-native-loading-card { width:max-content; max-width:calc(100% - 48px); padding:20px 28px; border:1px solid var(--vs-line,#e5e5e9); border-radius:18px; background:#fff; box-shadow:0 18px 40px -24px rgb(20 20 50 / .35); }
 .annotation-native-loading-card .lc-loading { min-height:0; padding:0; }
-.annotation-native-error { justify-content:space-between; color:#a43b26; border-color:#efc4b5; }
-.annotation-native-error button { border:0; background:none; color:#b74425; text-decoration:underline; cursor:pointer; }
 /* Screen-space 3D HTML annotation overlay — dual-gutter leader-line callouts + collision avoidance. */
 .annotation-pins-overlay { position:absolute; inset:0; z-index:8; overflow:hidden; pointer-events:none; }
 .annotation-leader-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:1; }
@@ -2371,13 +2368,6 @@ input[type='checkbox'] {
   margin: 10px auto;
   font-size: 12px;
   color: #666b7c;
-}
-.agent-error {
-  color: #a5243d;
-  border: 1px solid #f0d7dd;
-  background: #fff8fa;
-  border-radius: 12px;
-  padding: 12px;
 }
 .agent-drawer {
   border: 1px solid #e8e8ee;
@@ -6409,27 +6399,6 @@ input[type='checkbox'] {
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
-.dashboard-error {
-  display: grid;
-  gap: 20px;
-  margin: 24px auto;
-  max-width: 680px;
-  padding: clamp(24px, 5vw, 48px);
-  border: 1px solid var(--vs-line);
-  border-radius: 16px;
-  background: var(--vs-surface);
-}
-.dashboard-error h1 {
-  font-size: clamp(24px, 3vw, 32px);
-  line-height: 1.25;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-}
-.dashboard-error > p {
-  max-width: 60ch;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
 .agent-workspace :where(input, textarea, select, button, a, summary) {
   touch-action: manipulation;
   scroll-margin-block: 80px;
@@ -7004,19 +6973,6 @@ input[type='checkbox'] {
 .file-action-dialog button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-.file-error {
-  padding: 10px 12px;
-  margin-block: 10px;
-  color: #9a352d;
-  font-size: 13px;
-  background: #fff5f3;
-  border-radius: 6px;
-}
-.file-error button {
-  margin-left: 12px;
-  text-decoration: underline;
-  min-height: 28px;
 }
 .file-navigation-toggle {
   display: none;
@@ -10120,15 +10076,6 @@ input[type='checkbox'] {
   color: #655e57;
   font-size: 12px;
   line-height: 1.5;
-}
-.playground-error {
-  padding: 10px 20px;
-  background: #fff6f0;
-  flex-shrink: 0;
-}
-.playground-error > [role='alert'] {
-  padding: 8px 0;
-  border: 0;
 }
 .lesson-experience.is-presenting .playground-fullscreen-control > span {
   color: #252527;
@@ -17357,6 +17304,36 @@ label.terms-agreement a:hover {
 @keyframes lc-toast-in { from { opacity:0; transform:translateY(calc(100% + 24px)); } }
 @keyframes lc-toast-out { to { opacity:0; transform:translateY(calc(100% + 24px)); } }
 @media (prefers-reduced-motion: reduce) { .lc-toast, .lc-toast[data-leaving] { animation:none; } }
+
+/* When something goes wrong (components/ui/problem.tsx and connection-notice.tsx). */
+.lc-toast-action { flex:none; min-height:36px; padding:0 14px; border:0; border-radius:10px; background:#eef0ff; color:#3730a3; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.lc-toast-action:hover { background:#e0e4ff; }
+.lc-connection { display:flex; max-width:100%; align-items:center; gap:12px; padding:10px 20px 10px 14px; border:1px solid #e5e7f0; border-radius:18px; background:#fff; box-shadow:0 12px 36px rgb(22 27 46 / .16); pointer-events:auto; }
+.lc-connection > svg { flex:none; }
+.lc-connection > div { display:grid; gap:1px; min-width:0; }
+.lc-connection strong { color:#161b2e; font-size:14px; font-weight:600; }
+.lc-connection span { color:#5b6070; font-size:12.5px; line-height:1.45; }
+.lc-problem { display:flex; align-items:flex-start; gap:10px; margin:0; padding:11px 14px; border-radius:12px; background:#fdf3f2; color:#7f241a; font-size:14px; font-weight:400; line-height:1.5; text-align:left; animation:lc-problem-in .2s ease-out both; }
+.lc-problem > svg { flex:none; margin-top:1.5px; color:#c4382a; }
+.lc-problem > div { min-width:0; flex:1; overflow-wrap:anywhere; }
+.lc-problem :where(button, a) { padding:0; border:0; background:none; color:inherit; font-weight:600; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+@keyframes lc-problem-in { from { opacity:0; transform:translateY(-4px); } }
+.lc-load-problem { display:grid; width:100%; max-width:460px; justify-items:center; gap:18px; margin:0 auto; padding:clamp(36px, 7vh, 72px) 20px; text-align:center; }
+.lc-load-problem p { margin:0; color:#5b6070; font-size:14.5px; line-height:1.6; text-wrap:balance; }
+.lc-load-problem .lc-load-problem-title { margin:0 0 6px; color:#161b2e; font-size:18px; font-weight:600; letter-spacing:-.015em; line-height:1.35; }
+.lc-load-problem h1.lc-load-problem-title { font-size:24px; }
+.lc-load-problem-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+.lc-load-problem-actions > :is(button, a) { display:inline-flex; min-height:44px; align-items:center; justify-content:center; padding:0 18px; border:1px solid #dcdfe8; border-radius:12px; background:#fff; color:#161b2e; font-size:14px; font-weight:600; text-decoration:none; white-space:nowrap; cursor:pointer; }
+.lc-load-problem-actions > :is(button, a):hover { background:#f6f7fb; }
+.lc-load-problem-actions > button:first-child { border-color:#4338ca; background:#4338ca; color:#fff; }
+.lc-load-problem-actions > button:first-child:hover { background:#3730a3; }
+.lc-load-problem-actions > :is(button, a):focus-visible { outline:2px solid #4338ca; outline-offset:2px; }
+.lc-load-problem-actions > button:disabled { opacity:.7; cursor:default; }
+.lc-load-problem[data-compact] { gap:10px; padding:20px 12px; }
+.lc-load-problem[data-compact] p { font-size:13px; }
+.lc-load-problem[data-compact] .lc-load-problem-title { margin-bottom:2px; font-size:14px; }
+.lc-load-problem[data-compact] .lc-load-problem-actions > :is(button, a) { min-height:36px; padding:0 14px; font-size:13px; }
+@media (prefers-reduced-motion: reduce) { .lc-problem { animation:none; } }
 
 /* Lesson editor panels: the outline, slide list, slide options and assistant can each be dragged
    wider, closed and reopened (lib/editor-panels.ts). The middle is the only part that scrolls the

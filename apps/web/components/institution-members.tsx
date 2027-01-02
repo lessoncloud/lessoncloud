@@ -5,6 +5,7 @@ import { apiFetch } from '../lib/api';
 import { useSession } from '../lib/session';
 import { Panel, Notice, action, control } from './learning-ui';
 import { RowsSkeleton } from './skeletons';
+import { ActionProblem, LoadProblem } from './ui/problem';
 interface Member {
   id: string;
   fullName: string;
@@ -64,12 +65,12 @@ export function InstitutionMembers({ onInvitationRevoked }: { onInvitationRevoke
   if (!can('tenant:manage-users')) return null;
   return (
     <div className="space-y-5">
-      {error && <Notice error>{error}</Notice>}
+      {error && <ActionProblem message={error} />}
       {message && <Notice>{message}</Notice>}
       <Panel>
         <h2 className="text-lg font-semibold">Pending invitations</h2>
         {invites.isPending && <RowsSkeleton label="Loading invitations…" count={2} />}
-        {invites.error && <Notice error>{invites.error.message}</Notice>}
+        {invites.error && <LoadProblem compact title="The invitations didn’t load" error={invites.error} retry={() => void invites.refetch()} pending={invites.isFetching} />}
         {invites.data?.invites
           .filter((i) => !i.acceptedAt)
           .map((i) => (
@@ -105,7 +106,7 @@ export function InstitutionMembers({ onInvitationRevoked }: { onInvitationRevoke
       <Panel>
         <h2 className="text-lg font-semibold">Members and access</h2>
         {members.isPending && <RowsSkeleton label="Loading members…" />}
-        {members.error && <Notice error>{members.error.message}</Notice>}
+        {members.error && <LoadProblem compact title="The members didn’t load" error={members.error} retry={() => void members.refetch()} pending={members.isFetching} />}
         {members.data?.users.map((m) => (
           <div className="institution-member" key={m.id}>
             <div>

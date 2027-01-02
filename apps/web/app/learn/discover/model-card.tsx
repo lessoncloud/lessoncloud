@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { useRef, useState, useEffect, useCallback } from 'react';
 import type { Props } from './viewer';
 import { Box, Scan, MapPin, X } from 'lucide-react';
+import { LoadProblem } from '../../../components/ui/problem';
 const Viewer = dynamic(() => import('./viewer'), {
   ssr: false,
   // The card's own loader stays mounted while this chunk downloads, so the logo animates once.
@@ -139,12 +140,7 @@ export default function ModelCard({
           {!data && (
             <div className="grid h-full place-content-center">
               {error && (
-                <div role="alert" className="text-center">
-                  <p>Model unavailable.</p>
-                  <button className="p-3 font-semibold text-brand" onClick={reload}>
-                    Try again
-                  </button>
-                </div>
+                <LoadProblem title="This model didn’t load" detail="The others still work. Try again in a moment." retry={reload} />
               )}
               <button
                 className="absolute right-6 top-6 rounded-xl bg-white p-3 shadow"

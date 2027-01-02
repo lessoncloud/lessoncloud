@@ -88,7 +88,7 @@ function compact(value: unknown) {
 
 type Attempt = SceneAnswerReview & { text: string; title?: string };
 
-/** The host ends a request at 300 s: finish before that, and only start a repair it leaves time for. */
+/** Railway closes a request that is silent for 5 minutes: finish before that, and only start a repair it leaves time for. */
 const BUDGET_MS = 280_000;
 const REPAIR_NEEDS_MS = 60_000;
 

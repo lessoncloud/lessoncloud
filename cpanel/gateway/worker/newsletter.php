@@ -1,7 +1,7 @@
 <?php
 /**
  * Sends an approved newsletter on time. Windows runs this every minute (WINDOWS-NEWSLETTER-SETUP.md), because
- * Vercel's free plan allows only daily schedules.
+ * the website's own schedule runs only once a day.
  *
  * It only asks the website to check. The website decides what is due and sends nothing that isn't approved.
  *
@@ -55,7 +55,7 @@ if ($body === false) {
     exit(1);
 }
 if ($status === 404) {
-    say('Refused (404). The secret is not the CRON_SECRET of the web project, or the address is wrong.');
+    say('Refused (404). The secret is not the CRON_SECRET of the web service, or the address is wrong.');
     exit(1);
 }
 $answer = json_decode((string) $body, true);

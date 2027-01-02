@@ -8,6 +8,7 @@ import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { action } from './learning-ui';
 import { LibraryModelPreview } from './library-model-preview';
 import { CardsSkeleton } from './skeletons';
+import { LoadProblem } from './ui/problem';
 interface Item {
   thumbnailUrl?: string | null;
   modelUrl?: string;
@@ -154,12 +155,7 @@ export function ModelPicker({
         )}
         {models.isPending && <CardsSkeleton label="Finding your models…" count={3} />}
         {models.error && (
-          <p role="alert">
-            Models could not load.{' '}
-            <button className={action} type="button" onClick={() => void models.refetch()}>
-              Try again
-            </button>
-          </p>
+          <LoadProblem compact title="Your models didn’t load" error={models.error} retry={() => void models.refetch()} pending={models.isFetching} />
         )}
         {!models.isPending && !models.error && items.length === 0 && (
           <div className="model-picker-empty">

@@ -26,6 +26,7 @@ import {
 } from '../../lib/pioneers';
 import { useRegionalSettings } from '../../lib/regional-settings';
 import styles from './pioneers.module.css';
+import { InlineProblem } from '../ui/problem';
 
 type Option = { value: string; label: string };
 
@@ -216,7 +217,7 @@ export function TeachingProfileForm({ me, basicsOnly = false, onSaved }: { me: P
         We use these answers to shape LessonCloud for classrooms and lecture halls like yours. They are never shown to other
         teachers or sold. The Pioneer Circle shows only your first name and city.
       </p>
-      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {error && <InlineProblem>{error}</InlineProblem>}
       <div className={styles.formActions}>
         <span className={styles.hint}>
           {basics ? (full ? 'Everything answered.' : 'Enough to apply.') : 'Answer the questions above to apply.'}

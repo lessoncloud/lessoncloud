@@ -3,7 +3,7 @@
  *
  * A job is a row in the MySQL `jobs` table. The web app only writes the row and returns; Leo, the
  * orchestrator PC, claims queued rows through cpanel/gateway/public/jobs.php, runs the AI work and posts
- * the result back. The browser polls the row. Nothing on Vercel executes a job.
+ * the result back. The browser polls the row. The web server never executes a job.
  */
 import type { QueueName } from '@lessoncloud/types';
 

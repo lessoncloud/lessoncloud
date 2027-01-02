@@ -1,13 +1,13 @@
 # LessonCloud architecture
 
-Target design: _LessonCloud system architecture_ (draft, 20 December 2026). The site runs serverless on Vercel, GoDaddy cPanel holds only MySQL, a small PHP gateway and FTP files, and two local GPU PCs pull the AI work.
+Target design: _LessonCloud system architecture_ (draft, 20 December 2026). The site runs on Railway, GoDaddy cPanel holds only MySQL, a small PHP gateway and FTP files, and two local GPU PCs pull the AI work.
 
 ## Target
 
 | Part                    | Does                                                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Vercel (Next.js)**    | Web app: wizard, outline review, editor, lesson player, 3D viewer, API routes. No background work.                                          |
-| **cPanel PHP gateway**  | `index.php`: HMAC-signed SQL for the Vercel app. `jobs.php`: claim and result for Leo, with its own token.                                  |
+| **Railway (Next.js)**   | Web app: wizard, outline review, editor, lesson player, 3D viewer, API routes. No background work.                                          |
+| **cPanel PHP gateway**  | `index.php`: HMAC-signed SQL for the web app. `jobs.php`: claim and result for Leo, with its own token.                                  |
 | **cPanel MySQL**        | `users`, `lessons`, `sections`, `hotspots`, `models`, `lesson_models`, `jobs`, `workers`, `references`, usage.                              |
 | **cPanel FTP (FTPS)**   | Generated images, thumbnails, offline lesson packages, behind Cloudflare.                                                                   |
 | **cPanel cron**         | Requeue stuck jobs, check PC heartbeats, route to a capped cloud fallback when the PCs are offline.                                         |

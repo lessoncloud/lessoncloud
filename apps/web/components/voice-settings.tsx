@@ -6,9 +6,9 @@ import { apiFetch } from '../lib/api';
 import { useSession } from '../lib/session';
 import { setChosenVoices, useVoice } from '../lib/voice';
 import { VOICE_SAMPLES, VOICES, type VoiceChoice } from '../lib/voice-text';
-import { ErrorNote } from './ui/feedback';
 import { RowsSkeleton } from './skeletons';
 import { useToast } from './toast';
+import { InlineProblem, LoadProblem } from './ui/problem';
 
 const languageName = new Intl.DisplayNames(['en'], { type: 'language' });
 const LANGUAGES = Object.keys(VOICES).map((code) => [code, languageName.of(code) ?? code] as const);
@@ -32,12 +32,7 @@ export function VoiceSettingsPanel() {
   if (saved.isPending) return <RowsSkeleton label="Loading voices…" count={4} compact />;
   if (saved.isError)
     return (
-      <p role="alert">
-        Couldn’t load your voices.{' '}
-        <button type="button" className="underline" onClick={() => void saved.refetch()}>
-          Retry
-        </button>
-      </p>
+      <LoadProblem compact title="Your voices didn’t load" error={saved.error} retry={() => void saved.refetch()} pending={saved.isFetching} />
     );
   const voices = saved.data.voices;
   // Nothing chosen: each lesson's own voice, or the first in the list.
@@ -142,7 +137,7 @@ export function VoiceSettingsPanel() {
           );
         })}
       </fieldset>
-      {sample.problem && <ErrorNote message={sample.problem} />}
+      {sample.problem && <InlineProblem>{sample.problem}</InlineProblem>}
       <small>
         Trying a voice is free and takes a few seconds the first time. Malay and Indonesian lessons use
         your device’s own voice.

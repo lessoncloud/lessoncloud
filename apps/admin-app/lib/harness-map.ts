@@ -117,9 +117,9 @@ export const HARNESS_NODES: readonly HarnessNode[] = [
   },
   {
     id: 'claim', at: [1, 2], kind: 'code', label: 'Start the run', hint: 'After the response',
-    what: 'The build runs on Vercel after the page has its answer, so the teacher can leave. Only one run can claim a task.',
+    what: 'The build runs on the web server after the page has its answer, so the teacher can leave. Only one run can claim a task.',
     takes: 'The task', gives: 'The outline and models, loaded',
-    fails: 'The host stops a run at 300 seconds, so AI work ends at 245 and the lesson is saved with what is ready. A run with no progress for 6 minutes is marked as not finished.',
+    fails: 'AI work ends at 245 seconds, and the lesson is saved with what is ready. A run with no progress for 6 minutes is marked as not finished.',
     file: `${AGENT}/agent-runner.ts`,
   },
   {

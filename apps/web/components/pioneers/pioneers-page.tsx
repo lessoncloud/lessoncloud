@@ -31,12 +31,13 @@ import { usePioneer } from '../../lib/use-pioneer';
 import { TeachingProfileForm } from './teaching-profile-form';
 import styles from './pioneers.module.css';
 import { PanelsSkeleton } from '../skeletons';
+import { InlineProblem, LoadProblem } from '../ui/problem';
 
 /** /workspace/pioneers: the Pioneer Circle for members, the way in for everyone else. */
 export function PioneersPage() {
   const q = usePioneer();
   if (q.isPending) return <PanelsSkeleton label="Loading…" />;
-  if (!q.data) return <p role="alert" className={styles.loading}>The Pioneers page could not be loaded. Refresh to try again.</p>;
+  if (!q.data) return <LoadProblem heading title="The Pioneers page didn’t load" error={q.error} retry={() => void q.refetch()} pending={q.isFetching} />;
   return q.data.status === 'approved' ? <PioneerCircle me={q.data} /> : <PioneerJoin me={q.data} />;
 }
 
@@ -216,7 +217,7 @@ function PioneerJoin({ me }: { me: PioneerMe }) {
                       <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
                       <span>I’ll share honest feedback, including a short check-in each month.</span>
                     </label>
-                    {error && <p role="alert" className={styles.error}>{error}</p>}
+                    {error && <InlineProblem>{error}</InlineProblem>}
                     <div className={styles.formActions}>
                       <span />
                       <button className={styles.primary} disabled={busy || motivation.trim().length < 20 || !agreed}>

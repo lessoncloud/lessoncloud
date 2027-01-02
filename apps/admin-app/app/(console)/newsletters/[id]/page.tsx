@@ -17,7 +17,6 @@ import { approveIssue, cancelIssue, redrawBanner, sendNow, testIssue, unapproveI
 import { newsletterIssue } from '@/server/newsletters';
 
 export const metadata = { title: 'Newsletter' };
-export const maxDuration = 300;
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

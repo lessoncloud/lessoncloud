@@ -77,6 +77,7 @@ import { AnnotationStudioGuide, type AnnotationGuideStep } from './annotation-st
 import { LibraryModelPicker, SketchfabModelPicker } from './studio-model-picker';
 import { StudioAiLabels, type PlacedAiLabel } from './studio-ai-labels';
 import { composeScene, manifestFromBlob } from '../lib/scene-manifest';
+import { InlineProblem } from './ui/problem';
 
 type StudioDocument = AnnotationStudioDocument;
 type Annotation = StudioDocument['annotations'][number];
@@ -3113,8 +3114,8 @@ export function AnnotationStudioNative({
         </div>
       )}
       {error && (
-        <div className="annotation-native-error" role="alert">
-          {error}
+        <InlineProblem className="annotation-native-error">
+          {error}{' '}
           <button
             type="button"
             onClick={() => {
@@ -3127,7 +3128,7 @@ export function AnnotationStudioNative({
           >
             Try again
           </button>
-        </div>
+        </InlineProblem>
       )}
 
       {!loaded && !loading && !modelUrl ? (

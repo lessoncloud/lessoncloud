@@ -7,6 +7,7 @@ import { ModelPicker } from './model-picker';
 import { LibraryModelPreview } from './library-model-preview';
 import type { LessonVisualPreference } from '@lessoncloud/types';
 import { RowsSkeleton } from './skeletons';
+import { LoadProblem } from './ui/problem';
 interface Item {
   reference: string;
   title: string;
@@ -65,12 +66,7 @@ export function LessonVisualChoice({
           </div>
           {expanded && query.isPending && <RowsSkeleton label="Loading available models…" count={3} compact />}
           {query.error && (
-            <p role="alert">
-              Model suggestions could not load.{' '}
-              <button className="agent-pill" type="button" onClick={() => void query.refetch()}>
-                Retry
-              </button>
-            </p>
+            <LoadProblem compact title="The suggestions didn’t load" error={query.error} retry={() => void query.refetch()} pending={query.isFetching} />
           )}
           <div className="lesson-model-suggestions">
             {query.data?.map((item) => (

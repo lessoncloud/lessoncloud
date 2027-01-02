@@ -7,8 +7,9 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { BellOff, CheckCheck, BookOpen, Users, Box, ArrowUpRight, Settings } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useRegionalSettings } from '../lib/regional-settings';
-import { LearningLayout, Notice } from './learning-ui';
+import { LearningLayout, } from './learning-ui';
 import { RowsSkeleton } from './skeletons';
+import { ActionProblem, LoadProblem } from './ui/problem';
 interface Item {
   id: string;
   type: string;
@@ -79,14 +80,13 @@ export function LearningNotifications() {
           </Link>
         </div>
       </div>
-      {error && <Notice error>{error}</Notice>}
+      {error && <ActionProblem message={error} />}
       {q.error && !q.isFetchNextPageError && (
-        <Notice error>
-          We couldn’t refresh your updates.{' '}
-          <button className="underline" disabled={q.isFetching} onClick={() => void q.refetch()}>
-            Try again
-          </button>
-        </Notice>
+        q.data ? (
+          <ActionProblem message="We couldn’t check for new updates." action={{ label: 'Try again', run: () => void q.refetch() }} />
+        ) : (
+          <LoadProblem title="Your updates didn’t load" error={q.error} retry={() => void q.refetch()} pending={q.isFetching} />
+        )
       )}
       {q.isPending && (
         <RowsSkeleton label="Loading your updates…" count={6} />
@@ -151,7 +151,7 @@ export function LearningNotifications() {
         })}
       </div>
       {q.isFetchNextPageError && (
-        <Notice error>Older updates couldn’t load. Your current list is still available.</Notice>
+        <ActionProblem message="Older updates didn’t load. The list you have is still here." />
       )}
       {(q.hasNextPage || q.isFetchNextPageError) && (
         <div className="flex flex-wrap items-center justify-center gap-4">

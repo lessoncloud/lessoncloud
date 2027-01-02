@@ -12,6 +12,7 @@ import { MaterialFileBrowser } from './material-file-browser';
 import { useMaterialFolders, fileInFolders } from './material-folders';
 import { LoadFailure, LearningLayout, Notice, action } from './learning-ui';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
+import { ActionProblem } from './ui/problem';
 const Visual = dynamic(() => import('./learning-visual'), {
   ssr: false,
   loading: () => <LoadingState variant="block" label="Loading model…" hints={MODEL_HINTS} />,
@@ -90,14 +91,7 @@ export function LearningLibrary({ studyModelId }: { studyModelId?: string }) {
       hideHeading={!!studyModelId}
       description="Your 3D assets. Explore and organize the models used in your lessons."
     >
-      {(error || (models.error && !studyModelId)) && (
-        <Notice error>
-          {error || models.error?.message}
-          <button className="underline" onClick={() => void models.refetch()}>
-            Retry
-          </button>
-        </Notice>
-      )}
+      {error && <ActionProblem message={error} />}
       {studyModelId && models.error ? (
         <LoadFailure
           resource="this model"

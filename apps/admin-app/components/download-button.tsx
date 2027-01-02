@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Result } from '@/server/run';
 import { useActions } from './actions';
+import { Problem } from './problem';
 
 /** Downloads a file of personal data, after `prepare` has confirmed who is asking. */
 export function DownloadButton({ prepare, href, children }: { prepare: () => Promise<Result>; href: string; children: ReactNode }) {
@@ -23,7 +24,7 @@ export function DownloadButton({ prepare, href, children }: { prepare: () => Pro
       >
         {busy ? 'Working…' : children}
       </button>
-      {error && <span role="alert" className="max-w-56 whitespace-normal text-xs font-semibold text-bad">{error}</span>}
+      {error && <Problem small>{error}</Problem>}
     </span>
   );
 }

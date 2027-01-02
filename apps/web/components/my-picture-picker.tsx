@@ -7,6 +7,7 @@ import { apiFetch } from '../lib/api';
 import { pictureUrl, type Picture } from './lesson-picture';
 import { RowsSkeleton } from './skeletons';
 import st from './picture-editor.module.css';
+import { LoadProblem } from './ui/problem';
 
 export function MyPicturePicker({ current, onPick }: { current?: string; onPick: (picture: Picture) => void }) {
   const [open, setOpen] = useState(false);
@@ -21,9 +22,7 @@ export function MyPicturePicker({ current, onPick }: { current?: string; onPick:
       <summary>Use a picture from my lessons</summary>
       {used.isLoading && <RowsSkeleton label="Loading your pictures" count={2} compact />}
       {used.isError && (
-        <p role="alert">
-          {used.error.message} <button type="button" className="underline" onClick={() => void used.refetch()}>Try again</button>
-        </p>
+        <LoadProblem compact title="Your pictures didn’t load" error={used.error} retry={() => void used.refetch()} pending={used.isFetching} />
       )}
       {used.data && !pictures.length && <p>Pictures from your saved lessons appear here.</p>}
       {pictures.length > 0 && (

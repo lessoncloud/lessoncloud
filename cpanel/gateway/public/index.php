@@ -3,7 +3,7 @@
  * LessonCloud database gateway.
  *
  * Runs on the GoDaddy cPanel host next to MySQL/MariaDB. GoDaddy blocks port 3306 from outside,
- * so the Next.js app on Vercel sends its SQL here over HTTPS instead. This is not a backend: it
+ * so the Next.js app on Railway sends its SQL here over HTTPS instead. This is not a backend: it
  * holds no app logic, it only runs the prepared statements Prisma sends and returns the rows.
  *
  * Same pattern as the ApexDevs gateway, with LessonCloud's own secrets and config, plus column

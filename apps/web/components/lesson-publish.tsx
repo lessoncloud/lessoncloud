@@ -24,6 +24,7 @@ import { apiFetch } from '../lib/api';
 import { useRegionalSettings } from '../lib/regional-settings';
 import { REFILL_HOLD_DAYS } from '../lib/free-credits';
 import { action } from './learning-ui';
+import { InlineProblem } from './ui/problem';
 
 export type Audience = 'private' | 'link' | 'institution' | 'public';
 
@@ -379,7 +380,7 @@ export function PresentShareButton({
           </button>
         </div>
         <div className="lesson-publish-body grid gap-3">
-          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+          {error && <InlineProblem>{error}</InlineProblem>}
           {!release.reviewed ? (
             <>
               <p className="lesson-publish-current">

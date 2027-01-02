@@ -1,0 +1,21 @@
+.problem-float { position: fixed; z-index: 60; inset: auto 0 24px; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+.problem-card { display: flex; max-width: min(480px, 100%); align-items: center; gap: 12px; padding: 10px 18px 10px 14px; border: 1px solid #e5e7f0; border-radius: 18px; background: #fff; box-shadow: 0 12px 36px rgb(22 27 46 / 0.16); pointer-events: auto; animation: problem-up 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.problem-card > svg { flex: none; color: #c4382a; }
+.problem-card > div { display: grid; min-width: 0; gap: 1px; }
+.problem-card strong { color: #161b2e; font-size: 14px; font-weight: 600; line-height: 1.45; }
+.problem-card span { color: #5b6070; font-size: 12.5px; line-height: 1.45; }
+.problem-card button { display: grid; flex: none; width: 36px; height: 36px; margin-right: -10px; place-items: center; border-radius: 10px; color: #5b6070; }
+.problem-card button:hover { background: #f3f4f9; }
+@keyframes problem-up { from { opacity: 0; transform: translateY(calc(100% + 24px)); } }
+.problem-inline { display: flex; align-items: flex-start; gap: 10px; margin: 0.75rem 0; padding: 11px 14px; border-radius: 12px; background: #fdf3f2; color: #7f241a; font-size: 14px; font-weight: 400; line-height: 1.5; }
+.problem-inline > svg { flex: none; margin-top: 1.5px; color: #c4382a; }
+.problem-inline button { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.problem-load { display: grid; max-width: 460px; justify-items: center; gap: 18px; margin: 0 auto !important; padding: clamp(36px, 7vh, 72px) 20px; text-align: center; }
+.problem-load h2 { margin: 0 0 6px !important; color: #161b2e; font-size: 20px !important; font-weight: 600 !important; letter-spacing: -0.015em; }
+.problem-load p { margin: 0; color: #5b6070; font-size: 14.5px; line-height: 1.6; text-wrap: balance; }
+.problem-picture { display: grid; width: 100%; place-items: center; border-radius: 16px; background: rgb(255 255 255 / 0.55); }
+.problem-mark { flex: none; }
+.problem-mark img { margin: 0 !important; border-radius: 0 !important; }
+@media (prefers-reduced-motion: reduce) {
+  .problem-card { animation: none; }
+}

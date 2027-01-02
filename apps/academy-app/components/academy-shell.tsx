@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 import { LESSONCLOUD_ORIGIN } from '@/lib/catalog';
 import { AccountMenu } from './account-menu';
+import { ConnectionNotice } from './feedback';
 
 export function AcademyShell({ children }: { children: ReactNode }) {
   return (
@@ -50,6 +51,7 @@ export function AcademyShell({ children }: { children: ReactNode }) {
           </span>
         </div>
       </footer>
+      <ConnectionNotice />
     </div>
   );
 }

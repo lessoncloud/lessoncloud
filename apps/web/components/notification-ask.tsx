@@ -4,6 +4,7 @@ import { BellRing, Check, X } from 'lucide-react';
 import { askLater, shouldAsk, turnOff, turnOn } from '../lib/browser-notify';
 import { useSession } from '../lib/session';
 import { action, primaryAction } from './learning-ui';
+import { InlineProblem } from './ui/problem';
 
 /** On Home after signing in: what browser notifications do, until the person switches them on or says no. */
 export function NotificationAsk() {
@@ -72,7 +73,7 @@ export function NotificationAsk() {
         ))}
       </ul>
       <p>Works while LessonCloud is open in a tab.</p>
-      {problem && <p role="alert">{problem}</p>}
+      {problem && <InlineProblem>{problem}</InlineProblem>}
       <footer>
         <button type="button" className={primaryAction} disabled={busy} onClick={() => void accept()}>
           {busy ? 'Turning on…' : 'Turn on'}

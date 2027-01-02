@@ -6,11 +6,11 @@ import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { ModelPicker } from './model-picker';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { uploadStudioModel } from '../lib/annotation-studio';
-import { Notice } from './learning-ui';
 import { LoadingState } from './orbit-loader';
 import { BiggerScreen } from './bigger-screen';
 import { useEditorRoom } from '../lib/small-screen';
 import { ArQrDialog, arPlatform, launchAr, sharedModelUrl } from './model-ar';
+import { ActionProblem, LoadProblem } from './ui/problem';
 type Section = LessonPlan['sections'][number];
 export function LessonAnnotationStudio({
   section,
@@ -78,7 +78,7 @@ export function LessonAnnotationStudio({
           </p>
         </div>
       </header>
-      {error && <Notice error>{error}</Notice>}
+      {error && <ActionProblem message={error} />}
       {!url ? (
         <>
           <p>
@@ -141,7 +141,7 @@ export function LessonAnnotationStudio({
       ) : privateId && snapshot.isPending && !section.annotationStudio ? (
         <LoadingState label="Loading your model annotations…" />
       ) : snapshot.error ? (
-        <Notice error>{snapshot.error.message}</Notice>
+        <LoadProblem title="The model didn’t load" error={snapshot.error} retry={() => void snapshot.refetch()} pending={snapshot.isFetching} />
       ) : (
         <AnnotationStudioFrame
           key={`${section.id}:${privateId ?? asset?.assetId}`}

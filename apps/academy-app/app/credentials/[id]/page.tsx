@@ -4,6 +4,7 @@ import { BadgeCheck } from 'lucide-react';
 import QRCode from 'qrcode-generator';
 import { version, workshopTitle } from '@/lib/workshop';
 import { loadCertificate, publicUrl, type Props } from './credential';
+import { LoadProblem } from '@/components/feedback';
 import Share from './share';
 import './certificate.css';
 
@@ -48,7 +49,13 @@ export default async function Credential({ params }: Props) {
   const { id } = await params;
   const certificate = await loadCertificate(id);
   if (certificate === 'missing') notFound();
-  if (certificate === 'unavailable') return <p>Certificate verification is temporarily unavailable. Please try again later.</p>;
+  if (certificate === 'unavailable') return (
+    <div className="workshop">
+      <LoadProblem title="We couldn’t check this certificate">
+        This doesn’t mean anything is wrong with it. Refresh the page in a minute.
+      </LoadProblem>
+    </div>
+  );
   if (certificate === 'withdrawn') return (
     <article className="rounded-2xl border px-4 py-10 text-center">
       <h1 className="text-2xl font-bold">This certificate is no longer valid</h1>

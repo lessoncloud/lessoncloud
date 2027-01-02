@@ -56,6 +56,15 @@ npm run build
 
 ## Deployment
 
-Vercel builds `main`. In the Vercel project set **Root Directory** to `apps/web` (its `vercel.json` pins the Tokyo region). Set the production variables there, with `DB_GATEWAY_ENV=prod`, then run `npm run deploy:check` against a local `.env.production` copy.
+Railway builds `main`, one service each:
+
+| Service | What | Notes |
+| --- | --- | --- |
+| web | `apps/web`, lessoncloud.app | Variables from `.env.example`, with public https addresses |
+| admin | `apps/admin-app`, admin.lessoncloud.app | [docs/admin-app.md](docs/admin-app.md) |
+| academy | `apps/academy-app`, academy.lessoncloud.app | |
+| daily-jobs | `scripts/daily-jobs`, every day at 03:00 UTC | [set-up](scripts/daily-jobs/README.md) |
+
+Don't paste `.env.local` into a service: it holds localhost addresses. `NEXT_PUBLIC_*` values are read when a service is built, so redeploy after changing one.
 
 Other docs: [annotation workspace](docs/ANNOTATION-WORKSPACE.md), [Sketchfab setup](docs/SKETCHFAB-OAUTH-REGISTRATION.md).

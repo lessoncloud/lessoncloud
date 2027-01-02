@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { replaceRecoveryCodes } from '@/server/actions';
 import { Modal, RecoveryCodes, useActions } from './actions';
+import { Problem } from './problem';
 
 export function NewRecoveryCodes() {
   const { perform } = useActions();
@@ -23,7 +24,7 @@ export function NewRecoveryCodes() {
       >
         {busy ? 'Working…' : 'Create new codes'}
       </button>
-      {error && <p role="alert" className="mt-2 font-semibold text-bad">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       <Modal open={codes.length > 0} onClose={() => setCodes([])} title="Save your new recovery codes"><RecoveryCodes codes={codes} /></Modal>
     </>
   );

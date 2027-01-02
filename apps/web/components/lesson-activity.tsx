@@ -6,6 +6,7 @@ import type { ExperienceState, LearningAction, LearningActivity } from '@lessonc
 import { Box, Eye, EyeOff, Layers3, RotateCcw, Scan, MousePointer2, Expand, X } from 'lucide-react';
 import { action, control, Notice } from './learning-ui';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
+import { LoadProblem } from './ui/problem';
 const Visual = dynamic(() => import('./learning-visual'), {
   ssr: false,
   loading: () => (
@@ -119,7 +120,7 @@ export function LessonActivity({
             </button>
           </header>
           {imageFailed ? (
-            <p role="alert">The illustration could not load. Close this view and try again.</p>
+            <LoadProblem title="The picture didn’t load" detail="Close this view and open it again." />
           ) : (
             <img
               src={imageUrl}

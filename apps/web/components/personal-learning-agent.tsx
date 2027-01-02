@@ -39,6 +39,7 @@ import { folderLabel, orderFolders } from '../lib/material-folders';
 import { OrbitMark } from './orbit-loader';
 import { RowsSkeleton } from './skeletons';
 import { ListenButton } from './listen-button';
+import { InlineProblem, LoadProblem } from './ui/problem';
 interface Result {
   message?: string;
   scope?: 'learning' | 'platform' | 'out_of_scope';
@@ -898,17 +899,16 @@ export function PersonalLearningAgent() {
             <RowsSkeleton label="Loading saved history…" count={4} compact />
           )}
           {(list.error || activity.error) && (
-            <div role="alert">
-              History could not load.{' '}
-              <button
-                onClick={() => {
-                  void list.refetch();
-                  void activity.refetch();
-                }}
-              >
-                Try again
-              </button>
-            </div>
+            <LoadProblem
+              compact
+              title="Your history didn’t load"
+              error={list.error ?? activity.error}
+              retry={() => {
+                void list.refetch();
+                void activity.refetch();
+              }}
+              pending={list.isFetching || activity.isFetching}
+            />
           )}
         </section>
       </LearningHistoryDialog>
@@ -1198,12 +1198,10 @@ export function PersonalLearningAgent() {
               </div>
             )}
           {thread.error && (
-            <p role="alert" className="agent-status agent-error">
-              {thread.error.message}
-            </p>
+            <LoadProblem compact title="This chat didn’t load" error={thread.error} retry={() => void thread.refetch()} pending={thread.isFetching} />
           )}
           {error && (
-            <div role="alert" className="agent-status agent-error">
+            <InlineProblem className="mx-auto w-full max-w-[880px]">
               {error}
               <div className="mt-2 flex flex-wrap gap-3">
                 <Link
@@ -1234,7 +1232,7 @@ export function PersonalLearningAgent() {
                   </button>
                 )}
               </div>
-            </div>
+            </InlineProblem>
           )}
           {answering && !running && (
             <button

@@ -1,6 +1,6 @@
 # Task: send the newsletter on time from this Windows PC
 
-Vercel's free plan runs a schedule only once a day. This PC asks the website every minute on Mondays (UTC) whether an
+The website's own schedule runs only once a day. This PC asks the website every minute on Mondays (UTC) whether an
 approved newsletter is due. The website still writes, checks and sends it; the PC only knocks on the door. If this PC is
 off, the website's own daily check sends the issue later.
 
@@ -9,7 +9,7 @@ Work in PowerShell **as Administrator**. If a step fails and you cannot fix it, 
 ## Rules
 
 - **Never print the secret** in your output or logs. Write it only into `newsletter-config.php`.
-- Ask the user for `CRON_SECRET` of the **web** project on Vercel. Don't guess it and don't make a new one.
+- Ask the user for `CRON_SECRET` of the **web** service on Railway. Don't guess it and don't make a new one.
 
 ## Step 1: Install the files
 
@@ -27,7 +27,7 @@ D:\xampp\php\php.exe D:\lessoncloud-gateway\worker\newsletter.php --check
 
 It must print `OK. The website accepted the secret.` If an approved issue is already due, this sends it.
 
-- `Refused (404)`: the secret differs from Vercel's, or the web project was not redeployed after it was set.
+- `Refused (404)`: the secret differs from the one in Railway, or the web service was not redeployed after it was set.
 - `SSL certificate problem`: set `curl.cainfo` in `D:\xampp\php\php.ini` to a current `cacert.pem`.
 
 ## Step 3: Run it every minute

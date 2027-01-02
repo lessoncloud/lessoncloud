@@ -52,6 +52,7 @@ import { PresentationDeck } from './presentation-deck';
 import { LessonSkeleton } from './skeletons';
 import { ListenButton } from './listen-button';
 import { LessonVoice } from '../lib/voice';
+import { ActionProblem } from './ui/problem';
 
 const LessonSectionVisual = dynamic(
   () => import('./lesson-section-visual').then((m) => m.LessonSectionVisual),
@@ -437,22 +438,14 @@ export function LessonPlanPlayer({ id }: { id: string }) {
         />
       )}
       {error && (
-        <Notice error>
-          {error}{' '}
-          {pending.current && (
-            <button
-              className={action}
-              disabled={busy}
-              onClick={() =>
-                void work(async () => {
-                  await event(pending.current!.kind);
-                })
-              }
-            >
-              Retry the saved interaction
-            </button>
-          )}
-        </Notice>
+        <ActionProblem
+          message={error}
+          action={
+            pending.current && !busy
+              ? { label: 'Save again', run: () => void work(async () => { if (pending.current) await event(pending.current.kind); }) }
+              : undefined
+          }
+        />
       )}
       {def && r && s && (
         <div

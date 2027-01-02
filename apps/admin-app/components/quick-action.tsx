@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Result } from '@/server/run';
 import { useActions } from './actions';
+import { Problem } from './problem';
 
 /** For small, reversible changes that need no dialog. */
 export function QuickAction({ action, input, children }: { action: (input?: unknown) => Promise<Result<unknown>>; input?: Record<string, unknown>; children: ReactNode }) {
@@ -22,7 +23,7 @@ export function QuickAction({ action, input, children }: { action: (input?: unkn
       >
         {busy ? 'Working…' : children}
       </button>
-      {error && <span role="alert" className="max-w-56 whitespace-normal text-xs font-semibold text-bad">{error}</span>}
+      {error && <Problem small>{error}</Problem>}
     </span>
   );
 }

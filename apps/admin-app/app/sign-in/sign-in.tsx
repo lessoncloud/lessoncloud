@@ -8,6 +8,7 @@ import {
   lessoncloudSignIn, passwordSignIn, startOver, verifySignIn,
 } from '@/server/auth-actions';
 import type { Result } from '@/server/run';
+import { Problem } from '@/components/problem';
 
 type Stage = 'credentials' | 'enroll' | 'verify' | 'expired' | 'done';
 
@@ -66,7 +67,7 @@ export function SignIn({ stage, email, google, passkeys, authenticator, note, sh
   };
   const usePasskey = () =>
     attempt(() => withPasskey(beginPasskeySignIn, finishPasskeySignInAction), () => window.location.assign('/'));
-  const problem = error && <p role="alert" className="rounded-control bg-bad-tint px-3 py-2 font-semibold text-bad">{error}</p>;
+  const problem = error && <Problem>{error}</Problem>;
 
   if (codes.length)
     return (

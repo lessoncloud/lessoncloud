@@ -5,9 +5,9 @@ import { useClientReady } from '../lib/use-client-ready';
 import { AgentWorkspaceShell } from './agent-workspace-shell';
 import { SessionProvider, useSession } from '../lib/session';
 import type { SessionView } from '../lib/session-types';
-import { ErrorNote } from './ui/feedback';
 import { GuardianWaiting } from './guardian-waiting';
 import { Splash } from './skeletons';
+import { LoadProblem } from './ui/problem';
 
 type ShellProps = { children: React.ReactNode; initialPath: string };
 
@@ -26,22 +26,17 @@ function Shell({ children, initialPath }: ShellProps) {
   if (!session)
     return (
       <main id="main" className="workspace-session">
-        <ErrorNote
-          message="We couldn’t load your account."
-          hint={
+        <LoadProblem
+          heading
+          title="We couldn’t load your account"
+          detail={
             status && status >= 500
-              ? 'LessonCloud can’t reach its database right now. Your saved work is safe, and you are still signed in. Try again in a few minutes.'
-              : 'Check your connection and try again.'
+              ? 'LessonCloud can’t reach its database right now. Your saved work is safe, and you are still signed in.'
+              : 'Check your connection. You are still signed in, and your saved work is safe.'
           }
+          retry={() => window.location.reload()}
+          actions={<a href="/login">Go to sign in</a>}
         />
-        <div className="flex flex-wrap justify-center gap-3">
-          <button type="button" className="agent-pill" onClick={() => window.location.reload()}>
-            Try again
-          </button>
-          <a href="/login" className="agent-pill">
-            Go to sign in
-          </a>
-        </div>
       </main>
     );
   return (

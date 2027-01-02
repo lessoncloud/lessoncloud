@@ -11,6 +11,7 @@ import { LibraryModelPreview } from './library-model-preview';
 import { Button } from './ui/button';
 import { Skeleton } from './ui/feedback';
 import st from './lesson-preview.module.css';
+import { InlineProblem, LoadProblem } from './ui/problem';
 
 type Visual = NonNullable<LessonPlan['sections'][number]['visual']>;
 
@@ -139,9 +140,7 @@ export function LessonPreview({
           </Button>
         </div>
         {problem ? (
-          <p role="alert" className={st.problem}>
-            {problem}
-          </p>
+          <InlineProblem>{problem}</InlineProblem>
         ) : null}
       </div>
       {plan ? (
@@ -163,12 +162,7 @@ export function LessonPreview({
           ))}
         </ol>
       ) : lesson.isError ? (
-        <p className={st.problem} role="alert">
-          The preview didn’t load, but your lesson is saved.{' '}
-          <button type="button" onClick={() => void lesson.refetch()}>
-            Try again
-          </button>
-        </p>
+        <LoadProblem compact title="The preview didn’t load" detail="Your lesson is saved." retry={() => void lesson.refetch()} pending={lesson.isFetching} />
       ) : null}
     </section>
   );

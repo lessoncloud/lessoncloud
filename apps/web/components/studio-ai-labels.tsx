@@ -9,6 +9,7 @@ import { useNotify } from '../lib/browser-notify';
 import { snapshotModel } from '../lib/model-snapshot';
 import { GRADES } from '../lib/pioneers';
 import { usePioneer } from '../lib/use-pioneer';
+import { InlineProblem } from './ui/problem';
 
 export type AiLabelHit = {
   position: THREE.Vector3;
@@ -568,7 +569,7 @@ export function StudioAiLabels({
           </ol>
         )}
 
-        {error && <p className="studio-error-note">{error}</p>}
+        {error && <InlineProblem>{error}</InlineProblem>}
 
         <AiNote>Leo writes these with AI and can make mistakes. Check each note and where its pin lands.</AiNote>
 

@@ -10,7 +10,7 @@ import { backupNeedsAttention, serviceState } from '@/server/service';
 
 export const dynamic = 'force-dynamic';
 
-/** Vercel Cron, once a day after the web app's daily job: tells the team if that job didn't finish, a privacy request is due, the backup is missing, maintenance mode is still on, AI use is far above normal, or the audit log no longer matches its protected copy. */
+/** Called by scripts/daily-jobs once a day after the web app's daily job: tells the team if that job didn't finish, a privacy request is due, the backup is missing, maintenance mode is still on, AI use is far above normal, or the audit log no longer matches its protected copy. */
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   const given = Buffer.from(request.headers.get('authorization') ?? '');

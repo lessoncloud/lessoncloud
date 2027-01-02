@@ -9,6 +9,7 @@ import { apiFetch, apiDownload } from '../lib/api';
 import { useNotify } from '../lib/browser-notify';
 import { useSession } from '../lib/session';
 import { Button } from './ui/button';
+import { InlineProblem } from './ui/problem';
 
 const field = 'w-full rounded-control border border-hairline bg-base p-3 text-sm text-ink';
 
@@ -269,9 +270,7 @@ export function SketchfabWorkbench({
         </form>
       )}
       {error && (
-        <p role="alert" className="text-sm text-state-rejected">
-          {error}
-        </p>
+        <InlineProblem>{error}</InlineProblem>
       )}
       {!compact && !status && (
         <p className="text-xs text-ink-dim">

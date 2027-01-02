@@ -5,6 +5,7 @@ import { Flag } from 'lucide-react';
 import { NEEDS_DETAILS, REPORT_REASONS, type ReportReason } from '@lessoncloud/db/report-reasons';
 import { apiFetch } from '../lib/api';
 import { action, control, primaryAction } from './learning-ui';
+import { InlineProblem } from './ui/problem';
 
 export function ReportContent({
   target,
@@ -108,7 +109,7 @@ function ReportDialog({ target, title, signedIn, onClose }: { target: { lesson: 
             </label>
           )}
           {signedIn && <p className="text-sm text-ink-dim">The author doesn’t see who reported.</p>}
-          {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
+          {error && <InlineProblem>{error}</InlineProblem>}
           <div className="sticky -bottom-6 -mx-6 -mb-6 flex justify-end gap-2 bg-white px-6 pb-5 pt-3">
             <button type="button" className={action} onClick={onClose}>Cancel</button>
             <button className={primaryAction} disabled={state === 'sending'}>{state === 'sending' ? 'Sending…' : 'Send report'}</button>

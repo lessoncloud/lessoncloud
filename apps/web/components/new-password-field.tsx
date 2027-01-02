@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { passwordSchema } from '@lessoncloud/types';
 import { control } from './learning-ui';
+import { InlineProblem } from './ui/problem';
 
 export function NewPasswordField({ disabled }: { disabled: boolean }) {
   const [visible, setVisible] = useState(false);
@@ -57,9 +58,7 @@ export function NewPasswordField({ disabled }: { disabled: boolean }) {
         Use 12–200 characters with uppercase and lowercase letters and a number.
       </p>
       {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <InlineProblem>{error}</InlineProblem>
       )}
     </div>
   );

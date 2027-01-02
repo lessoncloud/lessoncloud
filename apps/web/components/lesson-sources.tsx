@@ -9,6 +9,7 @@ import { MaterialFileBrowser } from './material-file-browser';
 import { Notice, action, control, primaryAction } from './learning-ui';
 import { FileFolders, useMaterialFolders, fileInFolders } from './material-folders';
 import { RowsSkeleton } from './skeletons';
+import { ActionProblem, InlineProblem, LoadProblem } from './ui/problem';
 interface Source {
   id: string;
   title: string;
@@ -108,7 +109,7 @@ export function LessonSources({
       )}
 
       <div className="mt-4 space-y-4">
-        {error && <Notice error>{error}</Notice>}
+        {error && <ActionProblem message={error} />}
         {message && <Notice>{message}</Notice>}
         <div id={addPanelId} className="source-add-material" hidden={standalone && !adding}>
           <p className="text-sm text-ink-dim">
@@ -362,17 +363,10 @@ export function LessonSources({
           </details>
         )}
         {collections.error && (
-          <Notice error>
-            Saved collections could not load.{' '}
-            <button type="button" className="underline" onClick={() => void collections.refetch()}>
-              Try again
-            </button>
-          </Notice>
+          <LoadProblem compact title="Your collections didn’t load" error={collections.error} retry={() => void collections.refetch()} pending={collections.isFetching} />
         )}
         {q.error && (
-          <Notice error>
-            {q.error.message} <button onClick={() => void q.refetch()}>Retry</button>
-          </Notice>
+          <LoadProblem title="Your material didn’t load" error={q.error} retry={() => void q.refetch()} pending={q.isFetching} />
         )}
         {standalone && (
           <MaterialFileBrowser
@@ -531,9 +525,7 @@ export function LessonSources({
                       </div>
                     )}
                     {s.error && (
-                      <p role="alert" className="text-sm text-red-700">
-                        {s.error}
-                      </p>
+                      <InlineProblem>{s.error}</InlineProblem>
                     )}
                     {s.passages.length > 0 && (
                       <details>

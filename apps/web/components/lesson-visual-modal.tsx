@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { LibraryModelPreview } from './library-model-preview';
+import { LoadProblem } from './ui/problem';
 
 /** Trim a prompt to a readable heading at a word boundary. */
 function shortTopic(text: string, max = 60): string {
@@ -236,12 +237,7 @@ export function LessonVisualModal({
                   Loading available 3D models…
                 </p>
               ) : query.error ? (
-                <div className="lc-visual-empty" role="alert">
-                  <p>Could not load models.</p>
-                  <button type="button" className="agent-pill" onClick={() => void query.refetch()}>
-                    Retry
-                  </button>
-                </div>
+                <LoadProblem compact title="The models didn’t load" error={query.error} retry={() => void query.refetch()} pending={query.isFetching} />
               ) : !query.data?.items.length ? (
                 <div className="lc-visual-empty">
                   <Boxes size={28} strokeWidth={1.5} />

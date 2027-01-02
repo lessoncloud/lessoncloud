@@ -61,8 +61,7 @@
   color: #493fca;
   margin-bottom: 0.7rem;
 }
-.workshop .lab a:not(.action),
-.workshop [role='alert'] button {
+.workshop .lab a:not(.action) {
   color: #4030b8;
   text-decoration: underline;
 }
@@ -126,12 +125,6 @@
 .workshop button:disabled {
   opacity: 0.6;
   cursor: default;
-}
-.workshop [role='alert'] {
-  color: #9f301d;
-  background: #fff0e9;
-  padding: 1rem;
-  border-radius: 12px;
 }
 @media (max-width: 760px) {
   .workshop .split {

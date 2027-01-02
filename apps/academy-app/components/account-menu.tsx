@@ -4,17 +4,21 @@ import { useEffect, useState } from 'react';
 
 import { LESSONCLOUD_ORIGIN } from '@/lib/catalog';
 
-import { loadMe, signIn, type Me } from '@/lib/academy-api';
+import { connection, loadMe, signIn, type Me } from '@/lib/academy-api';
 
 export function AccountMenu() {
   const [me, setMe] = useState<Me | null | undefined>();
   useEffect(() => {
     let active = true;
-    loadMe()
-      .then((value) => active && setMe(value))
-      .catch(() => active && setMe(null));
+    const load = () =>
+      loadMe()
+        .then((value) => active && setMe(value))
+        .catch(() => active && setMe(null));
+    void load();
+    const stop = connection.onRestored(() => void load());
     return () => {
       active = false;
+      stop();
     };
   }, []);
 

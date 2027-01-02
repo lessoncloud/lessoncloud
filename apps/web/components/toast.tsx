@@ -23,16 +23,23 @@ import {
   type ReactNode,
 } from 'react';
 
-import { X } from 'lucide-react';
+import { CircleAlert, X } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { ConnectionNotice } from './connection-notice';
 
 type Tone = 'ok' | 'error' | 'info';
+
+interface ToastAction {
+  readonly label: string;
+  readonly run: () => void;
+}
 
 interface Toast {
   readonly id: number;
   readonly tone: Tone;
   readonly title: string;
   readonly detail?: string | undefined;
+  readonly action?: ToastAction | undefined;
   /** Sliding away; removed when that ends. */
   readonly leaving?: boolean;
 }
@@ -40,7 +47,9 @@ interface Toast {
 interface ToastApi {
   push: (tone: Tone, title: string, detail?: string) => void;
   success: (title: string, detail?: string) => void;
-  failure: (title: string, detail?: string) => void;
+  /** Returns an id for `dismiss`. */
+  failure: (title: string, detail?: string, action?: ToastAction) => number;
+  dismiss: (id: number) => void;
   info: (title: string, detail?: string) => void;
 }
 
@@ -100,12 +109,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     };
   }, []);
   const push = useCallback(
-    (tone: Tone, title: string, detail?: string) => {
+    (tone: Tone, title: string, detail?: string, action?: ToastAction) => {
       const id = Date.now() + Math.random();
       for (const timer of timers.current.values()) clearTimeout(timer);
       timers.current.clear();
-      setToasts([{ id, tone, title, detail }]);
+      setToasts([{ id, tone, title, detail, action }]);
       resume({ id, tone });
+      return id;
     },
     [resume],
   );
@@ -114,10 +124,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     () => ({
       push,
       success: (title, detail) => push('ok', title, detail),
-      failure: (title, detail) => push('error', title, detail),
+      failure: (title, detail, action) => push('error', title, detail, action),
+      dismiss,
       info: (title, detail) => push('info', title, detail),
     }),
-    [push],
+    [push, dismiss],
   );
 
   return (
@@ -125,7 +136,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {/* aria-live so a screen reader hears the outcome of an action it triggered. */}
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-6 z-[9500] flex justify-center px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-6 z-[9500] flex flex-col items-center gap-2 px-4"
         role="status"
         aria-live="polite"
       >
@@ -146,9 +157,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               )
                 resume(toast);
             }}
-            className="lc-toast pointer-events-auto flex max-w-[min(440px,100%)] items-center gap-3 rounded-2xl border border-hairline bg-white py-1.5 pl-4 pr-1.5 shadow-float"
+            className="lc-toast pointer-events-auto flex max-w-[min(520px,100%)] items-center gap-3 rounded-2xl border border-hairline bg-white py-1.5 pl-4 pr-1.5 shadow-float"
           >
-            <span
+            {toast.tone === 'error' ? (
+              <CircleAlert size={20} aria-hidden className="shrink-0 text-state-rejected" />
+            ) : <span
               aria-hidden
               className={cn(
                 // The rule on the leading edge carries the tone, and the title says it in words: state
@@ -156,13 +169,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 'h-2.5 w-2.5 shrink-0 rounded-full',
                 TONE_STYLE[toast.tone].dot,
               )}
-            />
+            />}
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-semibold text-ink">{toast.title}</div>
               {toast.detail ? (
                 <div className="mt-1 text-[12.5px] leading-snug text-ink-dim">{toast.detail}</div>
               ) : null}
             </div>
+            {toast.action && (
+              <button type="button" className="lc-toast-action" onClick={toast.action.run}>
+                {toast.action.label}
+              </button>
+            )}
             <button
               type="button"
               className="grid size-10 shrink-0 place-items-center rounded-xl text-ink-dim transition-colors duration-150 hover:bg-veil-6 hover:text-ink"
@@ -173,25 +191,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </button>
           </div>
         ))}
+        <ConnectionNotice />
       </div>
     </ToastContext.Provider>
   );
 }
 
-/**
- * Access to the toast queue.
- *
- * Deliberately non-throwing when no provider is mounted: a page rendered in a test or a story
- * should not explode because it logged something.
- */
+/** Stands in where no provider is mounted, such as a page drawn in a test. One object, so effects stay quiet. */
+const SILENT: ToastApi = {
+  push: () => undefined,
+  success: () => undefined,
+  failure: () => 0,
+  dismiss: () => undefined,
+  info: () => undefined,
+};
+
+/** Access to the toast queue. */
 export function useToast(): ToastApi {
-  const api = useContext(ToastContext);
-  return (
-    api ?? {
-      push: () => undefined,
-      success: () => undefined,
-      failure: () => undefined,
-      info: () => undefined,
-    }
-  );
+  return useContext(ToastContext) ?? SILENT;
 }

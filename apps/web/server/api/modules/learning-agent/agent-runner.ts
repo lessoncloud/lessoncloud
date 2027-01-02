@@ -191,8 +191,8 @@ const RUN_BUDGET_MS = 245_000;
 
 export async function runAgentTurn(aiFor: AiConfig, p: AuthPrincipal, taskId: string, env?: ApiEnv, campaign?: string) {
   // Charges are tagged with the task until the lesson exists, then moved onto it.
-  // The host ends a request after 300 seconds, and a build cut off there never finishes. So AI steps
-  // stop early enough to save the lesson with what is written.
+  // Railway closes a request that is silent for 5 minutes, and a task without progress expires after 6. So AI
+  // steps stop early enough to save the lesson with what is written.
   let ai: AiConfig = {
     ...aiFor,
     lessonPlanId: aiFor.lessonPlanId ?? taskId,

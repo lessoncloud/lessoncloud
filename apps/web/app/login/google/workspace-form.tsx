@@ -4,10 +4,10 @@ import { WorkspaceQuestions } from '../../../components/workspace-questions';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 
-import { ErrorNote } from '../../../components/ui/feedback';
 import { ApiRequestError, apiFetch } from '../../../lib/api';
 import { openNewWorkspace } from '../../../lib/session';
 import { TermsAgreement } from '../../../components/legal/terms-agreement';
+import { InlineProblem } from '../../../components/ui/problem';
 
 export function GoogleWorkspaceForm({ next }: { next: string }) {
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
@@ -44,7 +44,7 @@ export function GoogleWorkspaceForm({ next }: { next: string }) {
         feedback={
           <>
             {error?.code === 'ONBOARDING_EXPIRED' ? null : <TermsAgreement disabled={busy} />}
-            {error ? <ErrorNote message={error.message} code={error.code} /> : null}
+            {error ? <InlineProblem>{error.message}</InlineProblem> : null}
           </>
         }
       >

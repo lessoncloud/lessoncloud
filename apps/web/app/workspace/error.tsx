@@ -1,7 +1,6 @@
 'use client';
 import * as React from 'react';
-import { BrandLogo } from '../../components/brand-logo';
-import { Button, buttonVariants } from '../../components/ui/button';
+import { LoadProblem } from '../../components/ui/problem';
 
 /**
  * Recovers without exposing internal exceptions. A tab left open across an update runs old code
@@ -25,22 +24,18 @@ export default function AppError({
     window.location.reload();
   }, []);
   return (
-    <section className="dashboard-error" role="alert" aria-labelledby="dashboard-error-title">
-      <BrandLogo kind="mark" size={56} />
-      <h1 id="dashboard-error-title">This page couldn’t load</h1>
-      <p>
-        Try opening it again. If the problem continues, go back to Home and try another page.
-      </p>
-      <div className="learning-inline-actions">
-        <Button variant="primary" onClick={() => window.location.reload()}>
-          Try again
-        </Button>
-        {/* A plain link: a full page load, not a move within the old code. */}
-        <a className={buttonVariants({ variant: 'outline' })} href="/workspace">
-          Back to Home
-        </a>
-      </div>
-      <p className="text-sm text-ink-dim">Support reference: {error.digest ?? 'UI.RENDER'}</p>
-    </section>
+    <LoadProblem
+      heading
+      title="This page didn’t open"
+      detail={
+        <>
+          Your saved work is safe. Try again, or go back to Home.
+          <small className="mt-2 block text-ink-faint">Reference {error.digest ?? 'UI.RENDER'}</small>
+        </>
+      }
+      retry={() => window.location.reload()}
+      // A plain link: a full page load, not a move within the old code.
+      actions={<a href="/workspace">Back to Home</a>}
+    />
   );
 }

@@ -38,14 +38,14 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
 
 ## Deploy
 
-1. Create a second Vercel project from this repository with Root Directory `apps/admin-app`, and add the domain `admin.lessoncloud.app`.
-2. Set these variables on it:
+1. Create a Railway service from this repository for `apps/admin-app`, and add the domain `admin.lessoncloud.app`.
+2. Set these variables on it. Without `ADMIN_AUTH_SECRET` or `DB_GATEWAY_ENV`, sign-in says it is temporarily unavailable:
 
    | Variable | Value |
    | --- | --- |
    | `ADMIN_APP_ORIGIN` | `https://admin.lessoncloud.app` |
    | `ADMIN_AUTH_SECRET` | 32 or more random characters, used nowhere else. Generate your own: `openssl rand -base64 48` |
-   | `PUBLIC_WEB_ORIGIN` | `https://lessoncloud.app` (the default in Vercel Production; http or localhost is refused there) |
+   | `PUBLIC_WEB_ORIGIN` | `https://lessoncloud.app` (the default in production; http or localhost is refused there) |
    | `DB_GATEWAY_URL`, `DB_GATEWAY_ENV`, `DB_GATEWAY_SECRET` | same as the web app |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | same as the web app; leave out to turn Google sign-in off |
    | `ADMIN_TEST_DATA` | leave unset. `true` only on a portal whose database holds no real people; the sidebar then says Test data instead of Live data |
@@ -60,9 +60,9 @@ The LessonCloud team's own app, served at `admin.lessoncloud.app`. It shares the
    They need an existing LessonCloud account and have 72 hours to sign in and set up a passkey or authenticator. The command refuses once one administrator is set up.
 5. On a database without the `platform_passkeys` table, run `cpanel/database/migrations/02_db_migration_platform_passkeys.sql` as a user who may create tables (the gateway's own user may not). If the table exists without a `site` column, run `14_db_migration_passkey_site.sql` too. Until then the portal works with authenticator codes only, and **My access** says so.
 6. Add a second administrator from Accounts, so a lost phone cannot lock everyone out.
-7. The web app's Admin Panel link opens `https://admin.lessoncloud.app` (`http://localhost:3001` in development) without any setting. Set `ADMIN_APP_ORIGIN` on the web app's project only if the portal is at another address. The old `/workspace/platform` address redirects here; the web app has no admin pages or admin API of its own.
+7. The web app's Admin Panel link opens `https://admin.lessoncloud.app` (`http://localhost:3001` in development) without any setting. Set `ADMIN_APP_ORIGIN` on the web service only if the portal is at another address. The old `/workspace/platform` address redirects here; the web app has no admin pages or admin API of its own.
 
-Restrict preview deployments of this project (Vercel Deployment Protection), or give them staging variables.
+Keep `ADMIN_AUTH_SECRET` when moving hosts: with a new one, existing authenticator codes stop working.
 
 ## Signing in from lessoncloud.app
 
@@ -110,7 +110,7 @@ Every administrator who has finished setup is emailed when:
 | No AI worker is taking work | the web app, when someone's AI request goes unclaimed |
 | The AI service can't be reached (3 failures in 15 minutes) | the web app, when a request fails |
 | Part of the daily job failed | the daily job itself |
-| The daily job didn't finish in 26 hours | this portal's own daily check, `/api/cron/checks`, at 05:00 UTC |
+| The daily job didn't finish in 26 hours | this portal's own daily check, `/api/cron/checks`, called by `scripts/daily-jobs` at 03:00 UTC |
 | Sign-ins blocked, or over 15 failed in 15 minutes | this portal's sign-in |
 | Someone asked for a paid plan, or to renew one | the web app, when the request is saved |
 | Someone reported public content | the web app, when a new report is saved |
@@ -119,13 +119,13 @@ Every administrator who has finished setup is emailed when:
 
 Each kind is sent once per quiet period (3 to 20 hours) and recorded in the audit log. The wording is the *Alert for administrators* email. The code is `packages/db/src/team-alerts.ts`.
 
-If the database, the web app or Vercel itself is down, no alert can be sent: use an outside uptime monitor on `https://lessoncloud.app/api/v1/health` for that. A stopped AI worker is noticed at the next AI request, not before.
+If the database, the web app or Railway itself is down, no alert can be sent: use an outside uptime monitor on `https://lessoncloud.app/api/v1/health` for that. A stopped AI worker is noticed at the next AI request, not before.
 
 ## Newsletters
 
 “Plan Your Week” goes out on Monday UTC to adults who asked for it. Enter the default in UTC under Newsletters. The initial 02:30 UTC is 8 am IST. The live preview and approval times use India time, including Tuesday for UTC times from 18:30 onward.
 The list changes future issues only. Saving on a draft changes its slot and the default together, including moving an old Sunday draft to Monday. Approved issues keep their times. The latest `platform.newsletter.scheduled` audit event supplies the default.
-The database PC asks `/api/v1/internal/newsletter-delivery` every minute on Monday UTC (`cpanel/gateway/worker/WINDOWS-NEWSLETTER-SETUP.md`), because Vercel's Hobby plan refuses a release with a schedule that runs more than once a day. Vercel runs `/api/v1/internal/newsletter` once a day at about 02:30 UTC for preparation, reminders, retries, and as the fallback when the PC is off. Both use `CRON_SECRET` and the web email settings.
+The database PC asks `/api/v1/internal/newsletter-delivery` every minute on Monday UTC (`cpanel/gateway/worker/WINDOWS-NEWSLETTER-SETUP.md`), because Railway's schedules run at most every 5 minutes and can start late. `scripts/daily-jobs` calls `/api/v1/internal/newsletter` once a day at about 03:00 UTC for preparation, reminders, retries, and as the fallback when the PC is off. Both use `CRON_SECRET` and the web email settings.
 
 - From Thursday it asks Leo for a draft and Mig for a banner, if anyone is subscribed. Administrators are emailed. Nothing is sent until one of them approves it on *Newsletters*; an issue that isn't approved within two days of its Monday is closed.
 - Each copy is recorded in `newsletter_sends` before it is sent. A copy with an unknown result is never sent again. Two accounts with the same email get one copy.

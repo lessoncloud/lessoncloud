@@ -18,7 +18,7 @@ import { apiFetch } from '../lib/api';
 import { useSession } from '../lib/session';
 import { LearningLayout } from './learning-ui';
 import { useLearningProfile } from '../lib/learning-profile';
-import { ErrorNote } from '../components/ui/feedback';
+import { ActionProblem } from './ui/problem';
 
 const sections = [
   { id: 'profile', title: 'Basic info', icon: UserRound },
@@ -102,7 +102,7 @@ export function LearningSettings() {
           {active.id === 'language' && <RegionalSettingsPanel key={session?.user.id} />}
           {active.id === 'notifications' && <NotificationSettings />}
           {active.id === 'voice' && <VoiceSettingsPanel />}
-          {error && <ErrorNote message={error} />}
+          {error && <ActionProblem message={error} />}
         </section>
       </div>
     </LearningLayout>

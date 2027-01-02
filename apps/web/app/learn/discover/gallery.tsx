@@ -25,6 +25,7 @@ import { SceneThumb } from '../../../components/scene-thumb';
 import type { PublicSimulation } from '../../../server/api/lib/public-simulations';
 import { CardsSkeleton } from '@/components/skeletons';
 import { Skeleton } from '@/components/ui/feedback';
+import { LoadProblem } from '../../../components/ui/problem';
 
 export type Item = {
   uid: string;
@@ -288,20 +289,13 @@ function Results({
             <CardsSkeleton label="Loading lessons…" count={8} grid={grid} />
           </div>
         ) : failed ? (
-          <div role="alert" className="py-16 text-center">
-            <p className="mb-4">We couldn’t load {kind}.</p>
-            {lessons && (
-              <Link href="/learn/join" className="mr-5 inline-block py-3 text-brand">
-                Join with a lesson code
-              </Link>
-            )}
-            <button
-              className="font-semibold text-brand"
-              onClick={() => (lessons ? void lessonQuery.refetch() : router.refresh())}
-            >
-              Try again
-            </button>
-          </div>
+          <LoadProblem
+            title={`The ${kind} didn’t load`}
+            detail="This usually passes quickly. Try again in a moment."
+            retry={() => (lessons ? void lessonQuery.refetch() : router.refresh())}
+            pending={lessons && lessonQuery.isFetching}
+            actions={lessons ? <Link href="/learn/join">Join with a lesson code</Link> : undefined}
+          />
         ) : (
           <>
             <div className="my-5 flex flex-wrap items-center justify-between gap-3">

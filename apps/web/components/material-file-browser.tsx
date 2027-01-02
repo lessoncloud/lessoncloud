@@ -31,6 +31,7 @@ import { LibraryModelPreview } from './library-model-preview';
 import { LessonThumb } from './lesson-cover';
 import { SceneThumb } from './scene-thumb';
 import { RowsSkeleton } from './skeletons';
+import { ActionProblem, InlineProblem, LoadProblem } from './ui/problem';
 export interface MaterialFile {
   id: string;
   title: string;
@@ -342,22 +343,17 @@ export function MaterialFileBrowser({
             </label>
           )}
         </div>
-        {(view.error || data.error || (!edit && error)) && (
-          <div className="file-error" role="alert">
-            {error ||
-              (view.error
-                ? 'We couldn’t load your folders.'
-                : 'We couldn’t load files in this location.')}
-            <button
-              type="button"
-              onClick={() => {
-                void view.refetch();
-                void data.refetch();
-              }}
-            >
-              Retry
-            </button>
-          </div>
+        {!edit && error && <ActionProblem message={error} />}
+        {(view.error || data.error) && (
+          <LoadProblem
+            title={view.error ? 'Your folders didn’t load' : 'These files didn’t load'}
+            error={view.error ?? data.error}
+            retry={() => {
+              void view.refetch();
+              void data.refetch();
+            }}
+            pending={view.isFetching || data.isFetching}
+          />
         )}
         {!query && view.selected.length < 2 && children.length > 0 && (
           <div className="file-folder-grid" aria-label="Folders in this location">
@@ -898,9 +894,7 @@ export function MaterialFileBrowser({
               </p>
             )}
             {error && (
-              <p role="alert" className="file-error">
-                {error}
-              </p>
+              <InlineProblem>{error}</InlineProblem>
             )}
             <footer>
               <button type="button" disabled={busy} onClick={close}>

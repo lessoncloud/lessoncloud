@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { beginPasskeyAdd, finishPasskeyAdd } from '@/server/auth-actions';
 import { useActions } from './actions';
 import { passkeysSupported, withNewPasskey } from './passkeys';
+import { Problem } from './problem';
 
 export function AddPasskey() {
   const { perform } = useActions();
@@ -29,7 +30,7 @@ export function AddPasskey() {
       >
         {busy ? 'Working…' : 'Add a passkey'}
       </button>
-      {error && <span role="alert" className="max-w-64 text-right text-xs font-semibold text-bad">{error}</span>}
+      {error && <Problem small>{error}</Problem>}
     </span>
   );
 }

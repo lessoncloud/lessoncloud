@@ -82,6 +82,7 @@ import { CoverPicture } from './cover-picture';
 import { LessonSkeleton } from './skeletons';
 import { PanelHandle } from './panel-handle';
 import { PANEL_SIZES, panels, usePanels, type PanelName } from '../lib/editor-panels';
+import { ActionProblem } from './ui/problem';
 const LessonAnnotationStudio = dynamic(
   () => import('./lesson-annotation-studio').then((m) => m.LessonAnnotationStudio),
   {
@@ -1108,7 +1109,7 @@ export function LessonEditor({ id }: { id?: string }) {
       title={draft?.title ?? 'Create a lesson'}
       description="Start with an idea or an asset. Let the agent draft the lesson, then review it in one place."
     >
-      {!draft && error && <Notice error>{error}</Notice>}
+      {!draft && error && <ActionProblem message={error} />}
       {!draft && message && <Notice>{message}</Notice>}
       {id && !draft && !q.error && <h1 className="sr-only">Lesson editor</h1>}
       {q.error && !draft && (
@@ -1121,7 +1122,7 @@ export function LessonEditor({ id }: { id?: string }) {
         />
       )}
       {q.error && draft && (
-        <Notice error>Unable to refresh this draft. Your edits are still visible.</Notice>
+        <ActionProblem message="We couldn’t check for newer changes. Your edits are still here." />
       )}
       {id && q.isPending && (
         <LessonSkeleton label="Loading lesson draft…" />
@@ -1395,9 +1396,7 @@ export function LessonEditor({ id }: { id?: string }) {
             </div>
           )}
           {error && (
-            <div className="playground-error">
-              <Notice error>{error}</Notice>
-            </div>
+            <ActionProblem message={error} />
           )}
           <nav className="playground-mobile-tabs" aria-label="Playground panels">
             <button

@@ -26,7 +26,8 @@ import {
   Toolbar,
 } from '../../../components/console-kit';
 import { Panel } from '../../../components/ui/card';
-import { ErrorNote, LoadingBlock } from '../../../components/ui/feedback';
+import { LoadingBlock } from '../../../components/ui/feedback';
+import { LoadProblem } from '../../../components/ui/problem';
 
 interface AuditEntry {
   readonly id: string;
@@ -99,7 +100,9 @@ function AuditLedger() {
         />
 
         {log.isLoading ? <LoadingBlock label="Loading the ledger" /> : null}
-        {log.error ? <ErrorNote message={(log.error as Error).message} /> : null}
+        {log.error ? (
+          <LoadProblem title="The records didn’t load" error={log.error} retry={() => void log.refetch()} pending={log.isFetching} />
+        ) : null}
 
         {log.data && log.data.items.length === 0 ? (
           <EmptyBlock

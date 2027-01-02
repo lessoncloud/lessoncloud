@@ -7,6 +7,7 @@ import { useListQuery } from '../lib/use-list-query';
 import { folderLabel, orderFolders } from '../lib/material-folders';
 import { useDismissable } from '../lib/use-light-dismiss';
 import { RowsSkeleton } from './skeletons';
+import { InlineProblem, LoadProblem } from './ui/problem';
 export interface MaterialFolder {
   id: string;
   title: string;
@@ -141,16 +142,8 @@ export function MaterialFolders({ view }: { view: ReturnType<typeof useMaterialF
           <button disabled={busy || !title.trim()}>Create folder</button>
         </form>
       )}
-      {(error || view.error) && (
-        <p role="alert">
-          {error || view.error?.message}{' '}
-          {view.error && (
-            <button type="button" onClick={() => void view.refetch()}>
-              Retry
-            </button>
-          )}
-        </p>
-      )}
+      {error && <InlineProblem>{error}</InlineProblem>}
+      {view.error && <LoadProblem compact title="Your folders didn’t load" error={view.error} retry={() => void view.refetch()} pending={view.isFetching} />}
     </section>
   );
 }
@@ -194,7 +187,7 @@ export function AgentFolderPicker({ view }: { view: ReturnType<typeof useMateria
           {view.isPending ? (
             <RowsSkeleton label="Loading folders…" count={4} compact />
           ) : view.error ? (
-            <p role="alert">{view.error.message}</p>
+            <LoadProblem compact title="Your folders didn’t load" error={view.error} retry={() => void view.refetch()} pending={view.isFetching} />
           ) : folders.length ? (
             <div role="group" aria-label="Lesson folders">
               {folders.map((folder) => (
@@ -272,7 +265,7 @@ export function AgentFolderPicker({ view }: { view: ReturnType<typeof useMateria
               <Plus size={14} aria-hidden="true" /> New lesson folder
             </button>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && <InlineProblem>{error}</InlineProblem>}
         </div>
       )}
     </div>
@@ -335,8 +328,8 @@ export function FileFolders({ kind, itemId }: { kind: 'lesson' | 'source'; itemI
           );
         })}
         {view.data && !view.data.folders.length && <p>Create a folder using New folder above.</p>}
-        {view.error && <p role="alert">{view.error.message}</p>}
-        {error && <p role="alert">{error}</p>}
+        {view.error && <LoadProblem compact title="Your folders didn’t load" error={view.error} retry={() => void view.refetch()} pending={view.isFetching} />}
+        {error && <InlineProblem>{error}</InlineProblem>}
       </div>
     </details>
   );

@@ -16,4 +16,3 @@
 .lessons a { color: #4338ca; text-decoration: underline; text-underline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; font-size: 13px; font-weight: 600; }
 .actions a, .actions button { padding: 3px 0; border: 0; background: none; color: #4338ca; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.actions [role='alert'] { color: #b42318; font-weight: 500; }

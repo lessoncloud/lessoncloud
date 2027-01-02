@@ -6,8 +6,8 @@ secret, a Cloudflare Access service token or access to arbitrary MSS routes.
 
 ## Deployment
 
-Use the root `.env.local` locally. In Vercel, configure Preview and Production separately.
-Mark secrets Sensitive and redeploy after changes. Never use a NEXT_PUBLIC variable for
+Use the root `.env.local` locally. In Railway, set the variables on the web service.
+Seal the secrets and redeploy after changes. Never use a NEXT_PUBLIC variable for
 credentials. Use isolated service credentials and storage for test and production.
 
 | Variable | Purpose |

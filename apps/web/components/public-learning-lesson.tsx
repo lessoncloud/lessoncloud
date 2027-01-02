@@ -27,6 +27,7 @@ import { PresentationDeck } from './presentation-deck';
 import { LessonSkeleton } from './skeletons';
 import { ReportContent } from './report-content';
 import { LessonReferences } from './lesson-references';
+import { LoadProblem } from './ui/problem';
 
 const Visual = dynamic(() => import('./learning-visual'), { ssr: false });
 const LessonSectionVisual = dynamic(() => import('./lesson-section-visual').then((m) => m.LessonSectionVisual), { ssr: false });
@@ -132,17 +133,17 @@ export function PublicLearningLesson({ id }: { id: string }) {
       {q.isPending && <LessonSkeleton label="Opening the lesson…" />}
 
       {!q.isPending && !s && (
-        <section className="pub-missing">
-          <h1>Lesson unavailable</h1>
-          <Notice error>
-            {q.error && 'status' in q.error && q.error.status === 404
-              ? 'Check the link or ask the author for a new one.'
-              : 'We couldn’t open this lesson. Try again or explore other lessons.'}
-          </Notice>
-          <button className={action} disabled={q.isFetching} onClick={() => void q.refetch()}>
-            {q.isFetching ? 'Trying again…' : 'Try again'}
-          </button>
-        </section>
+        <LoadProblem
+          heading
+          title="This lesson isn’t available"
+          detail={
+            q.error && 'status' in q.error && q.error.status === 404
+              ? 'Check the link, or ask the author for a new one.'
+              : 'We couldn’t open it just now. Try again, or explore other lessons.'
+          }
+          retry={() => void q.refetch()}
+          pending={q.isFetching}
+        />
       )}
 
       {d && s && (

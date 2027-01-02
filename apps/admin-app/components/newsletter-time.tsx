@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { inIndia, mondaySlot, utcPattern } from '@lessoncloud/db/newsletter-time';
 import { setNewsletterTime } from '@/server/newsletter-actions';
 import { useActions } from './actions';
+import { Problem } from './problem';
 
 type Draft = { id: string; revision: number; sendAt: string };
 
@@ -38,6 +39,6 @@ export function NewsletterTime({ utc, draft }: { utc: string; draft?: Draft }) {
     <p className="mt-2 text-sm text-ink-dim">{draft
       ? 'Saving changes this draft and the weekly default. Approval is still required.'
       : 'Applies to new issues. Existing issues keep their scheduled time.'}</p>
-    {error && <p role="alert" className="mt-2 font-semibold text-bad">{error}</p>}
+    {error && <Problem>{error}</Problem>}
   </form>;
 }

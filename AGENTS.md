@@ -8,10 +8,10 @@ This version may differ from your training data — APIs, conventions, and file 
 
 npm workspaces monorepo. Work on `main`; change branches only when asked. Never commit or push unless the user asks for it
 (user's request, 2027-01-01): leave finished work uncommitted and say so. Push only to `main` (user's request, 2027-01-01): each push of
-another branch makes Vercel build a second, unneeded preview.
+another branch can start an unneeded build.
 
-- `apps/web` — the Next.js app (pages, UI, and the `/api/v1` API in `server/`). Deployed to Vercel with Root Directory `apps/web`.
-- `apps/admin-app` — the platform team's portal at admin.lessoncloud.app, a separate Vercel project. Pages read through `secured()`, changes go through `run()` and `commit()`. See `docs/admin-app.md`.
+- `apps/web` — the Next.js app (pages, UI, and the `/api/v1` API in `server/`). A Railway service.
+- `apps/admin-app` — the platform team's portal at admin.lessoncloud.app, a separate Railway service. Pages read through `secured()`, changes go through `run()` and `commit()`. See `docs/admin-app.md`.
 - `packages/types` (`@lessoncloud/types`), `packages/storage` (`@lessoncloud/storage`), `packages/db` (`@lessoncloud/db`: Prisma schema, client and the MySQL gateway adapter). Packages export TypeScript source; the app transpiles them.
 - `cpanel/` — what runs on cPanel: the PHP SQL gateway (`cpanel/gateway`) and the MySQL schema (`cpanel/database`).
 - `scripts/` — repository-level tasks (gateway check, Supabase → MySQL migration, deployment check).
@@ -29,17 +29,17 @@ Claude Code and Codex both read this section. Record durable project facts and t
 preferences here (not in a tool's private memory), dated, one bullet each. Update or delete a bullet
 when it stops being true. Never put secrets here.
 
-- **Hosting (since 2027-01-02):** web, admin and Academy moved from Vercel to Railway, one service each; older notes that say Vercel describe the past. Railway ignores
-  `vercel.json`, so its schedules don't run there. Trust only `X-Real-IP` for a visitor's address. Each service needs its own variables; don't paste `.env.local` (it holds localhost addresses).
+- **Hosting (since 2027-01-02):** everything runs on Railway: services for web, admin, Academy and `scripts/daily-jobs` (03:00 UTC: newsletter, daily job, admin checks; see its README).
+  The former host's code is gone; don't add it back. Trust only `X-Real-IP` for a visitor's address. Each service needs its own variables; don't paste `.env.local` (it holds localhost addresses).
 - **Database (since 2026-12-23):** the `staging` gateway runs on a Windows server PC —
   `https://lc-db-server.lessoncloud.app/index.php` (workers: `/jobs.php`), database `lc_staging`,
   MySQL 26.10, set up from `cpanel/gateway/WINDOWS-SETUP.md`. It also serves the live site
-  (lessoncloud.app on Vercel: URL above, `DB_GATEWAY_ENV=staging`, the Windows staging secret).
+  (lessoncloud.app on Railway: URL above, `DB_GATEWAY_ENV=staging`, the Windows staging secret).
   cPanel `lc_app` is set aside (GoDaddy's bot challenge blocked its gateway); don't suggest moving
   back unless asked. For DB issues, look at the Windows PC. As found on 2026-12-28: the live gateway
   is `D:\lessoncloud-gateway` (the `C:` copy is old), served by Apache 2.4 (XAMPP) as an automatic
   service on port 18765, with cloudflared also a service; requests run in parallel. Each query costs
-  about 0.4–0.8 s, most of it the tunnel path; Vercel functions run in `hnd1` (Tokyo).
+  about 0.4–0.8 s, most of it the tunnel path.
   Local dev can skip the tunnel over ZeroTier (since 2026-12-28): the PC is `10.231.121.152`;
   `DB_GATEWAY_DIRECT_URL` (packages/db `db-gateway.ts`, dev only, private addresses only) is tried
   first after a 1.5 s connection check and falls back to `DB_GATEWAY_URL`. The AI service is
@@ -77,8 +77,8 @@ when it stops being true. Never put secrets here.
   tangerine, cream; rocket, jet engine, gears, leaf, columns), chosen by the user. An educator called the cartoon art
   childish, and the user rejected stock-photo looks and single-subject pictures; show a range of subjects.
 - **Plans (2026-12-27):** Monthly USD plans Free $0 / 20,000 tokens, Plus $5 / 200,000 and Pro $15 / 500,000 with teaching Teams. One LessonCloud token equals one ledger credit. Rates live in apps/web/lib/free-credits.ts.
-- **Publish reminders (since 2026-12-26):** Vercel Cron calls `/api/v1/internal/publish-reminders`
-  daily (`apps/web/vercel.json`); it needs `CRON_SECRET` set in Vercel, and is off without it.
+- **Publish reminders (since 2026-12-26):** `scripts/daily-jobs` calls `/api/v1/internal/publish-reminders`
+  daily; it needs `CRON_SECRET` set in Railway, and is off without it.
 - **AI credit metering (since 2026-12-26):** every AI call is charged to the person who caused it.
   Prices live in `apps/web/lib/credit-rates.ts`; the ledger code is `apps/web/server/api/lib/credit-ledger.ts`.
   Inline `chat()` calls are charged per token (`ai:<feature>:<jobId>`, `usage`); Leo tasks get a fixed
@@ -142,7 +142,7 @@ when it stops being true. Never put secrets here.
   and pass the result in `chat`'s `prompts`, so the version is recorded with the job. After changing a text bump its `version` and run
   `npm run prompts:lock`. Admin `/prompts` shows the history, compares, edits and rolls back (migration 13); without a choice there the
   code's text is used.
-- **Lesson builds (since 2026-12-28):** they run inside a web request that the host ends after 300 s, so
+- **Lesson builds (since 2026-12-28):** Railway closes a request that is silent for 5 minutes, so
   `RUN_BUDGET_MS` stops AI work in time to save. An active `agent_turn` untouched for 6 minutes is
   expired. Three AI workers run on the database PC, and the AI service's speed varies tenfold; read
   AI answers leniently (`lesson-answers.ts`) rather than asking again.
@@ -183,7 +183,7 @@ when it stops being true. Never put secrets here.
   edit or switch them off at admin `/emails` (permission `emails.manage`); edits live in
   `email_templates` (migration 11) and reach senders within a minute. Web sends through
   `sendTemplateEmail` in `apps/web/server/api/lib/emails.ts`, admin through `apps/admin-app/server/mail.ts`
-  (needs the `Microsoft_Graph_API_*` settings in the admin Vercel project). A new email = a new
+  (needs the `Microsoft_Graph_API_*` settings on the admin service). A new email = a new
   template there plus its trigger; codes are `required` and can't be switched off.
 - **Old Sketchfab textures (since 2026-12-29):** some GLBs use `KHR_materials_pbrSpecularGlossiness`, which three.js
   dropped, so they showed without colour. Every `GLTFLoader` must go through `withSpecularGlossiness`, and
@@ -319,7 +319,7 @@ when it stops being true. Never put secrets here.
 - **Product activity (2027-01-01):** migration `23_db_migration_activity.sql` is verified on lc_staging. Admin Analytics → Product activity uses service counts plus optional teacher browser events. Keep the event list closed, exclude learner browser activity and never record prompts, URLs or file contents. See `docs/admin-app.md`.
 - **Acquisition and alerts (2027-01-01):** public arrivals are independent daily category totals in activity_daily_stats. Admin daily checks use frictionSignals for signup, PDFs, builds and optional lesson activity. See docs/admin-app.md.
 - **Weekly newsletter (since 2027-01-01):** “Plan Your Week”, admin `/newsletters` (migrations 24 and 25, `packages/db/src/newsletter.ts`). Leo drafts it from Thursday for Monday at the UTC time saved in Admin (initially 02:30 UTC, 8 am IST). The latest platform.newsletter.scheduled event stores the default.
-  The database PC asks the site every minute on Mondays whether one is due (`worker/newsletter.php`, its own config file); Vercel is on the Hobby plan, which refuses a release with any schedule that runs more than once a day. Times display in IST, Mig draws the banner, and nothing is
+  The database PC asks the site every minute on Mondays whether one is due (`worker/newsletter.php`, its own config file); Railway's schedules run at most every 5 minutes. Times display in IST, Mig draws the banner, and nothing is
   sent until an administrator approves it. Opt-in only, never for under-18s. By the user's decision people unsubscribe only in their signed-in account (Settings > Notifications), not with one click from the email, and are
   then asked why. Leo never writes product news, and lesson authors aren't named. Monthly, then daily (at about 50 requests) come later; at about 1,000 subscribers move to a bulk email service.
 - **Notification settings (since 2027-01-01, user's request):** every switch is in Settings > Notifications (`notification-settings.tsx`); the Notifications page shows only notifications. Home asks people to switch browser
@@ -328,3 +328,7 @@ when it stops being true. Never put secrets here.
 - **Editors need a bigger screen (since 2027-01-01, user's request):** phones only view. Build Simulation, 3D Model Lab and adding labels in a lesson show `<BiggerScreen>`
   (laptop, PC or tablet); a saved simulation or model opens in its viewer instead. `useEditorRoom()` (`apps/web/lib/small-screen.ts`) decides. A laptop window made narrow
   covers the open editor and never closes it, so unsaved work stays. The lesson text editor still works on phones.
+- **Errors (since 2027-01-02, user's request):** never show the browser's or server's raw words, and never push a page down with an error bar. Three shapes in
+  `apps/web/components/ui/problem.tsx`: `LoadProblem` in the place of what didn't load, with Try again; `ActionProblem` floats when a click or save fails; `InlineProblem`
+  beside a form's button (`Notice error` is the same). A lost connection is announced once by `connection-notice.tsx`, which reloads what failed when it's back. Requests outside
+  `apiFetch` go through `answered()` (`lib/api.ts`). Academy has its own copies in `components/feedback.tsx` and `lib/connection.ts` (a test keeps that file equal); admin uses `components/problem.tsx`.

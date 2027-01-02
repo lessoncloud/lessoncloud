@@ -309,7 +309,7 @@ export function pictureRoutes(app: ApiApp) {
       );
       lessonPlanId = own?.id;
     }
-    // The host ends a request after 300 seconds.
+    // Railway closes a request that is silent for 5 minutes.
     const ai: AiConfig = {
       ...requireAi(aiConfig({ AI_JOBS: process.env.AI_JOBS }, p, { lessonPlanId })),
       deadline: Date.now() + 240_000,

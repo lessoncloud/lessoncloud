@@ -105,7 +105,7 @@ export const envSchema = z.object({
   TURNSTILE_SECRET: optionalString,
   /** Hostnames the widget may run on, comma-separated. Unset: PUBLIC_WEB_ORIGIN's host (+ localhost outside production). */
   TURNSTILE_HOSTNAMES: optionalString,
-  /** Vercel Cron sends it as a Bearer token to scheduled jobs (publishing reminders). Unset: no jobs. */
+  /** scripts/daily-jobs and the database PC send it as a Bearer token to the scheduled jobs. Unset: no jobs. */
   CRON_SECRET: optionalString,
 
   // --- uploads (FR-3.1) ----------------------------------------------------

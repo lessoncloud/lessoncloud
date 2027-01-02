@@ -10,6 +10,7 @@ import { action, control, primaryAction } from './learning-ui';
 import { LessonPicture, type Picture } from './lesson-picture';
 import { MyPicturePicker } from './my-picture-picker';
 import st from './picture-editor.module.css';
+import { InlineProblem } from './ui/problem';
 
 type Section = LessonPlan['sections'][number];
 type Job = { busy: boolean; error?: string };
@@ -120,7 +121,7 @@ export function PictureEditor({ section, onVisual }: { section: Section; onVisua
                 : `About ${TASK_CREDITS.image_generate} credits. The drawing is only charged if it comes out right.`}
             </small>
           </div>
-          {job?.error && <p role="alert">{job.error} Your lesson hasn’t changed.</p>}
+          {job?.error && <InlineProblem>{job.error} Your lesson hasn’t changed.</InlineProblem>}
         </form>
       )}
       <MyPicturePicker current={picture?.sourceId} onPick={onVisual} />

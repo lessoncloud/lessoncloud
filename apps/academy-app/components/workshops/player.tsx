@@ -1,6 +1,5 @@
 import { ExternalLink } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
 import { useState } from 'react';
 import {
   frames,
@@ -13,6 +12,7 @@ import {
   type Enrolment,
 } from '@/lib/workshop';
 import { LESSONCLOUD_ORIGIN } from '@/lib/catalog';
+import { InlineProblem, Picture } from '../feedback';
 import { Activity } from './activities';
 const Model = dynamic(() => import('./model'), { ssr: false, loading: () => <p>Preparing 3D viewer…</p> });
 const models: Record<number, string> = { 6: 'heart', 19: 'fuji', 21: 'fuji', 24: 'gears', 35: 'engine' };
@@ -89,11 +89,14 @@ export function Player({
   leave,
   save,
   busy,
+  problem,
 }: {
   course?: Enrolment;
   leave: () => void;
   save: (index: number, a: Answer) => Promise<boolean>;
   busy: boolean;
+  /** Why the last save didn’t work. */
+  problem: string;
 }) {
   const count = course?.records.length ?? 0;
   const [index, move] = useState(
@@ -168,7 +171,7 @@ export function Player({
               <p className="text-lg">{f.body}</p>
               <ToolButtons step={n} />
               {pictures[n] && (
-                <Image
+                <Picture
                   width={880}
                   height={500}
                   src={'/docs/' + pictures[n] + '.png'}
@@ -177,7 +180,7 @@ export function Player({
                 />
               )}
               {n === 6 && (
-                <Image
+                <Picture
                   width={680}
                   height={400}
                   src="/workshops/image6.png"
@@ -188,14 +191,14 @@ export function Player({
                 <div className="grid grid-cols-2 gap-2">
                   {['3D', 'AR', 'MR', 'VR'].map((x, i) => (
                     <figure key={x}>
-                      <Image src={'/workshops/image' + (20 + i) + '.png'} alt="" width={240} height={160} />
+                      <Picture src={'/workshops/image' + (20 + i) + '.png'} alt="" width={240} height={160} />
                       {x}
                     </figure>
                   ))}
                 </div>
               )}
               {n === 39 && (
-                <Image
+                <Picture
                   src="/workshops/pioneer-hero.webp"
                   alt="LessonCloud Pioneers"
                   width={600}
@@ -249,7 +252,7 @@ export function Player({
                   />
                 </label>
               )}
-              {error && <p role="alert">{error}</p>}
+              {(error || problem) && <InlineProblem>{error || problem}</InlineProblem>}
             </fieldset>
           </div>
           <div className="buttons border-t pt-5">

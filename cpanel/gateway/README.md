@@ -1,7 +1,7 @@
 # LessonCloud database gateway
 
 GoDaddy blocks MySQL's port 3306 from outside (checked 21 Dec 2026: `nc` to 118.139.180.214:3306 times
-out), and Vercel's IPs change anyway. So the app does not connect to MySQL directly. It sends SQL over
+out), and the web host's IPs can change anyway. So the app does not connect to MySQL directly. It sends SQL over
 HTTPS to one PHP file on cPanel, which runs it next to the database and returns the rows.
 
 This is not a backend: the gateway has no app logic. It checks the signature, runs prepared
@@ -9,7 +9,7 @@ statements, and returns results. It follows the same pattern as the ApexDevs gat
 server, with LessonCloud's own secrets, config path and database.
 
 ```
-Vercel (Next.js) --HTTPS, HMAC-signed--> cenminds.com/lessoncloud/db/index.php --localhost--> MySQL
+Railway (Next.js) --HTTPS, HMAC-signed--> cenminds.com/lessoncloud/db/index.php --localhost--> MySQL
 ```
 
 ## Files
@@ -33,8 +33,8 @@ This cPanel account has no database-name prefix.
 
 | Environment | Database     | MySQL user    | Used by                           |
 | ----------- | ------------ | ------------- | --------------------------------- |
-| `prod`      | `lc_app`     | `lc_app_rw`   | Vercel Production                 |
-| `staging`   | `lc_staging` | `lc_stage_rw` | Vercel Preview, local development |
+| `prod`      | `lc_app`     | `lc_app_rw`   | Not used now                      |
+| `staging`   | `lc_staging` | `lc_stage_rw` | The live site, local development  |
 
 `lc_app` also has `lc_app_ro` and `lc_jobs`; the gateway does not use them.
 
@@ -45,7 +45,7 @@ This cPanel account has no database-name prefix.
 2. **Domain and HTTPS.** `cenminds.com` uses GoDaddy DNS (`ns55`/`ns56.domaincontrol.com`). Its `@`
    A record must be the cPanel server, `118.139.180.214`, and the domain must exist in cPanel with
    document root `public_html/cenminds.com`. Then run cPanel > SSL/TLS Status > Run AutoSSL. The
-   gateway refuses plain HTTP, and Vercel refuses a self-signed certificate.
+   gateway refuses plain HTTP, and the app refuses a self-signed certificate.
    Until then the same files answer at `https://apexcareerbd.com/cenminds.com/lessoncloud/db/index.php`.
 3. **Upload.** `public/index.php`, `public/jobs.php` and `public/.htaccess` to `public_html/cenminds.com/lessoncloud/db/`.
 4. **Secrets.** One per environment: `openssl rand -hex 32` on your Mac, or
@@ -56,9 +56,9 @@ This cPanel account has no database-name prefix.
    [Worker endpoint](#worker-endpoint-jobsphp)). After saving, reload File Manager and check the size is not 0 B.
 6. **Tables.** phpMyAdmin > `lc_staging` > SQL: paste `../database/schema.sql` (36 app tables),
    then `private/schema.sql` (`_gateway_nonces`). Repeat for `lc_app` once staging works.
-7. **Vercel.** Project > Settings > Environment Variables (server only, never `NEXT_PUBLIC_`):
+7. **Railway.** The web and admin services > Variables (server only, never `NEXT_PUBLIC_`):
    - `DB_GATEWAY_URL` = `https://cenminds.com/lessoncloud/db/index.php`
-   - `DB_GATEWAY_ENV` = `prod` for Production, `staging` for Preview and Development
+   - `DB_GATEWAY_ENV` = `staging` (the live site uses it too)
    - `DB_GATEWAY_SECRET` = the matching secret from step 5
 8. **Check.** From the repo, with the same three variables in `.env`:
    `npm run db:gateway:check` (staging), or `npm run db:gateway:check all` with `DB_GATEWAY_SECRET_PROD`

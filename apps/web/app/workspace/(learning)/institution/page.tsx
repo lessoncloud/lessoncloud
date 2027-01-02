@@ -8,6 +8,7 @@ import { apiFetch } from '../../../../lib/api';
 import { useSession } from '../../../../lib/session';
 import { LearningLayout, Panel, Notice, action, control } from '../../../../components/learning-ui';
 import { PanelsSkeleton } from '@/components/skeletons';
+import { ActionProblem, LoadProblem } from '../../../../components/ui/problem';
 export default function Page() {
   const client = useQueryClient();
   const { can, session } = useSession(),
@@ -47,8 +48,8 @@ export default function Page() {
       title="Institution"
       description="Institution-only lessons belong to a verified workspace. They are separate from private lessons and lessons shared publicly with everyone."
     >
-      {error && <Notice error>{error}</Notice>}
-      {q.error && <Notice error>{q.error.message}</Notice>}
+      {error && <ActionProblem message={error} />}
+      {q.error && <LoadProblem title="Your institution didn’t load" error={q.error} retry={() => void q.refetch()} pending={q.isFetching} />}
       {q.isPending && <PanelsSkeleton label="Opening your institution…" />}
       {q.data &&
         (q.data.workspace.kind === 'personal' ? (

@@ -5,7 +5,7 @@
  *   POST    /newsletter/reason                why someone left; asked afterwards and always optional
  *   GET     /newsletter/banner/:id            the picture, for the mail app
  *   GET     /newsletter/go/:id/:link          counts an opened link (not who opened it) and goes there
- *   GET     /internal/newsletter              scheduled job (Vercel Cron, Bearer CRON_SECRET)
+ *   GET     /internal/newsletter              daily job (scripts/daily-jobs, Bearer CRON_SECRET)
  */
 import { timingSafeEqual } from 'node:crypto';
 import { gatewayQuery } from '@lessoncloud/db/db-gateway';

@@ -59,6 +59,7 @@ import { BrandLogo } from './brand-logo';
 import type { Permission } from '@lessoncloud/types';
 import { recordRoute } from '../lib/return-path';
 import { usePioneer } from '../lib/use-pioneer';
+import { InlineProblem } from './ui/problem';
 const groups = [
   {
     // Teachers and students share this menu, so the name must suit both.
@@ -674,7 +675,7 @@ export function AgentWorkspaceShell({
             >
               <LogOut size={15} /> Sign out
             </button>
-            {error && <p role="alert">{error}</p>}
+            {error && <InlineProblem>{error}</InlineProblem>}
             <p className="acct-legal">
               <Link href="/terms">Terms</Link> · <Link href="/privacy">Privacy</Link> ·{' '}
               <Link href="/brand">Brand</Link> · <Link href="/contact">Contact us</Link>

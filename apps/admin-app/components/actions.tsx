@@ -4,6 +4,7 @@ import { CheckCircle2, Fingerprint, X } from 'lucide-react';
 import { beginPasskeyConfirm, confirmIdentity, confirmMethods, finishPasskeyConfirm } from '@/server/auth-actions';
 import type { Result } from '@/server/run';
 import { passkeysSupported, withPasskey } from './passkeys';
+import { Problem } from './problem';
 
 type Work<T> = () => Promise<Result<T>>;
 interface Runner {
@@ -150,7 +151,7 @@ export function ActionProvider({ children }: { children: ReactNode }) {
               <Fingerprint size={16} aria-hidden /> Use a passkey
             </button>
           )}
-          {error && <p role="alert" className="font-semibold text-bad">{error}</p>}
+          {error && <Problem>{error}</Problem>}
           {methods.authenticator && (
             <form onSubmit={verify} className="grid gap-4">
               <CodeInput label="6-digit code" />
@@ -240,7 +241,7 @@ export function ActionButton({
           <form onSubmit={submit} className="grid gap-4">
             <div className="text-ink-dim">{text}</div>
             {fields.map((field) => <FormField key={field.name} field={field} />)}
-            {error && <p role="alert" className="font-semibold text-bad">{error}</p>}
+            {error && <Problem>{error}</Problem>}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn btn-plain" onClick={close} disabled={busy}>Cancel</button>
               <button className={`btn btn-${tone === 'danger' ? 'danger' : 'primary'}`} disabled={busy}>{busy ? 'Working…' : confirm}</button>

@@ -54,6 +54,7 @@ import {
 } from "lucide-react";
 import { SceneLabel } from "../../../components/scene-label";
 import { ListenButton } from "../../../components/listen-button";
+import { LoadProblem } from '../../../components/ui/problem';
 
 type Pin = {
   label: string;
@@ -87,14 +88,8 @@ class Boundary extends Component<{
   }
   override render() {
     return this.state.failed ? (
-      <div
-        role="alert"
-        className="grid h-full place-content-center text-center"
-      >
-        Could not display this model.
-        <button className="text-brand" onClick={this.props.retry}>
-          Reload viewer
-        </button>
+      <div className="grid h-full place-content-center">
+        <LoadProblem title="This model can’t be shown" detail="Open it again, or pick another one." retry={this.props.retry} />
       </div>
     ) : (
       this.props.children

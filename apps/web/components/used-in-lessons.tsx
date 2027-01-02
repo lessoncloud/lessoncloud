@@ -7,11 +7,12 @@ import { BookOpen, Box, FileText, Globe } from 'lucide-react';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
 import { createLessonPath } from '../lib/workspace-nav';
 import type { UsedAssets, UsedLesson } from '@lessoncloud/types';
-import { Notice, action } from './learning-ui';
+import { action } from './learning-ui';
 import { bookDetail, webDetail } from './lesson-references';
 import { pictureUrl } from './lesson-picture';
 import { RowsSkeleton } from './skeletons';
 import st from './used-in-lessons.module.css';
+import { ActionProblem, LoadProblem } from './ui/problem';
 
 type Tab = 'all' | 'books' | 'pages' | 'models' | 'pictures' | 'files';
 const TABS: { id: Exclude<Tab, 'all'>; label: string }[] = [
@@ -62,7 +63,7 @@ function SavePage({ url }: { url: string }) {
       <button type="button" disabled={save.isPending} onClick={() => save.mutate()}>
         {save.isPending ? 'Saving…' : 'Save to my material'}
       </button>
-      {save.isError && <span role="alert">{save.error.message}</span>}
+      {save.isError && <ActionProblem message={save.error.message} />}
     </>
   );
 }
@@ -117,9 +118,7 @@ export function UsedInLessons() {
       {used.isLoading ? (
         <RowsSkeleton label="Loading what your lessons use" count={3} />
       ) : used.isError ? (
-        <Notice error>
-          {used.error.message} <button type="button" className="underline" onClick={() => void used.refetch()}>Try again</button>
-        </Notice>
+        <LoadProblem title="What your lessons use didn’t load" error={used.error} retry={() => void used.refetch()} pending={used.isFetching} />
       ) : !items.length ? (
         <p>When you create a lesson, everything it uses is listed here.</p>
       ) : (

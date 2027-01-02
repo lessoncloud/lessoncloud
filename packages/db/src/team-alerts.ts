@@ -32,13 +32,13 @@ export const ALERTS = {
   daily_job_failed: {
     quietHours: 20,
     title: 'Part of the daily job failed',
-    message: 'The daily job ran, but part of it failed. It tries again tomorrow. The web app’s log in Vercel has the details.',
+    message: 'The daily job ran, but part of it failed. It tries again tomorrow. The web service’s log in Railway has the details.',
     path: '/system',
   },
   daily_job_missed: {
     quietHours: 20,
     title: 'The daily job didn’t finish',
-    message: `The daily job hasn’t finished in the last ${DAILY_JOB_LATE_HOURS} hours. It releases refilled credits, refunds abandoned AI work, updates Pioneers and sends publishing reminders. Check Cron Jobs and CRON_SECRET on the web app’s Vercel project.`,
+    message: `The daily job hasn’t finished in the last ${DAILY_JOB_LATE_HOURS} hours. It releases refilled credits, refunds abandoned AI work, updates Pioneers and sends publishing reminders. In Railway, check the last run of the daily-jobs service and its CRON_SECRET.`,
     path: '/system',
   },
   maintenance: {

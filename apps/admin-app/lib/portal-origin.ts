@@ -10,8 +10,8 @@ function resolveOrigin(name: string, configured: string | undefined, deployment:
   return origin;
 }
 
-/** 'production' on the live host: Railway names its environment, Vercel did the same. */
-export const deployment = (env: Record<string, string | undefined> = process.env) => env.RAILWAY_ENVIRONMENT_NAME || env.VERCEL_ENV;
+/** 'production' on the live site; undefined on a laptop. */
+export const deployment = (env: Record<string, string | undefined> = process.env) => env.RAILWAY_ENVIRONMENT_NAME;
 
 /** Never derive the trusted origin from request headers. */
 export function portalOrigin(configured: string | undefined, deployment: string | undefined) {

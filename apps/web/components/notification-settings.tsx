@@ -4,8 +4,8 @@ import { apiFetch } from '../lib/api';
 import { useSession } from '../lib/session';
 import { BrowserNotificationSetting } from './browser-notifications';
 import { LeavingQuestion } from './leaving-question';
-import { Notice } from './learning-ui';
 import { RowsSkeleton } from './skeletons';
+import { LoadProblem } from './ui/problem';
 
 type Reminders = { publishReminders: boolean };
 type Newsletter = { offered: boolean; weekly: boolean; askWhy?: boolean };
@@ -78,12 +78,7 @@ export function NotificationSettings() {
         </div>
       )}
       {failed.length > 0 && (
-        <Notice error>
-          We couldn’t load all your settings.{' '}
-          <button type="button" className="underline" onClick={() => failed.forEach((query) => void query.refetch())}>
-            Try again
-          </button>
-        </Notice>
+        <LoadProblem compact title="Some settings didn’t load" error={failed[0]!.error} retry={() => failed.forEach((query) => void query.refetch())} pending={failed.some((query) => query.isFetching)} />
       )}
     </div>
   );

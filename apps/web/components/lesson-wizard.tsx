@@ -88,7 +88,8 @@ import { ListenButton } from './listen-button';
 import st from './lesson-studio.module.css';
 import type { AgentActivityStep } from './agent-activity';
 import { Button } from './ui/button';
-import { ErrorNote, Skeleton } from './ui/feedback';
+import { Skeleton } from './ui/feedback';
+import { InlineProblem, LoadProblem } from './ui/problem';
 
 
 
@@ -1718,10 +1719,8 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
               </div>
               <h1>What do you want to teach?</h1>
               {loadError && (
-                <ErrorNote
-                  className="mx-6 mb-4 max-md:mx-4"
-                  message={/not found/i.test(loadError) ? 'This chat was deleted or isn’t yours. Start a new one below.' : loadError}
-                />
+                <InlineProblem
+                  className="mx-6 mb-4 max-md:mx-4">{/not found/i.test(loadError) ? 'This chat was deleted or isn’t yours. Start a new one below.' : loadError}</InlineProblem>
               )}
               {composer}
               <div className={st.ideas}>
@@ -1736,7 +1735,7 @@ export function LessonWizard({ initialPrompt, guided = false }: { initialPrompt?
           ) : (
             <>
               <div className={st.messages} aria-live="polite">
-                {loadError && <ErrorNote message={loadError} />}
+                {loadError && <InlineProblem>{loadError}</InlineProblem>}
                 {said.map((entry) => (
                   <div key={entry.id} className={st.said} data-leo={entry.kind === 'agent' || undefined}>
                     {viewEntry(entry.kind === 'activity' ? { ...entry, plan: undefined } : entry)}
@@ -2066,7 +2065,7 @@ function GuidedSteps({
         >
           {session.planId ? 'Your interactive lesson' : HEADINGS[step - 1]}
         </h1>
-        {loadError && <ErrorNote className="mt-4" message={loadError} />}
+        {loadError && <InlineProblem className="mt-4">{loadError}</InlineProblem>}
         {step === 1 ? (
           <form
             onSubmit={(e) => {
@@ -2686,7 +2685,7 @@ function ReferencePicker({
           {working}
         </p>
       ) : null}
-      {error ? <ErrorNote className="mx-5 mb-2 whitespace-pre-line" message={error} /> : null}
+      {error ? <InlineProblem className="mx-5 mb-2 whitespace-pre-line">{error}</InlineProblem> : null}
       {note ? <p role="status" className="px-5 pb-2 text-[13px] text-ink-dim">{note}</p> : null}
       <ul className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {list.isLoading
@@ -4709,12 +4708,13 @@ function BuildCard({
 
   if (task.isError)
     return (
-      <div role="alert">
-        <p>Couldn’t check the build status. Your lesson may still be processing.</p>
-        <Button variant="outline" onClick={() => void task.refetch()}>
-          Check again
-        </Button>
-      </div>
+      <LoadProblem
+        compact
+        title="We couldn’t check your lesson"
+        detail="Leo may still be building it. Nothing is lost."
+        retry={() => void task.refetch()}
+        pending={task.isFetching}
+      />
     );
 
   return (

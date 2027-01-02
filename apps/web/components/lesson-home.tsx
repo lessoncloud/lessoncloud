@@ -14,7 +14,8 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '../lib/api';
-import { LearningLayout, Panel, Notice, control, action, ListLoading } from './learning-ui';
+import { LearningLayout, Panel, control, action, ListLoading } from './learning-ui';
+import { ActionProblem, LoadProblem } from './ui/problem';
 interface Listing {
   legacyLessons?: { id: string; title: string }[];
   plans: {
@@ -99,7 +100,7 @@ export function LessonHome() {
           : 'Create a lesson around an asset or an idea. Study it and keep what you learn.'
       }
     >
-      {error && <Notice error>{error}</Notice>}
+      {error && <ActionProblem message={error} />}
       {filter !== 'shared' && (
         <MaterialFileBrowser
           initialKind="lesson"
@@ -108,9 +109,7 @@ export function LessonHome() {
         />
       )}
       {q.error && (
-        <Notice error>
-          {q.error.message} <button onClick={() => void q.refetch()}>Retry</button>
-        </Notice>
+        <LoadProblem title="Your lessons didn’t load" error={q.error} retry={() => void q.refetch()} pending={q.isFetching} />
       )}
       {filter === 'shared' && (
         <>

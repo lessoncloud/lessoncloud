@@ -193,7 +193,7 @@ const sections: LegalSection[] = [
         <ul>
           <li>
             <strong>With service providers</strong> who process it on our instructions to run LessonCloud: hosting
-            (Vercel), our database and file servers, network security and bot protection (Cloudflare), email delivery
+            (Railway), our database and file servers, network security and bot protection (Cloudflare), email delivery
             (Microsoft 365), sign-in with Google (Google), and the AI service that powers LessonCloud.
           </li>
           <li>
@@ -365,6 +365,7 @@ const sections: LegalSection[] = [
         </p>
         <h3>Change log</h3>
         <ul>
+          <li>Version 1.3, 2 January 2027. Our hosting provider is now Railway.</li>
           <li>Version 1.3, 1 January 2027. Added campaign attribution, anonymous arrival counts, optional teacher activity sharing and retention periods.</li>
           <li>Version 1.3, 1 January 2027. Added the optional newsletter.</li>
           <li>

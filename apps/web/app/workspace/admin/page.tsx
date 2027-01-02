@@ -12,7 +12,7 @@ import { ApiRequestError, apiFetch } from '../../../lib/api';
 import { formatNumber, formatRelative } from '../../../lib/format';
 import { StudentConsent } from '../../../components/student-consent';
 import { Panel } from '../../../components/ui/card';
-import { ErrorNote, LoadingBlock } from '../../../components/ui/feedback';
+import { LoadingBlock } from '../../../components/ui/feedback';
 import { RequirePermission } from '../../../components/permission-gate';
 import {
   EventChip,
@@ -21,6 +21,7 @@ import {
   StatCell,
   StatRow,
 } from '../../../components/console-kit';
+import { ActionProblem, LoadProblem } from '../../../components/ui/problem';
 
 interface Member {
   readonly id: string;
@@ -136,7 +137,7 @@ function TeamAdministration() {
         }
       />
 
-      {error ? <ErrorNote message={error.message} code={error.code} /> : null}
+      {error ? <ActionProblem message={error.message} /> : null}
       {notice ? (
         <div
           className="relative overflow-hidden rounded-card border border-hairline bg-surface shadow-panel flex items-center gap-3 px-5 py-3.5"
@@ -146,7 +147,9 @@ function TeamAdministration() {
         </div>
       ) : null}
 
-      {tenant.error && <ErrorNote message="Workspace totals are unavailable." />}
+      {tenant.error && (
+        <LoadProblem compact title="The totals didn’t load" error={tenant.error} retry={() => void tenant.refetch()} pending={tenant.isFetching} />
+      )}
       {tenant.data && (
         <StatRow columns={3}>
           <StatCell label="Members" value={formatNumber(tenant.data?.counts.users ?? 0)} />
@@ -165,7 +168,9 @@ function TeamAdministration() {
           right={members.data ? `${members.data.users.length} records` : undefined}
         >
           {members.isLoading ? <LoadingBlock label="Loading members" /> : null}
-          {members.error ? <ErrorNote message={(members.error as Error).message} /> : null}
+          {members.error ? (
+            <LoadProblem compact title="The members didn’t load" error={members.error} retry={() => void members.refetch()} pending={members.isFetching} />
+          ) : null}
 
           {members.data ? (
             <div className="overflow-x-auto">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ComponentProps } from 'react';
 import { LoadingState, MODEL_HINTS } from './orbit-loader';
+import { LoadProblem } from './ui/problem';
 
 type Frame = typeof import('./annotation-studio-frame').AnnotationStudioFrame;
 
@@ -38,14 +39,11 @@ export function LazyAnnotationFrame(props: ComponentProps<Frame>) {
 
   if (FrameComponent) return <FrameComponent {...props} />;
   if (failed) return (
-    <div className="grid min-h-48 place-content-center justify-items-center gap-3 p-5 text-center">
-      <p role="alert">The 3D viewer couldn’t load. You can still use the lesson.</p>
-      <button type="button" className="rounded-control border border-hairline px-4 py-2"
-        onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>
-        Retry 3D viewer
-      </button>
-      <p className="text-sm text-ink-dim">If this continues, save your changes and reload the page.</p>
-    </div>
+    <LoadProblem
+      title="The 3D viewer didn’t load"
+      detail="You can still use the lesson. If this continues, save your changes and reload the page."
+      retry={() => { setFailed(false); setAttempt(value => value + 1); }}
+    />
   );
   return <LoadingState variant="block" label="Loading 3D viewer…" hints={MODEL_HINTS} />;
 }

@@ -1,0 +1,11 @@
+{
+  "name": "lessoncloud-daily-jobs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20 <25" },
+  "scripts": {
+    "start": "node run.mjs",
+    "test": "node --test"
+  }
+}

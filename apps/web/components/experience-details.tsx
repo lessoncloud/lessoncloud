@@ -3,6 +3,7 @@
 import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import { ChevronRight, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { InlineProblem } from './ui/problem';
 
 type Scene = AnnotationStudioDocument['scene'];
 
@@ -144,9 +145,7 @@ export function ExperienceDetails({
             </div>
           </details>
           {error && (
-            <p className="studio-error-note" role="alert">
-              {error}
-            </p>
+            <InlineProblem>{error}</InlineProblem>
           )}
         </div>
         <footer className="studio-modal-foot">

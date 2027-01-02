@@ -5,7 +5,8 @@ import { formatNumber } from '../../../lib/format';
 import { RequirePermission } from '../../../components/permission-gate';
 import { PageHead, StatCell, StatRow } from '../../../components/console-kit';
 import { Panel } from '../../../components/ui/card';
-import { ErrorNote, LoadingBlock } from '../../../components/ui/feedback';
+import { LoadingBlock } from '../../../components/ui/feedback';
+import { LoadProblem } from '../../../components/ui/problem';
 interface LearningReport {
   totals: { publishedReleases: number; studySessions: number; completedSections: number };
   lessons: {
@@ -35,7 +36,9 @@ function LearningAnalytics() {
         meta="Shared lessons in this workspace. Private study and private lesson plans are excluded."
       />
       {report.isLoading && <LoadingBlock label="Loading learning analytics" />}
-      {report.error && <ErrorNote message={(report.error as Error).message} />}
+      {report.error && (
+        <LoadProblem title="The analytics didn’t load" error={report.error} retry={() => void report.refetch()} pending={report.isFetching} />
+      )}
       {report.data && (
         <>
           <StatRow>

@@ -4,6 +4,7 @@ import type { ApiError } from '@lessoncloud/types';
 import {
   API_PUBLIC_BASE,
   ApiRequestError,
+  answered,
   apiDownload,
   apiFetch,
   apiUploadLearningFile,
@@ -133,17 +134,17 @@ export async function saveSketchfabModel(uid: string, fallbackTitle: string) {
   try {
     const path = `${API_PUBLIC_BASE}/tools/sketchfab/models/${encodeURIComponent(uid)}/import`;
     const request = () =>
-      fetch(path, {
+      answered(fetch(path, {
         method: 'POST',
         headers: { accept: 'application/x-ndjson' },
         credentials: 'include',
         cache: 'no-store',
-      });
+      }));
     let response = await request();
     if (response.status === 401 && (await refreshSession())) response = await request();
     if (!response.ok || !response.body) {
       const body = (await response.json().catch(() => ({}))) as Partial<ApiError>;
-      throw new ApiRequestError(response.status, body, `Saving the model failed (${response.status})`);
+      throw new ApiRequestError(response.status, body, 'The model couldn’t be saved. Try again in a moment.');
     }
     type Line =
       | { stage: ModelStage; fraction: number }
@@ -152,7 +153,7 @@ export async function saveSketchfabModel(uid: string, fallbackTitle: string) {
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffered = '';
     while (!outcome) {
-      const { done, value } = await reader.read();
+      const { done, value } = await answered(reader.read());
       if (done) break;
       buffered += value;
       let end: number;

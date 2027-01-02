@@ -1,6 +1,7 @@
 'use client';
 import { CardsSkeleton } from './skeletons';
 import Link from 'next/link';
+import { InlineProblem, LoadProblem } from './ui/problem';
 import type { ReactNode } from 'react';
 export const control =
   'min-h-11 rounded-lg border border-hairline bg-surface px-3 py-2 text-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50';
@@ -36,43 +37,35 @@ export function LearningLayout({
 }
 export function LoadFailure({
   resource,
+  error,
   retry,
   pending,
   back,
   href,
 }: {
   resource: string;
+  error?: unknown;
   retry: () => void;
   pending: boolean;
   back: string;
   href: string;
 }) {
   return (
-    <section className="mx-auto w-full max-w-lg space-y-4 p-6">
-      <h1 className="text-2xl font-semibold">Couldn’t open {resource}</h1>
-      <p role="alert" className="text-ink-dim">
-        Try again or check that you still have access.
-      </p>
-      <div className="flex flex-wrap gap-3">
-        <button className={primaryAction} disabled={pending} onClick={retry}>
-          {pending ? 'Trying again…' : 'Try again'}
-        </button>
-        <Link className={action} href={href}>
-          {back}
-        </Link>
-      </div>
-    </section>
+    <LoadProblem
+      heading
+      title={`Couldn’t open ${resource}`}
+      detail={error ? undefined : 'Try again, or check that you still have access.'}
+      error={error}
+      retry={retry}
+      pending={pending}
+      actions={<Link href={href}>{back}</Link>}
+    />
   );
 }
 export function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {
+  if (error) return <InlineProblem>{children}</InlineProblem>;
   return (
-    <div
-      role={error ? 'alert' : 'status'}
-      className={
-        'rounded-lg border border-hairline p-4 text-sm leading-relaxed ' +
-        (error ? 'text-red-700' : 'text-ink-dim')
-      }
-    >
+    <div role="status" className="rounded-lg border border-hairline p-4 text-sm leading-relaxed text-ink-dim">
       {children}
     </div>
   );

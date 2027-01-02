@@ -1,7 +1,6 @@
 import { REPO_ROOT } from '@lessoncloud/db/env';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
@@ -72,8 +71,7 @@ export class StagingStorage {
   private readonly root: string;
 
   constructor(options: StorageOptions) {
-    const base = process.env.VERCEL ? tmpdir() : REPO_ROOT;
-    this.root = resolve(base, options.stagingDir);
+    this.root = resolve(REPO_ROOT, options.stagingDir);
   }
 
   get rootPath(): string {

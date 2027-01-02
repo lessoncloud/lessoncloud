@@ -4,7 +4,6 @@ import { currentSession, isFresh } from '@/server/auth';
 import { eventStatement, read } from '@/server/db';
 import { accountsOf, personalData } from '@/server/privacy';
 
-export const maxDuration = 300;
 
 /** One person's data as JSON, to send to them. */
 export async function GET(request: NextRequest) {

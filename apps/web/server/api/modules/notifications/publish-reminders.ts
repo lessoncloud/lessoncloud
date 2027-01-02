@@ -3,7 +3,7 @@
  *
  *   GET /api/v1/notifications/preferences          the signed-in user's reminder setting
  *   PUT /api/v1/notifications/preferences          turn reminders on or off
- *   GET /api/v1/internal/publish-reminders         daily job (Vercel Cron, Bearer CRON_SECRET)
+ *   GET /api/v1/internal/publish-reminders         daily job (scripts/daily-jobs, Bearer CRON_SECRET)
  *
  * The job finds lessons created 1–7 days ago that were never published, and reminds each author
  * once per lesson: in the notification centre and, when email is configured, by one email. An

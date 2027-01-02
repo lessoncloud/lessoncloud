@@ -10,6 +10,7 @@ import { savePrompt, activatePrompt } from '@/server/actions';
 import type { PromptVersion } from '@/server/ai';
 import { ActionButton, useActions } from './actions';
 import { Badge, Notice } from './ui';
+import { Problem } from './problem';
 
 export function PromptEditor({
   promptKey, versions, activeId, builtInId, ready,
@@ -132,7 +133,7 @@ export function PromptEditor({
                 What changed, and why
                 <input className="field font-normal" value={note} maxLength={400} onChange={(e) => setNote(e.target.value)} />
               </label>
-              {problem && text !== open.text && <p role="alert" className="font-semibold text-bad">{problem}</p>}
+              {problem && text !== open.text && <Problem>{problem}</Problem>}
               {message && <p role="alert" className={clsx('font-semibold', message.ok ? 'text-good' : 'text-bad')}>{message.text}</p>}
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn btn-primary" disabled={!!busy || !!problem || text === open.text || note.trim().length < 3} onClick={() => save(true)}>

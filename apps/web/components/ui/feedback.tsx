@@ -38,51 +38,6 @@ export function LoadingBlock({ label = 'Loading' }: { label?: string }) {
 }
 
 /**
- * A failure, in the words the reader needs.
- *
- * What happened, then what to do about it, then the code — in that order, because the code is for the
- * support thread and the sentence is for the person reading it now. `role="alert"` so it is announced
- * rather than merely displayed.
- */
-export function ErrorNote({
-  message,
-  code,
-  hint,
-  className,
-}: {
-  message: string;
-  code?: string;
-  hint?: string;
-  className?: string;
-}) {
-  return (
-    <div
-      role="alert"
-      className={cn(
-        // A coloured rule on the leading edge rather than a coloured box: it reads as a margin note
-        // and it avoids an alpha modifier on a `var()` colour, which Tailwind would silently drop.
-        'rounded-card border border-hairline border-l-[3px] border-l-state-rejected bg-surface py-5 pl-[18px] pr-5',
-        className,
-      )}
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold text-state-rejected">
-          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
-          Failed
-        </span>
-        {code === undefined ? null : (
-          <span className="min-w-0 break-all font-mono text-[12px] text-ink-dim">{code}</span>
-        )}
-      </div>
-      <p className="mt-3 max-w-[62ch] text-[13.5px] leading-relaxed text-ink">{message}</p>
-      {hint === undefined ? null : (
-        <p className="mt-2 max-w-[62ch] text-[13px] leading-relaxed text-ink-faint">{hint}</p>
-      )}
-    </div>
-  );
-}
-
-/**
  * An empty state.
  *
  * The hint points at the first action rather than apologising: an empty catalogue is not a failure,

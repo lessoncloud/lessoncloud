@@ -90,7 +90,7 @@ test('an IPv4 visitor is recorded the plain way', () => {
 });
 
 test('a visitor cannot choose the address the portal sees', () => {
-  const sent = { 'x-real-ip': '203.0.113.7', 'x-forwarded-for': '10.0.0.1', 'x-vercel-forwarded-for': '10.0.0.1' };
+  const sent = { 'x-real-ip': '203.0.113.7', 'x-forwarded-for': '10.0.0.1' };
   assert.equal(clientIp(new Headers(sent)), '203.0.113.7');
 });
 

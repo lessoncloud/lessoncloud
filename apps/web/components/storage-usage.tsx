@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
 import { formatBytes } from '../lib/format';
 import { useSession } from '../lib/session';
+import { ActionProblem } from './ui/problem';
 
 type Usage = { library: number; sources: number; lessons: number; incomplete: boolean };
 
@@ -31,7 +32,7 @@ export function StorageUsage() {
           {isFetching ? 'Checking…' : 'Refresh'}
         </button>
       </header>
-      {isError && <p role="alert">Couldn’t refresh storage usage. Try again.</p>}
+      {isError && <ActionProblem message="We couldn’t check your storage. Try again in a moment." />}
       {data && (
         <>
           <strong>{data.incomplete ? 'At least ' : ''}{formatBytes(total)}</strong>

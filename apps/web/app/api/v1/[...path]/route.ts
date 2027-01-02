@@ -2,7 +2,6 @@ import { handleApiRequest } from '@/server/api-runtime';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-export const maxDuration = 300;
 
 export const GET = handleApiRequest;
 export const HEAD = handleApiRequest;

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { LIMITS, type NewsletterContent } from '@lessoncloud/db/newsletter-email';
 import { saveIssue } from '@/server/newsletter-actions';
 import { FormField, useActions } from './actions';
+import { Problem } from './problem';
 
 export function NewsletterEditor({ id, revision, content, lessons }: { id: string; revision: number; content: NewsletterContent; lessons: { id: string; title: string }[] }) {
   const { perform } = useActions();
@@ -41,7 +42,7 @@ export function NewsletterEditor({ id, revision, content, lessons }: { id: strin
       <FormField field={{ name: 'tipTitle', label: 'Teaching tip', value: content.tipTitle, maxLength: LIMITS.tipTitle }} />
       <FormField field={{ name: 'tip', label: 'Tip text', type: 'textarea', value: content.tip, maxLength: LIMITS.tip }} />
       <FormField field={{ name: 'news', label: 'New on LessonCloud', type: 'textarea', optional: true, value: content.news, maxLength: LIMITS.news, hint: 'One item per line. Only you write this: Leo never reports news. Leave it empty to skip this part.' }} />
-      {error && <p role="alert" className="font-semibold text-bad">{error}</p>}
+      {error && <Problem>{error}</Problem>}
       <button className="btn btn-primary justify-self-start" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
     </form>
   );

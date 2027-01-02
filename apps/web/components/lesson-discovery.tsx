@@ -8,7 +8,8 @@ import { Compass, ArrowUpRight, Search } from 'lucide-react';
 import { ReportContent } from './report-content';
 import { LessonCover } from './lesson-cover';
 import { apiFetch } from '../lib/api';
-import { LearningLayout, Notice, action, control, ListLoading, primaryAction } from './learning-ui';
+import { LearningLayout, action, control, ListLoading, primaryAction } from './learning-ui';
+import { ActionProblem, LoadProblem } from './ui/problem';
 export function LessonDiscovery() {
   const { params, update } = useListQuery();
   const search = params.get('q') ?? '';
@@ -48,20 +49,10 @@ export function LessonDiscovery() {
           />
         </span>
       </label>
-      {error && <Notice error>{error}</Notice>}
+      {error && <ActionProblem message={error} />}
       {q.searching && <ListLoading label="Finding public lessons…" />}
       {!q.searching && q.error && (
-        <Notice error>
-          We couldn’t load the lesson list.{' '}
-          <button
-            type="button"
-            disabled={q.isFetching}
-            className={action}
-            onClick={() => void q.refetch()}
-          >
-            {q.isFetching ? 'Trying again…' : 'Try again'}
-          </button>
-        </Notice>
+        <LoadProblem title="The lessons didn’t load" error={q.error} retry={() => void q.refetch()} pending={q.isFetching} />
       )}
       {!q.searching && q.data?.lessons.length === 50 && (
         <p role="status" className="text-sm text-ink-dim">

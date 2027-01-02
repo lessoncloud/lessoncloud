@@ -9,6 +9,7 @@ import { useSession } from '@/lib/session';
 import type { TeamList, TeachingTeam } from '@/lib/teaching-teams';
 import { LearningLayout, Panel, Notice, action, primaryAction, control } from '@/components/learning-ui';
 import { CardsSkeleton } from '@/components/skeletons';
+import { ActionProblem, LoadProblem } from '../../../../components/ui/problem';
 
 export default function TeamsPage() {
   const { session } = useSession();
@@ -31,11 +32,13 @@ export default function TeamsPage() {
   const busy = change.isPending;
   return (
     <LearningLayout title="Teaching teams" description="Create and share lesson outlines with colleagues.">
-      {list.error && <Notice error>{list.error.message}</Notice>}
+      {list.error && !data && (
+        <LoadProblem title="Your teams didn’t load" error={list.error} retry={() => void list.refetch()} pending={list.isFetching} />
+      )}
       {list.isPending && <CardsSkeleton label="Loading teams…" count={3} />}
       {data && !data.ready && <Notice>Teaching teams are awaiting platform setup.</Notice>}
-      {change.error && <Notice error>{change.error.message}</Notice>}
-      {!list.isPending && !data?.teams.length && (
+      {change.error && <ActionProblem message={change.error.message} />}
+      {data && !data.teams.length && (
         <TeamWelcome
           canHost={!!data?.canHost}
           busy={busy}

@@ -1,5 +1,4 @@
 'use client';
-import Image from 'next/image';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Award,
@@ -19,7 +18,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { academy, loadMe, signIn, type Me } from '@/lib/academy-api';
+import { academy, connection, loadMe, signIn, type Me } from '@/lib/academy-api';
 import {
   WORKSHOP_REWARD,
   frames,
@@ -33,8 +32,11 @@ import {
   WORKSHOP_FORMAT_NAMES,
   type WorkshopFormat,
 } from '@/lib/workshop';
+import { ActionProblem, InlineProblem, LoadProblem, Picture } from '../feedback';
 import { Player } from './player';
 import './workshop.css';
+
+type Where = 'load' | 'join' | 'create' | 'step' | 'action';
 
 /** A link that signs the attendee in if needed and joins the workshop in one step. */
 function joinLink(code: string) {
@@ -77,7 +79,7 @@ export function Hub({ personal = false }: { personal?: boolean }) {
   const [me, user] = useState<Me | null>(),
     [data, set] = useState<Profile>(),
     [busy, wait] = useState(false),
-    [error, warn] = useState(''),
+    [error, warn] = useState<{ where: Where; text: string } | null>(null),
     [active, open] = useState(''),
     [code, enter] = useState(''),
     [name, title] = useState(''),
@@ -89,20 +91,21 @@ export function Hub({ personal = false }: { personal?: boolean }) {
       name: string;
       emailed: boolean;
     } | null>(null);
-  async function run(fn: () => Promise<void>) {
+  /** `where` decides how a failure is shown: in the page's own place, beside a form, or floating. */
+  async function run(fn: () => Promise<void>, where: Where = 'action') {
     wait(true);
-    warn('');
+    warn(null);
     try {
       await fn();
       return true;
     } catch (e) {
-      warn(e instanceof Error ? e.message : 'Please retry.');
+      warn({ where, text: e instanceof Error ? e.message : 'Try again in a moment.' });
       return false;
     } finally {
       wait(false);
     }
   }
-  useEffect(() => {
+  function start() {
     const stored =
       new URLSearchParams(location.search).get('code')?.toUpperCase() ??
       sessionStorage.getItem('academy-code') ??
@@ -110,7 +113,7 @@ export function Hub({ personal = false }: { personal?: boolean }) {
     enter(/^[A-Z0-9]{6}$/.test(stored) ? stored : '');
     const params = new URLSearchParams(location.search);
     const direct = params.get('join') === '1' || sessionStorage.getItem('academy-join') === '1';
-    void run(async () => {
+    return run(async () => {
       const u = await loadMe();
       user(u);
       if (!u) {
@@ -133,11 +136,20 @@ export function Hub({ personal = false }: { personal?: boolean }) {
         set(await academy<Profile>());
         show(joined.id);
       }
+    }, 'load');
+  }
+  const unloaded = useRef(false);
+  unloaded.current = error?.where === 'load';
+  useEffect(() => {
+    void start();
+    // What an interruption kept from loading loads by itself afterwards.
+    return connection.onRestored(() => {
+      if (unloaded.current) void start();
     });
   }, []);
   function show(id = '') {
     open(id);
-    warn('');
+    warn(null);
     window.scrollTo(0, 0);
   }
   const course = data?.courses.find((x) => x.id === active);
@@ -153,7 +165,7 @@ export function Hub({ personal = false }: { personal?: boolean }) {
         enter('');
         show(result.id);
       }
-    });
+    }, join ? 'join' : 'action');
   }
   function save(index: number, answer: Answer) {
     return run(async () => {
@@ -177,7 +189,7 @@ export function Hub({ personal = false }: { personal?: boolean }) {
             : c,
         ),
       });
-    });
+    }, 'step');
   }
   const today = new Date().toISOString().slice(0, 10);
   const hostedList = data?.hosted ?? [];
@@ -373,13 +385,9 @@ export function Hub({ personal = false }: { personal?: boolean }) {
   );
   return (
     <div className="workshop">
-      {error && (
-        <div role="alert">
-          {error} <button onClick={() => location.reload()}>Reload</button>
-        </div>
-      )}
+      {error?.where === 'action' && <ActionProblem message={error.text} close={() => warn(null)} />}
       {active ? (
-        <Player course={course} leave={() => show()} busy={busy} save={save} />
+        <Player course={course} leave={() => show()} busy={busy} save={save} problem={error?.where === 'step' ? error.text : ''} />
       ) : (
         <>
           {personal ? (
@@ -392,6 +400,11 @@ export function Hub({ personal = false }: { personal?: boolean }) {
               </a>
             </section>
           ) : null}
+          {personal && !data && error?.where === 'load' && (
+            <LoadProblem title="Your profile didn’t load" retry={() => void start()} pending={busy}>
+              {error.text} Your saved steps and certificates are safe.
+            </LoadProblem>
+          )}
           {data && (
             <section>
               <h2>My pathways & credentials</h2>
@@ -443,7 +456,7 @@ export function Hub({ personal = false }: { personal?: boolean }) {
                   Preview the workshop →
                 </button>
               </div>
-              <Image
+              <Picture
                 priority
                 src="/workshops/creating-v1.webp"
                 alt="Educators exploring 3D learning together"
@@ -484,9 +497,16 @@ export function Hub({ personal = false }: { personal?: boolean }) {
                   onChange={(e) => enter(e.target.value.trim().toUpperCase())}
                 />
               </label>
-              <button className="action" disabled={busy || me === undefined || data?.ready === false}>
-                {me === undefined ? 'Checking sign-in…' : me ? 'Join workshop →' : 'Sign in to join →'}
-              </button>
+              {error?.where === 'join' && <InlineProblem>{error.text}</InlineProblem>}
+              {me === undefined && error?.where === 'load' ? (
+                <button type="button" className="action" disabled={busy} onClick={() => void start()}>
+                  {busy ? 'Checking sign-in…' : 'Check sign-in again'}
+                </button>
+              ) : (
+                <button className="action" disabled={busy || me === undefined || data?.ready === false}>
+                  {me === undefined ? 'Checking sign-in…' : me ? 'Join workshop →' : 'Sign in to join →'}
+                </button>
+              )}
             </form>
           </section>
           {data?.trainer && data.pioneer && data.ready && (
@@ -593,7 +613,7 @@ export function Hub({ personal = false }: { personal?: boolean }) {
                         title('');
                         describe(EMPTY_DETAILS);
                         set(await academy<Profile>());
-                      });
+                      }, 'create');
                     }}
                   >
                     <label className="wide">
@@ -742,6 +762,11 @@ export function Hub({ personal = false }: { personal?: boolean }) {
                           onChange={(e) => describe({ ...details, meeting: e.target.value })}
                         />
                       </label>
+                    )}
+                    {error?.where === 'create' && (
+                      <div className="wide">
+                        <InlineProblem>{error.text}</InlineProblem>
+                      </div>
                     )}
                     <div className="buttons wide">
                       <button className="action" disabled={busy}>

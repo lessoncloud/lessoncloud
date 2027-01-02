@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { TurnstileWidget, turnstileEnabled } from '../../components/turnstile';
 import { apiFetch, ApiRequestError } from '../../lib/api';
 import { contactTopics } from '../../lib/contact';
+import { InlineProblem } from '../../components/ui/problem';
 
 export function ContactForm() {
   const [busy, setBusy] = useState(false);
@@ -60,7 +61,7 @@ export function ContactForm() {
       <label>Message<textarea name="message" rows={5} required minLength={10} maxLength={3000} placeholder="Tell us a little more about your question." /></label>
       <p>Leave out passwords and student details. See our <Link href="/privacy">Privacy Policy</Link>.</p>
       {turnstileEnabled && <TurnstileWidget action="contact" onToken={setToken} resetKey={reset} />}
-      {error && <p role="alert">{error}</p>}
+      {error && <InlineProblem>{error}</InlineProblem>}
       <button type="submit" disabled={busy || (turnstileEnabled && !token)}>
         {busy ? 'Sending…' : 'Send message'} <ArrowRight size={18} aria-hidden />
       </button>

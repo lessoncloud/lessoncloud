@@ -30,8 +30,8 @@ import { forgetCachedSession, rememberMemberships, type Membership } from '../..
 import { BrandLogo } from '../../components/brand-logo';
 import { Avatar } from '../../components/ui/avatar';
 
-import { ErrorNote } from '../../components/ui/feedback';
 import { TurnstileWidget, turnstileEnabled } from '../../components/turnstile';
+import { InlineProblem } from '../../components/ui/problem';
 
 interface LoginResponse {
   readonly user?: { readonly tenants: readonly Membership[] };
@@ -262,10 +262,7 @@ export function LoginForm({
                 ) : null}
 
                 {errorCode ? (
-                  <ErrorNote
-                    message={GOOGLE_ERRORS[errorCode] ?? 'Google sign-in did not complete.'}
-                    code={errorCode}
-                  />
+                  <InlineProblem>{GOOGLE_ERRORS[errorCode] ?? 'Google sign-in did not complete.'}</InlineProblem>
                 ) : null}
 
                 {google ? (
@@ -343,11 +340,10 @@ export function LoginForm({
                 <TurnstileWidget action="login" onToken={setTurnstileToken} resetKey={turnstileKey} />
 
                 {error ? (
-                  <ErrorNote
-                    message={error.message}
-                    code={error.code}
-                    hint={demo ? `Seed passwords are ${demo.password}.` : undefined}
-                  />
+                  <InlineProblem>
+                    {error.message}
+                    {demo ? ` Seed passwords are ${demo.password}.` : ''}
+                  </InlineProblem>
                 ) : null}
 
                 <button

@@ -19,7 +19,6 @@ packages/db/src/generated/
 # env files: only the templates are committed
 .env*
 !.env.example
-.vercel
 
 # cPanel database gateway: real secrets and passwords live only on the server
 cpanel/gateway/private/config.php

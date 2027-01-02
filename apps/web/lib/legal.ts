@@ -4,4 +4,4 @@
  * written to the audit log (`auth.register`, and `tenant.created` for Google sign-ups).
  */
 export const TERMS_VERSION = '1.3';
-export const TERMS_UPDATED = '1 January 2027';
+export const TERMS_UPDATED = '2 January 2027';

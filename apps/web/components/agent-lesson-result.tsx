@@ -8,6 +8,7 @@ import { LibraryModelPreview } from './library-model-preview';
 import { useQuery } from '@tanstack/react-query';
 import type { LessonPlan } from '@lessoncloud/types';
 import { apiFetch, API_PUBLIC_BASE } from '../lib/api';
+import { LoadProblem } from './ui/problem';
 
 /** Show the saved lesson itself, rather than treating generation as a chat reply. */
 export function AgentLessonResult({
@@ -170,12 +171,7 @@ export function AgentLessonResult({
         </div>
       )}
       {!lesson && query.error && (
-        <p role="alert">
-          Preview could not load.{' '}
-          <button type="button" onClick={() => void query.refetch()}>
-            Try again
-          </button>
-        </p>
+        <LoadProblem compact title="The preview didn’t load" error={query.error} retry={() => void query.refetch()} pending={query.isFetching} />
       )}
       {lesson && (
         <div className="ai-preview-scroll">

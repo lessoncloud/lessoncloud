@@ -11,7 +11,6 @@ import { writeIssue } from '@/server/newsletter-actions';
 import { newsletters } from '@/server/newsletters';
 
 export const metadata = { title: 'Newsletters' };
-export const maxDuration = 300;
 
 export default async function Page() {
   const [, data] = await secured('newsletters.manage', newsletters);

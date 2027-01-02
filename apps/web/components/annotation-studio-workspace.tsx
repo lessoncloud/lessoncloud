@@ -10,7 +10,7 @@ import type { AnnotationStudioDocument } from '@lessoncloud/types';
 import { AnnotationStudioFrame } from './annotation-studio-frame';
 import { apiFetch, ApiRequestError, API_PUBLIC_BASE } from '../lib/api';
 import { uploadStudioModel } from '../lib/annotation-studio';
-import { LoadFailure, Notice } from './learning-ui';
+import { LoadFailure, } from './learning-ui';
 import { ModelLabIcon } from './studio-tools';
 import { BrandLogo } from './brand-logo';
 import { ArQrDialog, ModelShareDialog, arPlatform, launchAr, sharedModelUrl } from './model-ar';
@@ -19,6 +19,7 @@ import { LoadingState } from './orbit-loader';
 import { CardsSkeleton } from './skeletons';
 import { BiggerScreen } from './bigger-screen';
 import { useEditorRoom } from '../lib/small-screen';
+import { ActionProblem, InlineProblem, LoadProblem } from './ui/problem';
 type Saved = {
   canShare?: boolean;
   shared?: boolean;
@@ -388,23 +389,24 @@ export function AnnotationStudioWorkspace({
         />
       )}
       {error && !conflict && (
-        <Notice error>
-          {error}
-          {pendingSave.current && (
-            <button
-              className="underline ml-3"
-              onClick={() => {
-                const pending = pendingSave.current!;
-                blocked.current = false;
-                lastSave.current = '';
-                outstanding.current = 0;
-                void save(pending.document, pending.model, pending.newModel);
-              }}
-            >
-              Retry save
-            </button>
-          )}
-        </Notice>
+        <ActionProblem
+          message={error}
+          action={
+            pendingSave.current
+              ? {
+                  label: 'Save again',
+                  run: () => {
+                    const pending = pendingSave.current;
+                    if (!pending) return;
+                    blocked.current = false;
+                    lastSave.current = '';
+                    outstanding.current = 0;
+                    void save(pending.document, pending.model, pending.newModel);
+                  },
+                }
+              : undefined
+          }
+        />
       )}
       {!modelId && !creating ? (
         <section className="studio-home">
@@ -456,7 +458,7 @@ export function AnnotationStudioWorkspace({
           {models.isPending ? (
             <CardsSkeleton label="Loading your models…" />
           ) : models.error ? (
-            <Notice error>{models.error.message}</Notice>
+            <LoadProblem title="Your models didn’t load" error={models.error} retry={() => void models.refetch()} pending={models.isFetching} />
           ) : !models.data?.length ? (
             <div className="studio-empty">
               <Boxes size={22} aria-hidden="true" />
@@ -570,7 +572,7 @@ function ConflictDialog({
         This model was changed somewhere else, such as another tab. Your latest changes here
         aren’t saved, and opening the newer version replaces them.
       </p>
-      {problem && <p role="alert">{problem}</p>}
+      {problem && <InlineProblem>{problem}</InlineProblem>}
       <button type="button" className="studio-open-latest" disabled={busy} onClick={onOpen}>
         {busy ? 'Opening…' : 'Open the newer version'}
         <ArrowRight size={16} aria-hidden />

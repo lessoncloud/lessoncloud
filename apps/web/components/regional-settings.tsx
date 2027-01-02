@@ -5,6 +5,7 @@ import { defaults, regionalFormatter, useRegionalSettings } from '../lib/regiona
 
 import { languages, regions } from '../lib/regional-options';
 import { RowsSkeleton } from './skeletons';
+import { LoadProblem } from './ui/problem';
 
 function names(codes: string[], type: 'language' | 'region') {
   const labels = new Intl.DisplayNames('en', { type });
@@ -20,7 +21,7 @@ export function RegionalSettingsPanel() {
   const [draft, setDraft] = useState<typeof defaults | null>(null);
   const [message, setMessage] = useState('');
   if (failed) return (
-    <p role="alert">Couldn’t load account preferences. <button type="button" onClick={retry}>Retry</button></p>
+    <LoadProblem compact title="Your preferences didn’t load" retry={retry} />
   );
   if (loading || !formatter) return <RowsSkeleton label="Loading preferences…" count={3} compact />;
   const current = draft ?? settings;
